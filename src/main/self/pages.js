@@ -110,6 +110,8 @@ const ELSEWHERE = /^(?:documents?|programs?|learn(?:ing)?|every ?day|automation|
 
 /** @param how { here: his window is in front, so that a plain name means his  } @returns { place, name, page } where in his window it is, or null when no page is named or it may not be his */
 function pageFor(s, { here = false } = {}) {
+  if (/^what(?:'s| is) new(?: (?:in|with|about) (?:you|bob|this version|the update|(?:bob )?\d(?:\.\d)?))?\??$/.test(s)) return { place: 'news', page: 'news', name: 'What’s new' }; // a model knows nothing of his newest version
+  if (/^(?:which|what) programs can you (?:use|work (?:in|with)|make things (?:in|with))\??$/.test(s)) return pageFor('open your studio', { here });
   if (/^what (?:else |things )?can you (?:make|build|create)(?: for me)?\??$/.test(s)) return pageFor('open your studio', { here }); // the page shows it better than two sentences do
   const m = GO.exec(s), { pages, parts } = all();
   let words = (m ? m[1] : s).replace(/,/g, '').trim();

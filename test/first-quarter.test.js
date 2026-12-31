@@ -14,6 +14,9 @@ const { telling } = require('../src/main/crew/telling');
 
 test('“show me what you can make” leads to the Studio', () => {
   for (const s of ['show me what you can make', 'show me the things you can make', 'show me everything you can create for me', 'what can you make', 'what can you build for me']) assert.equal(pageFor(s)?.page, 'studio', s);
+  for (const s of ['what\'s new', 'what is new in bob 9', 'what\'s new with you']) assert.equal(pageFor(s)?.page, 'news', s);
+  for (const s of ['what\'s new in the world', 'what\'s new with anna', 'what\'s new on netflix']) assert.equal(pageFor(s), null, s);
+  assert.equal(pageFor('which programs can you use')?.page, 'studio');
   for (const s of ['what can you make from eggs and rice', 'what can you make of this', 'show me how to make bread', 'what can i make']) assert.notEqual(pageFor(s)?.page, 'studio', s);
 });
 
