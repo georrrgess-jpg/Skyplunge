@@ -47,9 +47,11 @@ function thrifty(talk, takes = 300) {
 /**
  * @param parts what is said; a number is a pause of so many ms: ['Turn it up', 200, 'to fifty.']
  * @param lag how far the words are behind the voice  @param rate how fast they talk, 1 is usual  @param official when the finished transcript comes, after the turn
+ * @param how what the microphone page tells about the ending, see renderer/melody.js: { held, bends, sinks, loud, tone }. Without it he never waits for more,
+ *   as on a PC that tells nothing; whoever measures what a user waits for gives it, or half of the wait is missing.
  * @returns { last, words, over } when the last sound was heard, all words were there and the turn was called over
  */
-async function utter(talk, parts, { lag = 200, rate = 1, official = 450 } = {}) {
+async function utter(talk, parts, { lag = 200, rate = 1, official = 450, how = null } = {}) {
   const { stt } = talk, spans = [], events = [];
   let at = 0;
   for (const part of [parts].flat()) {
@@ -104,6 +106,7 @@ async function utter(talk, parts, { lag = 200, rate = 1, official = 450 } = {}) 
         const over = turn;
         turn = null;
         marks.over = Date.now();
+        if (how) talk.sounded({ quiet: quiet * BLOCK_MS, ...how });
         talk.speechEnd(true);
         if (!slow) setTimeout(() => stt.onEvent({ type: 'conversation.item.input_audio_transcription.completed', item_id: over.id, transcript: over.said }), Math.max(official, lag + 60)).unref?.();
       }
@@ -116,4 +119,7 @@ async function utter(talk, parts, { lag = 200, rate = 1, official = 450 } = {}) 
 /** He knows by now how fast they talk. */
 const used = (talk, ms = SYLLABLE_MS) => talk.ahead && (talk.ahead.ear.paces = [ms, ms, ms]);
 
-module.exports = { ears, thrifty, utter, used, sound, BLOCK_MS };
+/** Somebody who ends a sentence as most do, neither held nor falling. */
+const EVEN = { held: 0, bends: 0, sinks: 0, loud: 0, tone: 0 };
+
+module.exports = { EVEN, ears, thrifty, utter, used, sound, BLOCK_MS };

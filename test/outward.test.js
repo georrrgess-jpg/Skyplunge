@@ -19,6 +19,7 @@ test('what may be about something that is open goes with the picture', () => {
   }
   assert.ok(outward('Find a pair of running shoes under 50 euros.', { front: LETTER }));
   assert.equal(outward('Find a pair of running shoes under 50 euros.', { front: SHOP }), '', 'the shop is open already');
+  assert.equal(outward('Book a table for two on Friday.', { front: 'Da Mario, Porto - Google Chrome' }), '', 'and so may be the restaurant');
 });
 
 test('where he wants to see the screen after all, he takes the picture along for a while, and tries again later', () => {

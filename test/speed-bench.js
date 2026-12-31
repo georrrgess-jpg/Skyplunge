@@ -94,7 +94,7 @@ async function one({ ...job }) {
   uia.find = async (_w, names) => (await sleep(FIND), { name: names[0], wanted: names[0], x: 300, y: 300, w: 80, h: 20, type: 50000 });
   uia.nameAt = async () => (await sleep(NAME), '');
   agent.browsers.launch = async () => null;
-  b.apps.find = (name) => ({ name });
+  b.apps.find = (name) => (HAS.test(name) ? { name } : null); // one who has a program of every name takes "save this under the usual name" for one
   b.apps.launch = act(120);
   agent.socket.create = async (body, { onDelta, aside }) => {
     const text = aside ? 'OK' : typeof job.says === 'function' ? job.says(pc.spent.seen || 0, b.log) : job.says[sent.turns], from = Date.now(), size = JSON.stringify(body).length;
@@ -124,6 +124,7 @@ async function one({ ...job }) {
 }
 
 const FORM = ['press Next', 'press Address', 'press Payment', 'press Delivery', 'press Review', 'done All five pages are filled in.'];
+const HAS = /^(?:notepad|excel|word|chrome|spotify|settings)$/i;
 const page = (pc) => pc.comes(60, 200);
 /** Goes by the picture: when the page that he asked for is not there yet, he waits for it. */
 const slowly = (n) => { let pressed = 0; return (seen) => (seen < pressed ? 'wait 2000' : pressed < n ? (pressed++, 'press Continue') : 'done That was the last one.'); };

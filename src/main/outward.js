@@ -43,7 +43,8 @@ function outward(request, { front = '', browser = BROWSER.test(front) } = {}) {
   const world = WORLD.test(what), some = /^(?:me |us )?(?:an?|some|any|two|three|four|five|six|more|new|\d+)\b/i.test(what);
   // In a browser "the train times" may be those on the page.
   if (browser && !some && !/\p{Lu}/u.test(what)) return '';
-  if (/^(?:order|book|reserve|buy)$/.test(verb)) return some || world || /\p{Lu}/u.test(what) ? verb : '';
+  // And the page that is open is as likely as not the shop or the restaurant.
+  if (/^(?:order|book|reserve|buy)$/.test(verb)) return browser ? '' : some || world || /\p{Lu}/u.test(what) ? verb : '';
   if (!world) return '';
   return /^i /.test(verb) || /^i'm/.test(verb) ? 'find' : verb;
 }

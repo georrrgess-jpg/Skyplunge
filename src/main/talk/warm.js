@@ -12,7 +12,7 @@ const SAID = [
 ];
 const SLICE_MS = 6; // what is on the screen must not stutter
 const GAP_MS = 150; // since the last key: the next one is not due this very moment
-const AT_MOST_MS = 160; // somebody who types without a break does not keep him from it, it only takes longer
+const AT_MOST_MS = 60; // somebody who types without a break does not keep him from it, it only takes longer
 
 /**
  * Before they have asked him for something, and only then: some parts take note of what they were last asked.

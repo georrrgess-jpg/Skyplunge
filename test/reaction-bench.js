@@ -4,7 +4,9 @@
 // a pretend computer that does everything at once, words that trail the voice by a set
 // time, and a model that takes a set time to begin. So these numbers are Bob's own part,
 // plus the assumptions printed above the table.
-//   node test/reaction-bench.js [folder of another version of Bob] [--lag 200] [--each] [--even] [--thrifty 300]
+//   node test/reaction-bench.js [folder of another version of Bob] [--lag 200] [--each] [--even] [--thrifty 300] [--all] [--no-ending]
+// --all has every part of Bob loaded, as for a user; without it only what is always there answers. --no-ending leaves out what the
+// microphone page tells about how a sentence ended, as before version 10: then he never waits to be sure that they are done.
 const path = require('node:path');
 const args = process.argv.slice(2), lagAt = args.indexOf('--lag');
 const LAG = lagAt < 0 ? 200 : Number(args[lagAt + 1]);
@@ -15,7 +17,8 @@ const OFFICIAL_MS = 450; // until the finished transcript is, after the turn
 const RATES = args.includes('--even') ? [1] : [1, 0.8, 1.15, 0.9, 1.3, 1.05, 0.7, 0.95]; // nobody says every sentence at the same pace; 1 is what Bob has got used to
 const { rig } = require(path.join(ROOT, 'test', 'rig'));
 const { Transcriber } = require(path.join(ROOT, 'src', 'main', 'openai'));
-const { ears, thrifty, utter, used } = require('./speech');
+const { ears, thrifty, utter, used, EVEN } = require('./speech');
+const ALL = args.includes('--all'), HOW = args.includes('--no-ending') ? null : EVEN;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const SAID = {
@@ -50,11 +53,11 @@ function music(b) {
 }
 
 async function one(kind, text, rate = 1) {
-  const after = [], b = rig({ after: (f) => after.push(f) });
+  const ends = { after: (f) => after.push(f) }, after = [], b = ALL ? await require(path.join(ROOT, 'test', 'all-parts')).everyone(ends, { budget: 100, real: true }) : rig(ends);
   await b.talk.start();
   b.input.windows = [{ id: 1, title: 'News - Google Chrome', exe: 'chrome', front: true }, { id: 9, title: 'Spotify Premium', exe: 'spotify' }];
   if (/Open (?:Spotify|Chrome)/.test(text)) b.input.windows = [{ id: 3, title: 'Letter - Word', exe: 'winword', front: true }];
-  music(b);
+  if (!ALL) music(b);
   const calendar = () => b.script.push({ text: 'open calendar.google.com\nexpect calendar\ndone Here it is.\n', ms: kind ? MODEL_MS : 5 });
   if (kind === 'asked before') {
     const { launch } = b.agent.browsers;
@@ -88,7 +91,8 @@ async function one(kind, text, rate = 1) {
   const { push } = b.log;
   b.log.push = (...a) => (/^(?:prepare|weather)/.test(a[0]) || mark('deed'), push.apply(b.log, a));
   hot = true;
-  const marks = await utter(b.talk, text, { lag: LAG, official: OFFICIAL_MS, rate });
+  const marks = await utter(b.talk, text, { lag: LAG, official: OFFICIAL_MS, rate, how: HOW });
+  b.talk.lastTalk ||= marks.last;
   for (const end = Date.now() + 3500; Date.now() < end && !(t.word && (t.deed || kind === 'an answer' || /playing|sings/.test(text))); ) await sleep(10);
   await sleep(kind === 'the model' ? 60 : 20);
   after.forEach((f) => f());
@@ -110,7 +114,8 @@ const middle = (list) => {
 const cell = (x) => String(x === null ? '-' : Math.round(x)).padStart(7);
 
 async function main() {
-  await one('in place', 'Louder.'); // the first one makes everything ready
+  if (ALL) console.error = () => {}; // parts that miss something of a real PC say so
+  for (const text of ['Louder.', ...(ALL ? Object.values(SAID).map((l) => l[0]) : [])]) await one('in place', text); // the first ones make everything ready
   const all = await bench();
   console.log(`${ROOT}\nms after the last sound. Assumed: ${THRIFTY ? `a piece of speech takes ${THRIFTY} to be written down` : 'live words'}, words trail the voice by ${LAG}, the finished transcript comes ${OFFICIAL_MS} after the turn, the model begins after ${MODEL_MS}. Pace of speech: ${RATES.join(', ')} times the usual.\n`);
   console.log(`${''.padEnd(42)}   turn   sign   word   deed  model`);
