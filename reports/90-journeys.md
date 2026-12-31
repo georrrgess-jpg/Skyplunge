@@ -36,7 +36,8 @@ that never ran (no Python) no longer get the 8.6 their writer gave them.
 - "How far are you?" after closing and waking went to the model, which knew nothing. Now he says what was stopped, and "go on" starts it.
 - At the screen the model always read "TOOL: none here", so it could not use Bob's own tools. (`ops.js` froze a getter.)
 - Two packs had a command `cite`, and one silently took the other's place.
-- "There's no LaTeX here, so I haven't seen the pages" was only written, now it is said. "What can you make?" is answered on the PC.
+- "There's no LaTeX here, so I haven't seen the pages" was only written, now it is said. "What can you make?" costs nothing.
+- "Go on" went through two rules of which one was needless; it has one.
 - An endless "That one needs the mouse" and a crash with things of an earlier wish. "5 mm taller" was taken for a size to be checked.
 - Settings: the critic stands with what he makes, as its group had become too long. `times-precision` counts the kinds itself.
 
@@ -56,3 +57,5 @@ that never ran (no Python) no longer get the 8.6 their writer gave them.
 - A real model, a real Windows, real Blender, FL Studio, Tinkercad, Photoshop, Google Docs. In the tests Blender, the beat and the
   notebook are replaced where the real making takes long; beat and notebook also ran for real by hand.
 - "No Python on the PC" was only pretended: this container has one.
+- The whole suite ran once, before the last merge: apart from `detective` (no worker here) it left seven failures, all looked into and
+  gone since. After the last merge these ran: journeys, crew, together, craft, LaTeX, times, office, during, blind, addressed.
