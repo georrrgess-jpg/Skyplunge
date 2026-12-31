@@ -18,6 +18,12 @@ const NEWEST = /^(?:(?:yes|the|use|take|my),? )*(?:newest|latest|most recent)(?:
 const CHOOSE = /^(?:(?:ok(?:ay)?|yes|no),? )*(?:(?:let me |i(?:'ll| will) )?(?:choose|pick|select|browse)(?: (?:it|one|them|another|a|the|another one|a different one))?(?: (?:file|files|recording|clip|clips|photo|photos))?(?: myself)?|another(?: one)?|a different one|not that one|open the (?:file )?dialog)$/i;
 // Nothing says which picture, and nothing of theirs is in front: the hand would only look at an empty desktop.
 const VAGUE = [[/^(?:please |bob,? |(?:can|could) you )*(?:edit|fix|retouch|improve|enhance|touch up|work on|brighten|crop|clean up) (?:my|a|one of my) (?:photos?|pictures?|pics?|images?|selfies?)(?: for me)?(?: please)?[.!?]*$/i, 'photo'], [/^(?:please |bob,? |(?:can|could) you )*(?:make|create|cut|edit|put together)(?: me)? (?:an?|my) (?:short |little )?(?:video|film|movie|vlog)(?: for me)?(?: please)?[.!?]*$/i, 'film']];
+// "Get the hum out of this recording" with Audacity in front: that one, which is open there. Nobody asks which.
+const EDITS = {
+  audio: /\b(?:audacity|reaper|audition|ableton|fl studio|cubase|wavelab|ocenaudio|descript)\b/i,
+  film: /\b(?:premiere|resolve|capcut|clipchamp|shotcut|kdenlive|after effects|vegas|filmora|openshot|descript)\b/i,
+  photo: /\b(?:photoshop|gimp|lightroom|affinity photo|photopea|krita|paint)\b/i,
+};
 
 module.exports = (ctx) => {
   const { talk, agent } = ctx, files = () => ctx.parts.toolkit?.inside?.found || null;
@@ -76,7 +82,9 @@ module.exports = (ctx) => {
   const needs = async (tool, text) => { const got = await needed(tool, text); return typeof got === 'string' ? { kind: got, line: '' } : got; };
   const needed = async (tool, text) => (await Promise.resolve(tool.needs?.({ ctx, request: text, files: files() })).catch((e) => (console.error('Lacking:', tool.key, e.message), ''))) || '';
 
-  /** For the part that makes things. @returns the answer that asks, or null when all is there */
+  /** Whether the program that edits such a file is in front, with one open in it. */
+  const opened = (kind) => !!EDITS[kind]?.test(agent.front?.()?.title || '');
+  /** For the part that makes things. @returns the answer that asks, null when all is there, or `byHand`: it is open in the program in front, and is done there */
   async function before(tool, text, title = '', lead = '') {
     const { craft: c, begin } = craft();
     try { await c.program(tool); } catch (e) {
@@ -84,6 +92,7 @@ module.exports = (ctx) => {
       return program(tool, text, lead);
     }
     const { kind, line } = await needs(tool, text);
+    if (kind && opened(kind)) return { byHand: true };
     return kind ? file(kind, (paths) => begin(tool, withFiles(text, paths), null, title || short(text)), line, lead) : null;
   }
   const short = (text) => cut(text.trim().replace(/[.!?\s]+$/, ''), 60).replace(/^./, (c) => c.toUpperCase());

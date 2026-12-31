@@ -585,7 +585,7 @@ module.exports = (ctx) => {
     for (const p of parts) {
       if (!p.kind.startsWith('craft:') || p.after?.length || parts.some((x) => x.after?.includes(p.n))) continue;
       const rest = parts.filter((x) => x !== p), tool = ctx.parts.craft?.craft.tools.get(p.kind.slice(6)), lead = rest.length ? `I’ll do the rest: ${rest.map((x) => `“${short(x.title || x.text, 44)}”`).join(', ')}.` : '';
-      if (!tool || !(lack = await ctx.parts.lacking?.before(tool, p.text, p.title, lead))) continue;
+      if (!tool || !(lack = await ctx.parts.lacking?.before(tool, p.text, p.title, lead)) || lack.byHand) { lack = null; continue; }
       without = p;
       break;
     }

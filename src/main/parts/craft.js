@@ -425,7 +425,7 @@ module.exports = (ctx) => {
     if (project || infront) { try { await craft.program(tool); } catch (e) { return infront ? null : { answer: e.message }; } }
     // One question before any promise: for a program that is not here, or a file that he can't tell.
     const lacking = !project && (await ctx.parts.lacking?.before(tool, text, title));
-    if (lacking) return lacking;
+    if (lacking) return lacking.byHand ? null : lacking; // nobody makes it aside then: the hands do it in that program, as before
     text = text.replace(/^(?:and )?(?:meanwhile|in the meantime|at the same time|while you(?:’|')re at it)[, ]+/i, '');
     // "And also a flyer": for what, stands in the wish before.
     const near = !project && ALSO.test(text) && last(), context = near ? short(`Just before that they asked for: ${near.request || near.title}`, 300) : '';
