@@ -20,8 +20,9 @@ const SAID = {
   ],
   undo: [
     'Undo everything you just did.', 'can you undo all that', 'uh undo all that', 'undo all this', 'lets undo everything you did', 'Can you undo what you just did to my files?', 'What did you just do?',
-    'show me what you did', 'show me your history', 'clear your history', '[moved] what happened', '[moved] put it back', '[moved] move it back', '[busy] undo everything you just did', '[busy] what have you done so far',
+    'show me what you did', 'show me your history', 'clear your history', '[moved] what happened', '[moved] move it back', '[busy] undo everything you just did', '[busy] what have you done so far',
   ],
+  'undo|last': ['[moved] put it back'], // since 10.0 one order for all that he did, see parts/last.js
   skills: [
     'do my weekly invoice for Miller', 'do my weekly invoice for Miller and Sons', 'do my weekly invoice for Fix and Go', 'Can you run my morning routine', 'What skills do you have?', 'start recording a skill', 'Look at what I\'m doing',
     'let me show you how to do my taxes', 'start watching me', '[after: let me teach you my expense report] okay that\'s it bob',
