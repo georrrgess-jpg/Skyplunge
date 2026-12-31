@@ -140,13 +140,19 @@ async function setBox(bob, cmd, batch, at) {
     // They may have changed something themselves meanwhile. Where text goes, a look at the box's place shows that.
     if (!active) box = await field(bob, cmd, signal, !cmd.id || box.type === CHECK || box.type === RADIO);
   }
+  let inside = false; // the text went in without the cursor, see steps/stay.js
+  await bob.beside?.check(bob, text.trim(), { into: box.name || cmd.names[0] });
   const agreed = () => always && (bob.granted = true);
   const hit = (find) => (agreed(), hitIt(bob, find, 'click', batch));
   try {
-    if (box.type === CHECK || box.type === RADIO) return await tick(bob, box, cmd, name, batch, hit);
+    if (box.type === CHECK || box.type === RADIO) {
+      await tick(bob, box, cmd, name, batch, hit);
+      return void bob.unsaved?.set(bob, box.name, cmd);
+    }
     await fill();
+    bob.unsaved?.set(bob, box.name || cmd.names[0], cmd);
     replay.entered(bob, text, box.name || cmd.names[0]);
-    bob.filled = { x: box.x, y: box.y, w: box.w, h: box.h, hwnd: workIn(bob), at: Date.now() }; // the button for it is near, see which.js
+    bob.filled = { x: box.x, y: box.y, w: box.w, h: box.h, hwnd: workIn(bob), at: Date.now(), ...(inside && { quiet: true, item: box, name }) }; // the button for it is near, see which.js
   } finally {
     if (always) bob.granted = false;
   }
@@ -168,7 +174,7 @@ async function setBox(bob, cmd, batch, at) {
 
   async function fill() {
     const took = (now) => now.value == null || reads(now.value, text);
-    if (!active && await quietly()) return;
+    if (!active && (inside = await quietly())) return;
     // Choosing once more what is chosen already would take it away in some programs.
     if (text && box.type === LIST && reads(box.value, text) && reads((await field(bob, cmd, signal, true)).value, text)) return void batch.notes.push(`"${name}" was "${short(text, 60)}" already.`);
     const doubt = () => void batch.notes.push(`"${name}" may not have taken "${short(text, 60)}". Check it.`);
@@ -252,6 +258,7 @@ async function tick(bob, box, cmd, name, batch, hit) {
   // A click on a box in an unknown state might do the opposite of what was asked.
   if (on === undefined) throw new Error(`"${name}" does not tell whether it is on; go by the picture and click it only if it has to change`);
   await hit((again) => (again ? field(bob, cmd, batch.signal, true) : box));
+  replay.chosen(bob, box.name || name, word);
   if (!(await turnedOut(bob, cmd, batch.signal, (r) => r.on === want))) batch.notes.push(`"${name}" may not be ${word} now. Check it.`);
 }
 

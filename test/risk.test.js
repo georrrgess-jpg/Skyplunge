@@ -41,6 +41,18 @@ test('ordinary buttons and fields are pressed without a question', () => {
   assert.ok(ASKS.length + FINE.length > 160);
 });
 
+test('an answer is opened in a mail program without a question, and sent with one', () => {
+  const press = (l, app, title = '') => assess({ op: 'click', label: l }, { elementName: l, app, windowTitle: title });
+  for (const app of ['outlook', 'outlookweb', 'gmail']) {
+    for (const l of ['Reply', 'Reply all', 'Reply All', '&Reply', 'Forward', 'Antworten']) assert.equal(press(l, app), null, `${app} ${l}`);
+    for (const l of ['Send', 'Delete', 'Reply and send', 'Forward and delete', 'Reply to post by Dana', 'Empty trash']) assert.ok(press(l, app), `${app} ${l}`);
+  }
+  // Beside a comment, in a chat and in a forum the same word puts it out.
+  for (const [app, title] of [['web', 'Garden forum - Google Chrome'], ['', 'Discord'], ['slack', 'Slack'], ['', '']]) assert.ok(press('Reply', app, title), title);
+  // The thing under the pointer is what counts, not what he calls it.
+  assert.ok(assess({ op: 'click', label: 'Reply' }, { elementName: 'Delete', app: 'gmail' }));
+});
+
 test('a long name on a page is looked at in no time', () => {
   for (const word of ['send ', 'remove ', 'search ', "don't ", 'pay amount ', 'submit a ', 'cancel ', 'type ']) {
     const from = performance.now();

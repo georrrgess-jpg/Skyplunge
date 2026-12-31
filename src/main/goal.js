@@ -81,15 +81,16 @@ class Goal {
   /**
    * What of it is plainly open, although he wants to call it done. Each thing is brought up once.
    * @param now the trail: what was done  @param words with which he wants to finish  @param at how many things are done by now
-   * @returns { parts, values, broken }: `broken` is what they had forbidden and what seems to have been done
+   * @param titles of the windows that are open: “Cloudbox” from "in Cloudbox …" is where it happens and not something to put in
+   * @returns { parts, values, broken, sums: those of the values that are amounts, of which he says himself that they are in }: `broken` is what they had forbidden and what seems to have been done
    */
-  open(now, words, at) {
+  open(now, words, at, { titles = '' } = {}) {
     let trail = now;
     if (this.before) trail = { text: () => `${this.before}\n${now.text()}` };
     const once = (list) => list.filter((x) => !this.raised.has(x) && this.raised.add(x)), fixes = this.said.filter((s) => s.how === 'fix').map((s) => s.text);
     const off = fixes.some((f) => OFF.test(f.replace(/’/g, "'")));
     // What they have changed may have replaced what the first words ask for.
-    const known = this.before !== null, parts = off || !known ? [] : leftOut(this.text, trail, words), values = fixes.length || parts.length || !known ? [] : unsaid(this.text, trail, words);
+    const known = this.before !== null, parts = off || !known ? [] : leftOut(this.text, trail, words), values = fixes.length || parts.length || !known ? [] : unsaid(this.text, trail, words, titles);
     if (fixes.length) parts.splice(0, parts.length, ...parts.map((p) => `${p}”, with the change “${short(fixes.at(-1), 80)}`));
     const said = new Set(telling(words));
     for (const s of this.said) {
@@ -98,13 +99,14 @@ class Goal {
       if (some.length) parts.push(...some);
       // Nothing at all has been done since, and his last words do not touch on it.
       else if (at <= s.at && !telling(s.text).some((w) => said.has(w))) parts.push(s.text.replace(/[.!?\s]+$/, ''));
-      else if (!parts.length) values.push(...unsaid(s.text, trail, words));
+      else if (!parts.length) values.push(...unsaid(s.text, trail, words, titles));
     }
     // The whole wish, part by part. Only when nobody has changed it since: then its first words may no longer be what they want;
     // and not when a part has failed before, as he knows of that.
     const { missing, broken } = known && !fixes.length && !/\bfailed\b/.test(this.before) ? ticked(this.text, trail, words) : { missing: [], broken: [] };
     if (!parts.length && !values.length) parts.push(...missing);
-    return { parts: once(parts).slice(0, 2), values: once(values), broken: once(broken) };
+    const fresh = once(values);
+    return { parts: once(parts).slice(0, 2), values: fresh, sums: fresh.filter((v) => /^\d/.test(v) && words.includes(v)), broken: once(broken) };
   }
 }
 

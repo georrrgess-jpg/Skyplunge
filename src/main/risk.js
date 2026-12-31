@@ -79,6 +79,11 @@ const replaces = (name) => GOES_AHEAD.test(mnemonic(name || '').trim());
 
 const THROWS = 'Go on without saving? The changes would be lost.';
 
+// In a mail program these three open an empty answer and send nothing: the question comes at Send. Anywhere else “Reply” may well be
+// the button that puts the comment out.
+const MAIL = new Set(['outlook', 'outlookweb', 'gmail']);
+const OPENS_DRAFT = /^(?:reply(?: to)?(?: all)?|forward|(?:allen )?antworten|weiterleiten|répondre(?: à tous)?|transférer|responder(?: a todos)?|reenviar)$/iu;
+
 const quoted = (text) => `“${text.trim().slice(0, 80)}”?`;
 /** The question names the part that is dangerous, which in a long text may stand far below its beginning. */
 const runs = (text) => `Run ${quoted(dangerous(text.trim().slice(0, 80)) ? text : text.split(/[\r\n]+/).find(dangerous) || text)}`;
@@ -116,7 +121,8 @@ function assess(cmd, ctx = {}) {
     const hit = labelRisk(ctx.elementName) || labelRisk(cmd.label);
     if (overwrites && replaces(ctx.elementName || cmd.label)) return 'Replace the file that is already there?';
     if (loses(ctx.elementName || cmd.label)) return THROWS;
-    if (hit) return `Click “${mnemonic(ctx.elementName || cmd.label).slice(0, 60)}”?`;
+    const mail = MAIL.has(ctx.app) && [ctx.elementName, cmd.label].filter(Boolean).every((n) => OPENS_DRAFT.test(mnemonic(n).trim()));
+    if (hit && !mail) return `Click “${mnemonic(ctx.elementName || cmd.label).slice(0, 60)}”?`;
     return null;
   }
 

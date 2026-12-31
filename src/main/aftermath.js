@@ -7,7 +7,10 @@ const { appOf } = require('./guides');
 const { isBrowser } = require('./apps');
 
 // What only these begin can fail in a way that has to be read. "The blue button" goes without.
-const COMMITS = /\b(?:save|submit|send|sign|register|pay|buy|book|reserve|order|apply|confirm|continue|next|finish|done|ok|yes|publish|post|add|create|upload|download|export|import|update|install|join|check ?out|rename|delete|remove|move|copy to|print|log ?in|place|request|transfer|share|reply|speichern|senden|absenden|weiter|anmelden|bestellen|enregistrer|envoyer|continuer|valider|guardar|enviar|continuar|salva|invia|avanti|opslaan|verzenden|verder|salvar)\b/i;
+const COMMITS = /\b(?:save|submit|send|sign|register|pay|buy|book|reserve|order|apply|confirm|continue|next|finish|done|ok|yes|publish|post|add|create|upload|download|export|import|update|install|join|check ?out|rename|delete|remove|move|copy to|print|log ?in|place|request|transfer|share|unsubscribe|renew|extend|archive|approve|reply|speichern|senden|absenden|weiter|anmelden|bestellen|enregistrer|envoyer|continuer|valider|guardar|enviar|continuar|salva|invia|avanti|opslaan|verzenden|verder|salvar)\b/i;
+
+// Of these the ones that save, send or make something: done a second time, there are two. "Next" and "OK" only lead on.
+const LASTS = /\b(?:save|submit|send|register|pay|buy|book|reserve|order|apply|confirm|publish|post|add|create|upload|download|export|import|update|delete|remove|print|place|request|transfer|share|unsubscribe|renew|extend|archive|approve|speichern|senden|bestellen|enregistrer|envoyer|guardar|enviar|salva|invia|opslaan|verzenden|salvar)\b/i;
 
 const FAILED = new RegExp([
   "something (?:went|has gone) wrong", "(?:an?|this|unexpected|unknown|server|network) error (?:has )?(?:occurred|happened)", "^error\\b", "(?:could ?n[o']t|could not|cannot|can't|unable to|failed to|was(?: not|n't)|were(?: not|n't)|has(?: not|n't) been) (?:be )?(?:sav|sen[dt]|submit|upload|download|process|complet|creat|connect|load|open|deliver|add|print|cop|mov|renam|delet|install|updat|export|publish|post)\\w*",
@@ -28,6 +31,12 @@ function commits(cmd) {
   return ['click', 'double', 'press', 'menu'].includes(cmd.op) && COMMITS.test(cmd.label || cmd.names?.join(' ') || '');
 }
 
+/** What it is called when it saves or sends something, or ''. */
+function lasts(cmd) {
+  const name = ['click', 'double', 'press'].includes(cmd.op) ? cmd.label || cmd.names?.[0] || '' : '';
+  return LASTS.test(name) ? name : '';
+}
+
 /** The first line in which a page or program says that it did not work, or ''. @param own what was typed there, which is no message */
 function complaint(text, own = '') {
   const mine = own.toLowerCase();
@@ -45,9 +54,12 @@ const within = (ms, promise) => {
   return Promise.race([Promise.resolve(promise).catch(() => null), new Promise((r) => (timer = setTimeout(r, ms, null)))]).finally(() => clearTimeout(timer));
 };
 
+/** Whether he says himself that something is not as they wanted. */
+const ownsUp = (words) => OWNS_UP.test(words.replace(/[‘’]/g, "'"));
+
 /** @returns what speaks against saying `words`, as a sentence, or '' */
 async function look(agent, words, { was = '' } = {}) {
-  if (OWNS_UP.test(words.replace(/[‘’]/g, "'"))) return '';
+  if (ownsUp(words)) return '';
   const id = agent.input.foreground(), w = agent.front() || {};
   if (!id || appOf(w) === 'terminal') return '';
   const [list, text] = await Promise.all([within(900, agent.uia.outline?.(id, { patience: 700 })), within(900, agent.uia.text?.(id, { page: isBrowser(w) }))]);
@@ -58,4 +70,4 @@ async function look(agent, words, { was = '' } = {}) {
   return line && `the window says “${line}”`;
 }
 
-module.exports = { look, complaint, asking, commits };
+module.exports = { lasts, ownsUp, look, complaint, asking, commits };

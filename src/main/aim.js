@@ -478,6 +478,7 @@ async function hitIt(bob, find, how, { signal, notes = [] }) {
           if (verifyRun) await verifyRun();
           sameWindow();
         };
+        await bob.goesOut?.();
         await input.click(spot.x, spot.y, { ...(how === 'double' ? { count: 2 } : { button: how === 'click' ? 'left' : how }), signal, sure });
         if (how === 'click' && !question && !submit) watch(bob, hit, spot, false);
       }
@@ -489,6 +490,7 @@ async function hitIt(bob, find, how, { signal, notes = [] }) {
       throw missing(`"${name}" keeps moving, so it was not clicked; wait until the page has loaded`, { waited: true, keep: true });
     }
     if (!spot) {
+      await bob.goesOut?.();
       const done = how === 'click' ? await uia.act(workIn(bob), hit, FIELDS.has(hit.type) && hit.type !== DROPDOWN ? 'focus' : 'press') : '';
       input.mark?.();
       if (done === '') {
@@ -525,6 +527,7 @@ async function fromInside(bob, hwnd, hit, name, { signal, notes, once, verifyRun
   if (verifyRun) await verifyRun();
   bob.screen?.mark?.();
   noted(bob, hit, 'inside', { hwnd, asked: once });
+  await bob.goesOut?.();
   const r = await uia.pressIn(hwnd, hit);
   // Stopped in this very moment: it has been pressed, and "carry on" must not press it once more.
   const stopped = () => Object.assign(new Aborted(), { landed: r.quiet });

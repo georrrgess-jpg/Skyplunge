@@ -85,7 +85,7 @@ async function needless(bob, hit, label, batch, { named: byName = false } = {}) 
   const p = bob.pressed;
   if (p?.tried !== undefined && p.tried === bob.tried - 1 && p.how === 'click' && Date.now() - p.at < AGAIN_MS && same(p.hit, hit) && !REPEAT.test(wish)) {
     const text = plain(hit.name || ''), goes = GOES_OUT.test(text);
-    if ((goes || (SHOWS.test(text) && [BUTTON, MENU, SPLIT].includes(hit.type) && !/\bmore\b/.test(text) && !changedTarget(bob, p, hit))) && (await cameOf(bob, p))) return leave(`“${name}” was pressed a moment ago and something came of it, so it was not pressed again. Look at what is there now.`);
+    if ((goes || (SHOWS.test(text) && [BUTTON, MENU, SPLIT].includes(hit.type) && !/\bmore\b/.test(text) && !changedTarget(bob, p, hit))) && (await cameOf(bob, p))) return (goes && (bob.heldBack = true)), leave(`“${name}” was pressed a moment ago and something came of it, so it was not pressed again. Look at what is there now.`);
   }
 
   // Something is waved off that is not in the way of the next step.

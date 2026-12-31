@@ -3,11 +3,14 @@
 // went out, across replies and reconnects. That is a reason to check the result, never proof of success.
 const { createHash } = require('node:crypto');
 const { assess, labelRisk } = require('./risk');
-const { plain } = require('./outline');
+const { plain, short } = require('./outline');
+const { Aborted } = require('./input');
 const { appOf } = require('./guides');
 const { press } = require('./aim');
+const { refusal, silent } = require('./steps/waiting');
 
 const KEEP = 12;
+const QUIET_MS = 3000; // before that a site may still be at it
 const digest = (text) => createHash('sha256').update(text).digest('hex').slice(0, 24);
 const REQUEST = {
   download: /\bdownload\b/i, send: /\b(?:send|post|publish|tweet)\b/i,
@@ -65,6 +68,20 @@ function entered(bob, text, field = null, win = null) {
   }
 }
 
+/**
+ * A choice is as much a part of what goes out as a text is: "Not for kids", a tick at the terms. Only one that has changed something
+ * counts, so that ticking what is ticked already does not make a second message of the first.
+ */
+function chosen(bob, name, value) {
+  const { ledger } = bob, id = String(bob.input.foreground() ?? '');
+  if (!ledger || !name) return;
+  if (!drafts.has(ledger)) drafts.set(ledger, new Map());
+  const all = drafts.get(ledger), draft = all.get(id) || {};
+  all.set(id, draft);
+  draft.choices = new Map(draft.choices || []).set(plain(name), String(value));
+}
+const picked = (draft) => (draft.choices?.size ? digest([...draft.choices].map((c) => c.join('=')).sort().join('\n')) : '');
+
 function payload(ledger, kind, window, title, tail) {
   const prior = ledger.effects?.findLast((p) => p.kind === kind && p.window === window && p.title === title);
   const draft = drafts.get(ledger)?.get(window) || {};
@@ -81,7 +98,7 @@ function payload(ledger, kind, window, title, tail) {
   const hash = draft.hash?.copy();
   const entry = hash || tail ? (hash || createHash('sha256')).update(body(tail)).digest('hex').slice(0, 24) : prior?.entry || digest('');
   const to = kind === 'send' ? ['to', 'cc', 'bcc'].map((k, i) => draft[k] ?? prior?.to?.[i] ?? '') : [];
-  return { entry, to, draft };
+  return { entry, to, draft, choice: picked(draft) };
 }
 
 /** Return a receipt to file only AFTER the click or key lands. No titles, UI text or message bodies in the receipt. */
@@ -89,13 +106,13 @@ function before(bob, { kind, name }, spot = {}, tail = '', win = null) {
   const { ledger, input, goal, batch } = bob, round = batch?.going;
   const title = digest(win?.title ?? input.foregroundTitle() ?? ''), window = String(win?.id ?? input.foreground() ?? '');
   const { x, y, mark, url } = spot;
-  const { entry, to, draft } = payload(ledger, kind, window, title, tail);
+  const { entry, to, draft, choice } = payload(ledger, kind, window, title, tail);
   const item = {
-    kind, name: name && digest(name), title, window, x, y, mark: mark && digest(mark),
+    kind, name: name && digest(name), title, window, x, y, mark: mark && digest(mark), ...(choice && { choice }),
     url: url && digest(url), entry, to, said: goal?.said.length || 0,
   };
   const old = (ledger.effects || []).findLast((p) => {
-    if (p.kind !== kind || p.title !== title || p.window !== window || p.entry !== item.entry) return false;
+    if (p.kind !== kind || p.title !== title || p.window !== window || p.entry !== item.entry || (p.choice || '') !== choice) return false;
     if (to.some((v, i) => v !== (p.to?.[i] || ''))) return false;
     if (p.url && item.url) return p.url === item.url;
     if (name && p.name && p.name !== item.name) return false;
@@ -105,13 +122,14 @@ function before(bob, { kind, name }, spot = {}, tail = '', win = null) {
   // Each new round is deliberate. Replaying the block from its first line is a different matter.
   const another = round && old?.round === round && old.at < round.at;
   item.times = (old?.times || 0) + 1;
-  if (old && !another && item.times > copies(goal?.text || '', kind) && !requestedAgain(bob, old)) {
+  const pressed = old && refused.has(old) && refused.get(old).no; // the page has said itself that it did not take it
+  if (old && !another && !pressed && item.times > copies(goal?.text || '', kind) && !requestedAgain(bob, old)) {
     bob.granted = false;
     draft.hash = null; // rewriting a blocked draft using another method is still the same attempt
     const proof = batch?.proof || /^(?:until|expect) /i.test(ledger.lines.at(-1) || '');
     const check = kind === 'download' ? 'Check Downloads for the file or wait for it to arrive.' : 'Check the result before going on.';
     const saw = proof ? ' Review what you already waited for.' : '';
-    throw Object.assign(new Error('Stopped a duplicate ' + kind + '. The earlier input already ran and may have worked.' + saw + ' ' + check + ' Do not try another way. Ask the user if a repeat is needed.'), { pushedBack: true });
+    throw Object.assign(new Error('Stopped a duplicate ' + kind + '. The earlier input already ran and may have worked.' + saw + ' ' + check + ' Do not try another way. Ask the user if a repeat is needed.'), { pushedBack: true, duplicate: true });
   }
   return () => {
     bob.granted = false; // a later key in the very same line needs its own permission
@@ -119,7 +137,26 @@ function before(bob, { kind, name }, spot = {}, tail = '', win = null) {
     if (kind === 'send' && !win) bob.typed = '';
     if (round) Object.defineProperties(item, { round: { value: round }, at: { value: round.at } });
     ledger.effects = [...(ledger.effects || []).filter((p) => p !== old).slice(1 - KEEP), item];
+    if (kind === 'send' || kind === 'submit') refused.set(item, { press: bob.pressed });
   };
+}
+
+// What was there before a press that sends something, for as long as the job is in memory. A receipt that was written down has none, and stands.
+const refused = new WeakMap();
+/**
+ * "Please choose an audience" beside a form that is still there as it was: then the last press has sent nothing, and the next one is no
+ * second message. Silence, a lost connection or a page that is still on its way say nothing of the kind, nor does it count for money.
+ */
+async function turnedDown(bob) {
+  const last = bob.ledger?.effects?.at(-1), about = last && refused.get(last);
+  if (about?.press && !about.no) about.no = !!(await refusal(bob, about.press).catch(() => ''));
+}
+
+/** The same said in a box that came up and was closed: "Please say whether the clip is made for kids." */
+const WANTS = /^please\b|\b(?:you (?:must|need to|have to)|(?:is|are) (?:required|missing|not valid|invalid)|choose|select|enter|fill in) /i, DOUBLE = /\b(?:already|again|twice|duplicate|progress|wait|moment|thank)/i;
+function boxSaid(bob, words) {
+  const last = bob.ledger?.effects?.at(-1), about = last && refused.get(last);
+  if (about?.press && Date.now() - about.press.at < 15e3 && WANTS.test(words) && !DOUBLE.test(words)) about.no = true;
 }
 
 function button(bob, cmd, to, win = null) {
@@ -138,9 +175,26 @@ function button(bob, cmd, to, win = null) {
 // aim.js may resolve a number or a near name, or have to find the button again if it moved.
 async function named(bob, cmd, batch) {
   let record;
+  if (action(cmd.names?.[0])) await turnedDown(bob);
+  const last = bob.ledger?.effects?.at(-1), about = last && refused.get(last);
   batch.beforePress = (hit) => { record = button(bob, cmd, hit); };
+  const go = () => press(bob, cmd, batch).catch(async (e) => {
+    // Pressed once, and the page has not stirred for a good while: only they can say whether it may be pressed again. It costs no reply to ask.
+    if (!e.duplicate || !about?.press || about.asked || Date.now() - about.press.at < QUIET_MS || ['never'].includes(bob.settings.get('approval')) || !bob.consent) throw e;
+    if (!(await silent(bob, about.press, batch.signal))) throw e;
+    about.asked = true;
+    const name = short(cmd.names?.[0] || 'it', 40), { yes, why } = await bob.consent(`“${name}” was pressed once, and nothing shows that it worked. Press it again?`);
+    if (batch.signal.aborted) throw new Aborted();
+    if (!yes) bob.refused = true;
+    if (!yes) throw new Error(`the user did not want “${name}” pressed again${why ? ` (${why})` : ''}; do not retry`);
+    await bob.yieldToUser(batch.signal);
+    if (!(await silent(bob, about.press, batch.signal))) throw Object.assign(new Error(`The page has changed while they were asked, so “${name}” was not pressed again. Look at it first.`), { pushedBack: true });
+    Object.assign(about, { no: true });
+    bob.granted = true; // to just this press
+    return press(bob, cmd, batch);
+  });
   try {
-    const hit = await press(bob, cmd, batch);
+    const hit = await go();
     if (!hit?.on) record?.();
     return hit;
   } catch (e) {
@@ -161,4 +215,4 @@ function keyboard(bob, cmd, focused, writing) {
   if (question?.startsWith('Send ')) return before(bob, { kind: 'send', name: '' }, {}, tail);
 }
 
-module.exports = { button, named, keyboard, entered };
+module.exports = { button, named, keyboard, entered, chosen, boxSaid };

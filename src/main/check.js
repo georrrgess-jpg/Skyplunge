@@ -10,11 +10,14 @@ const { wordOf } = require('./openai');
 const { blot } = require('./memory/secrets');
 const { textTokens, imageTokens } = require('./sight');
 const { appOf } = require('./guides');
+const { untold } = require('./asked');
+const { traceless } = require('./traces');
 const { isProtected, version } = require('./private-view');
 
 const PATIENCE_MS = 9000; // after that he goes by his own judgement
 const MOST = 2; // looks at the end of one job
 const TURNS = 3, DEEDS = 5, STAGES = 3; // what makes a job a longer one
+const PICKED = 4, ENTERED = new Set(['set', 'fill', 'cell', 'type']);
 const WORDS = 5000; // letters of what is in front
 const FEW = 200, SOME = 2600; // where there are fewer, they don't tell how things are; without a picture this many are enough
 
@@ -32,6 +35,7 @@ const DRAWN = new Set(['excel', 'excelweb', 'gsheets', 'localc', 'gdocs', 'lowri
 const RISKY = /\b(?:delet\w*|remov\w*|eras\w*|empt(?:y|ied)|uninstall\w*|cancel\w*|unsubscribe|format|reset|overwrit\w*|replac\w*)\b/i;
 
 const SENDS = /\b(?:send|sending|post|posting|publish|submit|reply|forward|share|buy|order|book|pay|transfer|invite)\b/i;
+const FORM = 2; // boxes filled in: what goes out with them is read by nobody else before
 
 /** Whether the end of this job is worth a second look. @param mode the setting: 'long' | 'always' | 'off' */
 function worth(agent, mode) {
@@ -41,6 +45,12 @@ function worth(agent, mode) {
   if (mode === 'always') return turns > 1 || deeds > 1;
   if (proven(agent)) return false;
   if (agent.steps && agent.steps.list.length >= STAGES) return true;
+  // A piece of the wish that nothing he did speaks of. Mostly it was done another way, but no step is forgotten as easily as the second one.
+  if (loose(agent).length) return true;
+  // A form filled in and called done in one breath: nobody has seen what is in it.
+  if (turns === 1 && deeds > FORM && !agent.batch?.proof && agent.trail.entries.filter((e) => ENTERED.has(e.op)).length >= FORM) return true;
+  // Two replies with a form in them are no small job either: what was entered or picked wrongly shows to nobody else.
+  if (turns >= 2 && deeds >= PICKED && agent.trail.entries.some((e) => ENTERED.has(e.op))) return true;
   return turns >= TURNS && (deeds >= DEEDS || made > 0);
 }
 
@@ -78,8 +88,11 @@ function gist(text, wish, most = SOME) {
   return `${out}${last < lines.length - 1 ? '…' : ''}`;
 }
 
-/** Whether to look before the user is asked for this: only where something goes out that names somebody or something. */
-const worthBefore = (agent, question, mode) => mode !== 'off' && !!agent.wish && SENDS.test(question) && (agent.done > 0 || agent.trail.acts > 1);
+/** Pieces of the wish without a trace. After corrections its first words may no longer be what they want. */
+const loose = (agent) => (agent.goal && !agent.goal.said.length && !agent.goal.before && agent.goal.before !== null && !agent.trail.mixed ? traceless(agent.goal.text, agent.trail) : []);
+
+/** Whether to look before the user is asked for this: only where something goes out that names somebody or something, or a filled form. */
+const worthBefore = (agent, question, mode) => mode !== 'off' && !!agent.wish && (SENDS.test(question) || (agent.unsaved?.fields.length || 0) >= FORM) && (agent.done > 0 || agent.trail.acts > 1);
 
 /** @returns what is wrong, or '' */
 function verdict(reply) {
@@ -88,16 +101,18 @@ function verdict(reply) {
 }
 
 /**
- * @param job { wish, did, made, words: what he is about to say, asking: the question he is about to ask, lessons, title, text, shot }
+ * @param job { wish, did, made, facts: what else is known, as sentences, words: what he is about to say, asking: the question he is about to ask, lessons, title, text, shot }
  * @returns the request for the model, without its settings
  */
-function question({ wish, did, made = [], words = '', asking = '', lessons = '', title = '', text = '', shot = null }) {
+function question({ wish, did, made = [], words = '', asking = '', lessons = '', title = '', text = '', shot = null, facts = [], doubt = '' }) {
   const parts = [
     `The user asked: “${wish.slice(0, 1800)}”`,
     lessons,
     `What was done, in order: ${blot(tame(did)) || 'nothing that can be listed'}`,
     made.length && `Done for good, and no longer on the screen: ${blot(tame(made.join('; ')))}`,
+    ...(asking ? [] : facts).filter(Boolean).map((f) => `${blot(tame(f)).slice(0, 400)}.`),
     asking ? `He is about to ask the user for permission: “${tame(asking).slice(0, 600)}”. It has NOT happened yet, so do not report it as missing. Is it the right one, to the right person, complete?` : `He is about to say that it is finished, with: “${tame(words).slice(0, 400)}”`,
+    doubt && `Somebody who looked before found: “${tame(doubt).slice(0, 300)}”. He says that this is mistaken. Judge only that, from what you see: FIX if it is still so, OK if it is not.`,
     `In front now: ${tame(title) || 'the desktop'}`,
     text && `The words in that window, perhaps not all of them:\n<<<\n${shot ? blot(tame(text)).slice(0, WORDS) : gist(blot(tame(text)), `${wish} ${words}`)}\n>>>`,
     !shot && BY_WORDS,
@@ -143,12 +158,24 @@ async function wordsInFront(agent, signal) {
   }
 }
 
+/** Of these the list of what was done says nothing. */
+const untraced = (agent) => {
+  const { steps, trail } = agent, ticked = steps ? untold(steps.list.slice(0, steps.at), trail, { looked: true }) : [], list = [...new Set([...loose(agent), ...ticked])].slice(0, 4);
+  return list.length ? `Of these parts the list of what was done says nothing, so look for them: ${list.map((s) => `“${s}”`).join(', ')}` : '';
+};
+
+/** Stages of his plan of which nobody knows whether he got to them. */
+const unticked = ({ steps, trail }) => {
+  const left = steps ? untold(steps.list.slice(steps.at), trail) : [];
+  return left.length ? `Stages of his plan that he did not tick off, though they may be done: ${left.join('; ')}` : '';
+};
+
 /**
  * Has the work looked at.
- * @param about { words } what he is about to say, or { asking } what he is about to ask
+ * @param about { words } what he is about to say, with { doubt } what was found before, or { asking } what he is about to ask
  * @returns what is wrong, in a sentence, or '' when all is well or nobody could tell
  */
-async function look(agent, { words = '', asking = '' }, signal) {
+async function look(agent, { words = '', asking = '', doubt = '' }, signal) {
   if (signal?.aborted) return '';
   const ctl = new AbortController(), stop = () => ctl.abort();
   signal?.addEventListener('abort', stop, { once: true });
@@ -158,9 +185,9 @@ async function look(agent, { words = '', asking = '' }, signal) {
     const view = await untilStopped(ctl.signal, () => Promise.all([agent.screen.grab(), wordsInFront(agent, ctl.signal)]));
     if (!view || ctl.signal.aborted) return '';
     const [shot, text] = view, title = agent.input.foregroundTitle();
-    const about = { wish: agent.wish, did: agent.trail.short(1800), made: agent.made, words, asking, lessons: agent.corrections?.(agent.wish) || '', title, text };
+    const about = { wish: agent.wish, did: agent.trail.short(1800), made: agent.made, words, asking, lessons: agent.corrections?.(agent.wish) || '', title, text, facts: [agent.unsaved?.facts(agent), unticked(agent), untraced(agent), agent.quietly?.size && `Pressed as well, with nothing to be seen for it, as is usual for a download: ${[...agent.quietly].slice(-4).map((n) => `press ${n}`).join(', ')}`], doubt };
     const exe = agent.input.listWindows?.().find((w) => w.front)?.exe || '';
-    if (told({ ...about, exe })) {
+    if (!doubt && told({ ...about, exe })) {
       const said = await untilStopped(ctl.signal, () => put(agent, question(about), ctl.signal));
       if (ctl.signal.aborted) return '';
       if (!/^\W*LOOK\b/.test(said)) return verdict(said);
