@@ -328,6 +328,7 @@ function goesOn(line, writing) {
   const [, first, rest] = /^(\S+)\s*([^]*)$/.exec(line), op = first.toLowerCase().replace(/^done[.!:]$/, 'done');
   if (/^(?:say|done|ask|confirm)$/.test(op) && (first === op || first === first.toUpperCase() || spoken(op, rest.trim()))) return false;
   if (!isCommand(first, first)) return true;
+  if (first === 'change' && !line.includes('=>')) return true; // "change the date if you like" in a letter
   if (writing !== 'paste' || !IN_CODE.test(first)) return false;
   if (/^(?:move|drag)$/.test(first) && !/^\s*[([#\d]/.test(rest)) return true; // "move left" in a script
   try {

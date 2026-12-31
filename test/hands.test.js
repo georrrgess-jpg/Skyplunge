@@ -109,3 +109,12 @@ test('times for boxes of their own', () => {
   assert.deepEqual(['14:30', '12 am', '0:15'].map((t) => say(t, true)), ['2,30,PM', '12,00,AM', '12,15,AM']);
   for (const t of ['25:00', '14 pm', 'noon', '9:75']) assert.equal(say(t), null, t);
 });
+
+test('a line of a letter that begins with change is no order', () => {
+  const { LineStream } = require('../src/main/parser');
+  const lines = [], s = new LineStream((l) => lines.push(l));
+  for (const l of ['write Dear Anna,', 'change the date if you like', 'change Tuesday => Friday', 'done ok']) s.push(`${l}\n`);
+  s.end();
+  assert.equal(lines.length, 3);
+  assert.match(lines[0], /change the date if you like/);
+});
