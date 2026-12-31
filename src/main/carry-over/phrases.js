@@ -305,6 +305,7 @@ function understand(text, { fresh = false, waiting = false, ready = false } = {}
 
 /** The answer to "Which list: Guests or Club members?" */
 function choose(text, options = []) {
+  if (String(text ?? '').length > 200) return null; // dictated by mistake, and slow to look through
   const s = tidy(text).toLowerCase().replace(/^(?:(?:the|take|use|i mean|i meant|it's|that's|put it in(?:to)?|in(?:to)?|to|my|no,?|yes,?) )+/i, '').replace(/ (?:one|list|sheet|table|file|please)$/i, '').trim(), n = ['first', 'second', 'third', 'fourth', 'fifth'].indexOf(s), last = s === 'last';
   if (!s || !options.length) return null;
   if (n >= 0 || last) return options[last ? options.length - 1 : n] || null;

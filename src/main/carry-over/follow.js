@@ -252,6 +252,7 @@ const list = (s) => s.split(/\s*,\s*(?:and |or )?|\s+and\s+|\s+or\s+|\s+plus\s+/
 const joined = ([first, ...more]) => (first ? { ...first, ...(more.length && { more }) } : null);
 
 function read(text, card, about = {}) {
+  if (String(text ?? '').length > 400) return null; // before the patterns have to go through it
   const said = clean(text);
   if (!card?.rows?.length || !said || said.length > 260 || ALONE.test(said)) return null;
   const s = said.replace(LEAD, '').replace(TAIL, '').trim(), full = said.replace(TAIL, '');

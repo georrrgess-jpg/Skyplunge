@@ -118,6 +118,15 @@ test('a time as it is said', () => {
   for (const [say, is] of [['ten', '10:00'], ['three', '15:00'], ['half past three', '15:30'], ['quarter to four', '15:45'], ['at eight in the evening', '20:00'], ['08:00', '08:00'], ['seven in the morning', '07:00'], ['noon', '12:00'], ['later', 'later']]) assert.equal(clock(say), is, say);
 });
 
+test('a long hum or a page of text costs no time', () => {
+  for (const u of ['u', 'put the ', ', ', 'the date is ']) for (const n of [90, 260, 4000]) {
+    const say = u.repeat(Math.ceil(n / u.length)).slice(0, n), all = () => { understand(say, { fresh: true, waiting: true, ready: true }); read(say, card, NEAR); choose(say, [{ id: 1, name: 'Guests' }]); };
+    all();
+    const times = [1, 2, 3].map(() => { const at = process.hrtime.bigint(); all(); return Number(process.hrtime.bigint() - at) / 1e6; });
+    assert.ok(Math.min(...times) < 150, `${u}×${n}: ${Math.min(...times).toFixed(1)} ms`);
+  }
+});
+
 // --- what he says -------------------------------------------------------------------------------------------------------------------
 test('every outcome has its sentence; “done” only after reading back', () => {
   const data = { to: 'Expenses', name: 'March', kind: 'excel', what: 'receipt', rows: 1, of: 1, cells: 7, at: 13, wrong: [], options: [{ name: 'Guests' }, { name: 'Club members' }], count: 3, total: 84, in: 8, there: 1, wait: 3, failed: 1, text: 'It went wrong.', said: 'Changed.' };
