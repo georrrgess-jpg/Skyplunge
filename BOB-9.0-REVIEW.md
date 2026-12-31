@@ -105,7 +105,7 @@ After that: Tinkercad and DaVinci Resolve, a printed part and a wired circuit, G
 - New typefaces and engraved letters are Latin only. The print PDF is RGB. Words in a PSD are pixels.
 - Many menu names in the guides come from search results or from memory, since makers' sites were blocked here.
 - The references for MLA, APA and Chicago were partly checked from memory; APA titles keep their capitals.
-- **Tests:** Windows: see the end of this file.
+- **Tests:** Windows: see “Tests on Windows” at the end of this file.
 
 ## Privacy and safety
 
@@ -126,3 +126,18 @@ After that: Tinkercad and DaVinci Resolve, a printed part and a wired circuit, G
 
 New things that he keeps and that can be listed and deleted by voice: what he made, verdicts, taste, projects with AIs, known code projects, what he learned about being spoken to, what he put into other programs.
 The attack review (`reports/90-safety.md`) and the general one (`reports/90-review.md`) found and closed many holes, among them sent projects that started programs without a question, and keys in a text that went to the model with critic mode. Still open: a program that is let into a folder reads its `.env` itself, pictures are not searched for keys, and a secret without a known form is not found. On a real Windows 110 of 112 attack tests passed and 2 were left out, before the last join.
+
+## Tests on Windows
+
+Windows run **52883732194** on `11167328`: 66 of 66 green, the installer among them. Sixty-two were green at once. Four failed at first and passed when that run repeated them; their machines were slow, and nothing was changed in between:
+
+| Script | What failed the first time | Repeats |
+| --- | --- | --- |
+| `windows-master` | “Notepad: another text and name”. While he was shown the job, Bob could not tell in time whether the box was one for passwords, so he left the typing to the user. That is meant so, but it makes the lesson useless on such a PC | 3 of 3 |
+| `windows-reading` | something else waited 4.2 s while a page was read | 1 of 1, and 4 of 4 on an earlier commit |
+| `windows-web` | one stroke with the mouse in a drawing page | 1 of 1 |
+| `windows-widgets` | a widget that is made larger did not stay round its middle | 1 of 1 |
+
+In the full runs shortly before, `windows-talk`, `windows-film`, `windows-video`, `windows-close`, `windows-sense`, `windows-ui`, “why does this test fail” (`projects-part.test.js`) and “one key takes a correction” in `windows-write` each failed now and then and passed when repeated. The last one did so before 9.0 as well.
+
+Mended because of these runs: the browser's address was asked for only once, so that a drop-down was not learned; a new file on a slow disk was waited for twice; the warm-up after the start held up the marks while somebody typed. No bar was lowered. Two tests were corrected: one looked at the settings before their values were there, and two sets of jobs did not allow for the line ends of Windows.

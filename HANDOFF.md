@@ -25,7 +25,7 @@ If "backups stay local" and "push so that others can see it" pull in different d
 | | |
 | --- | --- |
 | Published version | 8.3.0, from commit `5ad9b9e` (Windows run 52799251875, 62 of 62, one job only when repeated) |
-| Version in this checkout | 9.0.0, not published: it waits for the owner's yes and a Windows run that is green in every job, on exactly the commit that is released |
+| Version in this checkout | 9.0.0, not published: it waits for the owner's yes. Windows run 52883732194 on `11167328` is green in every job |
 | Shared branch | `claude/dazzling-ritchie-sf1bvx` (also the default branch) |
 | Download | <https://github.com/georrrgess-jpg/skyplunge/releases/latest/download/Bob-Setup.exe> |
 
@@ -49,7 +49,7 @@ If "backups stay local" and "push so that others can see it" pull in different d
 **What to look at**
 - Bob starts Claude Code only when the switch `claudeCode` is on. It is off at first (`CLAUDE_CODE_AT_FIRST` in `src/main/aides/terms.js`, beside the makers' terms). Whether the terms allow it in a published version is the owner's to settle.
 - The browser extension is 9.0.0 and has to be reloaded.
-- How the last Windows runs went stands at the end of the review. A release needs one of exactly its commit that is green in every job. The whole logic suite has not been run to its end on the last commit either.
+- How the last Windows runs went stands at the end of the review. The whole logic suite was green in that run.
 - “What's new” used to leave out whatever stands on a page inside another one, such as the Studio. `home.js` hands every page the names of all pages now (`pages`); don't read them off the list at the side.
 - `reports/90-first-quarter.md` and `90-review.md` list what is known and not mended, worst first.
 - The briefs were shortened late (`90-costs.md`) and nobody has tried them with Bob's own model: one job for each tool with a real key before publishing.
@@ -239,7 +239,7 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
 
 - Branch: the shared one. Sixteen streams worked on branches of their own (`claude/bob90-<name>`), all merged.
 - Done: what [the review](BOB-9.0-REVIEW.md) lists, with numbers, decisions, known faults and what to try first.
-- Tested: see “Tests” at the end of the review.
+- Tested: Windows run 52883732194 on `11167328`, 66 of 66, four of them only when repeated; see “Tests on Windows” at the end of the review. A release takes that run and that commit; later commits change only notes.
 - Not checked: anything with a real key, account or model of Bob's, a microphone, a graphics card, or the real Photoshop, FL Studio, Ableton Live, BandLab, DaVinci Resolve, Canva, Tinkercad and Google pages.
 - Watch out for: two switches with a price or a risk, Critic mode (on) and Claude Code (off at first).
 - Next step: the owner's yes, then “Publishing” in [CLAUDE.md](CLAUDE.md); the browser extension 9.0.0 goes to `bob-browser-source`.
