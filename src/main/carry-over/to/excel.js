@@ -146,7 +146,7 @@ module.exports = (ctx) => {
   async function takeOut(t, rows) {
     const it = open.get(t.id), o = office();
     if (!it || !o) throw new Trouble(`“${t.name}” is not open any more.`, 'closed');
-    const back_ = (step) => o.helper.ask({ app: 'excel', do: 'undo', args: { step, redo: false }, doc: it.doc, windows: o.windows('excel').map((w) => Number(w.id)) }, {}).catch((e) => { throw told(e, t.name); });
+    const back_ = (step) => o.helper.ask({ app: 'excel', do: 'undo', args: { step, redo: false }, doc: it.doc, windows: o.windows('excel').map((w) => Number(w.id)) }, {}).then((got) => { if (got?.stays) throw new Trouble(`“${t.name}” has changed in the meantime.`, 'changed'); }, (e) => { throw told(e, t.name); });
     const gone = new Set(rows.filter((r) => r.how !== 'update').map((r) => r.at)), changed = new Set(rows.filter((r) => r.how === 'update').map((r) => r.at));
     for (const x of [...it.last].reverse()) {
       if (x.how === 'update' ? !changed.has(x.at) : !x.step?.rows.some((r) => gone.has(r.n))) continue;

@@ -54,7 +54,8 @@ function way(ctx, s, { redo }) {
     if (!stay) return {};
     // The next "undo" is not to look for those that are out already.
     shrink(ctx, s.to, s.id, s.ids.filter((x) => same.some((id) => id === x.id || (!x.id && id.startsWith(`${x.is}:`)))), s);
-    throw new Error(`${left}. The other ${same.length === 1 ? 'one is' : `${same.length} are`} out again`);
+    const where = s.to === 'calendar' ? 'your calendar' : s.id === 'tasks' ? 'your tasks' : `“${text(s.name)}”`;
+    return { stays: left, note: `${same.length === 1 ? 'the other one is' : `the other ${same.length} are`} out of ${where} again` };
   } };
 }
 /** What he has taken out himself, as it was not right, is no part of the history. @param gone [{ id }] or [{ is }] */

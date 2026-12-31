@@ -95,7 +95,8 @@ class Office {
   way(s, { redo }) {
     const act = async () => {
       try {
-        await this.helper.ask({ app: s.app, do: 'undo', args: { step: s.step, redo }, doc: s.doc || undefined, windows: this.windows(s.app).map((w) => Number(w.id)) });
+        const got = await this.helper.ask({ app: s.app, do: 'undo', args: { step: s.step, redo }, doc: s.doc || undefined, windows: this.windows(s.app).map((w) => Number(w.id)) });
+        if (got?.stays) return { stays: got.stays, note: got.note };
       } catch (e) {
         if (['closed', 'gone'].includes(e.code) || (e.code === 'nothing' && / is open/.test(e.message))) throw new Error(`“${s.title}” is not open any more, so what I did there stays`);
         throw e.code === 'nothing' ? e : new Error(`${PROGRAMS[s.app].name} did not let me: ${e.message}`);

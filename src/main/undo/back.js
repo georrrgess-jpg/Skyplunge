@@ -234,8 +234,15 @@ class Back {
           out.left.push({ step, why: way.why });
           continue;
         }
-        const got = way.skip ? null : await way.act();
-        this.journal.mark(job, step, { ...(got || {}), undone: !redo });
+        const { stays, note, ...got } = (way.skip ? null : await way.act()) || {};
+        if (stays) {
+          // Some of it is back and some was changed since: both are told, and what stays can be tried again.
+          this.journal.mark(job, step, got);
+          out.left.push({ step, why: stays });
+          if (note) out.notes.push(note);
+          continue;
+        }
+        this.journal.mark(job, step, { ...got, undone: !redo });
         if (way.note) out.notes.push(way.note);
         else if (!way.skip) out.does.push(step);
       } catch (e) {
