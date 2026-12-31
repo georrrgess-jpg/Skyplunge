@@ -9,6 +9,7 @@ const { Threads } = require('./threads');
 const { Mouth } = require('./mouth');
 const { apart, mixed, follows, asksOne } = require('./questions');
 const { trouble } = require('./troubles');
+const { theirWords } = require('./wishes');
 const { bare, straight } = require('./amid');
 const { pictured, read, DRAWN } = require('./drawn');
 const { ABOUT_NOW } = require('../chat');
@@ -89,7 +90,7 @@ class Answers {
     let before = null;
     return Promise.all(parts.map((part) => {
       const leans = before && !/[A-Z]\w+ ?[^?]*$/.test(part.slice(1)) && /\b(?:it|its|he|him|his|she|her|they|them|their|there|that|those|these|one|ones)\b/i.test(part);
-      const going = this.scope.run({ group, leans: leans ? { ask: before } : null }, () => this.talk.submit(part, { ...options, direct: null }));
+      const going = this.scope.run({ group, leans: leans ? { ask: before } : null }, () => this.talk.submit(part, { ...options, direct: theirWords(part, text) ? options.direct : null }));
       if (!leans) before = first && part;
       return going;
     })).then(() => undefined);

@@ -557,6 +557,29 @@ class Session extends EventEmitter {
     return halves(text, ways, { known, here, alone: (p) => this.knows(p), taken: () => this.knows(text) });
   }
 
+  /** Several wishes beside a job, when every one of them is done here at once and none can be meant for the job. @returns them, or null */
+  amid(text) {
+    // The sound, the music and a program are nothing that a job could take for its own; "press Enter" is.
+    const own = ({ steps, complete }) => complete && steps.length === 1 && steps.every((s) => (s.kind === 'open' ? s.app : s.kind === 'key' && (s.media || /^volume/.test(s.combo))));
+    const known = (p) => this.inBrief(p) || (own(this.understand(p)) ? p : '');
+    const parts = wishes(text, { known })?.parts;
+    return parts?.every(known) && !parts.some((p) => this.answers.asks(p)) ? parts : null;
+  }
+
+  /** The job goes on and neither waits for them nor hears of them. What came of them is one line. */
+  async sideBySide(parts, options) {
+    const { epoch } = this, batch = { epoch, lines: [] };
+    try {
+      for (const part of parts) {
+        const result = await this.combining.run(batch, () => this.submit(part, { ...options, whole: true }));
+        if (epoch !== this.epoch || !this.active) return interrupted();
+        if (unsuccessful(result)) return result;
+      }
+    } finally {
+      this.tellAll(batch);
+    }
+  }
+
   /** Whether a word is the name of a program or a page as it stands. What only looks like one is a guess. */
   named(name) {
     const [s] = this.understand(`open ${name}`).steps, [has, is] = [s?.app?.name || s?.title || s?.note, name].map((x) => String(x || '').toLowerCase().replace(/[^\p{L}\d]/gu, ''));
@@ -621,11 +644,16 @@ class Session extends EventEmitter {
         }
       }
     } finally {
-      const told = batch.lines;
-      batch.lines = null; // timers inherited from a completed request retain no text
-      const line = (key) => told.map((c) => c[key] ?? c.text).filter(Boolean).map((s) => (/[.!?…]$/.test(s) ? s : `${s}.`)).join(' ');
-      if (told.length && epoch === this.epoch) this.emit('caption', { ...Object.assign({}, ...told), text: line('text'), voice: line('voice'), stock: false });
+      this.tellAll(batch);
     }
+  }
+
+  /** One line about all that was done in one breath. */
+  tellAll(batch) {
+    const told = batch.lines;
+    batch.lines = null; // timers inherited from a completed request retain no text
+    const line = (key) => told.map((c) => c[key] ?? c.text).filter(Boolean).map((s) => (/[.!?…]$/.test(s) ? s : `${s}.`)).join(' ');
+    if (told.length && batch.epoch === this.epoch) this.emit('caption', { ...Object.assign({}, ...told), text: line('text'), voice: line('voice'), stock: false });
   }
 
   wipe() {
@@ -1673,7 +1701,7 @@ class Session extends EventEmitter {
       if (a === 'yes') return this.agent.answer(true);
       // "No, to Anna" is more than a no.
       if (a === 'no') return /^\W*(?:no+|nope|nah|wait|not|don['’]?t)\b\W+(?:\S+\s+)*\S/i.test(text) && ['fix', 'add', 'swap'].includes(this.during.sort(text).kind) && this.agent.running ? void this.agent.send(text, { how: 'fix', strong: true }) : this.agent.answer(false);
-      const each = !guarded && !by && this.answers.several(text, { spoken, during, turn });
+      const each = !guarded && !by && this.answers.several(text, { spoken, during, turn, direct: source });
       if (each) return each;
       const timed = !guarded && !by && this.jobs.timed?.(text); // how long, how far: known here, and no answer to the question
       if (timed) return this.say(text, timed, { aside: true });
@@ -1741,8 +1769,10 @@ class Session extends EventEmitter {
     // correction, suggestion or queued instruction cannot name a live menu.
     const menu = this.uia && !whole && !this.early.length && !this.agent.running && !this.asked && text === original &&
       (source === 'typed' || source === 'spoken') && menuRoute(text, this.input);
-    const each = !guarded && !by && !this.early.length && this.answers.beside() && this.answers.several(text, { spoken, during, turn });
+    const each = !guarded && !by && !this.early.length && this.answers.beside() && this.answers.several(text, { spoken, during, turn, direct: source });
     if (each) return each;
+    const amid = !guarded && !by && !whole && !this.early.length && this.agent.running && this.amid(text);
+    if (amid) return this.sideBySide(amid, { spoken, during, turn, direct: source });
     let deep = false, also = ''; // deep: it takes the model, whatever a part of it sounds like; also: what may be a second wish
     if (!menu && !whole && !this.early.length) {
       const read = this.reading(text);
