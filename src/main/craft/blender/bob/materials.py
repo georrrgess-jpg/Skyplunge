@@ -347,8 +347,16 @@ def names():
   return sorted(R)
 
 
+# What others call it. A name is no reason to lose a whole answer.
+LIKE = {'stainless': 'stainless steel', 'inox': 'stainless steel', 'metal': 'steel', 'rope': '#b89a67', 'hemp': '#b89a67', 'jute': '#b89a67', 'twine': '#b89a67', 'string': '#d9cdb2', 'wicker': '#b48a55', 'straw': '#d8bc72', 'thatch': '#b99b58',
+        'shingles': 'slate', 'shingle': 'slate', 'wood': 'oak', 'dark wood': 'walnut', 'light wood': 'birch', 'cardboard': '#b78d5f', 'rose': '#d9707f', 'crimson': '#a81c30', 'scarlet': '#d1281f', 'burgundy': '#6b1c2b', 'khaki': '#b3a36f', 'amber': '#e39a24',
+        'cloth': 'cotton', 'fabric': 'linen', 'canvas': 'linen', 'felt': 'wool', 'foam': 'matte plastic', 'enamel': 'glossy plastic', 'lacquer': 'glossy plastic', 'porcelain': 'ceramic', 'cement': 'concrete', 'dirt': 'soil', 'mirror': 'chrome'}
+GUESSED = []
+
+
 def recipe(kind, coloured=False):
   key = str(kind).strip().lower().replace('_', ' ').replace('-', ' ')
+  key = key if key in R else LIKE.get(key, key)
   if key in R:
     return key, R[key], None
   # "red car paint", "dark oak": the words in front are a colour or are left out
@@ -368,8 +376,13 @@ def recipe(kind, coloured=False):
   if coloured:
     return 'matte plastic', {**R['matte plastic'], 'rough': 0.5}, None
   import difflib
-  near = difflib.get_close_matches(key, R, 3, 0.5)
-  raise ValueError(f'there is no material “{kind}”{"; near to it: " + ", ".join(near) if near else ""}. A colour such as "#cc8844" works too')
+  near = difflib.get_close_matches(key, R, 1, 0.8)
+  if near:
+    return near[0], R[near[0]], None
+  told = f'There is no material “{kind}”, so it is plain grey: write a name of the list or a colour such as "#cc8844"'
+  if told not in GUESSED:
+    GUESSED.append(told)
+  return 'matte plastic', {**R['matte plastic'], 'rough': 0.5}, '#9a958c'
 
 
 def make(kind='plastic', color=None, rough=None, metal=None, bump=None, glow=None, scale=1.0, clear=None, coat=None, name=None, color2=None):
