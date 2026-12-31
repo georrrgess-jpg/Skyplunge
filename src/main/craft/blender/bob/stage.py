@@ -68,6 +68,13 @@ def interior(mood='day'):
 VIEWS = {'front': (0, 6), 'three quarter': (35, 16), 'left': (-90, 8), 'side': (90, 8), 'right': (90, 8), 'back': (180, 10), 'top': (0, 88), 'low': (30, 3), 'hero': (28, 9), 'iso': (45, 33), 'high': (35, 38), 'portrait': (24, 6)}
 
 
+def _things(x):
+  """Only the objects in it: a place, as other kits take one to look at, is left out, for the framing finds the middle by itself."""
+  if isinstance(x, bpy.types.Object):
+    return [x]
+  return [o for t in x for o in _things(t)] if isinstance(x, (list, tuple, set)) else []
+
+
 def camera(view='three quarter', lens=None, fill=0.82, focus=None, blur=0.0, turn=0, up=0, follow=None):
   """Where it is seen from. The distance is worked out so that all of it is in the picture. view: front, three quarter, side, back, top,
   low, hero, iso, high, portrait, or (degrees around from the front, degrees up). fill: how much of the picture it takes.
@@ -76,7 +83,7 @@ def camera(view='three quarter', lens=None, fill=0.82, focus=None, blur=0.0, tur
   if isinstance(view, str) and view.lower().replace('-', ' ').replace('_', ' ') not in VIEWS:
     raise ValueError(f'view is one of {", ".join(VIEWS)}, or two angles')
   a = VIEWS[view.lower().replace('-', ' ').replace('_', ' ')] if isinstance(view, str) else tuple(view)
-  NOTE['camera'] = dict(angle=(a[0] + turn, a[1] + up), lens=lens or (110 if view == 'iso' else 65), fill=clamp(fill, 0.2, 0.97), focus=[o for o in base.flat(focus) if hasattr(o, 'name')] or None, plain=view == 'three quarter' and not turn, blur=blur, follow=base.flat(follow)[0].name if follow else None)
+  NOTE['camera'] = dict(angle=(a[0] + turn, a[1] + up), lens=lens or (110 if view == 'iso' else 65), fill=clamp(fill, 0.2, 0.97), focus=_things(focus) or None, plain=view == 'three quarter' and not turn, blur=blur, follow=base.flat(follow)[0].name if follow else None)
 
 
 def turntable(seconds=6):
