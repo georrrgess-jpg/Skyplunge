@@ -32,11 +32,13 @@ const { apart, lift } = require('../crew/outcome');
 const { tame } = require('../outside');
 
 const SIDE = 3, ALL = 8; // so many jobs of goals at once, and so many of all kinds
-const ROOM = 1.5, DEAR = 3; // times its price: what is kept free for a step, and where one is stopped that would break the limit
+const WORST = 3; // times its price: what a step may come to; two run side by side only while both could, within the limit
+const ROOM = 1.5; // times its price: what is kept free for a step; one that has cost more is the first to go when the limit is reached
 const TRIES = 2, EPS = 1e-9;
 const TIMES = {
   first: 3000, // after his start, until the file is opened
   minute: 60e3,
+  close: 20, // a job whose last answer has come in is over so soon
   settle: 250, // after something has changed in the line of jobs
   bill: 10e3, // a request that was stopped may send its bill a little later
   again: [60e3, 5 * 60e3, 15 * 60e3], // without a line, or when nothing would begin
@@ -44,7 +46,7 @@ const TIMES = {
   think: 3 * 3600e3, // so long they have had the options before one is taken for them on the last day
   hour: 3600e3, // and so long when even that is over
 };
-const STOPPED = 'You stopped it', PRESS = 'press';
+const STOPPED = 'You stopped it', PRESS = 'press', DEARER = 'it would have cost more than you allowed';
 const ONLY = 'You only prepare. Never book, buy, order, send or sign in; if it needs that, say what they have to do.';
 // The line, the account or a busy service: nothing that a step is to blame for, so it counts as no try.
 const CODES = new Set(['network', 'rate', 'busy', 'auth', 'quota', 'permission', 'region']), AWAY = /\bOpenAI\b.*\b(?:reach|connection|busy|responding|too long)\b|\b(?:reach|connection to) OpenAI\b|\binternet didn[’']t come back\b/i;
@@ -85,7 +87,7 @@ function runner(ctx, { store, chores = null, ask = null, now = Date.now, times =
   const live = new Map(); // `goal step` → what runs for it: { id, step, job, price, tries, billed, ctl }
   const tried = new Map(); // `goal step` → the result of a first try that was not enough
   const pressed = new Set(), asking = new Map(), unable = new Map(), places = new Map(); // places: goal → where its event lies now
-  let closed = false, still = false, ticking = false, again = false, clock = null, due = null, day = '', daily = false, assuming = false, offTill = 0, outs = 0, knocking = false, waking = null;
+  let closed = false, still = false, ticking = false, again = false, clock = null, due = null, day = '', daily = false, assuming = false, offTill = 0, outs = 0, knocking = false, waking = null, closing = null;
   const key = (id, step) => `${id} ${step}`, exists = (f) => measure({ make: 'file' }, { files: [f], line: 'x' }, {}).ok === true;
   const says = ask || ((instructions, payload, { signal, max, paid }) => require('../daily/common').ask(ctx, instructions, payload, signal, max, paid));
   const going = () => (store.goals || []).filter((g) => g.state === 'on');
@@ -99,6 +101,11 @@ function runner(ctx, { store, chores = null, ask = null, now = Date.now, times =
   }
   const holds = (goal, but = '') => goal.steps.reduce((n, s) => n + (s.state === 'going' && s.id !== but ? s.hold : 0), 0);
   const fits = (goal, usd) => goal.spent + holds(goal) + usd <= goal.limit + EPS;
+  /** Steps that have cost twice what was reckoned say what the next ones will. */
+  function reckon(goal, step) {
+    const past = goal.steps.filter((s) => s.who === 'bob' && s.usd > 0 && over(s)), was = past.reduce((n, s) => n + price(s, guess), 0);
+    return price(step, guess) * Math.max(1, was ? past.reduce((n, s) => n + s.usd, 0) / was : 1);
+  }
   function pay(id, step, usd) {
     const s = stepOf(store.get(id), step);
     if (usd > 0) store.mark(id, step, s ? { usd: s.usd + usd } : {}, { spent: usd });
@@ -143,8 +150,8 @@ function runner(ctx, { store, chores = null, ask = null, now = Date.now, times =
   function start(id, stepId) {
     const goal = store.get(id), step = stepOf(goal, stepId), k = key(id, stepId), made = !!step && step.make !== 'text' && !!step.make;
     if (!step || live.has(k) || !room(made)) return false;
-    const usd = price(step, guess), hold = usd * ROOM;
-    if (!fits(goal, hold)) return false;
+    const usd = reckon(goal, step), hold = usd * ROOM, beside = lanes(id).reduce((n, r) => n + Math.max(0, r.price * WORST - r.billed), 0);
+    if (!fits(goal, hold) || (beside && goal.spent + beside + usd * WORST > goal.limit + EPS)) return false;
     if (made) {
       const craft = ctx.parts.craft?.craft, tool = craft?.tools.get(step.make);
       // Without the tool another part would take it for a job with the mouse.
@@ -154,13 +161,13 @@ function runner(ctx, { store, chores = null, ask = null, now = Date.now, times =
     }
     const lack = step.tries ? step.why : '', project = made && step.out?.project && ctx.parts.craft.get?.(step.out.project) ? step.out.project : '';
     if (!store.mark(id, stepId, { state: 'going', hold, why: '', redo: false })) return false; // first of all: what is paid from now on is never forgotten
-    const run = { id, step: stepId, job: null, price: usd, tries: step.tries + 1, billed: 0, ctl: new AbortController() }, kind = made ? `craft:${step.make}` : 'think';
+    const run = { id, step: stepId, job: null, price: usd, tries: step.tries + 1, billed: 0, seen: 0, jump: 0, ctl: new AbortController() }, kind = made ? `craft:${step.make}` : 'think';
     live.set(k, run);
     try {
       jobs.submission.exit(() => jobs.bundle([kind], () => {
         const job = ctx.parts.crew.start({ kind, title: fill(step.title, goal), text: fill(step.what || step.title, goal) }, { after: finished(goal, step, exists), carry: carried(goal, step, lack), context: goal.title, ...(project && { project }) });
         run.job = job;
-        Object.assign(job, { goal: { id, step: stepId, pressed: pressed.has(k) }, awaited: true, cleared: true, searchLimit: 4, sooner: -1, by: null });
+        Object.assign(job, { goal: { id, step: stepId, pressed: pressed.has(k) }, awaited: true, cleared: true, searchLimit: 4, sooner: -1, by: null, enough: () => enough(run) });
         if (job.spent) job.spent.by = null;
         if (!['think', 'craft'].includes(job.kind)) throw new Error('It needs your hands');
       }));
@@ -194,7 +201,7 @@ function runner(ctx, { store, chores = null, ask = null, now = Date.now, times =
     if (!step) return leave(run);
     const k = key(run.id, run.step);
     if (!job) {
-      if (run.dear) return run.dear.out ? finish(run, 'part', run.dear.out, 'it got too dear before it was finished') : leave(run, { ...rested(step), state: 'failed', redo: false, why: 'it would have cost more than you allowed' });
+      if (run.dear) return run.dear.out ? finish(run, 'part', run.dear.out, 'it got too dear before it was finished') : leave(run, { ...rested(step), state: 'failed', redo: false, why: DEARER });
       // When Bob rests, nobody has stopped it. Everything else was a Stop, for all or for this one in the Workshop.
       return leave(run, talk.active ? { ...rested(step), state: 'held', redo: false, why: STOPPED } : rested(step));
     }
@@ -203,6 +210,7 @@ function runner(ctx, { store, chores = null, ask = null, now = Date.now, times =
     if (job.unanswered) return leave(run, { ...rested(step), state: 'held', redo: false, why: PRESS });
     if (job.refused) return leave(run, { ...rested(step), state: 'held', redo: false, why: 'You said no to it' });
     if (job.ended === 'failed' && elsewhere(job)) return away(), leave(run, { ...rested(step), why: step.why });
+    if (job.ended === 'failed' && run.full) return leave(run, { ...rested(step), state: 'failed', redo: false, why: DEARER });
     if (job.ended === 'failed' && (SPENT.test(problem) || (!job.at && agent.spent >= agent.limit))) return leave(run, rested(step));
     outs = 0;
     const out = job.ended === 'failed' ? null : outOf(job);
@@ -237,15 +245,38 @@ function runner(ctx, { store, chores = null, ask = null, now = Date.now, times =
     soon();
   }
 
-  /** Those that have got much dearer than they should, once that would break the limit of the goal. */
-  function watch() {
-    for (const run of live.values()) {
-      const goal = store.get(run.id), usd = run.job?.spent?.usd || 0;
-      if (!goal || run.dear || !run.job || run.job.ended || usd < run.price * DEAR || goal.spent + (usd - run.billed) + holds(goal, run.step) <= goal.limit) continue;
-      const ripe = run.job.kind === 'think' ? jobs.ripe(run.job) : null;
-      run.dear = { out: ripe && outOf({ kind: 'think', line: line(ripe.spoken, 300), result: ripe.whole, sources: run.job.sources }) };
-      jobs.drop(run.job.id);
+  const lanes = (id) => [...live.values()].filter((r) => r.id === id && r.job && !r.job.ended && !r.dear);
+  /** What a goal has cost up to this moment, with what its jobs have not handed in yet; and the largest single request of each. */
+  function sofar(id) {
+    for (const r of lanes(id)) {
+      const usd = r.job.spent?.usd || 0;
+      if (usd > r.seen) r.jump = Math.max(r.jump, usd - r.seen), r.seen = usd;
     }
+    return (store.get(id)?.spent || 0) + lanes(id).reduce((n, r) => n + r.seen - r.billed, 0);
+  }
+  /** Asked before each request of a job: whether one more as large as its largest, beside what the others have on the way, would break the limit. */
+  function enough(run) {
+    const goal = store.get(run.id);
+    if (!goal || !live.has(key(run.id, run.step))) return false;
+    const total = sofar(run.id), others = lanes(run.id).filter((r) => r !== run).reduce((n, r) => n + Math.max(r.jump, r.price - r.seen, 0), 0);
+    return (run.full = run.seen > 0 && total + others + run.jump > goal.limit + EPS);
+  }
+  /** Those that have got dearer than they should, once the limit of the goal is reached or their next request would break it. */
+  function watch(settled = false) {
+    let late = false;
+    for (const id of new Set([...live.values()].map((r) => r.id))) {
+      const goal = store.get(id), total = sofar(id);
+      if (!goal) continue;
+      for (const run of lanes(id)) {
+        if (run.seen <= run.price * ROOM || total + (run.job.kind === 'think' ? 0 : run.jump) <= goal.limit + EPS) continue;
+        if (!settled) { late = true; continue; }
+        const ripe = run.job.kind === 'think' ? jobs.ripe(run.job) : null;
+        run.dear = { out: ripe && outOf({ kind: 'think', line: line(ripe.spoken, 300), result: ripe.whole, sources: run.job.sources }) };
+        jobs.drop(run.job.id);
+      }
+    }
+    // What has just come in may have been the last of it: paid for and thrown away would be the worst of both.
+    if (late && !closing) (closing = setTimeout(() => { closing = null; if (!closed) watch(true); }, T.close)).unref?.();
   }
 
   function halt(id, steps) {
@@ -443,9 +474,9 @@ function runner(ctx, { store, chores = null, ask = null, now = Date.now, times =
     const goal = store.get(id);
     if (goal?.state !== 'on') return null;
     const kept = (usd) => goal.spent + usd * ROOM > goal.limit + EPS;
-    const next = ready(goal, today(now())).some((s) => !live.has(key(id, s.id)) && kept(price(s, guess))) || goal.steps.some((s) => open(goal, s) && !s.options.length && !s.tries && kept(0.003));
+    const next = ready(goal, today(now())).some((s) => !live.has(key(id, s.id)) && kept(reckon(goal, s))) || goal.steps.some((s) => open(goal, s) && !s.options.length && !s.tries && kept(0.003));
     if (!next) return null;
-    const rest = goal.steps.filter((s) => s.who === 'bob' && (s.state === 'open' || (s.state === 'stale' && s.redo))), usd = goal.steps.filter((s) => rest.includes(s) || s.who === 'decide').reduce((n, s) => n + price(s, guess), 0);
+    const rest = goal.steps.filter((s) => s.who === 'bob' && (s.state === 'open' || (s.state === 'stale' && s.redo))), usd = goal.steps.filter((s) => rest.includes(s) || s.who === 'decide').reduce((n, s) => n + reckon(goal, s), 0);
     return { usd: Math.round(usd * 1e4) / 1e4, steps: Math.max(1, rest.length) };
   }
 

@@ -1427,7 +1427,7 @@ class Jobs {
     for (;;) {
       await this.hold(job, signal);
       if (signal.aborted) throw new Error('stopped');
-      if (agent.spent >= agent.limit) {
+      if (agent.spent >= agent.limit || job.enough?.()) { // enough: a goal has a limit of its own, see goals/run.js
         if (good) return keep();
         throw new Error('there was not enough left of the limit for it');
       }

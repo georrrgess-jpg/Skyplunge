@@ -11,6 +11,7 @@
 //       calendar(goal, stepIds)   without stepIds all of their open steps that have a day
 //       pull()           ticks that were made on the list, taken over; it does so by itself while Bob runs
 const { over, free } = require('./store');
+const { settledBy } = require('./change');
 const { fill } = require('./plan');
 const { add, today, between } = require('./when');
 
@@ -32,6 +33,7 @@ module.exports = function chores(ctx, { store, changed = () => {}, now = Date.no
     const tasks = list();
     listen(tasks);
     if (!tasks || busy || !store.goals) return;
+    const first = !looked;
     looked = true;
     for (const g of store.goals) {
       if (!['on', 'paused', 'done'].includes(g.state)) continue;
@@ -39,7 +41,10 @@ module.exports = function chores(ctx, { store, changed = () => {}, now = Date.no
       for (const s of g.steps) {
         const t = s.task && s.who === 'you' ? tasks.get(s.task) : null;
         if (!t || s.state === 'skipped' || !!t.done === (s.state === 'done')) continue;
+        // The page was ticked, and Bob ended before the list could follow: what the page has is the newer one.
+        if (first && !t.done && s.at > (t.changed || t.at || 0) && t.goal) { busy = true; try { tasks.tick(t.id, true); } finally { busy = false; } continue; }
         store.mark(g.id, s.id, t.done ? { state: 'done', at: t.done, look: '', why: '', tries: 0, redo: false } : { state: 'open', look: '', why: '' });
+        if (t.done) for (const id of settledBy(store.get(g.id), s.id).skip) store.mark(g.id, id, { state: 'skipped', at: t.done });
         news = true;
       }
       if (news) changed(g.id);
@@ -58,7 +63,8 @@ module.exports = function chores(ctx, { store, changed = () => {}, now = Date.no
     if (!tasks || busy || !goal) return goal;
     if (!looked) quietly('tasks', pull); // what was ticked before this goal was looked at for the first time counts
     goal = store.get(goal.id) || goal;
-    if (goal.private || goal.state === 'draft') return goal; // the list is a file that anybody on this PC can read
+    if (goal.private) return goal; // the list is a file that anybody on this PC can read
+    if (goal.state === 'draft') return early(goal, tasks);
     busy = true;
     try {
       const here = today(now()), items = events(), back = [];
@@ -103,6 +109,20 @@ module.exports = function chores(ctx, { store, changed = () => {}, now = Date.no
     } finally {
       busy = false;
       listen(tasks);
+    }
+    return store.get(goal.id) || goal;
+  }
+  /** The beginning was undone: what it had put on the list goes, and comes back with the next one. */
+  function early(goal, tasks) {
+    const mine = tasks.items.filter((t) => t.goal === goal.id && !t.done);
+    if (!mine.length) return goal;
+    busy = true;
+    try {
+      for (const t of mine) took.add(t.id);
+      tasks.remove(...mine.map((t) => t.id));
+      for (const s of goal.steps) if (mine.some((t) => t.id === s.task)) store.mark(goal.id, s.id, { task: '' });
+    } finally {
+      busy = false;
     }
     return store.get(goal.id) || goal;
   }

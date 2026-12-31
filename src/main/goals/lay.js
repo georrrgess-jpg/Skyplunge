@@ -1,21 +1,22 @@
 'use strict';
 // Lays the steps of a goal out over the days: backwards from the due day, so that it is known by when each has to be done, and
-// then forwards, the user's own to the first day on which there is room for them. Pure: the busy times are given, and the same
+// then forwards. What others wait for goes to the first day on which there is room; what nothing hangs on is spread over the time
+// that there is, and packing is for the last days: nobody packs in February for a trip in July. Pure: the busy times are given, and the same
 // input gives the same days.
 //
 //   lay(goal, { rows, partial, hours, load, now }) → { days, last, tight, late, cut, fits, partial }
 //       rows: [{ start, end }] busy times; hours: { start: 9, end: 17 }; load: { '2027-02-20': minutes } the user's steps of other goals
 //       days: { s1: '2027-02-23' } of every step that is not over; last: { s1: day | null } by when it must be done
 //       tight: it has to be just then, or it stands where there is hardly room; late: it cannot be done in time, or their day for it is over
-//       cut: the fewest steps with nothing behind them whose loss would heal it; fits: whether all can be done in time
+//       cut: the fewest steps that are only nice to have (`extra`) whose loss would heal it, never the hotel or the passport; fits: whether all can be done in time
 //   place(goal, lie) → { goal, lay }     the same goal with these days
 //   lasts(goal) → { s1: day | null }     only the way backwards: without a calendar, null without a due day. A decision whose
 //                                        last day is today is the one that has to be taken now (its `day` is only when it would be good)
 //   strain(goal, now) → { late: Set, tight: Set }   of a goal that has its days, for the page
 //   loadOf(goals, but) → { day: minutes }           the user's open steps of the goals that go on, for `load`
 //
-// A day that still holds is kept, so that a change moves only what it has to. A step of the user's whose day has gone by keeps
-// it for two days, to be shown as late, while what follows moves; after that it gets a new one, if there is still time.
+// A day that still holds is kept, so that a change moves only what it has to. A step of the user's whose day has gone by is late
+// only when time presses: then it keeps its day for two days, to be seen, while what follows moves. With weeks to go it moves on.
 const { openings } = require('../calendar/planner');
 const { number, keyed, today: dayAt } = require('./when');
 const { over } = require('./store');
@@ -23,6 +24,9 @@ const { over } = require('./store');
 const A_DAY = 60; // minutes of theirs, over all goals
 const MOST = 2; // steps of theirs on one day
 const GRACE = 2; // days that a missed step is left standing
+const PRESSING = 7; // days before its last one from which on a missed step is late
+const LONG = 14, SPREAD = 0.6; // from so many days on the steps are spread, over so much of the time, so that room is left at the end
+const FEW = 3, WINDOW = 2; // what has to be done so many days before at the latest belongs to the end, and not weeks ahead
 const THINK = 3; // days that they have for a decision, where there is time
 const AHEAD = 120; // days that are looked at when there is no due day
 const FREE = 21 * 60, EVENING = [9 * 60, FREE]; // a day off is longer than one of work
@@ -103,12 +107,13 @@ function pass(steps, goal, { gap, load, today }, hurry = false) {
       take(day, s, -1);
       // A calendar that has filled up moves it, but not an evening on which today's opening is over.
       if (s.fixed || (day >= from && day <= end && !hurry && (day === today || room(day, s, 2)))) return day;
-    } else if (day !== null && (s.fixed || day >= today - GRACE || end < today)) return day; // missed, and to be seen
+    } else if (day !== null && (s.fixed || (end - today < PRESSING && (day >= today - GRACE || end < today)))) return day; // missed, and to be seen
     const hard = Number.isFinite(end) ? end : from + AHEAD;
     // The last day before the event is left free, unless the step belongs there or there is no other.
     const soft = due !== null && s.latest === null && (s.earliest === null || s.earliest > 1) && due - 2 >= from ? Math.min(hard, due - 2) : hard;
-    if (!hurry) for (const to of new Set([soft, hard])) {
-      const found = look(s, from, to, 0) ?? weekendFor(s, from, to) ?? look(s, from, to, 1);
+    const start = good(s, from, hard);
+    if (!hurry) for (const [on, to] of start > from ? [[start, soft], [start, hard], [from, soft], [from, hard]] : [[from, soft], [from, hard]]) {
+      const found = look(s, on, to, 0) ?? weekendFor(s, on, to) ?? look(s, on, to, 1);
       if (found !== null) return found;
     }
     for (const level of [2, 3]) {
@@ -119,6 +124,14 @@ function pass(steps, goal, { gap, load, today }, hurry = false) {
   }
 
   const lastOf = (s) => last.get(s.id);
+  const awaited = new Set(open.flatMap((s) => s.needs)), calm = open.filter((s) => theirs(s) && !awaited.has(s.id) && !s.needs.some((n) => by.has(n)) && !(s.latest !== null && s.latest <= FEW)).sort((a, b) => lastOf(a) - lastOf(b));
+  /** From when on it is good to do it; before that only when there is no other day. */
+  function good(s, from, end) {
+    if (!Number.isFinite(end) || awaited.has(s.id) || s.earliest !== null) return from;
+    if (s.latest !== null && s.latest <= FEW) return Math.max(from, end - WINDOW);
+    const n = calm.indexOf(s);
+    return n < 0 || end - from <= LONG ? from : from + Math.floor((end - from) * SPREAD * n / calm.length);
+  }
   while (waiting.size) {
     let s = null;
     for (const x of waiting.values()) if (!x.needs.some((n) => waiting.has(n)) && (!s || lastOf(x) < lastOf(s))) s = x;
@@ -135,7 +148,7 @@ function pass(steps, goal, { gap, load, today }, hurry = false) {
     at.set(s.id, day);
     if (theirs(s) && day >= today) take(day, s);
     if (day > end || end < today) { late.add(s.id); fits = false; }
-    else if (theirs(s) && day < today) late.add(s.id);
+    else if (theirs(s) && day < today && (s.fixed || end - today < PRESSING)) late.add(s.id);
     if (day < from && day >= today) tight.add(s.id); // put before what it builds on
     if (theirs(s) && day === end && day - today <= 1) tight.add(s.id);
   }
@@ -152,7 +165,7 @@ function lay(goal, { rows = [], partial = false, hours, load = {}, now }) {
 
 /** The fewest leaves without which the rest is in time: one, else two, as a third is no small change any more. */
 function spare(goal, { late }, deps) {
-  const needed = new Set(goal.steps.filter((s) => !over(s)).flatMap((s) => s.needs)), leaves = goal.steps.filter((s) => !over(s) && !needed.has(s.id) && s.state !== 'going');
+  const needed = new Set(goal.steps.filter((s) => !over(s)).flatMap((s) => s.needs)), leaves = goal.steps.filter((s) => s.extra && !over(s) && !needed.has(s.id) && s.state !== 'going');
   // What is late itself first, then what takes most of their time.
   leaves.sort((a, b) => late.has(b.id) - late.has(a.id) || (b.who === 'you') - (a.who === 'you') || b.minutes - a.minutes);
   const heals = (ids) => through(goal.steps.filter((s) => !ids.includes(s.id)), goal, deps).fits;
@@ -170,7 +183,7 @@ function strain(goal, now) {
   const today = number(dayAt(now)), open = goal.steps.filter((s) => !over(s)), last = backwards(goal, open), late = new Set(), tight = new Set();
   for (const s of open) {
     const day = s.day ? number(s.day) : null, end = last.get(s.id);
-    if (end < today || (day !== null && (day > end || (s.who === 'you' && day < today)))) late.add(s.id);
+    if (end < today || (day !== null && (day > end || (s.who === 'you' && day < today && (s.fixed || end - today < PRESSING))))) late.add(s.id);
     else if (s.who === 'you' && day === end && day - today <= 1) tight.add(s.id);
   }
   return { late, tight };

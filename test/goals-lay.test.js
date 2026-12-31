@@ -17,7 +17,7 @@ function drawn(rnd, { most = 24, fixed = true } = {}) {
   const pick = (list) => list[Math.floor(rnd() * list.length)], n = 1 + Math.floor(rnd() * most), days = Math.floor(rnd() ** 2 * 300);
   const steps = Array.from({ length: n }, (_, i) => {
     const who = pick(['bob', 'bob', 'you', 'you', 'decide']), latest = rnd() < 0.2 ? Math.floor(rnd() * 20) : null;
-    return step(`s${i + 1}`, `Step ${i + 1}`, who, { minutes: pick([5, 15, 30, 45, 60, 120, 300]), latest, earliest: rnd() < 0.1 ? (latest || 0) + Math.floor(rnd() * 5) : null, state: pick(['open', 'open', 'open', 'open', 'open', 'done', 'going', 'skipped', 'part']),
+    return step(`s${i + 1}`, `Step ${i + 1}`, who, { extra: i % 2 === 1, minutes: pick([5, 15, 30, 45, 60, 120, 300]), latest, earliest: rnd() < 0.1 ? (latest || 0) + Math.floor(rnd() * 5) : null, state: pick(['open', 'open', 'open', 'open', 'open', 'done', 'going', 'skipped', 'part']),
       needs: [...new Set(Array.from({ length: Math.floor(rnd() * 3) }, () => `s${1 + Math.floor(rnd() * i)}`))].filter((x) => i && x !== `s${i + 1}`), ...(fixed && who === 'you' && rnd() < 0.08 && { fixed: true, day: add(TODAY, Math.floor(rnd() * (days + 1))) }) });
   });
   const rows = Array.from({ length: Math.floor(rnd() * 40) }, () => { const start = at(add(TODAY, Math.floor(rnd() * (days + 3))), 7 + Math.floor(rnd() * 12)); return { start, end: start + pick([30, 60, 240, 600]) * 60e3 }; });
@@ -85,9 +85,9 @@ test('24 steps over a year with a full calendar are laid in no time', () => {
   assert.ok(ms < 20, `${ms} ms`);
 });
 
-test('one a day on working days, the day before left free, and an evening’s work on a weekend', () => {
+test('one a day on working days, spread over the weeks that there are, and an evening’s work on a weekend', () => {
   const you = (id, more) => step(id, id, 'you', more), { days } = lay(goal('2027-03-09', [you('s1'), you('s2'), you('s3'), you('s4', { minutes: 600 })]), { now: NOW });
-  assert.deepEqual(days, { s1: '2027-02-18', s2: '2027-02-19', s3: '2027-02-22', s4: '2027-02-20' });
+  assert.deepEqual(days, { s1: '2027-02-18', s2: '2027-02-22', s3: '2027-02-23', s4: '2027-02-27' });
   assert.equal(lay(goal('2027-03-09', [you('s1', { minutes: 300 })]), { now: NOW, rows: Array.from({ length: 30 }, (_, i) => ({ start: at(add(TODAY, i), 11), end: at(add(TODAY, i), 15) })) }).days.s1, '2027-02-20', 'Saturday, as no working day has five hours');
   assert.deepEqual(lay(goal('2027-02-20', [you('s1'), you('s2')]), { now: NOW }).days, { s1: TODAY, s2: TODAY }, 'two small ones on one day rather than one on the last');
   assert.equal(lay(goal('2027-02-20', [you('s1', { minutes: 60 }), you('s2')]), { now: NOW }).days.s2, '2027-02-19', 'the day before when there is no other');
@@ -112,22 +112,37 @@ test('clock change, leap day, tomorrow, past and none', () => {
 test('what is tight, what is late, and what to leave out', () => {
   const party = goal('2027-02-20', [step('s1', 'Order the cake', 'you', { latest: 1 }), step('s2', 'Shop', 'you'), step('s3', 'Find games', 'bob')]), got = lay(party, { now: NOW });
   assert.ok(got.fits);
-  const short = lay(goal('2027-02-19', ['s1', 's2', 's3', 's4', 's5'].map((id) => step(id, id, 'you', { minutes: 10 }))), { now: NOW });
-  assert.deepEqual([short.fits, short.late.length, short.cut.length], [false, 1, 1]);
+  const short = lay(goal('2027-02-19', ['s1', 's2', 's3', 's4', 's5'].map((id) => step(id, id, 'you', { minutes: 10, extra: id === 's2' }))), { now: NOW });
+  assert.deepEqual([short.fits, short.late.length, short.cut], [false, 1, ['s2']]);
+  assert.deepEqual(lay(goal('2027-02-19', ['s1', 's2', 's3', 's4', 's5'].map((id) => step(id, id, 'you', { minutes: 10 }))), { now: NOW }).cut, [], 'what is needed is never what he would leave out');
   assert.deepEqual(lay(goal('2027-02-20', [step('s1', 'Order the cake', 'you', { latest: 2 })]), { now: NOW }).tight, ['s1']);
 });
 
-test('a day that holds is kept, a missed one stands for two days and then moves on', () => {
-  const plan = place(goal('2027-03-20', [step('s1', 'a', 'you'), step('s2', 'b', 'you', { needs: ['s1'] }), step('s3', 'c', 'decide'), step('s4', 'd', 'you', { needs: ['s3'] })]), { now: NOW }).goal, later = (n) => +new Date(2027, 1, 18 + n, 9);
+test('what belongs to the end is for the end, and what others wait for comes early', () => {
+  const trip = goal('2027-07-10', [step('s1', 'Pack', 'you', { latest: 1 }), step('s2', 'Check your passport', 'you'), step('s3', 'Ask for days off', 'you'), step('s4', 'Buy a guide', 'you'), step('s5', 'Say what you like', 'you'), step('s6', 'Find day trips', 'bob', { needs: ['s5'] })]), { days, fits } = lay(trip, { now: NOW });
+  assert.ok(fits && days.s1 >= '2027-07-06' && days.s1 <= '2027-07-09', `packed on ${days.s1}`);
+  assert.deepEqual([days.s5, days.s2], [TODAY, '2027-02-19']);
+  assert.ok(days.s3 > '2027-03-10' && days.s4 > '2027-04-10' && days.s4 < '2027-06-10', 'in turn, with room at the end');
+  assert.ok(lay(goal('2027-02-22', trip.steps), { now: NOW }).fits, 'and with four days all of it is still in time');
+});
+
+test('a missed day is late only when time presses', () => {
+  const plan = place(goal('2027-07-10', [step('s1', 'a', 'you')]), { now: NOW }).goal, tomorrow = NOW + 864e5, next = place(plan, { now: tomorrow });
+  assert.deepEqual([strain(plan, tomorrow).late.size, next.lay.late, next.goal.steps[0].day], [0, [], '2027-02-19']);
+  assert.ok(strain({ ...plan, steps: [{ ...plan.steps[0], fixed: true }] }, tomorrow).late.has('s1'), 'but a day that they have named themselves is one');
+});
+
+test('a day that holds is kept, a missed one stands for two days when time presses, and then moves on', () => {
+  const plan = place(goal('2027-02-25', [step('s1', 'a', 'you'), step('s2', 'b', 'you', { needs: ['s1'] }), step('s3', 'c', 'decide'), step('s4', 'd', 'you', { needs: ['s3'] })]), { now: NOW }).goal, later = (n) => +new Date(2027, 1, 18 + n, 9);
   assert.deepEqual(place(plan, { now: NOW }).goal, plan, 'laid again, nothing moves');
-  const moved = place({ ...plan, due: { ...plan.due, day: '2027-03-22' } }, { now: NOW });
+  const moved = place({ ...plan, due: { ...plan.due, day: '2027-02-27' } }, { now: NOW });
   assert.deepEqual(moved.goal.steps, plan.steps, 'two days more touch nothing');
   const next = place(plan, { now: later(1) });
   assert.equal(next.goal.steps[0].day, TODAY);
   assert.deepEqual([next.lay.late, next.lay.fits], [['s1'], true]);
   assert.ok(next.goal.steps[1].day > '2027-02-19', 'what follows moves');
   assert.ok(strain(next.goal, later(1)).late.has('s1'));
-  const week = place(plan, { now: later(8) });
-  assert.ok(week.goal.steps[0].day >= '2027-02-26' && !week.lay.late.length, 'nobody comes back to a heap of late steps');
+  const week = place(plan, { now: later(4) });
+  assert.ok(week.goal.steps[0].day >= '2027-02-22' && !week.lay.late.length, 'nobody comes back to a heap of late steps');
   assert.deepEqual(loadOf([{ id: 'a', state: 'on', steps: plan.steps }, { id: 'b', state: 'draft', steps: plan.steps }], 'c')[TODAY], 20);
 });
