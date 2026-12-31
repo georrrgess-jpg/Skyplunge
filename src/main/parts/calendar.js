@@ -294,6 +294,8 @@ module.exports = (ctx) => {
     const known = (name) => { try { return named(upcoming(read().items, Date.now()), read().items, name.replace(/ (?:on|at|from) .*$/i, '')).length > 0; } catch { return false; } };
     const request = command(text, { connected, recent: context?.rows.length === 1 || context?.kind === 'list' || context?.kind === 'free', several: context?.choice, known }), seen = generation, before = revision;
     if (!request) return;
+    // The exam of a subject that they learn with him is for the study plan. And what is only told is taken from themselves alone.
+    if (request.told && (info.direct === null || ctx.parts.study?.skill?.match(text, info))) return;
     if (request.kind === 'undo' && !(back && back.revision === revision && Date.now() - back.at < AFTER_MS)) return;
     // The reminder that ends the sentence is read as well, and is no second thing to do.
     const alone = text.replace(/,?(?: and)? remind me (?:an?|\w+|\d+) (?:minutes?|hours?|days?) (?:before|earlier|ahead)(?: it| that)?[.!\s]*$/i, '');

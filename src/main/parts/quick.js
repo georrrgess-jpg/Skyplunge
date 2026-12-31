@@ -2,6 +2,7 @@
 // Bob's window as a panel at the edge of the screen, the words of its guide, the card with tools on the desktop, and what is
 // said about all of them.
 const { preferences, tools, available, command, target, shoppingTitle } = require('../daily/desktop');
+const { called } = require('../widgets/shopping');
 const { guideFor } = require('../daily/guide');
 const { wayfinding, pages } = require('../daily/wayfinder');
 
@@ -168,6 +169,8 @@ module.exports = (ctx) => {
     const here = inFront(win) ? active() || (owner === win && pageName) || 'home' : '';
     const intent = command(text,here);
     if (!intent) return navigate(text, source);
+    // A list that stands there already tells what is on it, see ../widgets/shopping.js. The dinners have the rest.
+    if (intent.act === 'shopping' && here !== 'dinner' && !intent.frame && ctx.parts.widgets?.inside?.lists?.match(text)) return;
     return {care:'soon',run:() => {
       if (source !== 'typed' && source !== 'spoken') return {answer:'Ask me directly for that.',voice:''};
       if (intent.act === 'guide' && source === 'typed') intent.quiet = true; // who types reads it, too
@@ -176,7 +179,7 @@ module.exports = (ctx) => {
         // Include hidden lists. Use the widget's normal show action so the
         // original checks, undo and follow-ups such as “add eggs” still work.
         const title = shoppingTitle(text);
-        const lists = title && store()?.items.filter((w) => w.kind === 'list' && w.title.toLowerCase() === title);
+        const lists = title && called(title, store()?.items.filter((w) => w.kind === 'list') || []);
         if (lists?.length === 1) return ctx.parts.widgets.inside.skill.act({act:'show',ids:[lists[0].id]});
       }
       if (act === 'openScreen') {

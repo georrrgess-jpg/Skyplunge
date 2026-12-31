@@ -302,6 +302,12 @@ module.exports = (ctx, { fetchPage = (url, signal) => load(url, signal, { most: 
     } };
   } });
   return {
+    /** What the dinners of this week still need from the shop, for “what do I need to buy”. How many, unless they have asked for the names. */
+    needs() {
+      if (pending || !db.read().ids) return null;
+      const v = show(), open = v.stale ? [] : v.list.filter((i) => !i.done);
+      return open.length ? { count: open.length, names: open.map((i) => i.name) } : null;
+    },
     list: db.list,
     recipes: () => own.map((r) => ({ id: r.id, name: r.name, at: r.at })),
     forget(id) { forget(id); home.tell('dinner', { refresh: true }); },

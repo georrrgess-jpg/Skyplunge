@@ -21,7 +21,7 @@ function timeSaid(ms) {
 }
 
 // What can be taken back with "undo that", and for how long. Not the five setups: they start things.
-const UNDONE = new Set(['list', 'put', 'tick', 'all', 'drop', 'sweep', 'empty', 'move', 'word', 'note', 'jot', 'counter', 'count', 'zero', 'habits', 'habit', 'clock', 'countdown', 'look', 'place', 'monitor', 'name', 'show', 'fold', 'close', 'remove', 'hideAll', 'showAll']);
+const UNDONE = new Set(['list', 'join', 'put', 'tick', 'all', 'drop', 'sweep', 'empty', 'move', 'word', 'note', 'jot', 'counter', 'count', 'zero', 'habits', 'habit', 'clock', 'countdown', 'look', 'place', 'monitor', 'name', 'show', 'fold', 'close', 'remove', 'hideAll', 'showAll']);
 const UNDO_MS = 45e3;
 
 class WidgetSkill {
@@ -119,6 +119,15 @@ class WidgetSkill {
     const added = this.store.put(id, texts);
     this.touch(id);
     return added.length ? `Added ${say(added.map((i) => small(i.text)))}.` : `${cap(say(texts.map(small)))} ${texts.length > 1 ? 'are' : 'is'} already on ${this.name(w)}.`;
+  }
+  /** Two lists for the same thing become one; “undo that” parts them again. */
+  do_join({ id, from }) {
+    const { store } = this, w = store.get(id), other = store.get(from), texts = left(other).map((i) => i.text);
+    store.edit(id, { open: true });
+    if (texts.length) store.put(id, texts);
+    store.remove(from);
+    this.touch(id);
+    return `One list now. ${cap(this.name(w))}, ${this.count(store.get(id))}.`;
   }
   do_tick({ id, items, done }) {
     const w = this.store.get(id), names = w.data.items.filter((i) => items.includes(i.id)).map((i) => i.text);

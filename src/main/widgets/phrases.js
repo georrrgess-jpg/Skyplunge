@@ -92,6 +92,8 @@ function refer(said, c, { put = false, kinds = null } = {}) {
     if (!kind) return null;
     return fit.length === 1 ? [fit[0].id] : fit.some((w) => w.id === last?.id) ? [last.id] : fit.length && /s$/.test(r) && /timers|lists|notes|clocks/.test(r) ? fit.map((w) => w.id) : null;
   }
+  // The groceries are the shopping list and the other way round, unless one is called just that.
+  if (want.length === 1 && /^(?:grocery|shopping)$/.test(want[0]) && !fit.some((w) => tokens(w.title).includes(want[0]))) want[0] = want[0] === 'shopping' ? 'grocery' : 'shopping';
   const hits = fit.filter((w) => want.every((t) => tokens(w.title).includes(t) || (w.kind === 'clock' && w.data.zones.some((z) => tokens(z.name).includes(t)))));
   // A bare word needs the kind beside it or to be the whole name: "close groceries".
   const sure = kind ? hits : hits.filter((w) => tokens(w.title).length === want.length);

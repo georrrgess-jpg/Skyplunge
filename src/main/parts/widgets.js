@@ -10,6 +10,7 @@ const path = require('path');
 const { powerMonitor, ipcMain } = require('electron');
 const { Store, KINDS, passing } = require('../widgets/store');
 const { WidgetSkill, streak, longest } = require('../widgets/skill');
+const { listSkill } = require('../widgets/shopping');
 const { makeSetups } = require('../widgets/setups');
 const { makeLive } = require('../widgets/live');
 const { COLOURS, FONTS, WINDOWS, SIZES, PAPERS } = require('../widgets/look');
@@ -311,6 +312,8 @@ module.exports = (ctx) => {
     tell: (text, voice) => (tasks()?.tell ? tasks().tell(text, voice) : talk.emit('caption', { kind: 'done', text, voice })),
   }));
   talk.use(skill);
+  const lists = listSkill({ skill, dinner: () => ctx.parts.dinner?.needs?.() || null });
+  talk.use(lists);
   talk.use(moneySkill({ rates: live.rates }));
   talk.on('transcript', ({ text }) => {
     // The window is there by the end of the sentence.
@@ -644,6 +647,6 @@ module.exports = (ctx) => {
     drop: (key) => byKey(key) && store.remove(byKey(key).id),
     where, to, at, nudge, grow: (id, by) => store.grow(id, by),
     takes, seen: () => [...wins.values()].filter((o) => o.up && !o.win.isDestroyed()).flatMap((o) => o.rects.map((r) => ({ ...r, x: r.x + o.win.getBounds().x, y: r.y + o.win.getBounds().y }))),
-    inside: { store, skill, setups, live, wins, draw, fill, day, warm }, // for tests
+    inside: { store, skill, lists, setups, live, wins, draw, fill, day, warm }, // for tests, and lists for ./quick.js
   };
 };

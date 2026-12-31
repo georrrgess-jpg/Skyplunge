@@ -110,6 +110,12 @@ test('A real Session restores an exact saved shopping list and still reaches Din
   assert.deepEqual(opened.filter(Boolean),['dinner','dinner','dinner']);
   assert.equal(grocery.open,false);
   store.edit(grocery.id,{title:'Weekend grocery list'});
+  // Groceries and shopping are one: with no list of that very name it is the shopping list, and never the one for the weekend.
+  store.edit(original.id,{open:false});
+  await typed('Show my grocery list');
+  assert.equal(original.open,true);
+  assert.equal(opened.filter(Boolean).length,3);
+  store.edit(original.id,{title:'Weekday shopping list'});
   await typed('Show my grocery list');
   assert.equal(opened.at(-1),'dinner');
   assert.equal(opened.filter(Boolean).length,4);

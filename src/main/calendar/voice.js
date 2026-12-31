@@ -177,7 +177,7 @@ function command(text, { connected = false, recent = false, several = null, know
   if (after) return after;
   if (!explicitLocal || !connected) {
     const said = stated(words, now);
-    if (said) return said;
+    if (said) return { ...said, told: true };
   }
   // Calendar creation was already local in 6.2, including on PCs with a
   // connected read-only overlay. Keep existing connector questions and edits.

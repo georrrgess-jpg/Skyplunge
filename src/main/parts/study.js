@@ -177,7 +177,8 @@ module.exports = (ctx) => {
       const q = quiz.start([deck], { most, way });
       return told(q ? `${opening()}\n${q}` : `Nothing in ${deck.name} is due today, so this is extra practice.\n${quiz.start([deck], { all: true, most, way })}`);
     }
-    if (!about.notes && way === 'flip') return begin(onTopic(about.asked || about.name, most), { topic: about.asked || about.name, ask: true, way });
+    // “Quiz me on the French Revolution”: cards are written first, and he says that they are general knowledge.
+    if (!about.notes && (way === 'flip' || (about.asks && settings.key()))) return begin(onTopic(about.asked || about.name, most), { topic: about.asked || about.name, ask: true, way });
     if (!about.notes) return null; // a subject in general is for the model
     const file = await noteFile(about);
     if (file) return begin(fromFile(file), { ...ofFile(file), ask: true, way: about.way });
@@ -411,7 +412,7 @@ module.exports = (ctx) => {
         case 'make': return does(async () => makeCards(said));
         case 'rest': return decks.decks.some((d) => d.rest) ? does(async () => theRest(said.name)) : null;
         default: if (said.way === 'type' && !said.name && /^typ/i.test(text.trim())) return null; // "type it" is for the program in front
-          return said.way && !said.held ? does(async () => startQuiz(said)) : !said.sure && !(said.name && decks.named(said.name)) ? null : said.name && !said.notes && !decks.named(said.name) ? null : does(async () => startQuiz(said));
+          return said.way && !said.held ? does(async () => startQuiz(said)) : !said.sure && !(said.name && decks.named(said.name)) ? null : said.name && !said.notes && !said.asks && !decks.named(said.name) ? null : does(async () => startQuiz(said));
       }
     },
   };
