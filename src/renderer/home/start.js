@@ -443,7 +443,7 @@ export async function mount(el, { call, on, ui, go: navigate, ask, appearance, s
   // What comes next changes by itself, and with a window that was left open over night the whole day.
   const minute = setInterval(() => document.hidden || refresh(), 60e3), seen = () => document.hidden || refresh();
   document.addEventListener('visibilitychange', seen);
-  const mood = (e) => ((v = { ...v, ...e.detail }), together(show));
+  const mood = (e) => ((v = { ...v, ...e.detail }), v.now || !present.hidden ? together(show) : show()); // without a job only words change, and that comes often
   const working = (e) => { v.now = e.detail; together(show); };
   document.addEventListener('work-update', working);
   const busy = (e) => bob.setDoing(e.detail);

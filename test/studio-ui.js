@@ -185,7 +185,7 @@ test('pages of slides are turned, a sound has its wave, and what is gone is said
   poster.files.forEach((f) => fs.unlinkSync(f.path));
   const w2 = await open(t, browser, b);
   await w2.p.getByRole('button', { name: /^Summer street party/ }).click();
-  await w2.p.getByText('Its files are gone from where I put them').waitFor();
+  await w2.p.getByText('Its files are gone from where I put them', { exact: true }).waitFor();
   assert.equal(await w2.p.getByRole('button', { name: 'Open', exact: true }).count(), 0);
   await clean(w2, 'studio gone');
   w.fine();

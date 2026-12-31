@@ -132,15 +132,16 @@ if (require.main === module) (async () => {
   fs.mkdirSync(to, { recursive: true });
   const browser = require('./ui-browser').launch();
   let rough = 0, n = 0;
+  const bare = { ...all }; // without what an edge runs over on its way
   try {
     for (const name of Object.keys(CASES).filter((k) => !which || new RegExp(which).test(k))) {
       try {
         const { errors, ...r } = await film(browser, null, name, { look, sheet: path.join(path.resolve(to), `${name}.png`) });
-        for (const k of Object.keys(all)) all[k] += r[k].length;
+        for (const k of Object.keys(all)) (all[k] += r[k].length), (bare[k] += r[k].filter((x) => x.way !== 'covered').length);
         n++, (rough += Object.keys(all).some((k) => r[k].length));
         console.log(name.padEnd(18), `${r.ms} ms, kick ${r.kick} (most ${r.most}: ${r.quickest})`, ...Object.keys(all).filter((k) => r[k].length).map((k) => `\n   ${k} ${r[k].length}: ${r[k].slice(0, 6).map((x) => `${x.at} ms ${x.name} ${x.way || ''}`).join(' | ')}`), errors.length ? `\n   ${errors[0]}` : '');
       } catch (e) { console.log(name, 'FAILED', e.message.slice(0, 300)); }
     }
-    console.log(`rough ${rough} of ${n}`, JSON.stringify(all));
+    console.log(`rough ${rough} of ${n}`, JSON.stringify(all), 'not counting what is only covered', JSON.stringify(bare));
   } finally { await browser.close(); }
 })();

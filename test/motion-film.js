@@ -112,7 +112,7 @@ function clockAndEyes() {
           one.copy = text.length < 2; // a figure that rolls
           if (!last[ids.get(el)]) { copies.push([el, one]); continue; }
         } else if (!last[ids.get(el)]) { // drawn anew where it stood: nobody sees that
-          const same = Object.entries(last).find(([id, l]) => !seen[id] && !l.taken && l.kind === kind && like(l.text) === like(text) && Math.abs(l.x - one.x) + Math.abs(l.y - one.y) < (text.length > 1 ? 12 : 3) && !document.contains(l.el()));
+          const same = Object.entries(last).find(([id, l]) => !seen[id] && !l.taken && l.kind === kind && like(l.text) === like(text) && Math.abs(l.x - one.x) + Math.abs(l.y - one.y) < 12 && !document.contains(l.el()));
           if (same) (same[1].taken = true), ids.set(el, +same[0]);
         }
         seen[ids.get(el)] = one;

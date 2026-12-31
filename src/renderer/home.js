@@ -344,13 +344,17 @@ async function loadPage(page, part, to) {
     leave = away;
     current = name;
     heard = hears;
-    const change = () => ((document.body.dataset.page = name), rail());
+    // All of it in one go, and the old page first: it is not laid out once more beside a narrow list, only to be gone.
+    const change = () => {
+      document.body.dataset.page = name;
+      $('settings').hidden = !own;
+      $('view').hidden = !!own;
+      $('view').replaceChildren(...(own ? [] : [fresh]));
+      rail();
+    };
     narrow() === document.body.classList.contains('rail') ? change() : slide(change);
-    $('settings').hidden = !own;
     // Coming back to the settings one finds all of them, not what was searched for the last time.
     if (!own && $('find')?.value) ($('find').value = ''), $('find').dispatchEvent(new Event('input'));
-    $('view').hidden = !!own;
-    $('view').replaceChildren(...(own ? [] : [fresh]));
     own?.shown();
     if (from !== name) room.scrollTop = 0;
     document.title = name === 'start' ? 'Bob' : `${page.title} · Bob`;
