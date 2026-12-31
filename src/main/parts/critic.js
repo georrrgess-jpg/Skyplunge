@@ -21,8 +21,8 @@ const { kindOf } = require('../critic/rubrics');
 const { heard: tasteIn } = require('../critic/taste');
 const { manner, wordsOf, measure: ofText } = require('../critic/measures/text');
 const { voice, record } = require('../daily/common');
-const { hide } = require('../code/hidden');
-const { look } = require('../aides/private');
+const offRecord = require('../off-record');
+const { bare } = require('../aides/private');
 
 const FRESH_MS = 20 * 60e3, JUST_MS = 3 * 60e3; // so long “fix the first two” and “too dark” are about the last thing
 const OWN = 120; // words of theirs that show how they write
@@ -42,8 +42,8 @@ module.exports = (ctx) => {
   }
   ctx.critic ||= {};
   critic.shrink = shrink;
-  const kept = new Kept({ db: record(ctx, 'critic'), dir: path.join(app.getPath('userData'), 'critic'), shrink, unsaid: () => settings.get('keepUndo') === 0 });
-  if (kept.unsaid()) kept.withdraw();
+  const kept = new Kept({ db: record(ctx, 'critic'), dir: path.join(app.getPath('userData'), 'critic'), shrink, unsaid: offRecord(ctx) });
+  if (settings.get('keepUndo') === 0) kept.withdraw();
   talk.on('prefer', (patch) => patch?.keepUndo === 0 && kept.withdraw());
   const find = front(ctx, {
     picture: ({ bits, w, h }) => `data:image/jpeg;base64,${image().createFromBitmap(Buffer.from(bits), { width: w, height: h }).toJPEG(88).toString('base64')}`,
@@ -181,7 +181,7 @@ module.exports = (ctx) => {
   }
 
   /** Keys and passwords in it are nobody's business, and no judgement hangs on them. */
-  const clean = (text) => look(hide(text || '')).text;
+  const clean = (text) => bare(text || '');
   async function judging(job, thing, wish, signal) {
     const words = clean(thing.words);
     const { kind } = thing, usual = kindOf(kind) === 'any' ? 'any' : kind, request = thing.request || `${thing.title}. ${wish.use ? `It is for ${wish.use}.` : 'What it is for shows in the thing itself.'}`;

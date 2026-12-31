@@ -10,6 +10,7 @@ const { cover } = require('./cover');
 const { openMade } = require('./opened');
 const { createHash } = require('crypto');
 const { read, writeSync } = require('../safe-file');
+const { alone } = require('./shelf');
 
 const VERSIONS = 16, PAGES = 12; // kept for one thing
 const SIZES = { small: 520, middle: 960, large: 1600 };
@@ -69,7 +70,11 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
   const room = path.join(shelf.dir, 'looks'), file = path.join(shelf.dir, 'looks.json');
   let looks = null;
   const kept = () => (looks ||= read(file) || {});
-  const save = () => { fs.mkdirSync(shelf.dir, { recursive: true }); writeSync(file, JSON.stringify(kept())); };
+  const save = () => { fs.mkdirSync(shelf.dir, { recursive: true }); writeSync(file, JSON.stringify(Object.fromEntries(Object.entries(kept()).map(([id, k]) => [id, shelf.get(id)?.passing
+    ? { ...k, rounds: k.rounds.map((r) => ({ ...r, asked: '', findings: [] })) } : k])))); }; // off the record nothing of what was said, see ../off-record.js
+  /** They keep no history from now on. */
+  const withdraw = () => { shelf.withdraw(); if (Object.keys(kept()).length) alone(file), save(); };
+  talk.on('prefer', (patch) => patch?.keepUndo === 0 && withdraw());
 
   /** What a version looks like. Of a sound the tools draw a sheet for the critic; its face is its own wave, see ./cover.js. */
   const WAV = /\.wav$/i;

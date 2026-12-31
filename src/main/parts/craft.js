@@ -27,6 +27,7 @@ const { LUNA } = require('../thrift');
 const planner = require('../crew/plan');
 const { called, unpraised } = require('../crew/made');
 const { voice } = require('../daily/common');
+const offRecord = require('../off-record');
 
 const LOOK_MS = 25e3; // after the start, when nobody waits for anything
 const ON = /^(?:(?:please|now|ok(?:ay)?|and|also|then|bob|(?:can|could) you),? )*(?:in(?! \d| an? | \w+ (?:min|hour|day|week))|as|with(?:out)?|square|an?(?= (?:\w+ )?version| bit| little)|another|different|make|give|add|remove|take|change|turn|put|move|scale|rotate|try|use|swap|replace|fix|let|more|less|the|it|now|bigger|larger|smaller|darker|brighter|lighter|simpler|faster|slower|shorter|longer|louder|quieter|fewer|dark|light|notes|speaker notes|insert|delete|drop|shorten|simplify|rewrite|translate|cut|split|merge|combine)\b/i;
@@ -56,7 +57,8 @@ const OPEN_IT = /^(?:please |now |ok(?:ay)?,? |can you |could you )*(?:open|show
 module.exports = (ctx) => {
   const { app, agent, talk, settings } = ctx, { jobs } = talk, { thrift } = agent;
   const craft = ctx.craft || new Craft({ finder: new Finder({ known: settings.get('craftPlaces') || {} }) });
-  const dir = path.join(app.getPath('userData'), 'craft'), shelf = new Shelf({ dir, home: () => path.join(app.getPath('documents'), 'Bob') });
+  const dir = path.join(app.getPath('userData'), 'craft'), shelf = new Shelf({ dir, home: () => path.join(app.getPath('documents'), 'Bob'), unsaid: offRecord(ctx) });
+  if (settings.get('keepUndo') === 0) shelf.withdraw();
   const work = path.join(app.getPath('temp') || dir, 'bob-craft');
   // Bob was closed or the PC went off in the middle of a job: the copies of their files that lay there are not left lying.
   try { for (const n of fs.readdirSync(work)) fs.rm(path.join(work, n), { recursive: true, force: true, maxRetries: 3 }, () => {}); } catch {}

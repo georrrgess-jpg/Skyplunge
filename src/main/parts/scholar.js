@@ -11,6 +11,7 @@ const path = require('path');
 const { voice } = require('../daily/common');
 const { understand, idsIn } = require('../scholar/phrases');
 const { tame } = require('../outside');
+const { isSecret } = require('../memory/secrets');
 
 const FRESH_MS = 20 * 60e3; // so long “the second one” is about the last list
 const WHERE = 'Crossref, OpenAlex, arXiv, PubMed and Semantic Scholar', TOLD = 'Only your search words go to those sites.';
@@ -46,7 +47,7 @@ module.exports = (ctx) => {
   /** The works that are meant: by number, from the last list, or by what was copied. missing: numbers nobody knows. */
   async function meant({ id, ids, pick, copied }) {
     if (pick) { const f = fresh(); return { works: !f ? [] : pick === 'all' ? f.works : pick.map((n) => (n === 1 && f.one && !f.works.includes(f.one) ? f.one : f.works.at(n < 0 ? n : n - 1))).filter(Boolean), missing: [], down: [] }; }
-    if (copied) { ids = idsIn(String((await ctx.clipboard.readText?.()) || '').slice(0, 20000)); if (!ids.length) throw Object.assign(new Error('There are no DOIs in what you copied. Copy them and ask me again.'), { said: true }); }
+    if (copied) { ids = idsIn((await copiedText()).slice(0, 20000)); if (!ids.length) throw Object.assign(new Error('There are no DOIs in what you copied. Copy them and ask me again.'), { said: true }); }
     const works = [], missing = [], down = [];
     for (const x of (ids || [id]).slice(0, 60)) {
       try { const w = await look().find(x, { signal: signal() }); (w ? works : missing).push(w || x.id); } catch (e) { if (e.kind === 'stopped') throw e; down.push(x.id); if (e.kind === 'offline' && !works.length) throw e; }
@@ -88,8 +89,10 @@ module.exports = (ctx) => {
     return { answer: `${said}\n\n${b.text}`, voice: said };
   }
 
+  /** What a password manager has marked as private is not looked at. */
+  const copiedText = async () => ((await ctx.clip?.isSecret?.()) ? '' : String((await ctx.clipboard.readText?.()) || ''));
   async function verify({ refs, copied }) {
-    if (copied) refs = String((await ctx.clipboard.readText?.()) || '').slice(0, 20000).split(/\r?\n+/).map((x) => x.replace(/^\s*(?:\[\d+\]|\d+[.)]|[-•*])\s+/, '').trim()).filter((x) => x.length > 20).slice(0, 20);
+    if (copied) refs = (await copiedText()).slice(0, 20000).split(/\r?\n+/).map((x) => x.replace(/^\s*(?:\[\d+\]|\d+[.)]|[-•*])\s+/, '').trim()).filter((x) => x.length > 20 && !isSecret(x)).slice(0, 20);
     if (!refs.length) return { answer: 'Give me the reference, or copy it and ask me again.' };
     const all = [];
     for (const r of refs) all.push(await look().verify(r, { signal: signal() }));

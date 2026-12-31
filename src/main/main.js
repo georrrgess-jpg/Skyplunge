@@ -630,8 +630,9 @@ function wireSettings() {
 // ------------------------------------------------------------------- boot ---
 // A stray error must not freeze Bob behind a system dialog. Log it, let go of
 // the mouse and keyboard, and tell the user in his own bar.
+// What went wrong may quote what was being read, so keys are left out of the log.
 function note(what) {
-  const line = `${new Date().toISOString()} ${what}\n`, file = path.join(app.getPath('userData'), 'bob.log');
+  const line = `${new Date().toISOString()} ${require('./aides/private').bare(what)}\n`, file = path.join(app.getPath('userData'), 'bob.log');
   console.error(line);
   try {
     if (fs.statSync(file, { throwIfNoEntry: false })?.size > LOG_BYTES) fs.renameSync(file, `${file}.old`);

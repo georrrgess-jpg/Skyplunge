@@ -48,7 +48,7 @@ module.exports = (ctx) => {
   const sweep = () => { if (!offRecord()) for (const p of book.list()) if (p.private && p.until === 'history' && !p.steps.some((s) => s.state === 'going')) book.drop(p.id); };
   /** A change of a step. What came out of it is not written down in a private session. */
   const mark = (p, id, more) => { const { result, ...rest } = more; return book.step(p, id, result === undefined || (offRecord() && !p.private) ? rest : { ...rest, result: priv.look(result).text }); };
-  const offRecord = () => settings.get('keepUndo') === 0 || !!agent.assistPrivate?.() || !!talk.fromPreviousAccount?.();
+  const offRecord = require('../off-record')(ctx);
   const documents = () => path.join(app.getPath('documents'), 'Bob');
 
   let chat = null; // the last prompt: { aide, wish, prompt, at, project, step, pair }
@@ -255,10 +255,10 @@ module.exports = (ctx) => {
         const go = () => hand({ tools, key, dir, prompt: r.prompt, look, signal: sig, step: say, undo, book: entry, trash: offRecord() ? '' : path.join(documents(), 'Deleted by AI programs', `${path.basename(dir)} ${new Date().toISOString().slice(0, 16).replace(/[T:]/g, '-')}`), run: ctx.aideRun });
         out = await (entry ? entry.run(go) : go());
         const files = [...out.diff.changed, ...out.diff.made].map((f) => path.join(dir, f));
-        Object.assign(job, { changed: files.length + out.diff.gone.length > 0, book: entry?.job || null, data: { table: null, text: out.answer, files: files.slice(0, 20), picture: '' } });
+        Object.assign(job, { changed: files.length + out.diff.gone.length > 0, book: entry?.job || null, data: { table: null, text: priv.bare(out.answer), files: files.slice(0, 20), picture: '' } });
         if (project && step) finished(project, step, out, dir);
         const last = project && step && out.done ? after(project) : '';
-        return `${out.ok ? (look && out.answer ? `${t.name} says: ` : '') : 'I couldn’t get that done. '}${out.line}${last ? ` ${last}` : ''}\n\n${out.text}`;
+        return `${out.ok ? (look && out.answer ? `${t.name} says: ` : '') : 'I couldn’t get that done. '}${out.line}${last ? ` ${last}` : ''}\n\n${priv.bare(out.text)}`;
       } finally {
         entry?.over({ said: out ? short(out.line, 180) : '', outcome: sig.aborted ? 'stopped' : out?.done ? 'done' : 'failed', usd: job.spent.usd, turns: 0 });
         if (!out && project && step && step.state === 'going') book.step(project, step.id, { state: 'open' });

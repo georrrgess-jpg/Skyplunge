@@ -23,7 +23,7 @@ class Kept {
   }
   save() {
     if (this.broken) return; // what can not be read now may be readable again with the next start
-    try { this.db.put({ verdicts: this.verdicts.filter((v) => !v.passing), notes: this.notes, manner: this.manner }); } catch (e) { console.error('Critic:', e.message); }
+    try { this.db.put({ verdicts: this.verdicts.filter((v) => !v.passing), notes: this.notes.filter((n) => !n.passing), manner: this.manner }); } catch (e) { console.error('Critic:', e.message); }
   }
 
   get(id) { return this.verdicts.find((v) => v.id === id) || null; }
@@ -31,7 +31,7 @@ class Kept {
 
   /** @param v { id, by: 'made' | 'text' | 'asked', kind, title, request, score, points, findings, rounds: [{ n, score, picture: a file }], pick, … } */
   put(v) {
-    const old = this.get(v.id), passing = v.where !== 'made' && this.unsaid(), some = passing ? [] : this.choice(v.rounds || [], v.pick);
+    const old = this.get(v.id), passing = !!old?.passing || this.unsaid(), some = passing ? [] : this.choice(v.rounds || [], v.pick);
     const rounds = (v.rounds || []).map((r) => ({ n: r.n, score: r.score ?? null, points: (r.points || []).map((p) => ({ name: p.name, score: p.score })), picture: some.includes(r) ? this.picture(v.id, r) : '' }));
     const entry = { ...v, rounds, passing, at: this.now() };
     if (old) this.wipe(old, rounds.map((r) => r.picture));
@@ -56,12 +56,15 @@ class Kept {
     } catch { return ''; }
   }
   wipe(v, but = []) { for (const r of v.rounds || []) if (r.picture && !but.includes(r.picture) && path.dirname(r.picture) === this.dir) try { fs.unlinkSync(r.picture); } catch {} }
-  /** They keep no history from now on: what he thought of their things goes, and what belongs to a thing that he made stays with it. */
+  /** They keep no history from now on: what he thought of their things goes. What belongs to a thing that he made, and what they like, is known until he is closed, but no longer written down. */
   withdraw() {
     const gone = this.verdicts.filter((v) => v.where !== 'made');
+    const said = [...this.verdicts, ...this.notes].some((x) => !x.passing);
     this.verdicts = this.verdicts.filter((v) => v.where === 'made');
     gone.forEach((v) => this.wipe(v));
-    if (gone.length) this.save();
+    for (const v of this.verdicts) { this.wipe(v); for (const r of v.rounds || []) r.picture = ''; }
+    for (const x of [...this.verdicts, ...this.notes]) x.passing = true;
+    if (said) this.save();
   }
   drop(id) {
     const v = this.get(id);
@@ -74,11 +77,12 @@ class Kept {
 
   // --- what they like -----------------------------------------------------------------------------------
   hear(text, kind) {
-    const next = keep(this.notes, text, kind, this.now());
+    const had = new Set(this.notes), next = keep(this.notes, text, kind, this.now());
     if (!next) return null;
-    this.notes = next;
+    // Only what is new in it is of today: what was kept before they switched the history off is kept.
+    this.notes = this.unsaid() ? next.map((n) => (had.has(n) ? n : { ...n, passing: true })) : next;
     this.save();
-    return next[0];
+    return this.notes[0];
   }
   taste(kind) { return forKind(this.notes, kind); }
   forget(id) {
