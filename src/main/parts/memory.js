@@ -47,13 +47,22 @@ module.exports = (ctx) => {
     if (going && going.after !== agent.previousId) going.ids.forEach((id) => sent.add(id));
     going = null;
     if (fresh) sent = new Set();
-    const facts = memory.choose(texts.join(' '), { app: program, fresh, told: sent });
+    const { facts, whole } = memory.along(texts.join(' '), { app: program, fresh, told: sent });
     if (facts.length) going = { after: agent.previousId, ids: facts.map((f) => f.id) };
-    return memory.words(facts);
+    return memory.words(facts, { whole });
   });
+  const line = (text, options) => {
+    const { facts, whole } = memory.along(text, options);
+    return memory.words(facts, { whole });
+  };
   // The quick lane has no conversation, so each question brings its own.
   const also = talk.chat?.lore; // what they have corrected, see learned.js
-  if (talk.chat) talk.chat.lore = (text) => [memory.words(memory.choose(text)), also?.(text)].filter(Boolean).join(' ');
+  if (talk.chat) talk.chat.lore = (text) => [line(text), also?.(text)].filter(Boolean).join(' ');
+  // Those who work beside him have no conversation either. One that is on websites gets only what the job itself is about.
+  if (talk.jobs) talk.jobs.knows = (job) => {
+    const known = line(job.text || '', { narrow: job.kind === 'web' });
+    return known && `[${known}]`;
+  };
 
   // --- the page ------------------------------------------------------------------------------
   const view = () => ({ on: on(), items: memory.items.map(({ id, text, at, by }) => ({ id, text, at, by })).reverse() });

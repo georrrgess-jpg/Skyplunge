@@ -5,7 +5,8 @@ const fs = require('fs');
 const EventEmitter = require('events');
 const { writeSync, hurt, drop } = require('../safe-file');
 const { split, stem, terms } = require('./words');
-const { isSecret } = require('./secrets');
+const { isSecret, isDelicate } = require('./secrets');
+const { ALL, weighty, mayGo, standing, onlyNames } = require('./bearing');
 const { tidy, against, endOf, isOver, isPassing, slotOf, slotName, LONGEST } = require('./facts');
 
 const MOST = 400; // facts
@@ -34,6 +35,9 @@ const TOPICS = [
   [/\b(?:shoes?|shirts?|trousers|jeans|jacket|clothes|dress|size|sneakers|buy me)\b/, /\bsize\b/],
   [/\b(?:play|music|songs?|playlist)\b/, /\b(?:spotify|apple music|youtube music|tidal|listen|music)\b/],
   [/\b(?:gift|present|birthday)\b/, /\bbirthday\b/],
+  [/\bphone\b(?! (?:number|call)\b)/, /\b(?:iphone|pixel|galaxy|android|samsung|oneplus|xiaomi|nokia|motorola)\b/],
+  [/\b(?:charts?|graphs?|colou?rs?|red and green|heat ?map)\b/, /\bcolou?r.?blind\b/],
+  [/\b(?:sleep|bedtime|go to bed|wake up|get up|alarm)\b/, /\b(?:mornings?|night shifts?|get up|sleep|go to bed)\b/],
   [/\b(?:fill (?:in|out)|form|sign (?:me )?up|register|application)\b/, /\bmy (?:(?:full|first|last) name|address|phone number|email|work email|birthday|company|job) is\b/],
 ];
 // Words that many facts and requests have in common by chance.
@@ -45,6 +49,10 @@ const APPS = { excel: /\bExcel\b/, excelweb: /\bExcel\b/, gsheets: /\bGoogle She
 // Something for somebody: what that person likes matters, though they only said "my wife".
 const FOR_SOMEBODY = /\b(?:gifts?|presents?|flowers?|surprise|buy|order|cook|dinner|lunch|restaurants?|recipes?|cake|party|birthday|anniversary|book|plan)\b/;
 const ABOUT_SOMEBODY = /\b(?:likes?|loves?|hates?|dislikes?|doesn.t (?:like|eat|drink)|allergic|favou?rite|size|wears?|eats?|drinks?|vegan|vegetarian|birthday|collects?|wants?|prefers?)\b/i;
+
+// What Dana drinks is no matter in a mail to her; that she likes them short is.
+const TO_SOMEBODY = /\b(?:write|e-?mail|mail|message|text|reply|answer|tell|draft|send|call)\b/i;
+const MANNER = /\b(?:mails?|e-?mails?|messages?|bullet|formal|informal|short|brief|calls?|phone|speaks?|language|pronouns?|goes by|nickname)\b/i;
 
 /** The names in a fact: words with a capital that do not just begin it, unless what follows shows that it is one. */
 function namesIn(text) {
@@ -206,13 +214,41 @@ class Memory extends EventEmitter {
     return out;
   }
 
+  /**
+   * The facts for a wish that is to be fitted to them, and whether these are more than what the words themselves ask for.
+   * @param narrow only what bears on it, for a helper that fills in websites
+   * @returns { facts, whole }
+   */
+  along(text, { app = '', fresh = true, told = new Set(), narrow = false } = {}) {
+    const near = this.choose(text, { app, fresh, told });
+    if (!this.wanted() || !this.items.length) return { facts: near, whole: false };
+    const out = near.slice(), now = this.now();
+    let left = ALL - out.reduce((n, f) => n + this.line(f).length + 2, 0);
+    const add = (f) => {
+      const long = this.line(f).length + 2;
+      if (out.includes(f) || told.has(f.id) || long > left || isOver(f, now) || !mayGo(f.text, text)) return;
+      out.push(f);
+      left -= long;
+    };
+    // How somebody wants to be written to, though they only said "my boss".
+    const who = new Set(near.flatMap((f) => [...namesIn(f.text)]));
+    if (TO_SOMEBODY.test(text)) this.items.filter((f) => MANNER.test(f.text) && [...namesIn(f.text)].some((n) => who.has(n))).forEach(add);
+    this.items.filter((f) => isDelicate(f.text)).forEach(add);
+    const wide = !narrow && weighty(text);
+    if (wide) {
+      const rest = this.items.filter((f) => !isDelicate(f.text) && !onlyNames(f.text)).reverse();
+      [...rest.filter((f) => standing(f.text)), ...rest].forEach(add);
+    }
+    return { facts: out, whole: wide && out.length > near.length };
+  }
+
   line({ text, at }) {
     return isPassing(text) ? `${text} (said on ${new Date(at).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })})` : text;
   }
 
   /** One line for the model, or '' */
-  words(facts) {
-    return facts.length ? `The user once told you: ${facts.map((f) => this.line(f)).join('. ')}.` : '';
+  words(facts, { whole = false } = {}) {
+    return facts.length ? `The user once told you: ${facts.map((f) => this.line(f)).join('. ')}.${whole ? ' Let what bears on this shape the result, and leave the rest unsaid.' : ''}` : '';
   }
 }
 
