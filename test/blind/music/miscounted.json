@@ -1,0 +1,5 @@
+{
+ "wish": "something happy for my bakery video, 20 seconds",
+ "learned": "A motif of twelve sixteenths in a bar of sixteen is evened out",
+ "answer": "title: Warm Morning Bakery\n```\n{\n \"genre\": \"pop\", \"mood\": \"happy, warm\", \"seed\": \"bakery video\", \"tempo\": 120, \"key\": \"C major\", \"length\": \"0:20\",\n \"chords\": { \"intro\": \"C | G | Am | F\", \"hook\": \"F | G | C | Am\" },\n \"motif\": \"g4:2 c5:2 e5:3 .:1 g5:4 | a5:2 g5:2 e5:4 .:2\",\n \"sounds\": { \"chords\": \"piano\", \"lead\": \"pluck\", \"pad\": \"strings\", \"bass\": \"synth bass\", \"arp\": \"supersaw\" }\n}\n```\n"
+}

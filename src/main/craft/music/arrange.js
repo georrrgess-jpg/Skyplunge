@@ -37,7 +37,7 @@ const PLAYERS = {
   pop: P('synth bass, finger bass, pick bass', 'piano, clean guitar, steel guitar, electric piano', 'warm pad, strings, supersaw', 'pluck, vocal chop, soft lead, marimba, violin', 'bell, strings, clean guitar, kalimba', 'pluck, harp, marimba'),
   afrobeats: P('synth bass, sub bass, finger bass', 'electric piano, nylon guitar, clean guitar', 'warm pad, glass pad', 'kalimba, flute, marimba, vocal chop', 'nylon guitar, vocal chop, steel drum', 'marimba, nylon guitar, kalimba'),
   reggaeton: P('sub bass, 808 bass, synth bass', 'pluck, piano, nylon guitar', 'warm pad, dark pad', 'flute, nylon guitar, brass, vocal chop', 'vocal chop, brass, bell', 'pluck, nylon guitar, marimba'),
-  ambient: P('sub bass, cello', 'glass pad, felt piano, warm pad', 'slow strings, choir, warm pad', 'felt piano, bell, soft lead, flute', 'cello, harp, vibraphone', 'harp, kalimba', 'rain'),
+  ambient: P('sub bass', 'glass pad, felt piano, warm pad', 'slow strings, choir, warm pad', 'felt piano, bell, soft lead, flute', 'cello, harp, vibraphone', 'harp, kalimba', 'rain'),
   orchestral: P('cello, timpani', 'staccato, strings, piano', 'slow strings, choir', 'french horns, violin, flute, cello, brass', 'flute, brass, violin, choir', 'harp, pizzicato, staccato'),
   rock: P('pick bass, finger bass', 'distorted guitar, clean guitar, steel guitar', 'organ, strings', 'lead guitar, clean guitar, organ', 'clean guitar, organ, piano', 'clean guitar, steel guitar'),
   funk: P('finger bass, synth bass', 'clavinet, clean guitar, electric piano', 'strings, organ', 'brass, vocal chop, flute, vibraphone', 'organ, brass, strings', 'clavinet, clean guitar'),
@@ -91,7 +91,7 @@ const IDEAS = ['0:3 1:1 2:4 4:4 .:4 | 3:3 2:1 0:6 .:6', '4:2 .:2 4:2 5:2 2:4 .:4
 
 // Which parts there are, for so many bars. "hook" first catches at once, "verse" first builds up.
 const FORMS = ['hook4', 'verse2 hook4', 'hook4 outro2', 'verse4 hook4 outro2', 'verse2 hook4 outro2', 'intro2 hook8 outro2', 'verse4 hook8 outro2', 'intro4 hook8 outro4', 'intro4 verse4 hook8 outro4', 'intro4 verse8 hook8 outro4', 'intro4 verse8 build4 hook8 outro4', 'intro4 hook8 verse8 hook8 outro4', 'intro4 verse8 hook8 bridge4 hook8 outro4', 'intro4 hook8 verse8 bridge4 hook8 outro4', 'intro4 verse8 build4 hook8 bridge4 hook8 outro4', 'intro4 verse8 hook8 verse8 bridge4 hook8 outro4', 'intro4 verse8 build4 hook8 verse8 bridge4 hook8 outro4', 'intro4 hook8 verse8 build4 hook8 bridge4 hook8 outro4', 'intro4 verse8 build4 hook8 verse8 build4 hook8 bridge8 hook8 outro4', 'intro8 verse16 build4 hook8 verse16 build4 hook8 bridge8 hook16 outro8'];
-const PART = { intro: 'intro', start: 'intro', verse: 'verse', groove: 'verse', a: 'verse', build: 'build', prechorus: 'build', rise: 'build', hook: 'hook', chorus: 'hook', drop: 'hook', refrain: 'hook', theme: 'hook', b: 'hook', bridge: 'bridge', break: 'bridge', breakdown: 'bridge', c: 'bridge', outro: 'outro', end: 'outro', ending: 'outro' };
+const PART = { intro: 'intro', start: 'intro', verse: 'verse', groove: 'verse', a: 'verse', build: 'build', prechorus: 'build', rise: 'build', hook: 'hook', chorus: 'hook', drop: 'hook', refrain: 'hook', theme: 'hook', b: 'hook', bridge: 'bridge', break: 'bridge', breakdown: 'bridge', c: 'bridge', outro: 'outro', end: 'outro', ending: 'outro', opening: 'intro', head: 'hook', main: 'hook', climax: 'hook', finale: 'hook', peak: 'hook', solo: 'verse', drift: 'verse', swell: 'build', buildup: 'build', interlude: 'bridge', middle: 'bridge', calm: 'bridge', coda: 'outro', fade: 'outro' };
 const CALLED = { four: { verse: 'Groove', hook: 'Drop', bridge: 'Break' }, film: { hook: 'Theme' }, jazz: { hook: 'Theme', verse: 'Solo' }, none: { hook: 'Theme', verse: 'Drift' } };
 const SIZE = { intro: 4, verse: 8, build: 4, hook: 8, bridge: 4, outro: 4 };
 
@@ -142,7 +142,7 @@ function arrange(s, { line, progression, title = '' }) {
 
   // The parts
   const loop = /\bloop\b/i.test(`${s.form || ''} ${s.length || ''}`), asked = s.bars ? Number(s.bars) : seconds(s.length) ? Math.max(2, ((seconds(s.length) - 2) * tempo) / 60 / perBar) : loop ? 8 : ((genre.key === 'ambient' ? 110 : 80) * tempo) / 60 / perBar;
-  let form = [...String(Array.isArray(s.form) ? s.form.map((f) => (isMap(f) ? `${f.name} ${f.bars || ''}` : f)).join(' ') : s.form || '').toLowerCase().matchAll(/\b([a-z]+)[\s-]*(\d+)?\b/g)].map((m) => ({ part: Object.hasOwn(PART, m[1]) ? PART[m[1]] : '', bars: Number(m[2]) || 0 })).filter((x) => x.part);
+  let form = [...String(Array.isArray(s.form) ? s.form.map((f) => (isMap(f) ? `${f.name} ${f.bars || ''}` : f)).join(' ') : s.form || '').toLowerCase().matchAll(/\b([a-z]+)[\s-]*(\d+)?\b/g)].map((m) => ({ part: Object.hasOwn(PART, m[1]) ? PART[m[1]] : /^(?:bars?|and|then|of|x|the|loop|with|a)$/.test(m[1]) ? '' : 'verse', bars: Number(m[2]) || 0 })).filter((x) => x.part);
   if (loop && !form.length) form = [{ part: 'hook', bars: Math.max(4, Math.round(asked / 4) * 4) }];
   if (form.length) { // sizes that are not said come from the length, if there is one
     const open = form.filter((f) => !f.bars), said = form.reduce((a, f) => a + f.bars, 0), usually = open.reduce((a, f) => a + SIZE[f.part], 0), k = s.length || s.bars ? Math.max(0.5, (asked - said) / Math.max(1, usually)) : 1;
@@ -204,6 +204,7 @@ function arrange(s, { line, progression, title = '' }) {
       patterns.verse = patterns.verse3 = wait; patterns.verse2 = { ...wait, tommid: `${fit('....x.....x.....')}|${fit('......x.........')}` };
       if (energy < 0.6) { patterns.hook = patterns.hook2 = patterns.verse2; patterns.full = { ...patterns.verse2, ...(D.more.crash ? { crash: fit(D.more.crash) } : {}) }; }
     }
+    if (['film', 'back'].includes(family)) { const last = `${('.'.repeat(grid) + '|').repeat(3)}X${'.'.repeat(grid - 1)}`; patterns.end = { [family === 'film' ? 'tomlow' : 'kick']: last, crash: last }; }
     for (const p of Object.values(patterns)) for (const v of Object.keys(p)) if (out.has(v)) delete p[v];
     const { patterns: mine, pattern, ...rest } = wishes.drums || {};
     // What is written for the drums is the hook's and the verse's; one of these names replaces just that.
@@ -267,8 +268,8 @@ function arrange(s, { line, progression, title = '' }) {
   const unit = motif.bars > 2 ? motif.bars : 2, high = Math.max(...motif.notes.map((x) => x.pitch)), low = Math.min(...motif.notes.map((x) => x.pitch));
   const place = (notes, centre) => { const by = Math.round((centre + 2 - (high + low) / 2) / 12) * 12; return notes.map((x) => ({ ...x, pitch: x.pitch + by })); };
   const first = motif.notes.filter((x) => x.at < perBar), second = motif.notes.filter((x) => x.at >= perBar && x.at < 2 * perBar);
-  /** Two bars that answer: the rhythm of the first bar on other steps, then one long tone that comes to rest. */
-  const answer = (by) => { const a = first.map((x) => ({ ...x, pitch: step(key, x.pitch, by) })), end = a[a.length - 1] || motif.notes[0]; return [...a, { at: perBar, length: perBar * 0.62, pitch: step(key, end.pitch, by > 0 ? -1 : 1), rest: true, vel: 0.8 }]; };
+  /** Two bars that answer: the motif on other steps, and its second bar runs to a tone that comes to rest. */
+  const answer = (by) => { const a = first.map((x) => ({ ...x, pitch: step(key, x.pitch, by) })), end = a[a.length - 1] || motif.notes[0]; const run = second.filter((x) => x.at < 1.5 * perBar - 0.2).slice(0, 3).map((x) => ({ ...x, pitch: step(key, x.pitch, by > 0 ? 1 : -1) })), from = run.length ? Math.max(1.5 * perBar, Math.ceil(run[run.length - 1].at + 0.5)) : perBar; return [...a, ...run.map((x) => ({ ...x, length: Math.min(x.length, from - x.at) })), { at: from, length: Math.min(perBar * 0.62, 2 * perBar - from - 0.25), pitch: step(key, (run[run.length - 1] || end).pitch, by > 0 ? -1 : 1), rest: true, vel: 0.8 }]; };
   /** Up to the highest tone, held, and home. */
   const peak = () => { const a = first.map((x) => ({ ...x, pitch: step(key, x.pitch, 2) })), top = step(key, high, 2), cut = a.filter((x) => x.at < perBar / 2), t = second[0]?.pitch ?? high; return [...cut, { at: perBar / 2, length: perBar / 2 - 0.25, pitch: top, vel: 1, top: true }, { at: perBar, length: 0.5, pitch: step(key, top, -1) }, { at: perBar + 0.5, length: 0.5, pitch: t < top ? step(key, top, -3) : t }, { at: perBar + 1, length: perBar * 0.5, pitch: key.root + 12 * Math.round((((high + low) / 2) - key.root) / 12), rest: true, vel: 0.85 }]; };
   const text = (notes, bars) => {
@@ -334,7 +335,8 @@ function arrange(s, { line, progression, title = '' }) {
     } else if (f.part === 'verse') {
       on('drums', k > 1 ? 'verse2 verse' : 'verse verse3'); on('bass', 'verse'); on('chords', k > 1 ? 'hook' : 'verse');
       if (k > 1) { on(has('arp') ? 'arp' : 'pad', has('arp') ? 'arp' : 'long'); if (has('answer')) sing('answer', `verse${k}`, hint(f.bars, 'verse', centreOf('answer'), 2)); } else if (has('answer')) sing('answer', 'verse1', hint(f.bars, 'verse', centreOf('answer')));
-      if (!has('answer') && has('lead')) sing('lead', `verse${k}`, hint(f.bars, 'verse', centreOf('lead')));
+      // The tune looks in on the verse: lower and in pieces the first time, more of it the second.
+      if (has('lead') && !(k === 1 && f.bars < 8)) { const at = k > 1 ? 0 : (f.bars / 2) * perBar, res = []; for (let b = at; b < f.bars * perBar - 0.1; b += 4 * perBar) res.push(...over([...first, ...second.slice(0, 2)], b, progOf('verse'))); if (res.length) sing('lead', `verse${k}`, place(res, centreOf('lead')).map((x) => ({ ...x, vel: 0.62 }))); }
       if (next && next.part !== 'build') { sec.fill = has('drums'); if (big) sec.fx = 'riser1'; }
     } else if (f.part === 'build') {
       on('drums', 'build'); on('chords', 'verse'); on('pad', 'long'); on('arp', 'arp');
@@ -361,7 +363,10 @@ function arrange(s, { line, progression, title = '' }) {
       if (has('lead')) { const prog = progOf('verse'), a = over(first, 0, prog); sing('lead', `outro${k}`, place([...a, { at: Math.max(1, f.bars - 1) * perBar, length: perBar * 0.9, pitch: key.root + 12 * Math.round(((high + low) / 2 - key.root) / 12), vel: 0.6 }], centreOf('lead'))); }
       if (family !== 'four' && has('bass')) on('bass', 'long');
       sec.chords = Array.from({ length: f.bars }, (_, b) => (b === f.bars - 1 ? tonic : chords.outro ? split(chords.outro)[b % split(chords.outro).length] : home[b % home.length])).join(' | ');
-      sec.auto.all = { vol: soft ? [-2, -6] : [-2, -8] };
+      // What was loud ends on a hit, all else dies away.
+      const hit = has('drums') && tracks.drums.patterns.end && energy >= 0.6 && f.bars === 4;
+      if (hit) { on('drums', 'end'); on('bass', 'long'); }
+      sec.auto.all = { vol: hit ? [-3, 0] : soft ? [-2, -6] : [-2, -8] };
     }
     if (end && f.part !== 'outro' && !loop && f.bars >= 4) { const p = split(chords[sec.chords]); sec.chords = Array.from({ length: f.bars }, (_, b) => (b === f.bars - 1 ? tonic : p[b % p.length])).join(' | '); }
     for (const [name, t] of Object.entries(own3)) { const where = listOf(t.in).map((x) => PART[x.toLowerCase()]).filter(Boolean); if (where.length ? where.includes(f.part) : ['hook', 'bridge'].includes(f.part) || (f.part === 'verse' && k > 1)) play[name] = true; }
