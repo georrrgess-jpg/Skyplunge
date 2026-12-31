@@ -32,8 +32,9 @@ function placed(heads, cells) {
 
 // --- CSV --------------------------------------------------------------------------------------
 const BREAK = /\r?\n|\r/;
+const FIGURE = /^-(?:\d+|\d{1,3}(?:[.,' \u00a0\u202f]\d{3})+)(?:[.,]\d+)?(?:\s?(?:%|[$€£]|[A-Z]{3}))?$/; // also with thousands: -1.190,00
 const quoted = (v, sep) => {
-  const safe = /^[=+@\t\r]|^-(?!\d+(?:[.,]\d+)?$)/.test(v) ? `'${v}` : v; // Excel would run it
+  const safe = /^[=+@\t\r]|^-/.test(v) && !FIGURE.test(v) ? `'${v}` : v; // Excel would run it
   return safe.includes(sep) || /["\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 };
 function fieldsOf(line, sep) {
@@ -411,4 +412,23 @@ async function addAll(file, rows, { hash = '', sheet = '' } = {}) {
   return { rows: out };
 }
 
-module.exports = { add, takeOut, table, sheetsOf, addAll, isOpen, csvWith, xlsxWith, placed, serial };
+/**
+ * Takes rows out again that stand at the end of the table, without a copy of the file from before.
+ * @param ns their numbers, as `table` gives them, with nothing of the table below them  @param hash from `table`
+ */
+async function cutEnd(file, ns, { hash, sheet = '' }) {
+  const was = await load(file);
+  if (!was || digest(was) !== hash) throw changedNow(file);
+  const g = tableOf(was, file, sheet), first = Math.min(...ns), last = Math.max(...ns);
+  if (g.csv) {
+    const { text, write, rows } = g.csv, from = rows[g.at.indexOf(first) - 1].end, to = rows[g.at.indexOf(last)].end;
+    return put(file, write(text.slice(0, from) + text.slice(to)), was);
+  }
+  const { b, name } = g;
+  let { xml } = g;
+  for (const n of ns) xml = xml.replace(new RegExp(`<row\\b[^>]*?\\sr="${n}"[^>]*?(?:/>|>[^]*?</row>)`), '');
+  xml = xml.replace(/(<(?:dimension|autoFilter)\b[^>]*ref="[A-Z]+\d+:[A-Z]+)(\d+)"/g, (all, a, n) => (Number(n) === last ? `${a}${first - 1}"` : all));
+  await put(file, b.with({ [name]: xml, ...(first > 2 && tables(b, name, last, first - 1)) }), was);
+}
+
+module.exports = { add, takeOut, table, sheetsOf, addAll, cutEnd, isOpen, csvWith, xlsxWith, placed, serial };

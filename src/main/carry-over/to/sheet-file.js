@@ -8,6 +8,7 @@ const { mark } = require('../../undo/back');
 const { fieldsOf } = require('../match');
 const { back, same } = require('../shape');
 const { Trouble } = require('../types');
+const Rows = require('./file-rows');
 const { bare, clear, pick, wordsOf, arrived, shown, undoOf, noted, struck, hashOf, away } = require('./common');
 
 const KINDS = /\.(?:xlsx|xlsm|csv|tsv)$/i, WAIT_MS = 15000, LOOK_MS = 400;
@@ -97,7 +98,8 @@ module.exports = (ctx, excel) => {
     signal?.throwIfAborted();
     const undo = undoOf(ctx), job = undo?.current?.() || null, copy = job ? await undo.journal.keep(job, it.file) : null, before = await mark(it.file), old = await fs.promises.readFile(it.file);
     const out = await put(t, it, rows, now.hash);
-    const step = copy ? { op: 'doc', file: it.file, copy, before, after: await mark(it.file) } : null;
+    // No copy could be kept, as the disk is full or nothing is to be kept: then the rows themselves are known by a print, and can be taken out one by one.
+    const step = copy ? { op: 'doc', file: it.file, copy, before, after: await mark(it.file) } : job ? await Rows.step(it, t.name, out.rows.map((r) => r.at)) : null;
     if (step) noted(ctx, step);
     it.wrote = { old, rows, out, step };
     return out;
@@ -129,7 +131,7 @@ module.exports = (ctx, excel) => {
     const it = open.get(t.id), { old, step } = it?.wrote || {};
     if (!old) return excel.takeOut(t, rows); // Excel has done it
     const gone = new Set(rows.map((r) => r.id)), stay = it.wrote.rows.filter((r) => !gone.has(r.id));
-    if (step && (await mark(it.file))?.hash !== step.after.hash) throw new Trouble(`“${t.name}” has changed in the meantime.`, 'changed');
+    if (step?.after && (await mark(it.file))?.hash !== step.after.hash) throw new Trouble(`“${t.name}” has changed in the meantime.`, 'changed');
     const tmp = `${it.file}.bob-${process.pid}.tmp`;
     try {
       await fs.promises.writeFile(tmp, old);
@@ -140,7 +142,7 @@ module.exports = (ctx, excel) => {
     }
     if (stay.length) it.wrote = { ...it.wrote, rows: stay, out: await put(t, it, stay, '') };
     else it.wrote = null;
-    if (step) struck(ctx, (s) => s === step || (s.op === 'doc' && s.copy === step.copy), stay.length ? { after: await mark(it.file) } : null);
+    if (step) struck(ctx, (s) => s === step || (step.copy && s.op === 'doc' && s.copy === step.copy), !stay.length ? null : step.copy ? { after: await mark(it.file) } : await Rows.step(it, t.name, it.wrote.out.rows.map((r) => r.at)));
   }
 
   const show = async (t) => { const it = open.get(t.id); if (it) await (ctx.files || ctx.agent.files).open(it.file); };

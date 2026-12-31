@@ -327,6 +327,8 @@ class Engine extends EventEmitter {
     try {
       const got = await group.run(work);
       group.over({ said: '', outcome: 'done' });
+      // It was there already, or lies in the clipboard: "undo that" is not about something that has changed nothing.
+      if (group.job && !group.job.steps?.length && journal?.drop) journal.drop(group.job), mine(null);
       return got;
     } catch (e) {
       group.over({ said: '', outcome: 'stopped' });

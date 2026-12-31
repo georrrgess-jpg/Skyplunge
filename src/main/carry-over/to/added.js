@@ -41,6 +41,7 @@ function sort(at, ids) {
 const step = (to, id, name, ids) => ({ op: 'added', to, id, ids, n: ids.length, name });
 
 function way(ctx, s, { redo }) {
+  if (s.to === 'file') return redo ? { why: 'ask me again to put that into the sheet' } : require('./file-rows').way(s);
   if (redo) return { why: s.to === 'calendar' ? 'ask me again to put the dates into your calendar' : 'ask me again to put that into the list' };
   const at = place(ctx, s.to, s.id);
   if (!at) return { why: s.to === 'calendar' ? 'I can’t reach your calendar at the moment' : `the list “${text(s.name)}” is not there any more` };
