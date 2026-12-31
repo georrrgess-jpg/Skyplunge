@@ -300,7 +300,8 @@ button.gl-tick:active .gl-sign { scale: 0.9; }
   .gl-part { flex-direction: column; gap: 0; font-size: var(--t-2); line-height: calc(18px * var(--text)); }
   .gl-price .acts { flex: 1 1 100%; }
   .gl-price .btn { flex: 1; }
-  .gl-need .row .acts { flex: 1 1 100%; flex-flow: row-reverse wrap; justify-content: flex-end; gap: 8px; }
+  .gl-need .row .acts { flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-start; gap: 8px; }
+  .gl-need .row .acts .main { order: -1; }
   .gl-yours .acts { gap: 8px; }
   .gl-yours .acts .btn { padding-inline: 10px; }
   .gl-foot:not(.gl-plain) > .acts > .away:first-child { flex: 1 1 100%; justify-content: flex-start; margin-right: 0; text-align: left; }

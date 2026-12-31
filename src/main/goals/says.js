@@ -30,7 +30,7 @@ const JUST = 2 * 60e3, SPOKEN = 15 * 60e3; // so long "it" means the goal spoken
 const SOON = 3; // days: what is due earlier is a task and no goal
 
 const straight = (s) => String(s ?? '').replace(/[‘’`´]/g, "'").replace(/[“”„«»]/g, '"').replace(/\s+/g, ' ').trim();
-const LEAD = /^(?:(?:hey|hi|hello|ok(?:ay)?|so|well|um+|uh+|er+|alright|and|also|please|bob|oh)(?:[\s,.!]+|$)|(?:right|now|then|listen|look)[,.!]+\s*)+/i;
+const LEAD = /^(?:(?:hey|hi|hello|ok(?:ay)?|so|well|um+|uh+|er+|alright|and|also|please|bob|oh no|oh|sorry)(?:[\s,.!]+|$)|(?:right|now|then|listen|look)[,.!]+\s*)+/i;
 const ASKS = /^(?:(?:can|could|would|will) you (?:please |maybe |also |just )?|(?:i(?:'d| would) like you to|i want you to|i need you to|you should) )/i;
 const TAIL = /[\s,]+(?:please|thanks|thank you|bob|for me|will you|would you|ok(?:ay)?)[\s.!?]*$/i;
 function bare(text) {
@@ -250,9 +250,11 @@ function foundFor(goal, text) {
   const want = new Set(roots(text).filter((w) => w.length > 2 && !ANYWHERE.has(w))), own = new Set([...wordsOf(goal)].map(root));
   return goal.steps.filter((s) => s.out).map((s) => ({ id: s.id, n: new Set([...roots(s.title), ...roots(s.out.line)].filter((w) => want.has(w) && !own.has(w))).size })).filter((x) => x.n).sort((a, b) => b.n - a.n).slice(0, 2).map((x) => x.id);
 }
+const PARTY = /\bwe(?:'re| are| will be|'ll be) (?:\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)(?: (?:people|persons|adults|of us|in all|now))?$/i;
 const TALK = /\b(?:the|this|that|my|our|your) (?:plan|goal|steps?|day trips?|due day|deadline|departure|wish)\b/i, COMING = /\b(?:is|are|isn't|aren't|will be|won't be|can't|cannot|not) (?:also )?(?:com(?:e|ing)|join(?:ing)?)\b/i;
 /** Whether something in it is part of the goal: the thing of a step, a fact, an answer, its name or what it is. */
 function belongs(goal, text) {
+  if (['trip', 'event'].includes(goal.kind) && PARTY.test(straight(text).replace(/[.!\s]+$/, ''))) return true;
   if (TALK.test(straight(text)) || (COMING.test(straight(text)) && ['trip', 'event'].includes(goal.kind))) return true;
   if (tokens(text).some((w) => SORTS[one(w)] === goal.kind)) return true;
   const own = new Set([...goal.steps.flatMap((s) => [...roots(s.title).slice(s.who === 'decide' ? 0 : 1), ...roots(s.answer), ...s.options.flatMap((o) => roots(o.label))]), ...goal.facts.flatMap((f) => [...roots(f.label), ...roots(f.value)]), ...[...wordsOf(goal)].map(root), ...(STARTS[goal.kind] || '').split(' ').filter((w) => !/^(?:leave|leaving|travel|moving)$/.test(w)).map(root)]);
@@ -285,6 +287,11 @@ function read(clause, about) {
     const hit = steps(`${m[1]} ${m[2]}`, { who: ['you'], open: false });
     if (hit && hit.found[0].state === 'done') return { id: hit.id, ops: [{ op: 'tick', step: hit.found[0].id, on: false }], sure: true };
     if (spot && !hit) return null;
+  }
+  m = /^(?:the |my |our )?(.+?) (?:is|are|was|were)(?:n't| not) (\p{L}+(?:ed|ne|ten|ght|id|nt)) (?:yet|after all)$/iu.exec(c);
+  if (m) {
+    const hit = steps(`${m[2]} ${m[1]}`, { who: ['you'], open: false });
+    if (hit && hit.found[0].state === 'done') return { id: hit.id, ops: [{ op: 'tick', step: hit.found[0].id, on: false }], sure: true };
   }
   m = /^(?:(?:i|we)(?:'ve| have)?(?: (?:just|already|now|finally))* (?!will|want|need|would|am|can|could|should|don't|do\b|like|think)(\p{L}+) (.+?)|(?:tick|check|cross) off (.+)|mark (.+?) as (?:done|finished|complete)|(?:(?:i'm|i am|we're|we are) )?(?:all )?done with (.+)|(?:the |my |our )?(.+?)(?: (?:is|are|has been|have been))? (?:done|finished|ready|booked|bought|packed|sent|paid|ordered|sorted|ticked off))(?: (?:now|already|today|yesterday|finally))?$/iu.exec(c);
   if (m) {
@@ -336,12 +343,17 @@ function read(clause, about) {
     if (hit) return { id: hit.id, ops: [{ op: 'move', step: s.id, day: dayIn(c, now, { near: (s.day && { day: s.day }) || nearOf(at(hit.id)) }) || day }], sure: true };
   }
   if (/^(?:not today|(?:i(?:'ll| will) do it )?tomorrow(?: then)?|later(?: this week)?)$/i.test(c) && spot && about.yours) return { id: here, ops: [{ op: 'move', step: about.yours.id, day: add(today(now), 1) }], sure: true };
+  // “We fly back on the 14th”, “we stay until the 15th”: the end of the trip, and no other departure.
+  if (spot?.due && found && ['trip', 'event', 'move'].includes(spot.kind) && /^(?:and |but )?(?:we|i)\b(?!.*\b(?:put|push|move|bring|call|ring|write)\w* .*back\b).*\b(?:(?:fly|flying|go|going|come|coming|are|am|be|drive|driving|get|travel|head|heading)(?: home)? back|return|returning|(?:fly|go|come|drive|head)(?:ing)? home|stay|staying)\b/i.test(c) && !SHIFTED.test(c)) {
+    const back = dayIn(c, now, { near: { day: spot.due.day } }), last = back && !back.last && (back.day || back);
+    return typeof last === 'string' && last > spot.due.day ? { id: here, ops: [{ op: 'due', day: spot.due.day, last, sure: spot.due.sure, from: spot.due.from || 'said' }], sure: true } : null;
+  }
   // “12/3” is one of two days: the nearer one is taken, and said. A month alone is asked about.
   if (found && (found.sure || found.took || (spot && MONTH_ONLY.test(found.said)))) {
     const rest = tokens(cutOut(c, found.said).replace(/hand-in/gi, 'handin').replace(/-/g, ' ')).filter((w) => !/^\d{1,2}(?:st|nd|rd|th)$/.test(w)), left = rest.filter((w) => !SMALL.has(w) && !MOVED.has(w)), saysSo = rest.some((w) => MOVED.has(w)) || STARTS.trip.split(' ').some((w) => rest.includes(w));
     const only = !left.length && spot && about.corrects; // “no, the 10th”
     if ((saysSo || only) && !/^(?:remind|add|show|open|find|book|call|send|schedule|what|when)\b/i.test(c)) {
-      const kinds = (g, w) => new Set((STARTS[g.kind] || '').split(' ')).has(w) || SORTS[one(w)] === g.kind;
+      const kinds = (g, w) => new Set((STARTS[g.kind] || '').split(' ')).has(w) || (SORTS[one(w)] === g.kind && (g.kind !== 'event' || ANY_EVENT.has(one(w))));
       const fits = goals.filter((g) => { const own = wordsOf(g); return left.length ? left.every((w) => own.has(one(w)) || kinds(g, w)) : g.id === here && (only || rest.some((w) => /^(?:it|it's|we|i|due|date|day|s)$/.test(w))); });
       const byName = fits.filter((g) => { const own = wordsOf(g); return left.some((w) => own.has(one(w)) && !SORTS[one(w)]); }), evidence = left.length || (rest.includes('due') && fits.length);
       // “My birthday” is not the one that is planned for somebody else.
@@ -433,7 +445,7 @@ const NOW_DO = /^(?:(?:no,? )?just do it(?: (?:now|right away|yourself))?|no (?:
 const ABOUT_IT = '(?:(?:about|on|for|of|with|regarding|in|to) )';
 const ASKS_DAY = /^(?:when|what day|which day|what date|on (?:what|which) day)(?:'s| is| are| do| does| did| will| was| should| must)? (.+?)(?: (?:again|due|leaving|going|starting|start|over|have to be done|supposed to be (?:done|ready)|be (?:done|ready)))*$/i;
 const ASKS_LONG = /^how (?:long|many (?:days|weeks))(?: (?:is it|is there|are there|are left|is left|do (?:i|we) (?:still )?have|have we got|have i got))*(?: left)?(?: (?:until|till|to|before|for) (.+?))?$/i;
-const ASKS_COST = /^(?:how much|what) (?:has|have|did|does|do|is|was)(?: (it|that|this|you|we|i|(?:the |my |our ).+?))? ?(?:cost|costs|costing|spent|spend|used|use|left|paid|pay)(?: (?:you|me|us))?(?: (?:so far|already|up to now|until now|altogether|in total|for it|on it))*(?: (?:for|on|of|with) (.+?))?(?: (?:so far|already|up to now|until now))?$/i;
+const ASKS_COST = /^(?:how much|what) (?:has|have|did|does|do|is|was|will|would)(?: (it|that|this|you|we|i|(?:the |my |our ).+?))? ?(?:cost|costs|costing|spent|spend|used|use|left|paid|pay)(?: (?:you|me|us))?(?: (?:so far|already|up to now|until now|altogether|in total|for it|on it))*(?: (?:for|on|of|with) (.+?))?(?: (?:so far|already|up to now|until now))?$/i;
 const ASKS_FOUND = new RegExp(`^(?:what (?:did|have|has|do)(?: (?:you|bob))?(?: already)? (?:find|found|found out|get|got|made|make|done|written|write|come up with|have|prepared|collected)(?: (?:out|so far|already|yet|for me|for us|up to now))*|what (?:is|are|was|were)(?: the| your)? (?:results?|findings?)|what came (?:out|of it)|(?:which|what) .{3,40} (?:did|have) you (?:find|found|got)|(?:show|tell|read|give) me (?:what you(?:'ve| have)? (?:found|made|got|written)(?: out)?|(?:the|your) (?:results?|findings?))|did you find (?:anything|something|out))(?: ${ABOUT_IT}?(.+?))?(?: (?:so far|already|yet))?$`, 'i');
 const SHOWS = /^(?:show(?: me)?|read(?: me| out| me out)?|open|see|let me see|tell me about) (?:the |my |your )(.+?)(?: again)?$/i;
 const ASKS_FACT = /^(?:what(?:'s| is| was)|how (?:much|high|big|many)(?: is| are| was)?|tell me|remind me what) (?:the |my |our )?([\p{L} ]{2,30}?)(?: (?:is|are|we|are we|are (?:coming|there|going)|do we have))?(?: (?:for|of|on|in) (.+?))?(?: (?:again|now))*$/iu;
@@ -511,7 +523,7 @@ function ended(t, about, whom, near) {
 }
 
 /** The last tick was one too early, and has put the whole goal away. */
-const UNTICKS = /\b(?:haven't|have not|didn't|did not)\b/i;
+const UNTICKS = /\b(?:haven't|have not|didn't|did not|isn't|is not)\b/i;
 const ADDS = /^(?:add|include|plan (?:in|for)|leave out|put in)\b(?!.*\b(?:word|text|sentence|paragraph|line|page|table|row|column|cell|chart|total|font|title|heading|footer|header|picture|image|photo|logo|link|file|folder|window|tab|list|note|name|number|comma|space|contact|playlist|song|to it|cart|basket|alarm|event|meeting|appointment)s?\b)/i;
 const SHOULD = /^(?:the|my|our|it|that|there|\p{Lu}[\p{L}]+)\b.*\b(?:should|must|has to|have to|needs? to|isn't|is not|aren't|can't|won't|is coming|are coming)\b/u;
 const BETTER = /^(?:make (?:it|that|the plan) |(?:a (?:bit|little)|much|far) )*(?:cheaper|shorter|simpler|easier|fewer steps|less work|less expensive|more relaxed)(?: (?:please|overall|for (?:me|us)))?$/i;

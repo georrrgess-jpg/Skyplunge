@@ -119,6 +119,10 @@ const OPS = {
     if (day && day < today(now)) no('past');
     const old = g.due, sure = op.sure !== false, stays = old?.last ? between(old.day, old.last) : 0, last = isDay(String(op.last ?? '')) && op.last > day ? op.last : stays && !op.last ? add(day, stays) : '';
     g.due = day ? { day, ...(last && { last }), sure, from: ['calendar', 'guess'].includes(op.from) ? op.from : 'said', is: line(op.is, 40) || old?.is || '', event: typeof op.event === 'string' ? op.event : op.from === 'calendar' ? old?.event || '' : '' } : null;
+    if (last && last !== (old?.last || '')) { // how many nights that is follows by itself
+      did.set.add('due');
+      if (factOf(g, 'nights')) OPS.set(g, { key: 'nights', value: String(between(day, last)) }, did);
+    }
     if ((old?.day || '') === day) return;
     did.set.add('due');
     for (const s of g.steps) if (s.uses.includes('due')) touch(g, s, g.due?.is || old?.is || 'day', did);

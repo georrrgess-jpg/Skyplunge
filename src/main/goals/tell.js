@@ -172,10 +172,10 @@ const CHOICE = /\?\s*$/;
 function missing(why) {
   const t = reason(String(why || '').trim());
   if (!t || t === 'press') return '';
-  if (/^(?:only|just) (?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b/i.test(t)) return `I found ${low(t)}`;
+  if (/^(?:only|just) (?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b(?!.*\b(?:is|are|was|were|has|have|could)\b)/i.test(t)) return `I found ${low(t)}`;
   if (/\b(?:is|are|was|were|has|have|had|isn[’']t|aren[’']t|costs?|couldn[’']t|can[’']t|didn[’']t|doesn[’']t|don[’']t|did|does|would|came|says?|needs?|went|goes|stands?|could|cannot|I|you)\b/.test(t)) return up(t);
   if (/^no answer came/.test(t)) return up(t); // there is no better way to say it
-  if (/^(?:no|nothing|none|not)\b/i.test(t)) return `There is ${low(t)}`.replace(/^There is not\b/, 'It is not');
+  if (/^(?:no|nothing|none|not)\b/i.test(t)) return `There ${/^no (?:[\p{L}-]+ )*?[\p{L}-]+(?<![su])s(?: (?:of|for|in|from|with|at|on)\b|$)/iu.test(t) ? 'are' : 'is'} ${low(t)}`.replace(/^There is not\b/, 'It is not');
   return `${up(t)} ${/ and |, |(?:^|\s)(?:the )?\p{L}+(?<![su])s$/iu.test(t.split(/ (?:of|for|in|from) /)[0]) ? 'are' : 'is'} missing`;
 }
 /** What a step wants, with two ways on. @returns { text, question, act: what a yes does, as ops or 'press' } */
@@ -208,7 +208,7 @@ const ENDED = (goal) => `${up(short(goal))} is put away${goal.steps.some((s) => 
 /** What was done, in a word, before what follows from it. */
 function did(op, before, goal, now, all) {
   const s = op.step && typeof op.step === 'string' ? stepOf(goal, op.step) || stepOf(before, op.step) : null, name = s && quoted(titleOf(goal, s)), f = op.op === 'set' && (factOf(goal, op.key) || goal.facts.find((x) => x.label === op.label || x.key === String(op.key).toLowerCase()));
-  return { due: () => (goal.due ? `${op.took ? `I took “${op.took}” as ${nice(goal.due.day, now)}. ` : ''}${up(goal.due.is ? `the ${low(goal.due.is)}` : 'it')} is ${goal.due.last && op.last ? `from ${range(goal.due.day, goal.due.last)}` : on(goal.due.day, now)} now` : 'It has no day now'), end: () => ENDED(goal), set: () => (f?.value ? `${f.label}: ${f.value}` : 'That’s taken out'), name: () => `It’s called ${quoted(goal.title)} now`, limit: () => `Up to ${cents(goal.limit)} for it now`,
+  return { due: () => (goal.due ? `${op.took ? `I took “${op.took}” as ${nice(goal.due.day, now)}. ` : ''}${up(goal.due.last && op.last ? short(goal) : goal.due.is ? `the ${low(goal.due.is)}` : 'it')} is ${goal.due.last && op.last ? `from ${range(goal.due.day, goal.due.last)}` : on(goal.due.day, now)} now` : 'It has no day now'), end: () => ENDED(goal), set: () => (f?.value ? `${f.label}: ${f.value}` : 'That’s taken out'), name: () => `It’s called ${quoted(goal.title)} now`, limit: () => `Up to ${cents(goal.limit)} for it now`,
     tick: () => (op.on === false ? `${name} is open again` : `${name} is ticked off`), drop: () => `${name} is out`, skip: () => (op.on === false ? `${name} is back in` : `${name} is skipped`), move: () => (s?.day ? `${name} is ${on(s.day, now)} now` : `${name} has a new place`), give: () => (s?.who === 'you' ? `${name} is yours now` : s?.who === 'decide' ? `I take ${quoted(s.answer)}` : `I do ${name}`),
     again: () => (s?.who === 'bob' ? `I’m doing ${name} again` : `${name} is open again`), answer: () => (s?.answer ? s.answer.replace(/^(?:The|A|An) /, (w) => w.toLowerCase()) : ''), take: () => `${name} stays as it is`, edit: () => `${name} is changed`, add: () => `I’ve added ${quoted(goal.steps.find((x) => !stepOf(before, x.id) && all.added.has(x.id) && all.added.delete(x.id))?.title || 'a step')}` }[op.op]?.() || '';
 }
@@ -282,7 +282,7 @@ const TOLD = {
     return say(`${up(name)} ${left < 0 ? 'was' : 'is'} ${due.last ? range(due.day, due.last) : on(due.day, now)}${left > 6 ? `, in ${left} days` : ''}`);
   },
   fact: (goal, now, { key }) => { const f = factOf(goal, key); return say(`The ${low(f.label)} is ${f.value}${f.from === 'guess' ? '. That is my guess' : ''}`); },
-  spent: (goal) => say(`My part has cost ${cents(goal.spent)} so far, of ${cents(goal.limit)} at most`),
+  spent: (goal) => (goal.state === 'draft' ? `My part would cost about ${cents(goal.guess)}, never more than ${cents(goal.limit)}. What you buy or book yourself is not in it.` : say(`My part has cost ${cents(goal.spent)} so far, of ${cents(goal.limit)} at most`)),
   step(goal, now, { step }) { const s = stepOf(goal, step); return say(s?.day ? `${quoted(titleOf(goal, s))} is planned for ${nice(s.day, now)}` : `${quoted(titleOf(goal, s || { title: 'That' }))} has no day yet`); },
   found(goal, now, { steps = [] }) {
     const all = steps.map((id) => stepOf(goal, id)).filter((s) => s?.out);

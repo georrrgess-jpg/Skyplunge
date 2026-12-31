@@ -126,6 +126,12 @@ test('what belongs to the end is for the end, and what others wait for comes ear
   assert.ok(lay(goal('2027-02-22', trip.steps), { now: NOW }).fits, 'and with four days all of it is still in time');
 });
 
+test('the event moves away: what belongs to its last days goes with it, and the rest stays', () => {
+  const party = place(goal('2027-03-20', [step('s1', 'Shop', 'you', { latest: 1 }), step('s2', 'Ask for days off', 'you')]), { now: NOW }).goal, next = place({ ...party, due: { ...party.due, day: '2027-04-10' } }, { now: NOW }).goal;
+  assert.ok(next.steps[0].day >= '2027-04-06', next.steps[0].day);
+  assert.equal(next.steps[1].day, party.steps[1].day);
+});
+
 test('a missed day is late only when time presses', () => {
   const plan = place(goal('2027-07-10', [step('s1', 'a', 'you')]), { now: NOW }).goal, tomorrow = NOW + 864e5, next = place(plan, { now: tomorrow });
   assert.deepEqual([strain(plan, tomorrow).late.size, next.lay.late, next.goal.steps[0].day], [0, [], '2027-02-19']);

@@ -110,11 +110,17 @@ function asSaid(text, own) {
 const TAKES = /\b(?:take|taking|go (?:for|with)|going (?:for|with)|choose|pick|prefer|rather|want|like)\b/i, AFTER = /[\s,]+(?:after all|instead|now|please|though|then)(?=[\s.!,]*$)/i;
 /** @param sure they have taken back what they said before: “I changed my mind, Cascais for the day trip” */
 function later(text, goals, { sure = false } = {}) {
-  const said = String(text).trim(), t = said.replace(/^(?:(?:no|actually|sorry|wait|oh|hm+|well)[\s,]+)+/i, '').replace(AFTER, '');
+  const said = String(text).trim();
+  let t = said.replace(/^(?:(?:no|actually|sorry|wait|oh|hm+|well)[\s,]+)+/i, '').replace(AFTER, '').replace(/^(?:for|with|on|in) [^,]{2,40}, (?=i\b|we\b|let|take|change|make)/i, '');
+  // “Change the hotel to Baixa House” says first which question it is, and only then the answer.
+  const swap = /^(?:change|switch|swap) (.+?) (?:to|for|with) (.+)$/i.exec(t);
+  if (swap) t = /^(?:it|that|this)$/i.test(swap[1]) ? `take ${swap[2]}` : `take ${swap[2]} for ${swap[1]}`;
   if (!(sure || TAKES.test(t) || AFTER.test(said)) || t.length > 160 || /\?\s*$/.test(t)) return null;
   const rows = goals.filter((g) => ['on', 'paused'].includes(g.state)).flatMap((g) => g.steps.filter((s) => s.who === 'decide' && s.state !== 'skipped' && s.options.length && (over(s) || choosable(g, s))).map((s) => ({ id: g.id, step: s.id, question: fill(s.title, g), options: s.options, pick: s.pick })));
   if (!rows.length || !named(t, rows)) return null;
-  const got = answers(t, rows), list = (got?.list || []).filter((x) => !x.text);
+  // “… for Lisbon” says whose it is, and is no part of the name.
+  const names = new Set(goals.flatMap((g) => words(`${g.title} ${(g.names || []).join(' ')}`))), whose = / (?:for|in|on) (?:the |my |our )?([\p{L}\d' ]+)$/iu.exec(t);
+  const got = answers(whose && words(whose[1]).every((w) => names.has(w)) ? t.slice(0, whose.index) : t, rows), list = (got?.list || []).filter((x) => !x.text);
   return list.length && list.length === got.list.length ? list : null;
 }
 /** Whether a word of one of the options stands in it, and not only of the question. */

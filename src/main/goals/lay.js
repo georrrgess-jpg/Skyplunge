@@ -102,11 +102,12 @@ function pass(steps, goal, { gap, load, today }, hurry = false) {
   const weekendFor = (s, from, to) => { for (let d = from; d <= to; d++) if (gap(d).free && !usedOn(d).n && room(d, s, 1)) return d; return null; };
 
   function theirDay(s, from, end) {
-    const day = was(s);
+    // The event has moved away: nobody shops for a party three weeks ahead because it once was tomorrow.
+    const day = was(s), early = s.latest !== null && s.latest <= FEW && Number.isFinite(end) && day < good(s, from, end) - WINDOW;
     if (kept.has(s)) {
       take(day, s, -1);
       // A calendar that has filled up moves it, but not an evening on which today's opening is over.
-      if (s.fixed || (day >= from && day <= end && !hurry && (day === today || room(day, s, 2)))) return day;
+      if (s.fixed || (day >= from && day <= end && !hurry && !early && (day === today || room(day, s, 2)))) return day;
     } else if (day !== null && (s.fixed || (end - today < PRESSING && (day >= today - GRACE || end < today)))) return day; // missed, and to be seen
     const hard = Number.isFinite(end) ? end : from + AHEAD;
     // The last day before the event is left free, unless the step belongs there or there is no other.
