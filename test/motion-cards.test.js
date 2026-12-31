@@ -13,11 +13,11 @@ test.before(() => {
 });
 test.after(() => browser?.close());
 
-const CALM = /^(?:tasks|widget|teach|video|guide|draw|board|tip|offer|answer|question|all)(?:-|$)/;
+const CALM = /^(?:tasks|widget|teach|video|guide|draw|board|tip|offer|answer|question|all|study|welcome)(?:-|$)/;
 const GOES_ON = /-(?:delete|clear|job-.*|rings)$|^guide-(?:first|next)$|^answer-(?:comes|second)$|^all-step$/; // a clock or the time to undo runs on in it, the pointer or Bob walks there, or he smiles before his glass opens
 const SPRINGS = /^(?:answer|question|all)-/; // what hangs from the bar swings a little before it is still
 const PASSES = /-(?:job-ends|look|look-ends)$/; // a card goes over the others to its new place, a sheet is uncovered row by row
-const KNOWN = { 'board-ready': /^img/, 'board-shelf': /icon-btn/, 'board-tells': /^svg.untitled/, 'offer-other': /“3”/, 'answer-hangs': /^svg.dk-lines/, 'all-step': /rv-node/ }; // the picture lies under the waiting, which fades over it; the light in a button that is on comes up in it; the paper of the next scene is another one, and what was drawn on it stays where it was; another card means that the window itself goes elsewhere
+const KNOWN = { 'board-ready': /^img/, 'board-shelf': /icon-btn/, 'board-tells': /^svg.untitled/, 'offer-other': /“3”/, 'answer-hangs': /^svg.dk-lines/, 'all-step': /rv-node/, 'study-right': /Why|^svg/, 'study-missed': /Why|^svg/, 'study-next': /^h2/, 'welcome-last': /^button.btn.main/, 'study-hint': /button|^(?:span|kbd)/, 'study-exam': /^button/ }; // the picture lies under the waiting, which fades over it; the light in a button that is on comes up in it; the paper of the next scene is another one, and what was drawn on it stays where it was; another card means that the window itself goes elsewhere
 const names = Object.keys(CASES).filter((n) => CALM.test(n) && new RegExp(process.env.ONLY || '').test(n));
 for (const name of names) test(`calm: ${name}`, async (t) => {
   if (!browser) return t.skip(why);

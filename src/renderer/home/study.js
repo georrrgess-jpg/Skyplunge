@@ -1,6 +1,7 @@
 // The Study page: what is for today, how it all stands, the decks, and one place to put in whatever is to be learned. What one
 // does once it has begun is in study-play.js, the drawings are in study-charts.js.
 import { ICONS } from '../icons.js';
+import { swap } from '../motion.js';
 import { cover, dial, rich, styled } from './learn.js';
 import { player } from './study-play.js';
 import { curve, heat, planned, stageBar, stageWords } from './study-charts.js';
@@ -76,7 +77,7 @@ export async function mount(el, { call: ask, on, ui, go, open: at = null, detail
     if (typeof id === 'string' && !into) enter(id);
   }
   text.addEventListener('keydown', (e) => e.key === 'Enter' && (e.ctrlKey || kind === 'topic') && !makeIt.disabled && (e.preventDefault(), add()));
-  const topics = h('div', { class: 'st-chips' }, ...TOPICS.map((t) => h('button', { class: 'st-chip', onclick: () => ((text.value = t), text.focus(), look()) }, t)));
+  const topics = h('div', { class: 'st-chips' }, ...TOPICS.map((t) => h('button', { class: 'sy-chip', onclick: () => ((text.value = t), text.focus(), look()) }, t)));
   const intake = h('section', { class: 'st-in' }, text, topics, name, h('div', { class: 'st-in-foot' }, paste, pick, makeIt), what);
   const over = (e) => {
     if (![...(e.dataTransfer?.types || [])].includes('Files')) return;
@@ -112,7 +113,7 @@ export async function mount(el, { call: ask, on, ui, go, open: at = null, detail
   }
   function ringed(did, due) {
     const all = did + due;
-    return h('div', { class: 'st-ring' }, dial(all ? did / all : 1, [h('b', {}, String(did)), h('span', {}, all ? `of ${all} done` : 'today')], `${did} of ${all} cards done today`));
+    return h('div', { class: 'sy-ring' }, dial(all ? did / all : 1, [h('b', {}, String(did)), h('span', {}, all ? `of ${all} done` : 'today')], `${did} of ${all} cards done today`));
   }
   const streak = (n) => (n ? `${n} ${n === 1 ? 'day' : 'days'} in a row` : 'No streak yet');
   function numbers() {
@@ -192,7 +193,7 @@ export async function mount(el, { call: ask, on, ui, go, open: at = null, detail
     const all = d ? d.count : state.decks.reduce((n, x) => n + x.count, 0), few = [10, 15, 20, 30, 50].filter((n) => n < all).slice(0, 4), names = d ? d.topics.map((t) => t.topic) : [], off = new Set();
     let n = few.includes(15) ? 15 : few.at(-1) || all, minutes = null;
     const chips = names.length > 1 && h('div', { class: 'st-chips' }, ...names.map((t) => {
-      const b = h('button', { class: 'st-chip', 'aria-pressed': 'true', onclick: () => (off.delete(t) || (off.size < names.length - 1 && off.add(t)), b.setAttribute('aria-pressed', String(!off.has(t)))) }, t);
+      const b = h('button', { class: 'sy-chip', 'aria-pressed': 'true', onclick: () => (off.delete(t) || (off.size < names.length - 1 && off.add(t)), b.setAttribute('aria-pressed', String(!off.has(t)))) }, t);
       return b;
     }));
     ui.dialog({
@@ -254,7 +255,7 @@ export async function mount(el, { call: ask, on, ui, go, open: at = null, detail
     });
     return r;
   }
-  const sheet = h('div', { class: 'card st-cards' }), first = h('div', {}), rest = h('div', { class: 'st-more' });
+  const sheet = h('div', { class: 'card st-cards' }), first = h('div', {}), rest = h('div', { class: 'sy-more' });
   const search = h('input', { class: 'input', type: 'search', placeholder: 'Search in these cards', 'aria-label': 'Search in these cards', oninput: () => ((find = search.value.trim().toLowerCase()), rows()) });
   function rows() {
     const hits = find ? list.filter((c) => [c.q, c.a, c.topic, ...(c.also || [])].some((x) => String(x).toLowerCase().includes(find))) : list, here = every ? hits : hits.slice(0, MOST);
@@ -307,7 +308,13 @@ export async function mount(el, { call: ask, on, ui, go, open: at = null, detail
     covers = (await ask('covers').catch(() => null)) || {};
     if (state.decks.length || covers.example) draw();
   }
+  /** What there is to learn and the card on the table are two places: one fades and the other comes, they are not cut. */
   function draw() {
+    const { quiz, pairs, exam, examined } = state, begins = !!(quiz || pairs || exam || examined) !== !!body.querySelector('.sy-play');
+    if (begins && body.children.length) swap(el, table, { y: 8 });
+    else table();
+  }
+  function table() {
     const deck = open && state.decks.find((d) => d.id === open), on = play.draw(state);
     if (open && !deck) open = null;
     top.hidden = !!on;

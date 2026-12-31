@@ -473,3 +473,9 @@ test('notes in scripts without spaces give cards, and still nothing made up', ()
     assert.equal(checked([{ q, a: wrong, from, also: [], wrong: [] }], notes).length, 0, wrong);
   }
 });
+
+test('the Studio and the Study page do not dress each other: a card to learn from is no picture, and its table no round button', () => {
+  const names = (f) => new Set(require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/renderer/home', f), 'utf8').match(/\.st-[a-z-]*/g));
+  const studio = names('studio.css'); // which is there on every page
+  require('node:assert').deepEqual([...names('study.css')].filter((n) => studio.has(n)), []);
+});

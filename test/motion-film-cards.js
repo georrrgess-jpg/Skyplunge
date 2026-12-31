@@ -8,12 +8,20 @@ const { COLOURS, FONTS, WINDOWS } = require('../src/main/widgets/look');
 const { filmed, shoot } = require('./motion-film');
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), json = JSON.stringify;
-function preload({ ease, themes }) {
+function preload({ ease, themes, at, res }) {
   const heard = {};
   window.sent = [];
+  window.res = res;
   window.tell = (channel, data) => (heard[channel] || []).forEach((f) => f(data));
   window.bobApi = {
-    ease, on: (channel, f) => (heard[channel] ||= []).push(f), invoke: async () => ({ ok: true }),
+    ease, on: (channel, f) => (heard[channel] ||= []).push(f),
+    async invoke(channel, r) {
+      if (!at) return { ok: true };
+      if (channel.startsWith('settings:')) return { ok: true, saved: true, accent: '#FFB020', look: 'dark', shortcut: 'Ctrl+Alt+Space', voice: 'natural', hasKey: true, keyHint: '…a1b2', onboarded: at !== 'welcome' };
+      if (r?.name === 'start' && r.page === 'home') return { page: at, pages: ['start', 'study'], state: { state: 'ready' }, now: null };
+      if (r?.name === 'there') return void (window.ready = true);
+      return { ok: true, value: structuredClone(window.res[`${r?.page}.${r?.name}`] ?? null) };
+    },
     send(channel, data) { window.sent.push([channel, data]); if (/ready$/.test(channel)) { window.ready = true; if (channel === 'widgets:ready') window.tell('widgets:env', { themes, h12: true }); } },
   };
 }
@@ -60,12 +68,21 @@ const ASKS = `tell('deck:asks', { q2: { question: 'May I move 14 old installers 
 const AWAKE = "tell('mode', { typing: false, voice: true, muted: false }); tell('state', { state: 'ready' });";
 const PLAN = ['Open the site', 'Pick a Friday', 'Fill in the form', 'Show you the price'], MAIN = thread('job', 'Book the hall', 'working', { kind: 'job', ago: 20000, text: '', job: { can: { pause: true } } });
 const all = (what, at, asks, ...l) => `tell('deck:${what}', ((state) => (${what === 'show' ? "{ focus: '', state }" : 'state'}))({ threads: ${json(l)}${NOW}, plan: ${json({ steps: PLAN, at })}, main: 'job', began: [Date.now() - 20000, Date.now() - 12000, Date.now() - 4000, Date.now() - 900].slice(0, ${at}), asks: ${json(asks)}, now: Date.now() }));`;
+// --- the introduction, and learning with cards in his window ---
+const STUDY = { decks: [{ id: 'd', name: 'Biology', all: 8, due: 4, stages: [4, 2, 1, 1] }], days: [], history: [], weak: [], exams: [], tests: [], can: { sheet: true }, minutes: 0, up: false, hasKey: true };
+const study = (more) => `tell('home:event', { page: 'study', data: ${json({ ...STUDY, ...more })} });`;
+const ASK = { name: 'Biology', step: 1, id: 'c1', done: 1, left: 7, topic: 'Cells', way: 'choice', q: 'Which part of the cell makes most of its energy?', options: ['The nucleus', 'The mitochondria', 'The membrane', 'The ribosome'] };
+const TYPED = { ...ASK, step: 2, id: 'c2', done: 2, left: 6, way: 'type', q: 'What do plants take from the air to make sugar?', options: null };
+const RIGHT = { way: 'choice', id: 'c1', topic: 'Cells', q: ASK.q, a: 'The mitochondria', mark: 'right', options: ASK.options, picked: 1, right: 1, say: 'They turn sugar and oxygen into what the cell runs on.' }, MISSED = { ...RIGHT, mark: 'wrong', picked: 2 };
+const PAIR = (...done) => ({ name: 'Biology', board: 0, boards: 1, ms: 4000, done: done.length, all: 3, left: ['Heart', 'Lung', 'Liver'].map((text, i) => ({ text, done: done.includes(i) })), right: ['Takes in air', 'Pumps blood', 'Cleans blood'].map((text, i) => ({ text, done: done.includes([1, 0, 2][i]) })) });
+const EXAM = (i, more = {}) => ({ id: 'x', name: 'Biology', i, n: 3, answered: i, left: 600000, list: [0, 1, 2].map((k) => ({ done: k < i })), item: { way: 'choice', topic: 'Cells', q: [ASK.q, 'Which gas do plants give off in daylight?', 'What carries oxygen in the blood?'][i], options: [ASK.options, ['Oxygen', 'Nitrogen', 'Carbon dioxide'], ['Plasma', 'Red cells', 'White cells', 'Platelets']][i], picked: null, said: '', ...more } });
+const FLIP = { ...ASK, way: 'flip', options: null }, onward = "document.querySelector('.next button:last-child').click();";
 const WAITS = (id, title) => thread(id, title, 'waiting', { kind: 'job', job: { can: { first: true } } });
 
 const PAGES = {
   tasks: { size: [420, 640], over: 'section#panel' }, widgets: { size: [900, 460] }, teach: { size: [420, 520], over: 'section#panel' }, video: { size: [420, 560], over: 'section#panel' },
   overlay: { size: [900, 520], ignore: '#veil, .veil, .glint, .wave' }, canvas: { size: [1200, 760], ignore: '.aurora, .aurora *, #dry, #wet' }, 'writing-card': { size: [420, 380] },
-  island: { size: [620, 520], ignore: '#island, #island *, .dk-head' }, 'deck-view': { size: [1200, 760] },
+  island: { size: [620, 520], ignore: '#island, #island *, .dk-head' }, 'deck-view': { size: [1200, 760] }, home: { size: [1160, 780], over: 'main#page', ignore: 'main#page, .wash, .rays, .orbit, .stars svg, canvas, [role=timer]' },
 };
 /** name: [page, before, change, { again: [picture, change] }] */
 const CASES = {
@@ -151,12 +168,25 @@ const CASES = {
   'all-goes': ['deck-view', all('show', 2, {}, MAIN, LOOKS, WANTS), all('state', 2, {}, MAIN, LOOKS)],
   'all-waits': ['deck-view', all('show', 2, {}, MAIN, LOOKS, WAITS('w1', 'Print the invitations'), WAITS('w2', 'Order the cake')), all('state', 2, {}, MAIN, LOOKS, WAITS('w2', 'Order the cake'))],
   'all-closes': ['deck-view', all('show', 2, {}, MAIN, LOOKS), "tell('deck:hide');"],
+  'study-begins': ['home:study', '', study({ quiz: ASK })],
+  'study-right': ['home:study', study({ quiz: ASK }), study({ quiz: { ...ASK, held: true, last: RIGHT } })],
+  'study-missed': ['home:study', study({ quiz: ASK }), study({ quiz: { ...ASK, held: true, last: MISSED } })],
+  'study-next': ['home:study', study({ quiz: { ...ASK, held: true, last: MISSED } }), study({ quiz: { ...TYPED, last: MISSED } })],
+  'study-hint': ['home:study', study({ quiz: TYPED }), study({ quiz: { ...TYPED, hint: 'It is what we breathe out.' } })],
+  'study-turn': ['home:study', study({ quiz: FLIP }), study({ quiz: { ...FLIP, back: { a: 'The mitochondria', from: 'Cells burn sugar in the mitochondria.' } } })],
+  'study-pair': ['home:study', study({ pairs: PAIR() }), study({ pairs: PAIR(0) })],
+  'study-exam': ['home:study', study({ exam: EXAM(0) }), study({ exam: EXAM(1) })],
+  'study-picks': ['home:study', study({ exam: EXAM(0) }), study({ exam: EXAM(0, { picked: 1 }) })],
+  'study-over': ['home:study', study({ quiz: { ...ASK, held: true, last: RIGHT } }), study({ result: { name: 'Biology', done: 8, right: 6, almost: 0, wrong: 2, missed: ['c2'], text: '' } })],
+  'welcome-next': ['home:welcome', '', onward],
+  'welcome-last': ['home:welcome', onward, onward],
+  'welcome-back': ['home:welcome', onward, "document.querySelector('.next button').click();"],
   'offer-other': ['writing-card', card('dot', { count: 3 }), card('mark', { mark: { kind: 'spelling', words: 'recieve', fix: ['receive'] } })],
 };
 
 /** A page with its rig, at rest. @param motion as in the settings: 'auto' or 'less' */
 async function stand(browser, t, name, { motion = 'auto', textSize = 100, look = 'dark' } = {}) {
-  const { size } = PAGES[name], p = await filmed(browser, t, name, ...size, preload, { ease: easeOf({ motion, textSize }), themes: { colours: COLOURS, fonts: FONTS, windows: WINDOWS } });
+  const [file, at] = name.split(':'), { size } = PAGES[file], p = await filmed(browser, t, file, ...size, preload, { at, res: { 'study.view': STUDY, 'study.covers': {}, 'welcome.canWake': true }, ease: easeOf({ motion, textSize }), themes: { colours: COLOURS, fonts: FONTS, windows: WINDOWS } });
   await p.context().newCDPSession().send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   await p.evaluate(async (look) => {
     document.documentElement.style.background = look === 'dark' ? '#2b3d58' : '#c9d4e2';
@@ -170,7 +200,7 @@ async function stand(browser, t, name, { motion = 'auto', textSize = 100, look =
 async function film(browser, t, what, o = {}) {
   const [name, before, change, more = {}] = Array.isArray(what) ? what : CASES[what], p = await stand(browser, t, name, o), run = (code) => `() => { ${code} }`;
   if (before) await p.evaluate(run(before)), await wait(o.rest ?? 1100);
-  const again = more.again && [].concat(Array.isArray(more.again[0]) ? more.again : [more.again]).map(([i, code]) => [i, run(code)]), { size: [width, height], over, ignore } = PAGES[name];
+  const again = more.again && [].concat(Array.isArray(more.again[0]) ? more.again : [more.again]).map(([i, code]) => [i, run(code)]), { size: [width, height], over, ignore } = PAGES[name.split(':')[0]];
   const r = await shoot(p, run(change), { over, ignore, clip: { x: 0, y: 0, width, height }, ...more, again, ...o });
   return { ...r, errors: p.errors, page: p };
 }

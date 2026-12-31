@@ -1,7 +1,8 @@
 // What one does on the Study page once it has begun: the quiz in all its ways, the pairs, the exam, and what came of each.
 import { h, icon, button, acts, busy, keys, meter, seg, sure, tell, toast } from './kit.js';
 import { ICONS } from '../icons.js';
-import { lasts } from '../ease.js';
+import { calm, lasts } from '../ease.js';
+import { flow, play } from '../motion.js';
 import { coach, dial, dots, figure, options, pick, rich, stat, stats } from './learn.js';
 
 const sign = (name) => icon(...ICONS[name]);
@@ -14,8 +15,8 @@ const typing = (e) => e.target?.matches?.('input, textarea, select');
 
 /** @param o { call, show(fn): does it and draws what comes back, attempt(fn): does it and says what went wrong, can(): what else there is } */
 export function player({ call, show, attempt, can }) {
-  let was = '', step = '', timer = null, ticking = null, onkey = null, result = null, only = true;
-  const box = h('div', { class: 'st-play' }), far = meter('How far you are');
+  let was = '', step = '', timer = null, ticking = null, onkey = null, filled = '', result = null, only = true;
+  const box = h('div', { class: 'sy-play' }), far = meter('How far you are');
   const quiet = () => (clearTimeout(timer), (timer = null));
 
   // --- why ----------------------------------------------------------------------------------------
@@ -91,18 +92,18 @@ export function player({ call, show, attempt, can }) {
   function flip(q) {
     const face = [h('div', { class: 'st-tags' }, h('span', { class: 'tag' }, q.topic), q.again && h('span', { class: 'tag' }, 'Once more')), h('h2', {}, ...rich(q.q))];
     if (!q.back) {
-      const card = h('button', { class: 'st-card st-flip fresh', onclick: act('flip'), 'aria-label': `${q.q} Turn the card` }, ...face, h('span', { class: 'st-turn' }, sign('undo'), 'Turn it', keys('Space')));
+      const card = h('button', { class: 'sy-card st-flip fresh', onclick: act('flip'), 'aria-label': `${q.q} Turn the card` }, ...face, h('span', { class: 'sy-turn' }, sign('undo'), 'Turn it', keys('Space')));
       return [card, q.hint && coach('hint', q.hint), h('div', { class: 'st-help' }, !q.hint && button('Hint', act('hint'), 'quiet'), button('Skip', act('skip'), 'quiet'))];
     }
-    return [h('div', { class: 'st-card st-flip turned' }, ...face, h('p', { class: 'st-a' }, ...rich(q.back.a)), q.back.from && q.back.from !== q.back.a && h('p', { class: 'st-from' }, h('small', {}, q.back.general ? 'General knowledge' : 'Your notes'), ...rich(q.back.from))), judge(), h('div', { class: 'st-help' }, ...whyOf(q))];
+    return [h('div', { class: 'sy-card st-flip turned' }, ...face, h('p', { class: 'st-a' }, ...rich(q.back.a)), q.back.from && q.back.from !== q.back.a && h('p', { class: 'st-from' }, h('small', {}, q.back.general ? 'General knowledge' : 'Your notes'), ...rich(q.back.from))), judge(), h('div', { class: 'st-help' }, ...whyOf(q))];
   }
   function after(q, l) {
     const next = button('Continue', onward, 'flow'), right = l.mark === 'right';
     next.append(keys('Enter'));
     if (right && lasts(ONWARD) !== Infinity) timer = setTimeout(onward, lasts(ONWARD));
     setTimeout(() => next.focus?.({ preventScroll: true }));
-    return h('div', { class: `st-card done ${l.mark}`, onpointerdown: quiet }, h('div', { class: 'st-tags' }, h('span', { class: 'tag' }, l.topic)), h('h2', {}, ...rich(l.q)), h('div', { class: 'st-given' }, given(l)), verdict(l),
-      h('div', { class: 'st-foot' }, ...whyOf(l), mayBeRight(l) && button('I was right', () => (quiet(), show(() => call('act', 'mine'))), 'quiet'), next));
+    return h('div', { class: `sy-card done ${l.mark}`, onpointerdown: quiet }, h('div', { class: 'st-tags' }, h('span', { class: 'tag' }, l.topic)), h('h2', {}, ...rich(l.q)), h('div', { class: 'st-given' }, given(l)), verdict(l),
+      h('div', { class: 'sy-foot' }, ...whyOf(l), mayBeRight(l) && button('I was right', () => (quiet(), show(() => call('act', 'mine'))), 'quiet'), next));
   }
   function last(l) {
     return h('div', { class: `st-last ${l.mark}` }, h('span', { class: 'mark' }, sign({ right: 'check', almost: 'forward', none: 'more' }[l.mark] || 'close')),
@@ -117,9 +118,9 @@ export function player({ call, show, attempt, can }) {
     far.setAttribute('aria-valuetext', `${q.done} done, ${q.left} to go`);
     if (fresh) tell(held ? `${MARK[l.mark]}. ${l.mark === 'right' ? '' : `It’s ${l.a}.`}` : q.back ? q.back.a : [!q.kind && l && `${MARK[l.mark]}. ${l.a}.`, q.q].filter(Boolean).join(' '));
     const card = held ? after(q, l) : q.way === 'flip' && !q.unsure ? flip(q)
-      : h('div', { class: `st-card${fresh ? ' fresh' : ''}` }, h('div', { class: 'st-tags' }, h('span', { class: 'tag' }, q.topic), WAY[q.way] && h('span', { class: 'tag' }, WAY[q.way]), q.again && h('span', { class: 'tag' }, 'Once more')), h('h2', {}, ...rich(q.q)), h('div', { class: 'st-ask' }, asking(q)));
+      : h('div', { class: `sy-card${fresh ? ' fresh' : ''}` }, h('div', { class: 'st-tags' }, h('span', { class: 'tag' }, q.topic), WAY[q.way] && h('span', { class: 'tag' }, WAY[q.way]), q.again && h('span', { class: 'tag' }, 'Once more')), h('h2', {}, ...rich(q.q)), h('div', { class: 'sy-ask' }, asking(q)));
     fill(h('div', { class: 'st-top' }, h('b', {}, q.name), far, h('span', {}, `${q.left} to go`), button('End', () => show(() => call('stop')), 'quiet')), ...[card].flat(), !held && !q.back && l ? last(l) : null);
-    for (const b of box.querySelectorAll('.st-card .btn')) if (q.checking) b.disabled = true;
+    for (const b of box.querySelectorAll('.sy-card .btn')) if (q.checking) b.disabled = true;
     answer.value = fresh ? '' : had;
     if (!held) stay(() => (box.querySelector('.st-answer') ? answer : box.querySelector(q.back ? '.st-judge .yes' : '.option, .st-truthy, .st-judge .yes, .st-flip')));
     onkey = (e) => {
@@ -127,7 +128,7 @@ export function player({ call, show, attempt, can }) {
       const on = e.target?.closest?.('button, summary, a');
       if (held) {
         if (e.key === 'Enter' && !on) return onward(), true;
-        return e.key.toLowerCase() === 'e' ? (box.querySelector('.st-foot .btn')?.click(), true) : false;
+        return e.key.toLowerCase() === 'e' ? (box.querySelector('.sy-foot .btn')?.click(), true) : false;
       }
       if (q.back || q.unsure) { const i = ['1', '2', '3'].indexOf(e.key); return i >= 0 && (box.querySelectorAll('.st-judge button')[i]?.click(), true); }
       if (q.way === 'flip') return e.key === ' ' && !on && (act('flip')(), true);
@@ -154,7 +155,7 @@ export function player({ call, show, attempt, can }) {
     far.set(p.done / p.all);
     far.setAttribute('aria-valuetext', `${p.done} of ${p.all} found`);
     const press = async (side, i) => {
-      if (!held || held.side === side) return (held = held?.side === side && held.i === i ? null : { side, i }), (slip = null), pairs(p);
+      if (!held || held.side === side) return (held = held?.side === side && held.i === i ? null : { side, i }), (slip = null), lay(() => pairs(p));
       const q = side === 'q' ? i : held.i, a = side === 'a' ? i : held.i, got = await attempt(() => call('pair', { q, a }));
       held = null;
       if (!got?.view) return;
@@ -170,7 +171,7 @@ export function player({ call, show, attempt, can }) {
     };
     const was = box.contains(document.activeElement) ? document.activeElement?.dataset?.spot : '';
     fill(h('div', { class: 'st-top' }, h('b', {}, p.name), far, h('span', {}, `${p.done} of ${p.all}`), time, button('End', () => show(() => call('unpair')), 'quiet')),
-      h('div', { class: `st-card st-pairs${found ? '' : ' fresh'}` }, h('div', {}, ...p.left.map(tile('q'))), h('div', {}, ...p.right.map(tile('a')))),
+      h('div', { class: `sy-card st-pairs${found ? '' : ' fresh'}` }, h('div', {}, ...p.left.map(tile('q'))), h('div', {}, ...p.right.map(tile('a')))),
       h('p', { class: 'st-note' }, p.boards > 1 ? `Round ${p.board + 1} of ${p.boards}. ` : '', p.best ? `Your best so far: ${clock(p.best)}. ` : '', 'Press a question, then its answer.'));
     if (was) [...box.querySelectorAll('.st-tile')].find((b) => b.dataset.spot === was)?.focus({ preventScroll: true });
     if (!was || box.querySelector(`[data-spot="${was}"]`)?.disabled) stay(() => box.querySelector('.st-tile:not(:disabled)'));
@@ -197,15 +198,15 @@ export function player({ call, show, attempt, can }) {
     if (x.marking) return fill(h('section', { class: 'st-marking', role: 'status' }, h('i', {}), h('h2', {}, 'Marking your exam'), h('p', {}, 'What is plain I mark here. The open answers go out in one question.')));
     const put = (text) => call('reply', { i, text }), keep = async () => { if (words && line.value.trim() !== item.said) await attempt(() => put(line.value.trim())); };
     const to = (k) => async () => (clearTimeout(timer), await keep(), show(() => call('turn', k))), hand = async () => (clearTimeout(timer), await keep(), show(() => call('hand')));
-    const time = h('b', { class: 'st-time', role: 'timer', 'aria-label': 'Time left' }), foot = open > (words && !item.said ? 1 : 0) ? sure('Hand it in', `${open} ${open === 1 ? 'question is' : 'questions are'} still open.`, 'Hand it in', hand, { kind: last ? 'main' : 'quiet', no: 'Go on' }) : button('Hand it in', hand, 'flow');
+    const time = h('b', { class: 'sy-time', role: 'timer', 'aria-label': 'Time left' }), foot = open > (words && !item.said ? 1 : 0) ? sure('Hand it in', `${open} ${open === 1 ? 'question is' : 'questions are'} still open.`, 'Hand it in', hand, { kind: last ? 'main' : 'quiet', no: 'Go on' }) : button('Hand it in', hand, 'flow');
     if (fresh) (line.value = item.said), tell(`Question ${i + 1} of ${n}. ${item.q}`);
     const chosen = item.way === 'choice' ? (item.picked === null ? [] : [item.picked]) : item.picked === null ? [] : [item.picked ? 0 : 1];
     const choose = (k) => show(() => put(item.way === 'choice' ? LETTERS[k] : k ? 'false' : 'true'));
     fill(h('div', { class: 'st-top' }, h('b', {}, x.name), h('span', { class: 'grow' }, `${x.answered} of ${n} answered`), x.left !== null && time, sure('Leave', 'Nothing of it will count.', 'Leave it', () => show(() => call('quit')), { kind: 'quiet', no: 'Stay' })),
       dots(x.list.map((d) => ({ state: d.done ? 'done' : '' })), i, (k) => to(k)()),
-      h('div', { class: `st-card${fresh ? ' fresh' : ''}` }, h('div', { class: 'st-tags' }, h('span', { class: 'tag' }, `Question ${i + 1}`), h('span', { class: 'tag' }, item.topic)), h('h2', {}, ...rich(item.q)),
-        h('div', { class: 'st-ask' }, item.way === 'choice' ? options(item.options, { chosen, onpick: choose }) : item.way === 'truefalse' ? [h('p', { class: 'st-claim' }, ...rich(item.given)), options(['True', 'False'], { chosen, onpick: choose })] : [item.gap && h('p', { class: 'st-gap' }, ...rich(item.gap)), line])),
-      h('div', { class: 'st-foot' }, i > 0 && button('Back', to(i - 1), 'quiet'), h('span', { class: 'grow' }), foot, !last && button('Next', to(i + 1), open ? 'main' : '')));
+      h('div', { class: `sy-card${fresh ? ' fresh' : ''}` }, h('div', { class: 'st-tags' }, h('span', { class: 'tag' }, `Question ${i + 1}`), h('span', { class: 'tag' }, item.topic)), h('h2', {}, ...rich(item.q)),
+        h('div', { class: 'sy-ask' }, item.way === 'choice' ? options(item.options, { chosen, onpick: choose }) : item.way === 'truefalse' ? [h('p', { class: 'st-claim' }, ...rich(item.given)), options(['True', 'False'], { chosen, onpick: choose })] : [item.gap && h('p', { class: 'st-gap' }, ...rich(item.gap)), line])),
+      h('div', { class: 'sy-foot' }, i > 0 && button('Back', to(i - 1), 'quiet'), h('span', { class: 'grow' }), foot, !last && button('Next', to(i + 1), open ? 'main' : '')));
     writing = { keep, on: () => (last ? keep().then(() => show(() => call('view'))) : to(i + 1)()) };
     stay(() => (words ? line : box.querySelector('.option.on') || box.querySelector('.option')));
     const count = () => { const left = until - Date.now(); time.textContent = clock(left); time.classList.toggle('soon', left < 60e3); };
@@ -223,7 +224,7 @@ export function player({ call, show, attempt, can }) {
   async function examined(id) {
     if (result?.id !== id) (result = await attempt(() => call('result', id))), (only = !!result?.missed?.length);
     if (!result) return void show(() => call('shut'));
-    review();
+    lay(review);
     stay(() => box.querySelector('h1'));
   }
   function review() {
@@ -236,16 +237,41 @@ export function player({ call, show, attempt, can }) {
       h('div', { class: 'grow' }, h('h1', { tabindex: '-1' }, r.late ? 'Time is up' : r.part >= 0.9 ? 'That went very well' : r.part >= 0.7 ? 'That went well' : 'There is some way to go'), h('p', {}, `${r.name}, ${r.items.length} questions in ${clock(r.ms)}${r.minutes ? ` of ${r.minutes}:00` : ''}.`),
         stats(stat(r.right, 'right', 'good'), r.almost > 0 && stat(r.almost, 'almost'), r.wrong > 0 && stat(r.wrong, 'not yet', 'bad'), r.none > 0 && stat(r.none, 'left open'), r.unsure > 0 && stat(r.unsure, 'for you to judge')))),
     h('section', { class: 'group' }, h('h2', {}, 'By topic'), h('div', { class: 'card st-topics' }, ...r.topics.map((t) => h('div', { class: t.part < 0.5 ? 'low' : t.part >= 0.8 ? 'good' : '' }, h('span', {}, t.topic), meter(t.topic, t.part), h('b', {}, `${t.right} of ${t.all}`))))),
-    h('div', { class: 'st-foot st-next' }, button('Done', () => ((result = null), show(() => call('shut'))), 'quiet'), h('span', { class: 'grow' }), make, r.missed.length > 0 && button('Practice what I missed', () => ((result = null), show(async () => (await call('shut'), call('start', { ids: r.missed, way: 'learn' })))), 'flow')),
-    h('section', { class: 'group' }, h('h2', {}, 'Every question', r.missed.length > 0 && r.missed.length < r.items.length && seg('Which questions', [[true, 'What I missed'], [false, 'All']], only, (v) => ((only = v), review()))),
-      h('div', { class: 'st-review' }, ...items.map((x) => h('article', { class: `st-card done ${x.mark}` }, h('div', { class: 'st-tags' }, h('span', { class: 'tag' }, `Question ${x.i + 1}`), h('span', { class: 'tag' }, x.topic)), h('h3', {}, ...rich(x.q)), h('div', { class: 'st-given' }, given(x)), verdict(x),
-        x.there !== false && h('div', { class: 'st-foot' }, ...(x.mark === 'unsure' ? [h('span', { class: 'grow' }, 'I can’t tell. Did you have it?'), button('No', settle(x, 'wrong')), button('Almost', settle(x, 'almost')), button('Yes', settle(x, 'right'))] : [...whyOf(x), mayBeRight(x) && button('I was right', settle(x, 'right'), 'quiet')])))))));
+    h('div', { class: 'sy-foot st-next' }, button('Done', () => ((result = null), show(() => call('shut'))), 'quiet'), h('span', { class: 'grow' }), make, r.missed.length > 0 && button('Practice what I missed', () => ((result = null), show(async () => (await call('shut'), call('start', { ids: r.missed, way: 'learn' })))), 'flow')),
+    h('section', { class: 'group' }, h('h2', {}, 'Every question', r.missed.length > 0 && r.missed.length < r.items.length && seg('Which questions', [[true, 'What I missed'], [false, 'All']], only, (v) => ((only = v), lay(review)))),
+      h('div', { class: 'st-review' }, ...items.map((x) => h('article', { class: `sy-card done ${x.mark}` }, h('div', { class: 'st-tags' }, h('span', { class: 'tag' }, `Question ${x.i + 1}`), h('span', { class: 'tag' }, x.topic)), h('h3', {}, ...rich(x.q)), h('div', { class: 'st-given' }, given(x)), verdict(x),
+        x.there !== false && h('div', { class: 'sy-foot' }, ...(x.mark === 'unsure' ? [h('span', { class: 'grow' }, 'I can’t tell. Did you have it?'), button('No', settle(x, 'wrong')), button('Almost', settle(x, 'almost')), button('Yes', settle(x, 'right'))] : [...whyOf(x), mayBeRight(x) && button('I was right', settle(x, 'right'), 'quiet')])))))));
   }
 
   // --- all of it -----------------------------------------------------------------------------------
+  /** The next picture of the table goes on from the last: the card stays and grows, what is on both keeps its place, and words that
+   *  are others fade. It is built anew each time, so that what belongs together is told by its kind, its place, and by the question. */
   function fill(...kids) {
+    for (const el of kids) if (el && /\b(?:sy-card|st-over|st-last)\b/.test(el.className)) el.classList.add('ground');
     box.replaceChildren(...kids.filter(Boolean));
+    const to = far.firstElementChild?.style.scale; // put in anew, it would not go there by itself
+    if (filled && to !== filled && far.isConnected && !calm()) play(far.firstElementChild, [{ scale: filled }, { scale: to }]);
+    filled = to;
   }
+  /** @param fn builds what comes. The bar and the line one writes in are taken over by it, so that it all begins in here. */
+  const lay = (fn) => flow(box, fn, { rows: parts, key: named, many: 40 });
+  const THIN = '.sy-ask, .st-given'; // these only hold what is in them
+  const DEEP = '.st-top, .options, .st-help, .st-two, .st-judge, .st-answer, .sy-foot, .st-pairs, .st-pairs > div, .st-tags';
+  const parts = () => {
+    const all = [];
+    const into = (el) => { for (const kid of el.children) (kid.matches(THIN) || all.push(kid)) && kid.matches(`.sy-card, ${THIN}, ${DEEP}`) && into(kid); };
+    into(box);
+    return all.length > 90 ? [...box.children] : all; // the whole of an exam is a page to read
+  };
+  const named = (el) => {
+    if (el === answer || el === line || el === far) return el;
+    if (el.dataset.spot) return el.dataset.spot + el.textContent; // one of the pairs
+    const kind = el.tagName + (el.classList[0] === 'btn' ? el.textContent : /^[A-Z]*$/.test(el.classList[0] || '') ? '' : `.${el.classList[0]}`);
+    const up = el.parentElement.matches(THIN) ? el.parentElement.parentElement : el.parentElement, mine = up === box ? '' : named(up);
+    if (el.matches('.st-top, .sy-card, .st-tags, .st-top *')) return mine + kind + (up === box ? '' : el.matches('.tag, b:not([role]), .btn') ? el.textContent : ''); // these stay, whatever is asked
+    const asked = el.closest('.sy-card')?.querySelector('h2')?.textContent || '';
+    return `${mine}${kind}${el.matches('.option, .st-truthy, .st-judge *') ? el.textContent : ''}${asked}`;
+  };
   /** The keyboard goes to where one answers, unless it is somewhere already. A dialog that closes takes it along: then once more. */
   const stay = (where) => {
     const go = () => box.contains(document.activeElement) || where()?.focus?.({ preventScroll: true });
@@ -273,9 +299,9 @@ export function player({ call, show, attempt, can }) {
     if (x && !x.marking && step === `exam ${x.id} ${x.i}` && document.activeElement === line) return box; // not while they write
     clearInterval(ticking);
     onkey = null;
-    if (q) quiz(q);
-    else if (p) pairs(p);
-    else if (x) exam(x);
+    if (q) lay(() => quiz(q));
+    else if (p) lay(() => pairs(p));
+    else if (x) lay(() => exam(x));
     else examined(id);
     return box;
   }

@@ -771,14 +771,14 @@ function belowOf(box, stop) {
  * @param o.same Map of new row -> the old one it stands for, as another way to say so  @param o.within how far up the page things are moved along; the nearest box that scrolls just now, if not said
  * @returns what `change` returns
  */
-export function flow(box, change, { rows = () => [...box.children], key, same = new Map(), within: stop = null, by = MOVE } = {}) {
+export function flow(box, change, { rows = () => [...box.children], key, same = new Map(), within: stop = null, by = MOVE, many } = {}) {
   if (!can(box) || !visible(box)) return change();
   stop ||= scrollerOf(box);
   const holds = [];
   for (let e = box.parentElement; e && e !== stop && e !== document.body; e = e.parentElement) if (e.classList.contains('ground')) holds.unshift(e);
   let mine = new Set();
   const f = flows(stop, {
-    once: true, by, row: (el) => mine.has(el),
+    once: true, by, many, row: (el) => mine.has(el),
     key: (el) => (key && mine.has(el) ? key(el) ?? el : same.get(el) || el),
     rows: () => ((mine = new Set(rows().filter((el) => !el.classList.contains('parting')))), [...holds, box, ...mine, ...belowOf(box, stop)]),
   });

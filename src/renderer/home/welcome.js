@@ -4,6 +4,7 @@ import { Bob } from '../bob.js';
 import { ICONS } from '../icons.js';
 import { easierHere } from './easier.js';
 import { listen } from './mic-check.js';
+import { arrive, swap, swapText } from '../motion.js';
 
 const FIRST = [['sun', 'What’s the weather this weekend?', 'files'], ['brush', 'Draw me a lighthouse at sunset', 'memory'], ['eye', 'What’s on my screen?', 'web']];
 const BARS = 28;
@@ -242,7 +243,7 @@ export async function mount(el, { call, on, ui }) {
 
   // --- the frame around them ---
   const STEPS = [key, talking, tryOut];
-  const way = h('div', { id: 'welcomeProgress', class: 'way', role: 'img' }, ...STEPS.map(() => h('i'))), inner = h('div', { class: 'stepIn' });
+  const way = h('div', { id: 'welcomeProgress', class: 'way', role: 'img' }, ...STEPS.map(() => h('i'))), inner = h('div', { class: 'stepAt' });
   const back = h('button', { class: 'btn quiet big', onclick: () => (at ? go(at - 1) : finish()) }, 'Back');
   const next = h('button', { class: 'btn main big', onclick: () => (!(step.ready?.() ?? true) ? step.wants() : at === STEPS.length - 1 ? finish() : go(at + 1)) });
   const footer = h('div', { class: 'next' }, back, next);
@@ -272,10 +273,12 @@ export async function mount(el, { call, on, ui }) {
   /** The button that leads on is always in the same place. While something is missing it says what, and a press leads there. */
   const onward = () => {
     const free = step.ready?.() ?? true;
-    next.textContent = free ? step.next : step.waits;
+    swapText(next, free ? step.next : step.waits);
     next.disabled = !free && step.checking();
     next.classList.toggle('main', free);
+    const had = !back.hidden;
     back.hidden = !at && s.hasKey;
+    if (!had && !back.hidden) arrive(back, { y: 0 });
   };
   function go(i) {
     if (leaving) return;
@@ -284,14 +287,16 @@ export async function mount(el, { call, on, ui }) {
     bob.level = 0;
     mood('ready');
     problem.textContent = '';
+    const from = at;
     at = i;
     step = STEPS[i]();
-    // A new element each time, so that it comes in from the side it belongs to
     const fresh = h('div', { class: 'stepIn' }, h('h1', { tabindex: '-1', 'aria-describedby': 'welcomeProgress' }, step.title), h('p', {}, step.text), ...step.body, problem);
-    el.querySelector('.stepIn').replaceWith(fresh);
+    // The one before fades where it stands, and the next comes from the side it belongs to
+    if (!inner.children.length) inner.replaceChildren(fresh);
+    else swap(inner, () => inner.replaceChildren(fresh), { x: i < from ? -24 : 24, y: 0, delay: 50 });
     [...way.children].forEach((x, n) => x.classList.toggle('on', n <= i));
     way.setAttribute('aria-label', `Step ${i + 1} of ${STEPS.length}`);
-    back.textContent = i ? 'Back' : 'Look around first'; // what he can do without a key stands on the start page, and that he needs one
+    swapText(back, i ? 'Back' : 'Look around first'); // what he can do without a key stands on the start page, and that he needs one
     onward();
     fresh.querySelector('h1').focus();
   }
