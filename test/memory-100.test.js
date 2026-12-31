@@ -28,9 +28,9 @@ test('kept without “that”, and a name for whoever does something for them', 
 
 test('found again in other words', async (t) => {
   const { say } = him(t);
-  for (const s of ['remember that the car is parked on level 3', 'remember that the plumber is called Mr Hale', 'remember I lent my drill to Omar', 'remember the bins go out on Thursdays', 'remember the wifi name at the office is Falcon', 'my dentist is Dr Weiss', 'remember the car wash is on Main Street'])
+  for (const s of ['remember that the car is parked on level 3', 'remember that the plumber is called Mr Hale', 'remember I lent my drill to Omar', 'remember the bins go out on Thursdays', 'remember the wifi name at the office is Falcon', 'my dentist is Dr Weiss', 'remember the car wash is on Main Street', 'remember Sam borrowed my charger'])
     assert.match(await say(s), /^Got it/, s);
-  for (const [q, want] of [['where’s my car', /level 3/], ['where did I park', /level 3/], ['where is the car', /level 3/], ['what’s the plumber’s name', /Hale/], ['who has my drill', /Omar/], ['when do the bins go out', /Thursdays/], ['what’s the office wifi called', /Falcon/], ['who is my dentist', /Weiss/]])
+  for (const [q, want] of [['where’s my car', /level 3/], ['where did I park', /level 3/], ['where is the car', /level 3/], ['what’s the plumber’s name', /Hale/], ['who has my drill', /Omar/], ['who has my charger', /Sam/], ['when do the bins go out', /Thursdays/], ['what’s the office wifi called', /Falcon/], ['who is my dentist', /Weiss/]])
     assert.match((await say(q)) || '', want, q);
   await say('remember I parked at the station');
   assert.match(await say('where’s my car'), /station/, 'the last place counts');

@@ -134,6 +134,12 @@ function stated(words, now) {
   }
   m = /^(?:i(?:['’]ve got| have got| have| got)|we(?:['’]ve got| have got| have)|there(?:['’]s| is)|my) (?:(?:an?|my|the|our) )?(.+)$/i.exec(words);
   if (m && KIND.test(m[1]) && sound(m[1].replace(/^(.+?) is (?=on |at |tomorrow|today|tonight|next |\w+day)/i, '$1 '), now)) return { words: m[1].replace(/^(.+?) is (?=on |at |tomorrow|today|tonight|next |\w+day)/i, '$1 ') };
+  // “I’m seeing the optician on Tuesday at 10”: with a day and an hour, for whom they see may be a film.
+  m = /^(?:i(?:['’]m| am)|we(?:['’]re| are)) (seeing|meeting|visiting)( with)? ((?:the |my |our |an? )?)(.+)$/i.exec(words);
+  if (m) {
+    const said = (m[3] && /^seeing$/i.test(m[1]) ? '' : /^meeting$/i.test(m[1]) ? 'Meeting with ' : cap(m[1].toLowerCase()) + ' ') + m[4];
+    return sound(said, now, true) ? { words: said } : undefined;
+  }
   m = /^(?:put|note|pop|stick) (?:(?:an?|my|the|our) )?(.+)$/i.exec(words);
   if (m && !/\b(?:list|note|board|document|page|slide|sheet|table|screen|desktop|folder|volume|light|lights|heating|oven|music|on at|off at|on (?:today|tomorrow|tonight)$)\b/i.test(m[1]) && sound(m[1], now, true)) return { words: m[1] };
 }
@@ -192,6 +198,8 @@ function command(text, { connected = false, recent = false, several = null, know
   if (m && period(m[1], now)) return { kind: 'list', when: m[1] };
   m = /^what (?:does|will) my (day|week|month|calendar|schedule) look like(?: (.+))?$/i.exec(words);
   if (m) return { kind: 'list', when: m[2] || (/^(week|month)$/i.test(m[1]) ? m[1] : 'today') };
+  m = /^(?:how(?:'s| is)|what(?:'s| is)) my (.+?)(?: looking| look)?(?: like)?$/i.exec(words);
+  if (m && /\b(?:day|week|weekend|month|morning|afternoon|evening|today|tomorrow|\w+day)$/i.test(m[1]) && !/\b(?:birthday|name|rate)\b/i.test(m[1]) && / (?:looking|look|like)\b/i.test(words) && period(m[1], now)) return { kind: 'list', when: m[1] };
   if (/^(?:what(?:'s| is)|when(?:'s| is)|show(?: me)?) (?:my |the )?next (?:calendar )?(?:event|appointment|meeting)$|^what(?:'s| is) next (?:on|in) my calendar$/i.test(words))
     return { kind: 'next', category: /\b(appointment|meeting)$/i.exec(words)?.[1].toLowerCase() };
   m = /^(?:when (?:am i|are we) (?:free|available)|(?:am i|is my calendar) (?:free|available|open)|(?:show|find)(?: me)? (?:an? )?(?:(?:free|open|available) (?:slot|time|space)|availability))(?: (.+))?$/i.exec(clean);
@@ -211,6 +219,12 @@ function command(text, { connected = false, recent = false, several = null, know
     m = /^(?:what about |how about |go to |show me )?(.+)$/i.exec(words);
     if (m && /^(?:today|tomorrow|yesterday|(?:this|next|last) (?:week|month)|(?:mon|tues|wednes|thurs|fri|satur|sun)day)$/i.test(m[1])) return { kind: 'follow', when: m[1] };
   }
+  m = /^(?:so )?how (?:many (days|weeks)|much longer|much time|long)(?: is it| is there| do (?:i|we) have| are there)?(?: left| to go| still)*(?: until| till| til| before| to) (.+)$/i.exec(words);
+  if (m && known(m[2])) return { kind: 'until', name: m[2], unit: m[1]?.toLowerCase() };
+  m = /^when (?:am i|are we) (?:seeing|meeting|visiting|going to)(?: with)? (.+)$/i.exec(words);
+  if (m && known(m[1])) return { kind: 'lookup', name: m[1] };
+  m = /^make (.+?) ((?:an?|half an?|\d+|one|two|three)(?: and a half)?[- ](?:minutes?|mins?|hours?)(?: and a half)?)(?: long)?$/i.exec(clean);
+  if (m && duration(m[2]) && known(m[1])) return { kind: 'resize', name: m[1], value: m[2] };
   // A name alone, without a word for an appointment, is an event only if one is called so and nothing else can be meant.
   const target = (name, value) => scope || /\b(?:meeting|appointment|event|dentist|doctor|lunch|dinner|breakfast|standup|stand-up|rehearsal|practice|haircut|lesson|checkup|interview)\b/i.test(name) ||
     (recent && /^(?:it|that|that one|this one|the first one|the second one|the third one)$/i.test(name) && (value === undefined || /^rename/i.test(clean) || !!period(value, now) || !!duration(value))) ||

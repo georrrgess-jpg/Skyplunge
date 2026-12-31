@@ -45,6 +45,6 @@ export const ABILITIES = [
   // making and learning
   { group: 'Do', icon: 'page', text: 'Make a presentation', fill: 'Make a presentation about ', words: 'slides powerpoint google slides canva deck talk', example: 'Make a presentation about volcanoes', job: true },
   { group: 'Do', icon: 'brush', text: 'Make a 3D model', fill: 'Make a 3D model of ', words: '3d print printing printer blender tinkercad stl object', example: 'Make a 3D model of a phone stand', job: true },
-  { group: 'Learn', icon: 'quiz', text: 'Quiz me', fill: 'Quiz me on ', words: 'exam test flashcards cards learn homework questions study', example: 'Quiz me on the French Revolution', page: 'study', on: '(?:quiz|flash ?-?cards?|(?:my|an?|the) (?:\\w+ )?(?:exam|midterm|finals)|study(?:ing)? for)' },
+  { group: 'Learn', icon: 'quiz', text: 'Quiz me', fill: 'Quiz me on ', words: 'exam test flashcards cards learn homework questions study', example: 'Quiz me on the French Revolution', page: 'study', on: '(?:quiz(?:zed)?|(?:my|an?|the) (?:\\w+ )?(?:exam|midterm|finals)|study(?:ing)? for)' },
   { group: 'Learn', icon: 'book', text: 'Make a study guide', fill: 'Make a study guide about ', words: 'summary notes exam cheat sheet homework revise', example: 'Make a study guide about photosynthesis', page: 'guides', on: '(?:study guide|cheat ?-?sheet|(?:revise|study(?:ing)?|cram) for)' },
 ];

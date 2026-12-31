@@ -194,6 +194,13 @@ function respond(request, { current, first: monday, recent, now, open, save, can
     show(day, rows);
     return result((request.kind === 'next' ? 'Next is ' + name + ', ' + when : name + ' is ' + when) + (item.time ? ', for ' + lasts(item.minutes) : '') + (item.place ? ', at ' + cut(item.place, 40) : '') + '.');
   }
+  if (request.kind === 'until') {
+    show(day, rows);
+    const days = Math.round((+dayOf(row.start) - +dayOf(now)) / 864e5), left = Math.max(1, Math.round((row.start - now) / MINUTE)), some = (n, one) => n + ' ' + one + (n === 1 ? '' : 's');
+    const far = days < 0 || (row.start <= now) ? 'It is on now. ' : !days ? (left < 90 ? some(left, 'minute') : some(Math.round(left / 60), 'hour')) + '. ' :
+      days === 1 ? 'One day. ' : (request.unit === 'weeks' && days > 13 ? some(Math.floor(days / 7), 'week') + (days % 7 ? ' and ' + some(days % 7, 'day') : '') : days + ' days') + '. ';
+    return result(far + name + ' is ' + when + '.');
+  }
   if (request.kind === 'edit' || item.repeat !== 'once' && !['alert', 'repeat', 'rename', 'place', 'color'].includes(request.kind)) {
     show(day, rows, { editId: item.id });
     return result(item.repeat !== 'once' ? name + ' repeats. Review the whole series in Calendar. Nothing was changed.' : 'Here is ' + name + ', to change it.');

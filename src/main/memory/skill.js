@@ -79,7 +79,7 @@ const MISTAKEN = /^(?:you(?:'ve| have)? (?:got |have )?)?(?:my|our) ([\p{L} -]{3
 const NEW = /^my new ((?:home |work |office |e-?mail |mail )?(?:address|e-?mail|(?:phone |mobile |cell )?number|manager|boss|job|doctor|dentist|landlord)) is \S/i;
 
 // “Remember the bins go out on Thursdays”: how something is, always or for a while. What happens on one day belongs in the calendar.
-const STATE = /^(?:the|our|\p{Lu}[\p{L}'-]+(?:'s)?)\b.{1,60}?\b(?:is|are|go(?:es)?|opens?|closes?|costs?|belongs?|lives?|works?|likes?|loves?|hates?|has|have|needs?|wants?|runs?|expires?|owes?)\b/u;
+const STATE = /^(?:the|our|\p{Lu}[\p{L}'-]+(?:'s)?)\b.{1,60}?\b(?:is|are|go(?:es)?|opens?|closes?|costs?|belongs?|lives?|works?|likes?|loves?|hates?|has|have|needs?|wants?|runs?|expires?|owes?|borrowed|keeps?)\b/u;
 const ONE_DAY = /\b(?:meeting|appointment|event|call|flight|train|bus|deadline|party|game|match|today|tonight|tomorrow|this (?:morning|afternoon|evening|week)|now|next (?:week|month|\w+day))\b/i;
 // “Remember where I put the passport: in the desk”
 const WHERE_PUT = /^where (i|we) (?:have |'ve )?(parked|put|left|keep|kept|hid)( [^,:;]{2,40}?)?(?: ?[:;,]| -) ?(?:it(?:'s| is) |they(?:'re| are) )?((?:in|on|at|under|behind|by|beside|next to|inside|above|below) .{2,60})$/i;
@@ -254,7 +254,7 @@ function memorySkill({ memory, on, own = () => true, open, routines, request = (
     const want = said ? [...new Set(terms(said))].filter((w) => !VAGUE.has(w)) : [];
     if (!want.length) return null;
     const fits = memory.meant(want.join(' ')).filter((f) => !isOver(f, Date.now()));
-    const right = (t) => (who ? /\b(?:lent|gave|has|have|borrowed|got|keeps?|with|is|are|looks after)\b/i.test(t) : /\b(?:is|are|called|named)\b/i.test(t)) && NAMED.test(t.replace(/^\S+\s*/, ''));
+    const right = (t) => (who ? /\b(?:lent|gave|has|have|borrowed|got|keeps?|with|is|are|looks after)\b/i.test(t) : /\b(?:is|are|called|named)\b/i.test(t)) && NAMED.test(t.replace(/^(?:the|my|our|an?|i|we)\s+/i, '').replace(/^\p{Ll}/u, ''));
     return fits.length === 1 && right(fits[0].text) ? fits[0] : null;
   };
 

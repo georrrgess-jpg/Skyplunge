@@ -86,6 +86,8 @@ test('a day with events of this PC, from the first sentence to the last', async 
   assert.equal(b.parts.calendar.items()[0].alert, 60);
   assert.match(await told('schedule a call tomorrow at 6:30 pm'), /overlaps with Haircut/);
   assert.match(await told('undo that'), /^Took Call out/);
+  assert.match(await told('how many days until my haircut'), /^One day(?:, then Haircut|\. Haircut is) tomorrow at 6 PM\.$/);
+  assert.match(await told('how long until my haircut'), /^One day, then Haircut tomorrow at 6 PM\.$/);
   assert.equal(b.parts.calendar.list().length, 1);
   await told('schedule a haircut tomorrow at 2 pm');
   await told('set a timer for five minutes');
@@ -99,4 +101,14 @@ test('the lines for the model come with a sentence about the calendar, and with 
   assert.ok(calendarPack.when.test('find a good evening for a dinner in my calendar and put it in'));
   assert.match(calendarPack.section, /You keep their calendar on this PC/);
   for (const s of ['make the title bold', 'open my downloads', 'what is the capital of France']) assert.ok(!calendarPack.when.test(s), s);
+});
+
+test('how people speak of what is on, without a word like appointment', () => {
+  const { command } = require('../src/main/calendar/voice'), known = (n) => /^(?:the )?(?:yoga|optician)$/i.test(n);
+  for (const [s, want] of [
+    ['I’m seeing the optician on Tuesday at 10', { words: 'optician on Tuesday at 10', told: true }], ['I’m meeting Dana on Friday at 3', { words: 'Meeting with Dana on Friday at 3', told: true }],
+    ['when am I seeing the optician', { kind: 'lookup', name: 'the optician' }], ['make yoga 90 minutes long', { kind: 'resize', name: 'yoga', value: '90 minutes' }],
+    ['what’s my friday like', { kind: 'list', when: 'friday' }], ['how many days until yoga', { kind: 'until', name: 'yoga', unit: 'days' }],
+  ]) assert.deepEqual(command(s, { known }), want, s);
+  for (const s of ['I’m seeing double', 'I am seeing an error at 10', 'I’m meeting the board tomorrow', 'make the timer 10 minutes', 'how long until the timer', 'what’s my essay like', 'when am I going to sleep']) assert.equal(command(s, { known }), undefined, s);
 });
