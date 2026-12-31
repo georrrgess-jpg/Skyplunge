@@ -8,7 +8,7 @@ const MOST = 200; // as many as a list holds, see store.js
 const open = (w) => w.data.items.filter((i) => !i.done);
 
 /** The lists of that kind, the one they used last first. */
-const lists = (items) => items.filter((w) => w.kind === 'list' && isShopping(w.title)).sort((a, b) => b.used - a.used);
+const lists = (items) => items.filter((w) => w.kind === 'list' && isShopping(w.title)).reverse().sort((a, b) => b.used - a.used); // made within the same moment: the later one
 
 /** The one that is meant: the one of just that name, or else the one they used last. */
 function which(items, said = '') {
