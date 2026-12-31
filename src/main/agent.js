@@ -41,6 +41,7 @@ const direct = require('./direct');
 const { readAhead } = require('./read-ahead');
 const { openWindows, tabsThere, nearApps, stillEmpty } = require('./whats-there');
 const { startsElsewhere } = require('./asked');
+const { outward, trusts, learn } = require('./outward');
 const check = require('./check');
 const worded = require('./worded');
 const privateView = require('./private-view');
@@ -1408,8 +1409,10 @@ class Agent extends EventEmitter {
    * had the names listed. It gets one when it asks, or when something went wrong.
    */
   async sees(shot, texts) {
-    const wants = this.wantsAll || this.stuck > 0 || this.failed;
-    if (texts.length && !this.underWay && !wants && (this.unseen?.(texts) || startsElsewhere(texts.join(' '), { front: this.input.foregroundTitle(), known: (n) => !!siteFor(n) || !!this.apps?.find?.(n), byWords: (t) => PACKS.some((p) => p.noScreen?.test(t) && p.when.test(t)) }))) {
+    const wants = this.wantsAll || this.stuck > 0 || this.failed, front = this.input.foregroundTitle();
+    this.wished = texts.length && !this.underWay && !wants ? outward(texts.join(' '), { front }) : ''; // a flight, a dentist: not on the screen, see outward.js
+    const outside = this.wished && trusts(this.wished, this.thrift.goesOn);
+    if (texts.length && !this.underWay && !wants && (outside || this.unseen?.(texts) || startsElsewhere(texts.join(' '), { front, known: (n) => !!siteFor(n) || !!this.apps?.find?.(n), byWords: (t) => PACKS.some((p) => p.noScreen?.test(t) && p.when.test(t)) }))) {
       return { kind: 'none', items: [{ type: 'input_text', text: '[No screenshot, as this seems to start somewhere else. If you need the screen, `look`.]' }] };
     }
     return this.view(shot, !wants && !texts.length && !!this.previousId);
@@ -1886,6 +1889,8 @@ class Agent extends EventEmitter {
     this.outside.hear(this.lastReport);
     this.lastActs = batch.acts;
     this.wantsAll = !!batch.wantsAll;
+    if (this.wished) learn(this.wished, !this.blind ? 'seen' : this.wantsAll && !batch.acts.length ? 'looked' : 'blind', thrift.goesOn);
+    this.wished = '';
     this.named = !batch.stopped && worded.byName(batch.lines);
     this.byWords = !!batch.worded || (!batch.stopped || batch.saidNo) && (['read', 'list'].includes(batch.last) || !!OPS.get(batch.last)?.words);
     this.failed = batch.failed || false;
