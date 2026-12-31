@@ -277,11 +277,11 @@ class WidgetSkill {
     if (!text) this.write(w.id);
     return text ? 'It’s on your screen.' : 'Here’s a note. Type away, or tell me what to write.';
   }
-  do_jot({ id, text }) {
+  do_jot({ id, text, anew }) {
     const w = this.store.get(id);
-    this.store.edit(id, { data: { text: [w.data.text, text].filter(Boolean).join('\n') } });
+    this.store.edit(id, { data: { text: anew ? text : [w.data.text, text].filter(Boolean).join('\n') } });
     this.touch(id);
-    return 'Added to the note.';
+    return anew ? 'Changed the note.' : 'Added to the note.';
   }
   do_clock({ zones }) {
     const w = this.store.add({ kind: 'clock', title: zones[0].name && zones.length === 1 ? zones[0].name : zones.length > 1 ? 'World clock' : 'Clock', data: { zones } });

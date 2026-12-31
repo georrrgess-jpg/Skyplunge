@@ -43,6 +43,14 @@ function swap(query, to) {
     const at = [...q.matchAll(any)].at(-1);
     if (at) return `${q.slice(0, at.index)}${core}${q.slice(at.index + at[0].length)}`;
   }
+  // "How to clean white trainers", "suede boots": the kind of thing they name last, with the one word that says which.
+  const [which, noun] = core.split(' ');
+  for (const { all, any } of core.split(' ').length === 2 ? ROWS : []) {
+    const at = all.test(noun) && [...q.matchAll(any)].at(-1), before = at && q.slice(0, at.index), say = /^(.*?)([\p{L}-]+) $/u.exec(before || '');
+    if (!at || all.test(which)) continue;
+    const theirs = say && !new RegExp(`^(?:${SMALL}|the|a|an|my|best|new|cheap|some)$`, 'i').test(say[2]) && !/\bto $/i.test(say[1]);
+    return `${theirs ? say[1] : before}${core}${q.slice(at.index + at[0].length)}`;
+  }
   if (ones) return words.length > 1 ? `${core} ${words.slice(1).join(' ')}` : `${core} ${q}`;
   // A name for a name. The first word of a sentence has a capital anyway, so one that stands behind another counts more.
   if (isName(t)) {

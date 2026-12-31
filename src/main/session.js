@@ -357,7 +357,7 @@ class Session extends EventEmitter {
     for (const s of this.skills) {
       if (this.passing && s.yields && (s.yields !== 'it' || !THIS_ONE.test(text))) continue;
       const now = { running: this.agent.running, wasAsked: this.asked, beside: () => this.answers.elsewhere(text), ...about }, found = (!about.brief || s.brief || s.briefly) && s.match(text, now);
-      if (found && (!about.brief || s.brief || found.brief) && (now.running || now.wasAsked || heardAll(s, text, now, found))) yield s.own || s.spot ? { ...found, own: !!s.own, spot: !!s.spot } : found;
+      if (found && (!about.brief || s.brief || found.brief) && (now.running || now.wasAsked || heardAll(s, text, now, found))) yield s.own || s.spot || s.heeds === 'all' ? { ...found, own: !!s.own, spot: !!s.spot, sees: s.heeds === 'all' } : found; // sees: it takes several things and gives each its place
     }
   }
 
@@ -549,7 +549,7 @@ class Session extends EventEmitter {
     const both = (p) => { const at = alarms(p); return at?.every((x) => this.knows(x)) ? at : null; }; // "set an alarm for 6:45 and one for 7"
     const own = wishes(text, { known: (p) => this.inBrief(p) || (both(p) ? p : '') }), takes = own?.parts?.slice(0, -1).some((p) => kindOf(p));
     if (own?.ask) return { text: own.whole, ask: own.ask };
-    if (own && (takes || (!this.understand(text).complete && !this.skillFor(text)?.all))) return { text, parts: own.parts.flatMap((p) => both(p) || [p]) };
+    if (own && (takes || (!this.understand(text).complete && !['all', 'sees'].some((k) => this.skillFor(text)?.[k])))) return { text, parts: own.parts.flatMap((p) => both(p) || [p]) };
     const ways = pieces(text).filter((w) => holds(text, w));
     if (ways.length && this.skillFor(text)?.all) return null; // "move it to the left and make it bigger" is one wish, and is taken back as one
     if (!ways.length || this.understand(text).complete) return null;
@@ -560,6 +560,8 @@ class Session extends EventEmitter {
 
   /** Several wishes beside a job, when every one of them is done here at once and none can be meant for the job. @returns them, or null */
   amid(text) {
+    const all = this.understand(text);
+    if ((all.complete && all.steps.every((s) => s.kind === 'key')) || ['all', 'sees'].some((k) => this.skillFor(text)?.[k])) return null; // somebody knows all of it as one
     // The sound, the music and a program are nothing that a job could take for its own; "press Enter" is.
     const own = ({ steps, complete }) => complete && steps.length === 1 && steps.every((s) => (s.kind === 'open' ? s.app : s.kind === 'key' && (s.media || /^volume/.test(s.combo))));
     const known = (p) => this.inBrief(p) || (own(this.understand(p)) ? p : '');

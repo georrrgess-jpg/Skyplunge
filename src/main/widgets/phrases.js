@@ -397,6 +397,8 @@ function sticky(text, c) {
   if (m) return { act: 'jot', id: last.id, text: cap(strip(m[1])) };
   m = /^(?:add|write|append|note) (.+) (?:to|on|onto|in) (?:the|my|that) (?:(?:sticky|meeting) )?(?:notes?|sticky)$/i.exec(rest) || /^(?:add|write|append) (?:to|on) (?:the|my|that) (?:sticky |meeting )?(?:notes?)[:,]? (.+)$/i.exec(rest);
   if (m && only) return { act: 'jot', id: only.id, text: cap(strip(m[1])) };
+  m = /^(?:change|update|edit|rewrite|replace) (?:the|my|that|this) (?:sticky )?note(?: to say| so (?:that )?it says| to| with|:) (?!(?:be|the|a|an|blue|red|yellow|green|pink|bigger|smaller)\b)(\S.{1,300})$/i.exec(text);
+  if (m && only) return { act: 'jot', id: only.id, text: cap(strip(m[1])), anew: true, whole: true };
   return null;
 }
 
@@ -534,7 +536,9 @@ function list(text, c) {
   const today = /^(?:to-?do|to do|task)$/i.test(name) && /^for (?:today|the day)\b(?:[:,]? (?:with|containing|including|that has)? ?(.+))?$/i.exec(tail);
   if (today) return { act: 'list', key: 'today', title: 'Today’s list', texts: today[1] ? things(today[1]) : [], look: looked.look, exact: true };
   if (/^(?:to-?do|to do|task|reminders?|contact|mailing|e-?mail|price|play|bullet|numbered|ordered|drop-?down|black|white|block)$/i.test(name)) return null;
-  if (!(/check/i.test(noun) || known || here)) return null;
+  // "A list of books to read" has a name and is for them to fill; "of good books to read" is asked of him.
+  const theirs = !name && /^of (?!(?:the|some|good|best|great|top|popular|cheap|new|\d+)\b)[\w'-]+ to (?:read|watch|visit|see|try|pack|buy|play|listen to|call|do)$/i.test(tail);
+  if (!(/check/i.test(noun) || known || here || theirs)) return null;
   if (/^(?:open|show|bring up|pull up)/i.test(rest) && !tail) {
     const ids = refer(`${name} ${noun}`, c, { put: true, kinds: ['list'] });
     if (ids) return { act: 'show', ids };
@@ -549,6 +553,7 @@ function list(text, c) {
     if (called) [name, tail] = [called[1], called[2] || ''];
     else if (forIt) [name, tail] = [forIt[1], forIt[2]];
     else if (items && !/^of\b/i.test(tail)) tail = items[1];
+    else if (theirs) [name, tail] = [tail.slice(3), ''];
     else return null; // "for a beach trip", "of the best laptops": what belongs on it takes the model
     if (tail) {
       // "With everything I need", "with ten ideas": his to think up

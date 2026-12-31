@@ -12,6 +12,7 @@ test('like takes the place of like', () => {
     ['best laptops 2025', '2026', 'best laptops 2026'], ['best laptops', 'for gaming', 'best laptops for gaming'], ['guitar lessons for beginners', 'piano', 'piano lessons for beginners'],
     ['guitar lessons for beginners', 'for kids', 'guitar lessons for kids'], ['blue running shoes for men', 'red ones', 'red running shoes for men'], ['hotels in Paris in May', 'Lyon', 'hotels in Lyon in May'],
     ['hotels in Paris in May', 'in June', 'hotels in Paris in June'], ['hotels in Paris in May', 'in Lyon', 'hotels in Lyon in May'], ['Oslo weather tomorrow', 'Bergen', 'Bergen weather tomorrow'], ['vegan pancakes', 'waffles', 'vegan waffles'],
+    ['how to clean white trainers', 'suede boots', 'how to clean suede boots'], ['how to clean trainers', 'suede boots', 'how to clean suede boots'], ['best shoes for hiking', 'waterproof boots', 'best waterproof boots for hiking'],
   ]) assert.equal(swap(query, to), now, `${query} / ${to}`);
 });
 

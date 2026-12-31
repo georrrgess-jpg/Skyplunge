@@ -99,3 +99,11 @@ test('nothing is lost when two lists become one: the same thing on both, and too
   assert.match((await y.turn('join my shopping lists')).said, /too long for one list/);
   assert.deepEqual(y.lists().map((l) => l.length), [151, 151]);
 });
+
+test('“a list of books to read” is theirs to fill, “of good books” is asked of him', async (t) => {
+  const x = await someone(t);
+  await x.turn('make a list of books to read');
+  await x.turn('add Middlemarch');
+  assert.deepEqual(x.lists(), [['Books to read', 'Middlemarch']]);
+  assert.equal((await x.turn('make a list of good books to read')).where, 'model');
+});

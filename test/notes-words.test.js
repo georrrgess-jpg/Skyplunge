@@ -21,3 +21,14 @@ test('a note holds every word of theirs', async (t) => {
   }
   assert.deepEqual(wrong, []);
 });
+
+test('a note that is there gets other words, and can be taken back', async (t) => {
+  const x = await someone(t);
+  await x.turn('sticky note: plumber at 2');
+  await x.turn('change the note to plumber at 4, bring the key');
+  assert.deepEqual(x.notes(), ['Plumber at 4, bring the key']);
+  await x.turn('undo that');
+  assert.deepEqual(x.notes(), ['Plumber at 2']);
+  await x.turn('change the note to blue');
+  assert.deepEqual(x.notes(), ['Plumber at 2'], 'its look, and not its words');
+});
