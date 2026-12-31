@@ -380,12 +380,13 @@ module.exports = (ctx) => {
       const { data } = await engine().take({ id: word(id), change });
       return view(data.changed ? '' : data.said || 'I can’t change that one.');
     },
-    async putAll({ why } = {}) {
-      const n = await engine().putAll({ why: word(why, 200) }), no = n && !made.batch.running ? onward() : null;
+    async putAll({ why, id } = {}) {
+      const n = await engine().putAll({ why: word(why, 200), id: word(id) }), no = n && !made.batch.running ? onward() : null;
       return view(!n ? 'There is still something open in them.' : no ? S.said(no).answer : '');
     },
     retry({ id } = {}) { const e = engine(); if (e.retry(word(id)) && !e.batch.running) onward(); return view(); },
-    leave({ id } = {}) { engine().leave(word(id)); return view(); },
+    // Not `leave`: the page has one of its own (daily/common.js), which ends the visit.
+    skip({ id } = {}) { engine().leave(word(id)); return view(); },
     async show({ at } = {}) { await engine().show(Number.isInteger(at) ? at : word(at)); return view(); },
     async undo() {
       const e = engine(), undo = ctx.parts.undo?.inside;

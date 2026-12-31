@@ -120,8 +120,8 @@ function setTo(words, value, card, { near = '', strict = false, order = false } 
 }
 
 const ORDER = [
-  [/^(?:it's |it is |that's |they're |the dates? (?:is|are) |always |read (?:it|them) (?:as )?|take )?(?:the )?day(?: comes| goes| is)? (?:first|before (?:the )?month)$|^(?:day[, /-]+month|dd ?[/.-]?mm|(?:the )?(?:european|british|german)(?: way| order| style| date| dates| format)?)(?:[, /-]+(?:year|yy(?:yy)?))?$/i, 'dmy'],
-  [/^(?:it's |it is |that's |they're |the dates? (?:is|are) |always |read (?:it|them) (?:as )?|take )?(?:the )?month(?: comes| goes| is)? (?:first|before (?:the )?day)$|^(?:month[, /-]+day|mm ?[/.-]?dd|(?:the )?(?:american|us)(?: way| order| style| date| dates| format)?)(?:[, /-]+(?:year|yy(?:yy)?))?$/i, 'mdy'],
+  [/^(?:it's |it is |that's |they're |the dates? (?:is|are) |always |read (?:it|them) (?:as )?|take )?(?:the )?day(?: comes| goes| is)? (?:first|before (?:the )?month)$|^(?:(?:it's|it is|that's|they're) )?(?:day[, /-]+month|dd ?[/.-]?mm|(?:the )?(?:european|british|german)(?: way| order| style| date| dates| format)?)(?:[, /-]+(?:year|yy(?:yy)?))?$/i, 'dmy'],
+  [/^(?:it's |it is |that's |they're |the dates? (?:is|are) |always |read (?:it|them) (?:as )?|take )?(?:the )?month(?: comes| goes| is)? (?:first|before (?:the )?day)$|^(?:(?:it's|it is|that's|they're) )?(?:month[, /-]+day|mm ?[/.-]?dd|(?:the )?(?:american|us)(?: way| order| style| date| dates| format)?)(?:[, /-]+(?:year|yy(?:yy)?))?$/i, 'mdy'],
 ];
 
 /** Nothing but a day: "April 3rd", "the third of April", "2026-04-03". */

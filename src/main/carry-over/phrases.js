@@ -18,7 +18,8 @@ const TAIL = /(?:[,.]? +(?:please|for me|thanks|thank you|bob|now|right now|then
 const MANNER = /[, ]+(?:(?:just |exactly |the )*(?:same (?:way )?)?(?:as|like) (?:last time|before|usual|always|the last (?:one|time))|the same way(?: as (?:last time|before))?|the usual way|(?:and |but )?(?:show|let) me (?:see )?(?:it |the card |that )?(?:first|before)|in the background)$/i;
 const tidy = (text) => {
   let s = String(text).trim().replace(/[‘’`]/g, "'").replace(/["“”]/g, '"').replace(/\s+/g, ' ').replace(/[.!\s]+$/, ''), was;
-  if (/\?$/.test(s)) s = /^(?:(?:hey|ok|okay|bob|please|um+|uh+)[, ]+)*(?:can|could|would|will) you\b/i.test(s) ? s.replace(/[?\s]+$/, '') : `${s}`;
+  if (/\?$/.test(s)) s = /^(?:(?:hey|ok|okay|bob|please|um+|uh+)[, ]+)*(?:can|could|would|will|do) you\b/i.test(s) ? s.replace(/[?\s]+$/, '') : `${s}`;
+  s = s.replace(/^((?:(?:hey|ok|okay|bob|please)[, ]+)*)(?:would|do) you mind (putt|enter|add|copy|transferr|tak|gett|mov|typ|fill)ing\b/i, (_, lead, verb) => lead + ({ putt: 'put', transferr: 'transfer', tak: 'take', gett: 'get', mov: 'move', typ: 'type' }[verb.toLowerCase()] || verb));
   do { was = s; s = s.replace(POLITE, '').replace(TAIL, '').replace(MANNER, '').trim(); } while (s !== was);
   return s.replace(/\bin to\b/gi, 'into').replace(/\bspread sheet/gi, 'spreadsheet').replace(/\be-mail/gi, 'email').replace(/\bweb ?form/gi, 'web form').replace(/\bweb ?page/gi, 'web page').replace(/\bweb ?site/gi, 'website').replace(/\bout of\b/gi, 'from').replace(/\boff(?: of)?\b(?= (?:the|this|that|my|these)\b)/gi, 'from');
 };
@@ -38,7 +39,7 @@ const NOUNS = [
 ].map(([words, kind, what, how]) => ({ is: full(words), kind, what, how, words }));
 const NOUN = NOUNS.map((n) => n.words).join('|');
 const MANY = /(?:s|cvs)$/i;
-const DET = "(?:this|that|these|those|the|my|our|his|her|their|an?|all|all (?:of )?(?:the|my|these|those|our)|every|each|every single|each of (?:the|these|those|my)|both|[A-Z][\\p{L}-]+'s)";
+const DET = "(?:this|that|these|those|the|my|our|his|her|their|an?|all (?:of )?(?:the|my|these|those|our)|all|every|each|every single|each of (?:the|these|those|my)|both|[A-Z][\\p{L}-]+'s)";
 const ADJ = '(?:new|newest|latest|last|first|open|current|attached|scanned|paper|whole|entire|original|enclosed|selected|highlighted|marked|other|same|next|unread|received|incoming|signed|printed)';
 const NUMBER = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, twenty: 20, thirty: 30, 'a dozen': 12 };
 const COUNT = `(?:\\d{1,3}|${Object.keys(NUMBER).join('|')})`;
@@ -49,7 +50,7 @@ const PLACES = { downloads: '(?:my |the )?downloads?(?: folder)?', desktop: '(?:
 const FOLDER = `(?:in|from|on|inside|out of|within) (?:(${Object.values(PLACES).join('|')})|((?:this|that|the|the open|the current|the same)(?: open| current| same)? (?:folder|directory|window))|(?:the |my |a )?(?:folder|directory) (?:called |named |with )?"?(${NAME})"?|(?:the |my )?"?(${NAME})"? (?:folder|directory))`;
 const FOLDER_END = re(` ${FOLDER}$`, 'iu');
 /** Words that are never the name of a paper or a table: then it is another sentence. */
-const NO_NAME = /\b(?:and|or|then|but|into|from|to|if|when|while|because|with|without|using|put|enter|add|copy|move|open|send|save|please|this|that|these|those|it|them|about|as|every|each|not|don't|new|folder|directory|archive|trash|bin|a|an|me|you)\b/i;
+const NO_NAME = /\b(?:and|or|then|but|into|from|to|if|when|while|because|with|without|using|put|enter|add|copy|move|open|send|save|please|this|that|these|those|it|them|about|as|every|each|not|don't|new|folder|directory|archive|trash|bin|a|an|the|my|our|me|you)\b/i;
 const goodName = (s) => !s || (!NO_NAME.test(s) && s.length <= 60);
 
 function folderOf(m) {
@@ -80,7 +81,9 @@ function paper(text) {
   if (!found || !goodName(before) || !goodName(after)) return null;
   if (after && re(`^(?:${NOUN})$`).test(after)) return null; // "a list of invoices": which of the two is meant?
   const every = /^(?:every|each|both|all)\b/i.test(det) || /^these|^those/i.test(det), plural = MANY.test(noun) || /^(?:every|each)/i.test(det);
-  return { kind: found.kind, what: found.what, how: found.how, name: [whose, before, after].filter(Boolean).join(' '), many: plural && (every || MANY.test(noun)), pointed: /^(?:this|that|these|those)\b/i.test(det) || new RegExp(`${HERE}$`, 'i').test(text), bare: !det, count: count ? Number(count) || NUMBER[count.toLowerCase()] || 0 : 0, folder };
+  // "This school letter" is the one in front: its name is no search.
+  const pointed = /^(?:this|that|these|those)\b/i.test(det) || new RegExp(`${HERE}$`, 'i').test(text);
+  return { kind: found.kind, what: found.what, how: found.how, name: pointed ? '' : [whose, before, after].filter(Boolean).join(' '), many: plural && (every || MANY.test(noun)), pointed, bare: !det, count: count ? Number(count) || NUMBER[count.toLowerCase()] || 0 : 0, folder };
 }
 
 // --- what of it -----------------------------------------------------------------------------------------------------------------
@@ -174,7 +177,8 @@ function wish(from, to, verb, { fresh }) {
   const { paper: p } = from;
   if (!p) return null;
   const filling = verb === 'fill', details = !from.bare, meant = VALUES.test(verb), sheet = ['excel', 'sheet-file', 'paste'].includes(to.kind) || to.same;
-  if (p.how === 'thing' && !details && !filling && !meant) return null; // "put this file into …" may as well be about the file itself
+  const copied = ['clipboard', 'selection'].includes(p.kind) && sheet && to.name; // that is never a thing by itself
+  if (p.how === 'thing' && !details && !filling && !meant && !copied) return null; // "put this file into …" may as well be about the file itself
   if (p.how === 'thing' && !details && p.what === 'table' && to.kind !== 'form' && !to.name) return null; // tables and lists of a page have their own part
   if (p.how === 'sheet' && !details && !filling && !sheet && to.kind !== 'form') return null;
   if (p.kind === 'page' && from.want === 'rows' && sheet && !to.name) return null; // the list on a website goes to "Table from a website"

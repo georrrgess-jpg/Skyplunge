@@ -67,3 +67,38 @@ exports.NO = [
   'sum up the invoices in this folder', 'put the window with the form on the left', 'scan this letter and save it in my documents', 'find the invoice in my mail', 'put on the music from the last party',
   'don’t put this invoice into my expenses sheet', 'show me how to put this invoice into my expenses sheet', 'every Friday put the invoices into my expenses sheet',
 ];
+
+// Written after phrases.js was done, by somebody who knew it: the first run had 18 of these 20 and none of the 40 below.
+exports.LATER_YES = [
+  ['okay Bob throw this receipt in my spending sheet', 'carry', 'receipt', 'excel'],
+  ['get the due date and the amount off this bill and into my budget spreadsheet', 'carry', 'invoice', 'excel'],
+  ['record this invoice in the accounts workbook', 'carry', 'invoice', 'excel'],
+  ['write the numbers from this receipt into my mileage log sheet', 'carry', 'receipt', 'excel'],
+  ['this invoice needs to go into my expenses table', 'carry', 'invoice', 'excel'],
+  ['book this receipt into the petty cash sheet', 'carry', 'receipt', 'excel'],
+  ['fill this form in from the PDF I have open', 'carry', 'file', 'form'],
+  ['use this letter to fill in the form', 'carry', 'letter', 'form'],
+  ['put all the dates from this school letter into my calendar', 'carry', 'letter', 'calendar'],
+  ['the appointments in this email should go in my calendar', 'carry', 'mail', 'calendar'],
+  ['add everyone in this email to my guest list', 'carry', 'mail', 'list'],
+  ['copy the names on this page into my members list', 'carry', 'page', 'list'],
+  ['fill in the contract template with the details from this mail', 'carry', 'mail', 'document'],
+  ['put what is on the clipboard into my orders sheet', 'carry', 'clipboard', 'excel'],
+  ['enter all the receipts in my downloads folder into the expenses sheet', 'many', 'receipt', 'excel'],
+  ['take every invoice in the March folder and add it to my expenses sheet', 'many', 'invoice', 'excel'],
+  ['can you put the customer details from this email in our customers spreadsheet', 'carry', 'mail', 'excel'],
+  ['would you mind entering this invoice into my expenses sheet', 'carry', 'invoice', 'excel'],
+  ['I want the total of this receipt in my costs table', 'carry', 'receipt', 'excel'],
+  ['transfer this delivery note to the stock sheet', 'carry', '', 'excel'],
+];
+exports.LATER_NO = [
+  'put this photo in my documents folder', 'attach this invoice to the mail to Anna', 'send this receipt to my accountant', 'print the invoice and the letter',
+  'open my expenses sheet', 'add a column for tax to my sheet', 'add a row for March in the expenses sheet', 'sort the invoices in the table by date',
+  'copy this table into the presentation', 'put the invoice on the desktop', 'enter my password in the form', 'add the meeting with Tom to my calendar tomorrow at 3',
+  'put a chart of my expenses into the letter', 'take a photo of this receipt', 'scan this receipt', 'rename this invoice to March', 'copy this mail text into a new document',
+  'put an invoice template on my desktop', 'make an invoice for Anna', 'write a letter about the invoice', 'is this invoice in my expenses sheet', 'how do I put this invoice into my sheet',
+  'what does this invoice say about the total', 'move the invoices into the March folder', 'add this page to my bookmarks', 'put this page on my reading list',
+  'copy the file to the list of attachments', 'translate the form into English', 'read me the dates in this letter', 'remind me to put this invoice into my expenses sheet tomorrow',
+  'convert this PDF into a spreadsheet', 'delete this invoice from my expenses sheet', 'add milk and eggs to the shopping list', 'put the table in this page in the middle',
+  'don’t put this invoice into my sheet', 'when a new invoice arrives put it into my expenses sheet', 'compare this invoice with my expenses sheet', 'put my name into the form', 'type this address into the form', 'add up the receipts in my sheet',
+];
