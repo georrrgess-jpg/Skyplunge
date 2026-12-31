@@ -85,3 +85,19 @@ test('with Blender in front a thing is made there, before their eyes; a step of 
     assert.equal(made.length, 1, text);
   }
 });
+
+test('everyday things have a line of their own kind, and mere deeds none', async (t) => {
+  const { beyond } = require('../src/main/packs/beyond');
+  for (const [wish, has] of [
+    ['make a budget for our holiday in excel', /formulas.*guesses/], ['write my cv in word', /figures before duties/], ['plan a week of dinners for four', /shopping list/], ['make a timetable for my exams', /back from the date/], ['write a complaint to the airline', /until when/],
+    ['compare three washing machines for me', /clear pick/], ['plan a day in Montreal with two kids', /rain/], ['clean up this contact list', /doubles/], ['write the minutes of this meeting', /decisions first/], ['answer this customer who wants a refund', /every question/], ['make a chart of my spending in this sheet', /kind that fits/], ['make an invitation for Leo’s party in word', /weekday/],
+  ]) assert.match(beyond(wish), has, wish);
+  for (const wish of ['open the budget', 'print my cv', 'what is a budget', 'copy the chart', 'close the invitation', 'compare these two files', 'make the title bigger', 'send Anna an email', 'read the letter to me', 'how much did I spend', 'reply yes', 'make a new folder']) assert.equal(beyond(wish), '', wish);
+  for (const wish of ['make a budget', 'write a complaint to the airline', 'plan a day in Montreal']) assert.ok(beyond(wish).length < 520, wish);
+
+  const { day } = require('./helpful-rig'), b = await day(t);
+  const { asked } = await b.tell('make a budget for our holiday in this sheet');
+  assert.match(asked.find((a) => !a.aside).all, /totals and shares as formulas/);
+  assert.match(b.talk.jobs.givenTo({ text: 'plan a weekend in Quebec', kind: 'think', after: [] }), /one alternative for rain/);
+  assert.equal(b.talk.jobs.givenTo({ text: 'look up the opening hours', kind: 'think', after: [] }), '');
+});

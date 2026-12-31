@@ -61,6 +61,6 @@ test('once in a conversation, in both lanes, and for those who work beside him',
   assert.equal(b.talk.jobs.givenTo({ text: 'find an office chair', kind: 'web', after: [] }), '');
   assert.equal(b.talk.jobs.givenTo({ text: 'sum up the file', kind: 'think', after: [] }), '');
   m.wanted = () => false;
-  assert.equal(b.talk.jobs.givenTo({ text: 'compare five office chairs', kind: 'think', after: [] }), '');
+  assert.doesNotMatch(b.talk.jobs.givenTo({ text: 'compare five office chairs', kind: 'think', after: [] }), /bad back/);
   await sleep(10);
 });

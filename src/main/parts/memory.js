@@ -59,10 +59,13 @@ module.exports = (ctx) => {
   const also = talk.chat?.lore; // what they have corrected, see learned.js
   if (talk.chat) talk.chat.lore = (text) => [line(text), also?.(text)].filter(Boolean).join(' ');
   // Those who work beside him have no conversation either. One that is on websites gets only what the job itself is about.
-  if (talk.jobs) talk.jobs.knows = (job) => {
-    const known = line(job.text || '', { narrow: job.kind === 'web' });
-    return known && `[${known}]`;
-  };
+  if (talk.jobs) {
+    const more = talk.jobs.knows; // what helps with this kind of job, see forward.js
+    talk.jobs.knows = (job) => {
+      const known = line(job.text || '', { narrow: job.kind === 'web' });
+      return [known && `[${known}]`, more?.(job)].filter(Boolean).join('\n');
+    };
+  }
 
   // --- the page ------------------------------------------------------------------------------
   const view = () => ({ on: on(), items: memory.items.map(({ id, text, at, by }) => ({ id, text, at, by })).reverse() });
