@@ -21,7 +21,7 @@ const FORM = `<!doctype html><meta charset="utf-8"><title>Register</title><style
 <form onsubmit="window.sent='SENT';show();return false"><label>First name<input id="a"></label><label>Last name<input id="b"></label><label>E-mail<input id="c"></label><label>Phone<input id="d"></label><label>Card number<input id="e"></label><button>Submit</button></form>
 <script>const show=()=>document.title='Register ['+[a,b,c,d,e].map(x=>x.value).join('|')+'] '+(window.sent||'');a.oninput=b.oninput=c.oninput=d.oninput=e.oninput=show;show()</script>`;
 
-module.exports = async ({ app, socket, agent, talk, wake, input, eyes, settings, windows, browsers, parts }) => {
+module.exports = async ({ app, socket, agent, talk, wake, input, eyes, settings, windows, browsers }) => {
   fs.mkdirSync(OUT, { recursive: true });
   let doing = 'start', turns = 0;
   const watchdog = setTimeout(() => (console.log(`FAIL  timed out while he did: ${doing}`), app.exit(1)), 150000), errors = [], captions = [], questions = [], children = [];
@@ -35,6 +35,7 @@ module.exports = async ({ app, socket, agent, talk, wake, input, eyes, settings,
   const photo = async (name) => fs.writeFileSync(path.join(OUT, `carry-${name}.png`), await eyes.full().catch(() => Buffer.alloc(0)));
   const say = async (text) => { doing = text; const n = captions.length; await talk.submit(text); await until(() => captions.length > n && !agent.running && !agent.approval, 20000); await sleep(400); return captions.slice(n).join(' / ') || 'nothing'; };
   const base = path.join(app.getPath('documents'), `Bob carry ${Date.now().toString(36)}`), list = path.join(base, 'Carrytest expenses.csv'), note = path.join(base, 'Harbour Print.txt');
+  const profile = fs.mkdtempSync(path.join(require('os').tmpdir(), 'bob-carry-')); // not among the documents, where he looks for the list
   try {
     settings.set({ onboarded: true, check: 'off', learning: false, approval: 'risky' });
     windows().home?.close();
@@ -64,7 +65,7 @@ module.exports = async ({ app, socket, agent, talk, wake, input, eyes, settings,
     const chrome = browsers.find('chrome');
     if (!check('finds Chrome', chrome)) throw new Error('cannot go on without it');
     const url = (name, html) => { const file = path.join(base, `${name}.html`); fs.writeFileSync(file, html); return `file:///${file.replace(/\\/g, '/')}`; };
-    const open = (address) => children.push(spawn(chrome.file, [`--user-data-dir=${path.join(base, 'profile')}`, '--no-first-run', '--no-default-browser-check', '--disable-search-engine-choice-screen', '--force-renderer-accessibility', '--new-window', address], { stdio: 'ignore' }));
+    const open = (address) => children.push(spawn(chrome.file, [`--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-search-engine-choice-screen', '--force-renderer-accessibility', '--new-window', address], { stdio: 'ignore' }));
     const win = (re) => input.listWindows().find((w) => w.exe === 'chrome' && re.test(w.title));
     open(url('member', MEMBER));
     await until(() => win(/^Member details/), 25000);
@@ -78,12 +79,6 @@ module.exports = async ({ app, socket, agent, talk, wake, input, eyes, settings,
     told = await say('undo that');
     check('the boxes are empty again', await until(() => win(/^Register \[\|\|\|\|\] *(?:-|$)/), 6000), `${win(/^Register/)?.title}; ${told}`);
 
-    // --- Excel, where there is one ---
-    if (parts.office.inside.office.can('excel')) {
-      const o = parts.office.inside.office;
-      if (await o.ask('excel', 'state', {}, {}).then(() => true, () => false)) console.log('an Excel with a workbook is open here: it is left alone');
-      else console.log('skip Excel: none is open');
-    } else console.log('skip Excel: it is not on this PC');
     check('the model was not asked', turns === 0, turns);
     check('no errors', errors.length === 0, errors.join('\n').slice(0, 800));
   } catch (e) {
@@ -93,7 +88,7 @@ module.exports = async ({ app, socket, agent, talk, wake, input, eyes, settings,
   // Only what was started here, each with the programs that it has started itself.
   for (const c of children) if (c.pid) try { execFileSync('taskkill', ['/pid', String(c.pid), '/t', '/f'], { stdio: 'ignore' }); } catch {}
   await sleep(800);
-  try { fs.rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch {}
+  for (const dir of [base, profile]) try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch {}
   const bad = results.filter((r) => !r).length;
   console.log(bad ? `${bad} of ${results.length} failed` : `all ${results.length} passed`);
   app.exit(bad ? 1 : 0);
