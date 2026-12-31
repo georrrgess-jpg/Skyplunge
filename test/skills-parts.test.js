@@ -252,6 +252,22 @@ test('a button is found by what stays of its name, and by its old name after it 
   assert.deepEqual(repaired(skill, {}, went(['open Mail', 'press More', 'press Send', 'press Close'])), ['open Mail', 'press More', 'press Send', 'press Close'], 'a step more is no other name');
 });
 
+test('a browser that is slow to start is asked again for the address of its page, an empty tab only once', async () => {
+  const { Recorder } = require('../src/main/teach/recorder'), { EventEmitter } = require('node:events');
+  const lesson = async (answers, title = 'Bob order - Edge') => {
+    let asked = 0, front = { id: 7, title, exe: 'msedge' };
+    const uia = { find: async () => answers[asked++] ?? null, focused: async () => null, lookAt: async () => null };
+    const watch = Object.assign(new EventEmitter(), { start() {}, stop() {} }), r = new Recorder({ watch, uia, input: { front: () => front } });
+    r.start();
+    await r.line;
+    const [act] = await r.stop();
+    return { url: act.url, asked };
+  };
+  assert.deepEqual(await lesson([null, { value: 'shop.example.com/order' }]), { url: 'https://shop.example.com/order', asked: 2 });
+  assert.deepEqual(await lesson([{ value: '' }], 'New tab - Edge'), { url: '', asked: 1 });
+  assert.deepEqual(await lesson([]), { url: '', asked: 3 });
+});
+
 test('addresses lose what belongs to one visit only', () => {
   assert.equal(clean('mail.example.com/a?utm_source=x&id=7&token=abc'), 'https://mail.example.com/a?id=7');
   for (const no of ['about:blank', 'chrome://settings', 'hello world', '', 'file:///c:/x']) assert.equal(clean(no), '', no);

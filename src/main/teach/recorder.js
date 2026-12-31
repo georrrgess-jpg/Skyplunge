@@ -168,7 +168,17 @@ class Recorder extends EventEmitter {
     const act = { k: 'screen', id: w.id, title, exe, full: w.title, browser, shell: SHELL.test(exe) };
     // The address is there a little after the title. One that is read when they are already elsewhere belongs to another page.
     const mine = this.shown;
-    if (browser) act.reading = sleep(was ? 140 : 0).then(() => inTime(this.uia.find(w.id, ADDRESS, { types: new Set([EDIT]) }))).then((r) => (this.shown === mine && steady(this.input.front()?.title) === title && r?.value) || '');
+    const still = () => this.shown === mine && steady(this.input.front()?.title) === title;
+    // A browser that has only just started finds nothing yet on a slow PC, so it is asked three times. Without its address the page could not be opened again.
+    const read = async () => {
+      for (let i = 0; ; i++) {
+        const r = await inTime(this.uia.find(w.id, ADDRESS, { types: new Set([EDIT]) }));
+        if (!still()) return '';
+        if (r || i === 2) return r?.value || '';
+        await sleep(400 * (i + 1));
+      }
+    };
+    if (browser) act.reading = sleep(was ? 140 : 0).then(read);
     this.queue(async () => {
       await this.endRun();
       this.add(act);
