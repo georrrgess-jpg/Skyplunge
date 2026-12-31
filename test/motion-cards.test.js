@@ -46,3 +46,16 @@ for (const name of names) test(`less motion only fades, and shortly: ${name}`, a
   assert.deepEqual(seen, []);
   assert.deepEqual(p.errors, []);
 });
+
+for (const page of ['island', 'deck-view']) test(`a press meant for what stood there says neither yes nor no to a question that has just come: ${page}`, async (t) => {
+  if (!browser) return t.skip(why);
+  const p = await stand(browser, t, page), name = page === 'island' ? 'question-comes' : 'all-question', [, before, change] = CASES[name];
+  await p.evaluate(`() => { ${before} }`), await wait(900);
+  const press = "const b = [...document.querySelectorAll('[data-what=yes]')].find((x) => !x.closest('.parting')); b?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));";
+  const said = () => p.evaluate("() => window.sent.filter(([c]) => c === 'deck:answer').length");
+  assert.equal(await p.evaluate(`() => { ${change} ${press} return !!b; }`), true, 'there is a yes');
+  assert.equal(await said(), 0, 'nobody has read it yet');
+  await wait(320);
+  await p.evaluate(`() => { ${press} }`);
+  assert.equal(await said(), 1, 'and a moment later it counts');
+});

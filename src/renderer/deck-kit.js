@@ -35,6 +35,8 @@ export function key(name, word, onclick, { kind = '', bare = false, label = word
   b.addEventListener('click', (e) => b.act(e));
   return b;
 }
+/** Nobody can have read a question within a quarter of a second: a press with the pointer was meant for what stood there. @param since when the question came */
+export const unread = (e, since) => !!e?.detail && performance.now() - since < 250;
 /** Other keys in a row, each made with key() and with its data-what. One that was there already stays the one it is, with its new word and sign: it keeps the keyboard, and nobody misses it. @param card what the row lies in */
 export function keys(row, next, card) {
   if (!row.animate || !row.children.length) return row.replaceChildren(...next);

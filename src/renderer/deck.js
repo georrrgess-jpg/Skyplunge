@@ -7,7 +7,7 @@
 import { calm, ease, lasts, onEase } from './ease.js';
 import { say } from './live.js';
 import { SIZE, Spring, hueOf, isOver, layStrip, lineOf, mainOf, needsYou, priceOf, readMs, took, wordsOf } from './deck-logic.js';
-import { el, inkOf, key, keys, little, put, sign } from './deck-kit.js';
+import { el, inkOf, key, keys, little, put, sign, unread } from './deck-kit.js';
 import { renew, swapText, vanish } from './motion.js';
 
 const COUNTER_MS = 60e3; // so long the counter stays under a bar that rests
@@ -101,7 +101,8 @@ export function strip(host) {
     if (card) one.el.classList.remove('slim');
     one.el.dataset.state = t.state;
     swapText(one.title, t.title);
-    const asked = (one.asked = ask && asks[t.id]?.question); // without a question he waits for something they do themselves, such as signing in
+    const before = one.asked, asked = (one.asked = ask && asks[t.id]?.question); // without a question he waits for something they do themselves, such as signing in
+    if (asked && asked !== before) one.since = performance.now();
     const about = ask ? (asked ? 'Needs your yes' : 'Needs you') : !card ? lineOf(t) : [t.state === 'failed' ? 'Didn’t work' : t.state === 'stopped' ? 'Stopped' : '', priceOf(t), t.sources?.length ? `${t.sources.length} page${t.sources.length === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ') || `${t.kind === 'job' ? 'Done' : 'Answered'} in ${took(t)}`;
     swapText(one.note, about);
     one.el.classList.toggle('free', card && !!t.free);
@@ -128,7 +129,7 @@ export function strip(host) {
       keys(one.foot, (ask && !asked ? [
         has('open') && named(key('open', 'Show me', () => act(one, 'open')), 'open'), named(key('next', 'Carry on', () => answer(one, true), { kind: 'main' }), 'yes'),
       ].filter(Boolean) : ask ? [
-        named(key('', 'No', () => answer(one, false)), 'no'), named(key('check', 'Yes', () => answer(one, true), { kind: 'main' }), 'yes'),
+        named(key('', 'No', (e) => unread(e, one.since) || answer(one, false)), 'no'), named(key('check', 'Yes', (e) => unread(e, one.since) || answer(one, true), { kind: 'main' }), 'yes'),
       ] : [
         has('retry') && named(key('rewind', 'Try again', () => act(one, 'retry'), { kind: 'main' }), 'retry'),
         has('open') && t.kind === 'job' && named(key('open', 'Open', () => act(one, 'open')), 'open'),

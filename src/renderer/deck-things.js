@@ -1,7 +1,7 @@
 // One thing that he has going, as a tile: a question with its answer, or a job with the window it works in, its step and
 // what can be done with it. The full view lays these round the line, the Workshop has them on its page. Everything from
 // windows and pages goes in as text or as a picture.
-import { el, hide, inkOf, key, keys as row, little, put, set, sign, words as tellIn } from './deck-kit.js';
+import { el, hide, inkOf, key, keys as row, little, put, set, sign, unread, words as tellIn } from './deck-kit.js';
 import { arrive, renew, swapText, vanish } from './motion.js';
 import { hueOf, isOver, lineOf, needsYou, priceOf, took, wordsOf } from './deck-logic.js';
 
@@ -31,7 +31,7 @@ export function thing(t, on, { hero = false, bob: own = true, size = 42 } = {}) 
     telling(false);
   } }, box, key('up', 'Send', () => tell.requestSubmit(), { bare: true, kind: 'main', label: 'Tell it' }));
   const root = el('article', { class: `tg${hero ? ' hero' : ''}${own ? '' : ' plain'}`, 'data-id': id, 'data-leaving': '', style: `--hue: ${hueOf(id)}` }, bob?.el, head, view, text, from, tell, foot, bar);
-  let now = t, of = '', whole = false, told = '', until = null, sized = '';
+  let now = t, of = '', whole = false, told = '', until = null, sized = '', asked, since = 0;
   const paint = () => root.style.setProperty('--ink-of', inkOf(id));
   paint();
 
@@ -66,8 +66,8 @@ export function thing(t, on, { hero = false, bob: own = true, size = 42 } = {}) 
     const put_ = [];
     const add = (what, ...a) => { const k = key(...a); k.dataset.what = what; put_.push(k); };
     if (ask) {
-      add('no', '', 'No', () => on.answer(id, false, ask.question)); // what they have read, should he ask something else by now
-      add('yes', 'check', 'Yes', () => on.answer(id, true, ask.question), { kind: 'main' });
+      add('no', '', 'No', (e) => unread(e, since) || on.answer(id, false, ask.question)); // what they have read, should he ask something else by now
+      add('yes', 'check', 'Yes', (e) => unread(e, since) || on.answer(id, true, ask.question), { kind: 'main' });
       return put_;
     }
     if (over) {
@@ -98,6 +98,7 @@ export function thing(t, on, { hero = false, bob: own = true, size = 42 } = {}) 
     set(head, 'aria-label', `${now.title}. ${note.textContent}`);
     if (over && now.text) set(head, 'aria-expanded', String(whole));
     // The keys first: they are where they were, and the card has not grown yet.
+    if (ask?.question !== asked) (asked = ask?.question), (since = performance.now());
     const key_ = JSON.stringify([now.state, now.paused, ask?.question, now.actions, j?.can, whole, now.sources?.length, now.text?.length > LONG]);
     if (key_ !== of) {
       of = key_;
