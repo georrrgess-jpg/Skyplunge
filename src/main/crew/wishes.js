@@ -81,9 +81,12 @@ function things(text) {
   return list.length > 1 && list.length < 7 && list.every((t) => t.split(' ').length < 5 && !/\b(?:of|in|for|with|it|them|their|how|what|that)\b/i.test(t)) ? list : [];
 }
 
+/** "What does come out and play mean?": one question, whatever stands in the words that it is about. */
+const MEANS = /^(?:(?:so|and|hey|bob|ok(?:ay)?)[, ]+)*(?:what (?:do|does|did)|what(?:'s| is) meant by) .+? mean(?:s|t)?\b/i;
 /** The things to do, each with whether it was said to come after the one before. "Milk, bread and pears" stay together. */
 function cut(text) {
   const out = [], pieces = clauses(straight(unfold(straight(text))).replace(LEAD, ''), JOINT);
+  if (MEANS.test(straight(text))) return [];
   for (let i = 0; i < pieces.length; i += 2) {
     const joint = pieces[i - 1] || '';
     let p = pieces[i].trim().replace(POLITE, '');
@@ -359,4 +362,4 @@ function onlyNamed(command, said) {
   return from > 0 && LEANS.test(was) && lost < 2 && is.length > 0 && is.length <= NAME && !/[“”";!?\n]|:(?!\d)|(?<!\b\p{Lu}\p{L}{0,2})\.(?=\s|$)/u.test(is.join(' ')) && cut(said).length === cut(command).length && !is.some((w, i) => /^(?:and|then|or|&)$|[.,]$/i.test(w) && begins(is.slice(i + 1).join(' ')));
 }
 
-module.exports = { OWN_IT, REWORKED, PAPER, begins, ASKED, JOINT, POLITE, LEAD, COUNTED, marked, cut, wishes, apart, akin, thing, place, theirs, NAMED_FILE, PLAIN_TIME, needsWork, onlyNamed, LEANS, FRONT };
+module.exports = { MEANS, OWN_IT, REWORKED, PAPER, begins, ASKED, JOINT, POLITE, LEAD, COUNTED, marked, cut, wishes, apart, akin, thing, place, theirs, NAMED_FILE, PLAIN_TIME, needsWork, onlyNamed, LEANS, FRONT };

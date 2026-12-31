@@ -15,7 +15,7 @@ test('every wish arrives at its own tool', async (t) => {
   for (const [key, list] of [['notebook', from('craft-notebook.test.js')], ['latex', from('craft-latex.test.js')], ['cards', from('craft-cards.test.js', 'FOR')]]) {
     for (const said of list) {
       const first = talk.skills.find((s) => { try { return s.match(said, {}); } catch { return false; } });
-      const name = Object.entries(talk.daily || {}).find(([, s]) => s === first)?.[0] || first?.brief || 'nobody', tool = name === 'craft' ? b.parts.craft.craft.wanted(said)?.key : '';
+      const name = Object.entries(talk.daily || {}).find(([, s]) => s === first)?.[0] || first?.brief || 'nobody', tool = name === 'craft' ? b.parts.craft.craft.wanted(said)?.key : first?.part === 'crew' ? b.parts.crew.partsOf(said).parts.find((p) => p.kind === `craft:${key}`)?.kind.slice(6) : ''; // "one in LaTeX and one in Word" are two jobs, each with its own tool
       if (tool !== key) missed.push(`${key}: “${said}” goes to ${tool || name}`);
     }
   }
