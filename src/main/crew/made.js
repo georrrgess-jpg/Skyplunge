@@ -22,7 +22,8 @@ const IT_IN = /^((?:please )?(?:model|render|build|make|recreate|draw|design|scu
 /** Names that are plain only among other things to make: "a card for Leo" alone may be a letter, "flashcards" alone are for the study page. */
 const AMONG = [
   ['cards', /\b(?:flash ?cards|cloze cards|study cards)$/], ['music', /\b(?:sounds?|sound effects?|ring ?tones?|theme tunes?|music|melod(?:y|ies)|(?:piano|guitar|violin|orchestral|jazz|rock|techno|lo-?fi|acoustic|8-?bit|metal|reggae|christmas) (?:versions?|covers?|remix(?:es)?|pieces?|arrangements?)|intro music|audio logos?)$/],
-  ['picture', /\b(?:(?:birthday|greeting|christmas|valentine'?s?|thank[- ]you|anniversary|wedding|get[- ]well|place|name|gift|holiday|easter|mother'?s day|father'?s day) cards?|cards?|(?:timeline|title|cover|header|hero|front|background|promo) (?:pictures?|images?|graphics?)|timelines?|brochures?|leaflets?|handouts?|diplomas?|certificates?|stickers?|menus?|tickets?|bookmarks?|badges?|coupons?|gift tags?|signs?|diagrams?|infographics?|illustrations?|templates?|(?!(?:web|website|interior|garden|room|game|level|sound|app|ui)\b)(?:[\w-]+ )+(?:pictures?|images?|graphics?|illustrations?|designs?|labels?|tags?)|pictures?|images?)$/],
+  ['picture', /\b(?:(?:birthday|greeting|christmas|valentine'?s?|thank[- ]you|anniversary|wedding|get[- ]well|place|name|gift|holiday|easter|mother'?s day|father'?s day) cards?|cards?|(?:timeline|title|cover|header|hero|front|background|promo) (?:pictures?|images?|graphics?)|timelines?|brochures?|leaflets?|handouts?|diplomas?|certificates?|stickers?|menus?|tickets?|bookmarks?|badges?|coupons?|gift tags?|signs?|diagrams?|infographics?|illustrations?|(?:poster|flyer|tag|card|label|sticker|logo|banner|invitation|ticket|certificate) templates?|(?!(?:web|website|interior|garden|room|kitchen|house|game|level|sound|app|ui|course|lesson|database|system|experiment|research|study|disk|backup|docker|mirror)\b)(?:[\w-]+ )+(?:pictures?|images?|graphics?|illustrations?|designs?|labels?|tags?)|t-?shirts?|letterheads?|wallpapers?|(?:album |cover |concept )art|artworks?)$/],
+  ['picture', /^(?:pictures?|images?)$/],
 ];
 const MAKING = /^(?:please )?(?:make|compose|create|build|design|draw|produce|generate|prepare|come up with|put together|do)(?: me| us)? (?:(?:an?|the|some|one|two|three|four|five|ten|twenty|\d+|my|our|another) )?/i;
 const among = (p) => {
@@ -62,7 +63,7 @@ const plainly = (v) => Object.keys(ING).find((k) => k === v.toLowerCase() || `${
 const WISHED = /^(?:(?:i|we)(?:'d| would)?(?: also| really)? (?:need|want|like)|give me|get me|let's have|there should be) (?=(?:an?|some|two|three|\d) )/i;
 const A = '(?:an?|another|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty|some|\\d{1,2}|a (?:few|couple of|set of|dozen))';
 const THING = new RegExp(`^(?:${A} \\S|(?:slides|lyrics|flash ?cards|subtitles|captions) (?:about|on|from|for|of|with)\\b)`, 'i');
-const WRITING = new RegExp(`^${A} (?:(?!(?:of|for|about|on|with|in)\\b)[\\w-]+ ){0,4}?(?:essay|article|report|story|short story|poem|letter|e-?mail|summary|review|paragraph|text|speech|blog post|caption|description|script|paper|abstract|introduction|titles?|headlines?|slogan|rhyme|quiz|message|tagline|press release|show notes|list|check-?list|plan|agenda|schedule|itinerary|recipe|guide|idea)s?\\b`, 'i');
+const WRITING = new RegExp(`^${A} (?:(?!(?:of|for|about|on|with|in)\\b)[\\w-]+ ){0,4}?(?:essay|article|report|story|short story|poem|letter|e-?mail|summary|review|paragraph|text|speech|blog post|caption|description|script|paper|abstract|introduction|titles?|headlines?|slogan|rhyme|quiz|message|tagline|press release|show notes|list|check-?list|(?<!floor |site |ground )plan|agenda|schedule|itinerary|recipe|guide|idea)s?\\b`, 'i');
 const WRITE = /^(?:write|draft|compose)(?: me| us)? /i;
 const HOLDS = /\b(?:with|without|showing|including|includes|featuring|containing|that has|which has|who has|wearing|holding|between|both)\b/i;
 /** "With ten slides" says how long it is, and not what is on it. */
@@ -377,7 +378,7 @@ function made(text, { known = () => false, others = [], changes = null } = {}) {
     }
     if (!after.length && !told && parts.length && kind && !isCraft(kind) && /\blike (?:it|that|this|them|these|those)\b/i.test(plain)) named = told = true; // "what mugs like that sell for"
     // "A complaint to my phone company, and look up their number": whose, the whole wish says, and nothing has to be there first.
-    if (!after.length && !told && parts.length && ['web', 'think'].includes(kind) && FINDS.test(plain) && /\b(?:their|its|his|her)\b/i.test(plain) && !/\b(?:it|them|that|those|these|both)\b/i.test(plain) && !parts.some(looksUp)) named = told = true;
+    if (!after.length && !told && parts.length && ['web', 'think'].includes(kind) && FINDS.test(plain) && /\b(?:their|its|his|her|they|he|she)\b/i.test(plain) && !/\b(?:it|them|that|those|these|both)\b/i.test(plain) && !parts.some(looksUp)) named = told = true;
     // "Subtitle it", "print it": what is done to a thing goes on from it.
     if (!after.length && !told && !(!parts.length && OWN_IT.test(plain)) && LEANS.test(plain.replace(PLAIN_TIME, 'a').replace(/\bthe (?:best|cheapest|nearest|latest|[\w-]+est)(?= (?!ones?\b)[\w-]+ [\w-])/gi, 'a').replace(/(?<=\S )\p{Lu}[\p{L}\d-]+/gu, '_').replace(/\bthat (?=\w+s\b|is\b|are\b|can\b)/gi, '')) && !(own && !/\b(?:it|them|these|those)\b/i.test(plain))) {
       const found = here().filter(lately).at(-1);

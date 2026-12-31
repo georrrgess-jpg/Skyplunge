@@ -151,7 +151,7 @@ const TO_WRITE = /^(?:write|draft|compose)(?: me| us)? (?:the|some) (?=(?:text|t
 const OF_THEIRS = /\b(?:summary of|summari[sz]e|translate|proofread|review|rewrite|shorten|edit|reply to|answer) (?:my|our|his|her|the(?! (?:words?|phrase|expression|terms?|names?|saying) (?!(?:in|on|from|doc\w*|files?|that|here)\b)[\p{L}“"']| (?:latest |newest |main |recent )?(?:news|history|plot|rules|life|weather)\b))\b/iu;
 
 /** "The report" and "my letter" are theirs; "the French Revolution" is a thing that everybody knows. */
-const theirs = (p) => { const m = OF_THEIRS.exec(p); return !!m && !(/ the$/i.test(m[0]) && /^ \p{Lu}/u.test(p.slice(m.index + m[0].length))); };
+const theirs = (p) => { const m = OF_THEIRS.exec(p); return !!m && !/^(?:write|draft|compose)(?: me)? an? (?:[\w-]+ )?(?:reply|answer) to .+ (?:about|that|saying)\b/i.test(p) && !(/ the$/i.test(m[0]) && /^ \p{Lu}/u.test(p.slice(m.index + m[0].length))); };
 
 /** @returns 'web' | 'think' | 'pc' | 'hands', 'front' for what only the one at the screen can mean, or '' when the words do not say */
 function place(p) {
@@ -170,6 +170,8 @@ function place(p) {
   if (HERE.test(p) || (ONLINE.test(p) && !MAKES_IT.test(p)) || KNOWN.test(p)) return kindOf(p); // "make a price tag" is no shopping
   if (TEXTS.test(p)) return 'think';
   if (/^plan\b/i.test(p) && !/\b(?:meeting|appointment|call|calendar|event)\b/i.test(p)) return 'think';
+  if (/^(?:collect|gather|list|name|give me|come up with|think of) (?:two|three|four|five|six|seven|eight|ten|twelve|twenty|\d{1,2}|some|a few) \w/i.test(p)) return 'think';
+  if (/^(?:find|look for|search for) an? \w/i.test(p)) return 'web';
   return MAKES.test(p) ? 'think' : /^(?:compare|find|search|look for|get me|recommend|suggest)\b/i.test(p) && p.split(' ').length > 3 ? 'web' : '';
 }
 
@@ -284,7 +286,7 @@ function wishes(text, { known = () => false, several = false } = {}) {
     if (LOOKUP.test(instruction) && after.some((n) => LOOKUP.test(parts[n - 1].text))) after = after.filter((n) => LOOKUP.test(parts[n - 1].text));
     if (after.length && (!kind || kind === 'front')) kind = PAPER.test(p) ? 'pc' : SENDS.test(p) || /\bcalendar\b/i.test(p) || (again && /^(?:(?:e-?)?mail|send|forward|text)\b/i.test(p)) || LIST.test(p) ? 'hands' : MAKES.test(p) || /^compare|^summari|^tell|^write/i.test(p) ? 'think' : '';
     if (after.length && kind === 'pc' && /\b(?:calendar|inbox)\b/i.test(p)) kind = 'hands';
-    const self = !looked.length && OWN_IT.test(p); // what "it" is stands in the same words
+    const self = !looked.length && (OWN_IT.test(p) || /^(?:find out|look up|check|see|tell me|research) which (?!ones? |of )\w[^,]*$/i.test(p)); // what "it" is stands in the same words
     // "Find a picture of a fox" is shown at once, and is nowhere when "them" are to be put into a file.
     const lost = after.length === 1 && /\b(?:them|both|all of)\b/i.test(instruction) && !/s\b/.test(looked.at(-1)?.text.split(/ (?:in|for|to|about|on|of|with) /)[0] || 's') && parts.some((x) => x.kind === 'now' && LOOKUP.test(x.text));
     if (!kind || kind === 'front' || lost || (leans && !after.length && !self) || (['web', 'think'].includes(kind) && BARE.test(p) && !after.length)) (sure = false), doubts.push(parts.length + 1);
