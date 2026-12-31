@@ -10,15 +10,15 @@
 <link rel="stylesheet" href="video.css">
 </head>
 <body>
-  <section class="panel rim" id="panel" aria-label="Your turn">
+  <section class="panel" id="panel" aria-label="Your turn">
     <header class="panel-head" id="head"><h1 class="grow">Your turn</h1><span class="pill" id="count" hidden></span></header>
-    <div class="scroll" id="scroll">
+    <div class="steps ground" id="steps"><div class="scroll" id="scroll">
       <figure id="figure" hidden><img id="still" alt=""><figcaption id="when"></figcaption></figure>
       <p class="matter" id="matter"></p>
       <p class="ways" id="ways"></p>
-    </div>
-    <form id="tell" hidden><input class="line" id="text" type="text" maxlength="120" autocomplete="off" spellcheck="false"><button class="quiet" id="send" type="submit"></button></form>
-    <footer><div class="acts"><button class="quiet" id="stop" type="button">Stop</button><button class="quiet" id="skip" type="button">Skip it</button><button class="stop" id="main" type="button"></button></div></footer>
+    </div></div>
+    <form id="tell" hidden><input class="line" id="text" type="text" maxlength="120" autocomplete="off" spellcheck="false"><button class="quiet" id="send" type="submit"><span></span></button></form>
+    <footer id="footer"><div class="acts"><button class="quiet" id="stop" type="button">Stop</button><button class="quiet" id="skip" type="button">Skip it</button><button class="stop" id="main" type="button"><span></span></button></div></footer>
   </section>
   <script type="module" src="video.js"></script>
 </body>

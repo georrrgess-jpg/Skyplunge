@@ -37,6 +37,7 @@ const LONGER = 'Leave at noon, and take the blue bag, the tickets and something 
 // --- the rest ---
 const teach = (what, ...steps) => `tell('teach:${what}', ${json({ steps })});`;
 const [NEW, TITLE, SAVE] = [{ kind: 'press', text: 'Click New' }, { kind: 'type', text: 'Type the title' }, { kind: 'press', text: 'Click Save' }];
+const video = (kind, a, b, more = {}) => `tell('video:show', ${json({ kind, title: 'Export', words: [a, b], at: null, ...more })});`;
 const draw = (o) => `tell('draw', ${json(o)});`, CIRCLE = { op: 'circle', x: 300, y: 200, r: 60 };
 const spot = (n, x, y, label, more = {}) => draw({ op: 'spot', n, total: 4, act: 'click', label, x, y, w: 120, h: 40, ...more });
 const board = (id, title, size, more = {}) => `tell('canvas:look', { dark: true }); tell('canvas:show', ${json({ id, kind: 'picture', title, room: {}, actions: [], seat: null, waiting: { title: `Painting ${title}`, size }, ...more })});`;
@@ -45,7 +46,7 @@ const picture = (id, title, w, h, colour, more = {}) => board(id, title, [w, h],
 const card = (kind, more) => `tell('signs:card', ${json({ id: kind, kind, ...more })});`;
 
 const PAGES = {
-  tasks: { size: [420, 640], over: 'section#panel' }, widgets: { size: [900, 460] }, teach: { size: [420, 520], over: 'section#panel' },
+  tasks: { size: [420, 640], over: 'section#panel' }, widgets: { size: [900, 460] }, teach: { size: [420, 520], over: 'section#panel' }, video: { size: [420, 560], over: 'section#panel' },
   overlay: { size: [900, 520] }, canvas: { size: [1200, 760], ignore: '.aurora, .aurora *' }, 'writing-card': { size: [420, 380] },
 };
 /** name: [page, before, change, { again: [picture, change] }] */
@@ -89,6 +90,8 @@ const CASES = {
   'teach-first': ['teach', teach('show'), teach('steps', NEW)],
   'teach-step': ['teach', teach('show', NEW, TITLE), teach('steps', NEW, TITLE, SAVE)],
   'teach-back': ['teach', teach('show', NEW, TITLE), teach('steps', NEW)],
+  'video-next': ['video', video('missing', 'I do not see the button “Export”.', 'What is it called here? It is at the top right in the video.'), video('hand', 'Sign in yourself, please.', '')],
+  'video-back': ['video', video('hand', 'Sign in yourself, please.', ''), video('taste', 'How long shall it be?', 'In the video it is 30 seconds. Type another length, or say it.', { value: '30' })],
   'teach-quick': ['teach', teach('show', NEW), teach('steps', NEW, TITLE), { again: [5, teach('steps', NEW, TITLE, SAVE)] }],
   'guide-first': ['overlay', '', spot(1, 120, 120, 'Open the menu')],
   'guide-next': ['overlay', spot(1, 120, 120, 'Open the menu'), draw({ op: 'spot', done: true }), { again: [14, spot(2, 560, 300, 'Now choose where the copy should go')] }],

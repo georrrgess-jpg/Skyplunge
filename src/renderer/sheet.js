@@ -30,6 +30,7 @@ export function sheet(panel, { scroll = null, moves = false, ...how }) {
   return {
     /** It is there from now on. What is in it stands where it is. */
     show() {
+      if (up) return;
       up = true;
       if (works) resting(panel, () => (measure(), (round = cornersOf(glass)), inside.go({ still: true })));
     },

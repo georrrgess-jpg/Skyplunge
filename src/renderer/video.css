@@ -1,5 +1,5 @@
 /* The card beside the work: a step from a video that waits for the user, with the still of the video. On top of teach.css. */
-.scroll { margin: 0 12px; padding: 12px; }
+.scroll { padding: 12px; }
 figure { margin: 0 0 12px; position: relative; }
 figure img { display: block; width: 100%; border-radius: var(--r-1); background: var(--fill-2); }
 figcaption { position: absolute; right: 8px; bottom: 8px; padding: 2px 8px; border-radius: 99px; background: rgba(10, 11, 15, 0.78); color: #f6f5f2; font-size: var(--t-1); font-weight: var(--w-2); line-height: 1.5; font-variant-numeric: tabular-nums; }

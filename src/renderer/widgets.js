@@ -167,7 +167,7 @@ function move(change) {
       if (c.gone || !c.el.isConnected) return;
       const [z, r] = before[i], now = zoomOf(c.el);
       if (z === now) return c.panel.go();
-      c.panel.show(); // larger or smaller as a whole, letters and all: like a picture that is brought nearer
+      c.panel.begin(); // larger or smaller as a whole, letters and all: like a picture that is brought nearer
       const to = c.el.getBoundingClientRect(), origin = { transformOrigin: '0 0' };
       play(c.el, [{ ...origin, transform: `translate(${(r.x - to.x) / now}px, ${(r.y - to.y) / now}px) scale(${r.width / to.width}, ${r.height / to.height})` }, { ...origin, transform: 'none' }]);
     });
