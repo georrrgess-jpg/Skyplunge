@@ -371,7 +371,7 @@ async function child(demo) {
       if (opt('others')) for (const o of JSON.parse(fs.readFileSync(opt('others'), 'utf8')).demos) if (o.skill && o.name !== demo.name) m.part.store.items.push(o.skill);
       m.agent.on?.('did', (e) => say(`  ${run.id} did`, e.line));
       if (run.id === 'm') require('./blind/master/letters').shut(m);
-      const answers = demo.ask(v), begun = Date.now();
+      const answers = demo.ask(v).map(([re, say]) => [re, say.replace(/\n/g, ', ')]), begun = Date.now();
       let over = 0, idle = 0;
       const said = asked?.say || `do my ${demo.name} ${demo.say(v)}`.trim();
       say(`${run.id} “${said}”`);

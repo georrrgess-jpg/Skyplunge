@@ -31,6 +31,9 @@ function crowded(skill, values) {
  * @returns the whole sentence with it, or what was said when it does not go into the shown one
  */
 function fitted(shown, said) {
+  // "milk, bread and tea" for a list that stood one below the other
+  const lines = shown.split('\n').filter((l) => l.trim());
+  if (lines.length > 1 && lines.every((l) => l.length < 40 && !/[.!?,]$/.test(l.trim())) && !/\n/.test(said) && /,/.test(said)) return said.split(/\s*,\s*(?:and\s+)?|\s+and\s+/).filter(Boolean).map((x) => (/^\p{Lu}/u.test(lines[0]) ? x.charAt(0).toUpperCase() + x.slice(1) : x)).join('\n');
   const a = shown.trim().split(/\s+/), b = said.trim().split(/\s+/), bare = (w) => w.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
   if (b.length < 3 || b.length >= a.length || /\n/.test(shown)) return said;
   let best = -1, most = 0;
