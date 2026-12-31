@@ -143,7 +143,10 @@ const MY_FILE = /^(?:find|look for|search for|get|open|check|read|go through|ren
 const TEXTS = /^(?:make|create|prepare|put together|produce|do|give me|get me)(?: me| us)? (?:an?|the|my|our|some) (?:(?!(?:of|for|about|on|with|in|from)\b)[\w'-]+ ){0,4}?(?:resumes?|cv|cover letter|letter|messages?|notes?|essay|article|story|poem|speech|script|description|captions?|slogans?|bio|post|recipe|toast|(?:shopping |packing |grocery |to-?do |guest |bucket )?list|statement|proposal|faqs?)\b/i;
 const SKY = /\b(?:weather|forecast|(?:will|going to) (?:rain|snow))\b/i;
 const SIDE_BY_SIDE = /^(?:put|show|lay|list|line|set) (?:it|them|both|all|everything|these|those)\b.* (?:in|into|as) (?:an? |one )?(?:[\w-]+ )?(?:table|list|overview)$/i;
-const HANDS = /\b(?:draw|paint|sketch|drag|play (?:a |the )?(?:game|level|chess))\b/i;
+// "How much paint" and "the white paint" are no painting.
+const HANDS = /(?:^(?:(?:please|then|also|now) )*|\b(?:to|and|then|you|me) )(?:draw|paint|sketch|drag)\b|\bplay (?:a |the )?(?:game|level|chess)\b/i, COUNTS = /^(?:figure out|work out|calculate|find out|tell me) how (?:much|many|long|far|often)\b(?!.*\b(?:my|our) )/i;
+/** "Write the text for the about page": the text that is meant is yet to be written. */
+const TO_WRITE = /^(?:write|draft|compose)(?: me| us)? (?:the|some) (?=(?:text|title|words|lyrics|copy|intro|introduction)s? (?:for|of|to|on|about)\b)/i, MAKES_IT = /^(?:make|create|design|build|prepare|produce)\b(?!.*\b(?:online|(?:on|from) the (?:web|internet))\b)/i;
 
 const OF_THEIRS = /\b(?:summary of|summari[sz]e|translate|proofread|review|rewrite|shorten|edit|reply to|answer) (?:my|our|his|her|the(?! (?:words?|phrase|expression|terms?|names?|saying) (?!(?:in|on|from|doc|file|that|here)\b)[\p{L}“"']| (?:latest |newest |main |recent )?(?:news|history|plot|rules|life|weather)\b))\b/iu;
 
@@ -154,7 +157,8 @@ const theirs = (p) => { const m = OF_THEIRS.exec(p); return !!m && !(/ the$/i.te
 function place(p) {
   p = unquoted(p);
   if (HANDS.test(p) || /^(?:please )?play \S/i.test(p)) return 'hands';
-  if (FRONT.test(p.replace(PLAIN_TIME, 'a'))) return 'front';
+  if (FRONT.test(p.replace(PLAIN_TIME, 'a').replace(TO_WRITE, 'write a '))) return 'front';
+  if (COUNTS.test(p) && !HERE.test(p)) return 'think';
   // Written about something that he would have to read first. Where that is may be said: "the report in my documents folder".
   if (theirs(p)) return /\b(?:in|from|on) (?:my|the) (?:[\w-]+ )?(?:documents|downloads|desktop|pictures)\b(?: folder)?/i.test(p) ? 'pc' : '';
   if (MY_FILE.test(p) || NAMED_FILE.test(p)) return 'pc';
@@ -163,7 +167,7 @@ function place(p) {
   if (TIMES.test(p)) return 'web';
   if (/^check (?:which|if|whether|what|when|how)\b(?!.*\b(?:my|our|calendar|inbox|mail)\b)/i.test(p)) return 'web';
   if (/^(?:write|draft|compose)\b/i.test(p) && !HERE.test(p)) return 'think'; // "a poem about trains" is no trip
-  if (HERE.test(p) || ONLINE.test(p) || KNOWN.test(p)) return kindOf(p);
+  if (HERE.test(p) || (ONLINE.test(p) && !MAKES_IT.test(p)) || KNOWN.test(p)) return kindOf(p); // "make a price tag" is no shopping
   if (TEXTS.test(p)) return 'think';
   if (/^plan\b/i.test(p) && !/\b(?:meeting|appointment|call|calendar|event)\b/i.test(p)) return 'think';
   return MAKES.test(p) ? 'think' : /^(?:compare|find|search|look for|get me|recommend|suggest)\b/i.test(p) && p.split(' ').length > 3 ? 'web' : '';
@@ -243,6 +247,8 @@ function wishes(text, { known = () => false, several = false } = {}) {
     if (kind === 'front' && before && !/\b(?:this|here)\b/i.test(p) && again) kind = place(p.replace(FRONT, '')) || 'pc';
     if (!kind && again && /^(?:translate|summari[sz]e|shorten|rewrite|proofread)\b/i.test(instruction)) kind = 'think'; // of what an earlier part brings
     if (before && SIDE_BY_SIDE.test(p)) kind = 'think';
+    // "Convert it to six servings": what was found or written, worked over.
+    if (!kind && before && ['web', 'think'].includes(before.kind) && /^(?:convert|scale|adjust|adapt|double|halve|sort|order|rank|shorten|simplify|expand|turn) (?:it|them|that|the (?:list|recipe|text|results?))\b/i.test(p) && !PAPER.test(p)) kind = 'think';
     // "Sort my downloads and tell me how much space is left": whoever does the one has the other before them.
     if (before && before === parts.at(-1) && !next && ['web', 'think', 'pc'].includes(before.kind) && /^(?:tell|show) (?:me|us) (?:what|which|how|if|whether|when|where|who)\b/i.test(p) && (before.kind === 'pc' || LOOKUP.test(before.text))) {
       before.text += ` and ${p}`;
@@ -254,7 +260,7 @@ function wishes(text, { known = () => false, several = false } = {}) {
       continue;
     }
     // What only refines the search before it is the same job.
-    if (before && before === parts.at(-1) && ['web', 'think'].includes(before.kind) && LOOKUP.test(before.text) && !PAPER.test(p) && looked.length === 1 && (/^(?:compare|summari[sz]e|list|rank)\b/i.test(p) || (leans && !again && /^(?:give me|tell me|show me|pick|choose)\b/i.test(p)))) {
+    if (before && before === parts.at(-1) && ['web', 'think'].includes(before.kind) && LOOKUP.test(before.text) && !PAPER.test(p) && looked.length === 1 && ((/^(?:compare|summari[sz]e|list|rank)\b/i.test(p) && !(/ (?:in|near|for|from|between|around|of) \S/i.test(p) && !LEANS.test(instruction) && !again)) || (leans && !again && /^(?:give me|tell me|show me|pick|choose)\b/i.test(p)))) {
       before.text += ` and ${p}`;
       continue;
     }

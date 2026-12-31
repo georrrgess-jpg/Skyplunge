@@ -21,10 +21,10 @@ const part = (p) => { const it = IT_IN.exec(p), named = it ? `${it[1]} a ${/fl s
 const IT_IN = /^((?:please )?(?:model|render|build|make|recreate|draw|design|sculpt|compose|produce)) (?:it|them|that) ((?:in|with|using) (?:blender|openscad|3-?d|fl studio|python))$/i;
 /** Names that are plain only among other things to make: "a card for Leo" alone may be a letter, "flashcards" alone are for the study page. */
 const AMONG = [
-  ['cards', /\b(?:flash ?cards|cloze cards|study cards)$/], ['music', /\b(?:sounds?|sound effects?|ring ?tones?|theme tunes?|intro music|audio logos?)$/],
-  ['picture', /\b(?:(?:birthday|greeting|christmas|valentine'?s?|thank[- ]you|anniversary|wedding|get[- ]well|place|name|gift|holiday|easter|mother'?s day|father'?s day) cards?|cards?|(?:timeline|title|cover|header|hero|front|background|promo) (?:pictures?|images?|graphics?)|timelines?|brochures?|certificates?|stickers?|menus?|tickets?|bookmarks?|badges?|coupons?|gift tags?|signs?|(?!(?:web|website|interior|garden|room|game|level|sound|app|ui)\b)(?:[\w-]+ )+(?:pictures?|images?|graphics?|illustrations?|designs?|labels?|tags?)|pictures?|images?)$/],
+  ['cards', /\b(?:flash ?cards|cloze cards|study cards)$/], ['music', /\b(?:sounds?|sound effects?|ring ?tones?|theme tunes?|music|melod(?:y|ies)|(?:piano|guitar|violin|orchestral|jazz|rock|techno|lo-?fi|acoustic|8-?bit|metal|reggae|christmas) (?:versions?|covers?|remix(?:es)?|pieces?|arrangements?)|intro music|audio logos?)$/],
+  ['picture', /\b(?:(?:birthday|greeting|christmas|valentine'?s?|thank[- ]you|anniversary|wedding|get[- ]well|place|name|gift|holiday|easter|mother'?s day|father'?s day) cards?|cards?|(?:timeline|title|cover|header|hero|front|background|promo) (?:pictures?|images?|graphics?)|timelines?|brochures?|certificates?|stickers?|menus?|tickets?|bookmarks?|badges?|coupons?|gift tags?|signs?|diagrams?|infographics?|illustrations?|templates?|(?!(?:web|website|interior|garden|room|game|level|sound|app|ui)\b)(?:[\w-]+ )+(?:pictures?|images?|graphics?|illustrations?|designs?|labels?|tags?)|pictures?|images?)$/],
 ];
-const MAKING = /^(?:please )?(?:make|create|build|design|draw|produce|generate|prepare|come up with|put together|do)(?: me| us)? (?:(?:an?|the|some|one|two|three|four|five|ten|twenty|\d+|my|our|another) )?/i;
+const MAKING = /^(?:please )?(?:make|compose|create|build|design|draw|produce|generate|prepare|come up with|put together|do)(?: me| us)? (?:(?:an?|the|some|one|two|three|four|five|ten|twenty|\d+|my|our|another) )?/i;
 const among = (p) => {
   const own = part(p);
   if (own || !MAKING.test(p)) return own;
@@ -60,9 +60,9 @@ const PRAISE = /^(?:(?:oh|ok(?:ay)?|hey|bob|well|yeah|yes|wow|and|so|hmm+)[, ]+)
 const unpraised = (t) => String(t).replace(/[‘’]/g, "'").replace(PRAISE, '');
 const plainly = (v) => Object.keys(ING).find((k) => k === v.toLowerCase() || `${ING[k]}ing` === v.toLowerCase());
 const WISHED = /^(?:(?:i|we)(?:'d| would)?(?: also| really)? (?:need|want|like)|give me|get me|let's have|there should be) (?=(?:an?|some|two|three|\d) )/i;
-const A = '(?:an?|another|one|two|three|four|five|some|\\d{1,2}|a (?:few|couple of|set of))';
+const A = '(?:an?|another|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty|some|\\d{1,2}|a (?:few|couple of|set of|dozen))';
 const THING = new RegExp(`^(?:${A} \\S|(?:slides|lyrics|flash ?cards|subtitles|captions) (?:about|on|from|for|of|with)\\b)`, 'i');
-const WRITING = new RegExp(`^${A} (?:(?!(?:of|for|about|on|with|in)\\b)[\\w-]+ ){0,4}?(?:essay|article|report|story|short story|poem|letter|e-?mail|summary|review|paragraph|text|speech|blog post|caption|description|script|paper|abstract|introduction|titles?|headlines?|slogan|rhyme|quiz|message|tagline|press release|show notes)s?\\b`, 'i');
+const WRITING = new RegExp(`^${A} (?:(?!(?:of|for|about|on|with|in)\\b)[\\w-]+ ){0,4}?(?:essay|article|report|story|short story|poem|letter|e-?mail|summary|review|paragraph|text|speech|blog post|caption|description|script|paper|abstract|introduction|titles?|headlines?|slogan|rhyme|quiz|message|tagline|press release|show notes|list|check-?list|plan|agenda|schedule|itinerary|recipe|guide|idea)s?\\b`, 'i');
 const WRITE = /^(?:write|draft|compose)(?: me| us)? /i;
 const HOLDS = /\b(?:with|without|showing|including|includes|featuring|containing|that has|which has|who has|wearing|holding|between|both)\b/i;
 const NEW = /^(?:make|create|build|design|model|render|compose|produce|develop|write|draft|draw|animate|generate|prepare|record|code|program|put together|come up with)\b/i;
@@ -358,7 +358,7 @@ function made(text, { known = () => false, others = [], changes = null } = {}) {
       told = refer(m[1], true) || told;
       for (let rest = plain.slice(m.index + m[0].length), also; (also = ALSO.exec(rest)); rest = rest.slice(also[0].length)) told = refer(also[1], true) || told;
     }
-    for (const [whole, ref] of plain.matchAll(GOES_WITH)) told = refer(ref, NEEDS.test(headOf(p)) || !isCraft(kind) || TELLS.test(kind), whole.split(' ')[0]) || told;
+    for (const [whole, ref] of plain.matchAll(GOES_WITH)) told = refer(ref, NEEDS.test(headOf(p)) || (SOUND.test(kind) && /\b(?:lyrics|poem|words|script|text)\b/i.test(parts.at(-1)?.text || '')) || !isCraft(kind) || TELLS.test(kind), whole.split(' ')[0]) || told;
     const setIn = !told && /\b(?:set|playing|happens|takes place) (?:in|on|around) (it|there|the [\w-]+)$/i.exec(plain);
     if (setIn) told = refer(setIn[1].replace(/^there$/i, 'it'), true, 'in');
     if (drawn && !after.length) { after.push(...parts.filter(looksUp).map((x) => x.n)); told = true; }

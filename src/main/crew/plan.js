@@ -136,7 +136,7 @@ function kindOf(text) {
   const tool = maker?.wanted(text);
   if (tool && makes(`craft:${tool}`)) return `craft:${tool}`;
   if (/^(?:write|draft|compose)\b/i.test(text) && !HERE.test(text)) return 'think'; // "a poem about trains" is no trip
-  if (/\b(?:draw|paint|sketch|play (?:a |the )?(?:game|level)|drag)\b/i.test(text)) return 'hands';
+  if (/(?:^(?:(?:please|then|also|now) )*|\b(?:to|and|then|you|me) )(?:draw|paint|sketch|drag)\b|\bplay (?:a |the )?(?:game|level)\b/i.test(text)) return 'hands';
   const here = HERE.test(text);
   if (here) return 'pc';
   if (ONLINE.test(text)) return 'web';
