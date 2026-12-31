@@ -69,6 +69,13 @@ test('the critic finds what is wrong with a model, and nothing in a good one', (
   assert.match(m({ faces: 200000 }, 'a sword for my game')[0].what, /a lot for a game/);
   assert.ok(m({ view: { fill: 0.1, cut: 0 } })[0].grave);
   assert.deepEqual(m({ picture: { mean: 0.5, spread: 0.002, dark: 0, burnt: 0 } }).map((f) => f.grave), [true]);
+  // A place that was asked for has to be seen: its land, and where it ends.
+  const beach = 'a camper van on the beach at sunset', land = { outside: true, place: 'beach', time: 'sunset', horizon: 0.63 };
+  assert.match(m({ outside: false, place: null, horizon: 0.7 }, beach)[0].fix, /outdoor\('sunset', place='beach'\)/);
+  assert.match(m({ ...land, place: null, horizon: 1.4 }, beach)[0].what, /only ground/);
+  assert.deepEqual(m(land, beach), []);
+  assert.match(m({ outside: false }, 'a fox at dawn')[0].fix, /outdoor\('morning'/);
+  for (const other of ['a beach ball', 'a street lamp', 'a mountain bike', 'a submarine in the sea', 'an isometric house on a hill', 'a figure on a mountain to 3D print']) assert.ok(!m({ outside: false, horizon: 2 }, other).some((f) => /asked for|only ground/.test(f.what)), other);
 });
 
 test('the live window takes only jobs with its word, and a window that they work in is left to them', async (t) => {
@@ -192,4 +199,14 @@ test('with a real Blender: a campfire that is moved takes its flames and its lig
   const file = dressed(process.env.BOB_BPY, folder(t));
   const r = await direct(file, { source: "import bob\nf = bob.campfire(1)\nbob.move(f, to=(5, 0))\nb = bob.bounds(f)\nif b.centre.x < 4.5 or b.size.x > 2:\n  raise ValueError('something stayed behind')\nbob.studio()", samples: 1, film: false, sheet: false }, folder(t));
   assert.equal(r.error, undefined);
+});
+
+test('with a real Blender: a place brings its land and horizon and is no part of the thing, and a window lies in the skin of a bent body', real, async (t) => {
+  const file = dressed(process.env.BOB_BPY, folder(t));
+  for (const place of ['beach', 'meadow', 'street', 'mountains', 'desert']) {
+    const source = `import bob\nbody = bob.box((2, 1, 1), bevel=0.3, mat='car paint', name='Body')\nbob.inlay(body, 0.8, 0.5, at=(0, 0.6), side='front')\nbob.outdoor('noon', place='${place}')\nbob.camera()`;
+    const r = await direct(file, { mode: 'quick', size: [120, 90], samples: 1, source }, folder(t)), f = r.facts;
+    assert.equal(f.place, place); assert.ok(f.outside && f.horizon > 0.4 && f.horizon < 0.9, `${place}: ${f.horizon}`);
+    assert.ok(f.objects <= 3 && f.size[0] < 2.1 && f.size[1] < 1.1, `${place}: ${f.objects} ${f.size}`); assert.deepEqual(f.floating, []);
+  }
 });

@@ -3,6 +3,9 @@
 const PRINT = /\b(?:3-?d[- ]?)?print(?:s|ed|ing|able|er)?\b|\bstl\b/i, GAME = /\b(?:game|unity|unreal|godot|roblox)\b/i, DARK = /\b(?:dark|night|dramatic|horror|moody|space|noir|cave|midnight|planets?|galaxy|saturn|asteroid)\b/i;
 // Things that are white, grey or black by nature, or were asked for without colour.
 const PALE = /\b(?:white|gr[ae]y|black|silver\w*|ivory|clay|plaster|chalk|marble|stone|concrete|cement|granite|rocks?|steel|iron|snow\w*|ice|icy|ghosts?|moons?|asteroids?|skulls?|skeletons?|bones?|t(?:oo|ee)th|sheep|lambs?|polar|swans?|pandas?|zebras?|penguins?|paper|porcelain|clouds?|eggs?|salt|sugar|milk|tofu|statues?|busts?|sculptures?|pianos?|chess|dominoe?s?|dice|un(?:painted|textured|colou?red)|colou?rless|mono\w*|without (?:any )?(?:colou?rs?|materials?|textures?)|no (?:colou?rs?|materials?|textures?)|(?:only|just) the (?:shape|form|mesh)|block-?out|base ?mesh|for sculpting)\b/i;
+// A wish for a thing in a place out of doors: "a van on the beach at sunset", and not "a beach ball" or "a street lamp".
+const THERE = /\b(?:on|at|by|in|near|along|before|beside|over|above|against|through|across|down|overlooking|in front of)\s+(?:an?\s+|the\s+|some\s+)?(?:[a-z]+\s+){0,2}?(beach|(?<!\bin (?:the |a )?(?:[a-z]+ )?)sea|seaside|shore|coast|meadow|field|mountains?|alps|desert|dunes|street|road|hills?|countryside|savanna)\b(?!\s+(?:balls?|chairs?|towels?|hous\w+|huts?|bikes?|lamps?|lights?|signs?|goats?|bags?|bugg\w+|bar)\b)|\b(?:at|during|in(?:to)? (?:the|a)|before (?:the|a)) (?:[a-z]+\s+)?(sunset|sunrise|dusk|dawn)\b/i;
+const LAND = { sea: 'beach', seaside: 'beach', shore: 'beach', coast: 'beach', field: 'meadow', hill: 'meadow', hills: 'meadow', countryside: 'meadow', savanna: 'desert', dunes: 'desert', alps: 'mountains', mountain: 'mountains', road: 'street' };
 const some = (list) => `${list.slice(0, 4).map((x) => `“${x}”`).join(', ')}${list.length > 4 ? ` and ${list.length - 4} more` : ''}`;
 const TRIANGLES = 1.2e6, GAME_TRIANGLES = 60000;
 
@@ -28,6 +31,13 @@ function measure({ request = '', made }) {
   if (f.view) {
     if (f.view.cut > 0.03) no(`${Math.round(f.view.cut * 100)} % of it is outside the picture`, 'Leave out focus= and lens=, camera() frames all by itself', f.view.cut > 0.2);
     if (f.view.fill < 0.35) no('It is lost in the picture', 'Raise fill=, or set focus= on what matters', f.view.fill < 0.15);
+  }
+  const there = !print && !GAME.test(request) && f.outside !== undefined && !/\b(?:isometric|diorama|from above|top view|bird'?s)\b/i.test(request) && THERE.exec(request);
+  if (there) {
+    const place = there[1] && (LAND[there[1].toLowerCase()] || there[1].toLowerCase()), time = there[2] && (/sunset|dusk/i.test(there[2]) ? 'sunset' : 'morning'), way = `outdoor('${time || (/sunset|dusk/i.test(request) ? 'sunset' : 'noon')}'${place ? `, place='${place}'` : ', place=…'})`;
+    if (!f.outside) no(`They asked for “${there[0].trim()}”, and it stands in a studio`, `Use ${way} in place of studio()`, true);
+    else if (f.horizon > 0.98 || f.horizon < 0.02) no(`“${there[0].trim()}” is only ${f.horizon > 0.5 ? 'ground' : 'sky'}: the horizon is outside the picture`, `Use ${way} and camera('three quarter') without numbers of your own`, true);
+    else if (place && !f.place && f.objects < 8) no(`Nothing but bare ground says “${there[0].trim()}”`, `Use ${way}: it brings the land, the horizon and what stands there`);
   }
   if (f.plain && !f.bare?.length && !print && !PALE.test(request)) no('All of it is grey, black or white', 'Give each part the colour and surface that the real thing has', true);
   const p = f.picture;

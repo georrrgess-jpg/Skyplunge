@@ -13,7 +13,7 @@ NOTE = {}
 
 def clear():
   NOTE.clear()
-  NOTE.update(light=None, camera=None, extra=[], tied={}, turn=None, fly=None, look=None)
+  NOTE.update(light=None, camera=None, extra=[], tied={}, turn=None, fly=None, look=None, place=None)
 
 
 clear()
@@ -54,13 +54,20 @@ def studio(mood='soft', floor=None, wall=True, ground=None):
   NOTE['light'] = ('studio', mood, floor, wall)
 
 
-def outdoor(time='noon', sun=None, ground=None, clouds=0.35):
+def outdoor(time='noon', sun=None, ground=None, clouds=0.35, place=None):
   """Sun and sky. time: noon, morning, sunset, overcast, night, space. sun: the side it comes from in degrees, 0 is behind the viewer, 90 right.
-  ground: a material for a wide plain, such as 'grass'; leave it out when there is a terrain."""
+  ground: a material for a wide plain, such as 'grass'; leave it out when there is a terrain.
+  place: 'beach', 'meadow', 'street', 'mountains', 'desert' bring ground, horizon and what stands around."""
+  from . import places
+  if place is None and isinstance(time, str) and (time in places.PLACES or time in places.ALSO):
+    time, place = 'noon', time
   time = {'day': 'noon', 'midday': 'noon', 'sunny': 'noon', 'sunrise': 'morning', 'dawn': 'morning', 'evening': 'sunset', 'dusk': 'sunset', 'golden hour': 'sunset', 'cloudy': 'overcast', 'rain': 'overcast', 'rainy': 'overcast', 'midnight': 'night'}.get(time, time)
   if time not in SKIES:
     raise ValueError(f'time is one of {", ".join(SKIES)}')
-  NOTE['light'] = ('outdoor', time, sun, ground, clouds)
+  if place is not None:
+    place = places.named(place)
+    ground = places.GROUND[place]
+  NOTE['light'], NOTE['place'] = ('outdoor', time, sun, ground, clouds), place
 
 
 def interior(mood='day'):
@@ -78,7 +85,7 @@ def _things(x):
   return [o for t in x for o in _things(t)] if isinstance(x, (list, tuple, set)) else []
 
 
-def camera(view='three quarter', lens=None, fill=0.82, focus=None, blur=0.0, turn=0, up=0, follow=None):
+def camera(view='three quarter', lens=None, fill=None, focus=None, blur=0.0, turn=0, up=0, follow=None):
   """Where it is seen from. The distance is worked out so that all of it is in the picture. view: front, three quarter, side, back, top,
   low, hero, iso, high, portrait, or (degrees around from the front, degrees up). fill: how much of the picture it takes.
   focus: only these things; blur 0 to 1: soft background; follow: goes along with this thing when it moves."""
@@ -86,7 +93,7 @@ def camera(view='three quarter', lens=None, fill=0.82, focus=None, blur=0.0, tur
   if isinstance(view, str) and view.lower().replace('-', ' ').replace('_', ' ') not in VIEWS:
     raise ValueError(f'view is one of {", ".join(VIEWS)}, or two angles')
   a = VIEWS[view.lower().replace('-', ' ').replace('_', ' ')] if isinstance(view, str) else tuple(view)
-  NOTE['camera'] = dict(angle=(a[0] + turn, a[1] + up), lens=lens or (110 if view == 'iso' else 65), fill=clamp(fill, 0.2, 0.97), focus=_things(focus) or None, plain=view == 'three quarter' and not turn, blur=blur, follow=base.flat(follow)[0].name if follow else None)
+  NOTE['camera'] = dict(angle=(a[0] + turn, a[1] + up), lens=lens or (110 if view == 'iso' else 65), fill=clamp(0.82 if fill is None else fill, 0.2, 0.97), own=(lens is not None, fill is not None), focus=_things(focus) or None, plain=view == 'three quarter' and not turn, blur=blur, follow=base.flat(follow)[0].name if follow else None)
 
 
 def turntable(seconds=6):
@@ -256,13 +263,21 @@ def build(ratio=4 / 3, live=False):
     camera()
   if not NOTE['light']:
     studio()
-  c = NOTE['camera']
+  c, NOTE['ratio'] = NOTE['camera'], ratio
   objs = _subject([o for o in c['focus'] if o.name in bpy.data.objects] if c['focus'] else None)
   if not objs:
     raise ValueError('nothing was made: there is no solid object in the scene')
   pts = _points(objs)
   b = base.Bounds(pts)
   R = max(b.size.length / 2, 1e-6)
+  shift = 0.0
+  if NOTE['light'][0] == 'outdoor' and NOTE['light'][3] and c['plain']:
+    # Out of doors one stands on the ground and looks along it: from higher up there is no horizon, and neither sky nor evening.
+    c['angle'] = (c['angle'][0], 5.5 if NOTE['place'] else 7)
+  if NOTE['place'] and c['angle'][1] < 25:  # the place wants room around the thing, and the thing stands a little below the middle
+    c['lens'] = c['lens'] if c['own'][0] else 48
+    c['fill'] = c['fill'] if c['own'][1] else 0.66
+    shift = 0.045
   if c['plain'] and b.size.y > 4 * max(b.size.x, b.size.z) and not any(o.get('bob_ready') or o.parent and o.parent.get('bob_ready') for o in objs):
     c['angle'] = (62, c['angle'][1])  # a boat or a pencil that points at the viewer is seen more from its side
   cam = sc.camera
@@ -276,6 +291,7 @@ def build(ratio=4 / 3, live=False):
     cam.matrix_world = Matrix.Translation(eye) @ turn
     cam.data.lens = c['lens']
     cam.data.sensor_fit = 'AUTO'
+    cam.data.shift_y = shift
     _moving(cam, b, eye, turn, c, pts, ratio)
   far = (cam.matrix_world.translation - b.centre).length
   cam.data.clip_start, cam.data.clip_end = max(1e-4, (far - R) * 0.02), (far + R) * 400
@@ -461,7 +477,19 @@ def _outdoor(b, R, az, time, sun, ground, clouds):
   l = bpy.data.lights.new('Sun', 'SUN')
   l.energy, l.color, l.angle = power, rgb(color), math.radians(soft)
   o = base.link(bpy.data.objects.new('Sun', l))
+  low_sun = NOTE['place'] and sun is None and time in ('sunset', 'morning')
   a = az - 52 if sun is None else az + sun
+  if low_sun:  # it goes down over the sea or behind the hills, and still reaches the side that is seen
+    a = az + 118
+    d = math.radians(az + 180 - 13)
+    way = Vector((math.sin(d) * math.cos(0.075), -math.cos(d) * math.cos(0.075), math.sin(0.075)))
+    near = net.math('ADD', net.math('ADD', net.math('MULTIPLY', s[0], way.x), net.math('MULTIPLY', s[1], way.y)), net.math('MULTIPLY', z, way.z))
+    # Reckoned, not with a ramp: its 256 steps would make the sun ten times too big.
+    halo = net.math('MULTIPLY', net.math('POWER', net.math('MAXIMUM', near, 0.0), 26.0), 0.55)
+    disc = net.math('MULTIPLY', net.math('MULTIPLY', net.math('SUBTRACT', near, 0.99930), 5000.0, clamp=True), 7.0)
+    glow = net.math('ADD', net.math('ADD', halo, net.math('MULTIPLY', net.math('POWER', net.math('MAXIMUM', near, 0.0), 700.0), 1.2)), disc)
+    warm = net.mix(1.0, rgb('#ff9a4d' if time == 'sunset' else '#ffd9a0'), glow, 'MULTIPLY')
+    t.links.new(net.mix(1.0, sky, warm, 'ADD'), bg.inputs[0])
   o.location = _around(b, R, a, high, 5)
   o.rotation_euler = (b.centre - o.location).to_track_quat('-Z', 'Y').to_euler()
   o['bob_light'] = True
@@ -472,52 +500,92 @@ def _outdoor(b, R, az, time, sun, ground, clouds):
     o.location = _around(b, R, az + 28, 34, 5)
     o.rotation_euler = (b.centre - o.location).to_track_quat('-Z', 'Y').to_euler()
     o['bob_light'] = True
-  if ground:
+    # The side towards the viewer is in shadow then; the wide sky behind him lights it.
+  if low_sun:
+    _soft(b, R, az - 40, 26, 1.1, '#ffd9c0')
+  if NOTE['place']:
+    from . import places
+    import functools
+    cam = bpy.context.scene.camera
+    away = Vector((-math.sin(math.radians(az)), math.cos(math.radians(az)), 0))
+    far = (b.centre - cam.matrix_world.translation).dot(away) if cam else R * 5
+    wide = 18 / (cam.data.lens if cam else 48) * min(1, NOTE.get('ratio') or 1)
+    land = places.Land(b, R, az, low, lambda m: _hazy(m, max(R, 1.2), low), far, wide)
+    places.BUILD[NOTE['place']](land, functools.partial(_plain, b, R, low=low, land=land), time)
+    from . import materials
+    materials.fit()
+  elif ground:
     _plain(b, R, ground, low)
+
+
+def _soft(b, R, az, high, power, color):
+  l = bpy.data.lights.new('Sky light', 'SUN')
+  l.energy, l.color, l.angle = power, rgb(color), math.radians(60)
+  o = base.link(bpy.data.objects.new('Sky light', l))
+  o.location = _around(b, R, az, high, 5)
+  o.rotation_euler = (b.centre - o.location).to_track_quat('-Z', 'Y').to_euler()
+  o['bob_light'] = True
 
 
 HARD = ('asphalt', 'concrete', 'tiles', 'planks', 'cobblestone', 'marble', 'brick', 'plaster', 'water', 'sea', 'ice')
 
 
-def _plain(b, R, ground, low):
-  """Open country: flat where the thing stands, gentle hills farther off, and the colour of the air over what is far away."""
-  from mathutils import noise
-  from .materials import Net, make
-  hard = isinstance(ground, str) and ground.lower() in HARD
-  verts, faces, n = [(0, 0, 0)], [], 96
-  rings = [1.5 * 1.16 ** i for i in range(33)]  # up to 170 times the size of the thing
-  for r in rings:
-    for i in range(n):
-      a = 2 * math.pi * i / n
-      x, y = math.cos(a) * r, math.sin(a) * r
-      far = clamp((r - 9) / 40, 0, 1)
-      z = 0 if hard else far * far * (3 - 2 * far) * (4.5 + 7 * noise.noise(Vector((x / 26, y / 26, 3.1))) + 2.5 * noise.noise(Vector((x / 9, y / 9, 7.7))) * far)
-      verts.append((x * R, y * R, z * R * 0.75))
-  faces += [(0, 1 + i, 1 + (i + 1) % n) for i in range(n)]
-  for k in range(len(rings) - 1):
-    faces += [(1 + k * n + i, 1 + (k + 1) * n + i, 1 + (k + 1) * n + (i + 1) % n, 1 + k * n + (i + 1) % n) for i in range(n)]
-  o = base.solid('Ground', verts, faces, fix=False)
-  base.smooth(o, 180)
-  o.location = (b.centre.x, b.centre.y, b.bottom - R * 1e-4)
-  m = make(ground).copy()
+def _hazy(m, R, low):
+  """The colour of the air lies over what is far away."""
+  from .materials import Net
+  m = m.copy()
   net = Net(m.node_tree)
   out = next(x for x in m.node_tree.nodes if x.type == 'OUTPUT_MATERIAL')
-  p = next((x for x in m.node_tree.nodes if x.type == 'BSDF_PRINCIPLED'), None)
-  if p:
-    # Big, soft patches, as no meadow has one colour.
-    s = p.inputs['Base Color']
-    where = net.node('ShaderNodeTexCoord').outputs['Object']
-    patches = net.ramp(net.noise(where, 0.35 / R, 4, 0.6), (0.3, 0.95), (0.7, 1.55))
-    had = s.links[0].from_socket if s.links else tuple(s.default_value)[:3]
-    net.set(p, 'Base Color', net.mix(1.0, had, patches, 'MULTIPLY'))
   air = net.node('ShaderNodeEmission', Color=(*rgb(low), 1), Strength=SKIES[NOTE['light'][1]][6] * 0.9)
-  far = net.ramp(net.math('DIVIDE', net.node('ShaderNodeCameraData').outputs['View Distance'], R * 170), (0.03, 0.0), (0.3, 0.45), (0.95, 0.97))
+  far = net.ramp(net.math('DIVIDE', net.node('ShaderNodeCameraData').outputs['View Distance'], R * 170), *(((0.03, 0.0), (0.3, 0.45), (0.95, 0.97)) if not NOTE['place'] else ((0.03, 0.0), (0.35, 0.22), (1.0, 0.5))))
   mix = net.node('ShaderNodeMixShader')
   m.node_tree.links.new(far, mix.inputs[0])
   m.node_tree.links.new(out.inputs['Surface'].links[0].from_socket, mix.inputs[1])
   m.node_tree.links.new(air.outputs[0], mix.inputs[2])
   m.node_tree.links.new(mix.outputs[0], out.inputs['Surface'])
-  o.data.materials.append(m)
+  return m
+
+
+def _plain(b, R, ground, low, high=None, land=None, color=None, level=None, name='Ground', waves=None):
+  """Open country: flat where the thing stands, gentle hills farther off, and the colour of the air over what is far away.
+  high(u, v): a land of its own; level: one height for all of it, as water has."""
+  from mathutils import noise
+  from .materials import Net, make
+  hard = isinstance(ground, str) and ground.lower() in HARD
+  fine = high is not None
+  verts, faces, n = [(0, 0, 0)], [], 160 if fine else 96
+  rings = [1.5 * 1.16 ** i for i in range(33)] if not fine else [0.6 * 1.07 ** i for i in range(84)]  # up to 170 times the size of the thing
+  for r in rings:
+    for i in range(n):
+      a = 2 * math.pi * i / n
+      x, y = math.cos(a) * r, math.sin(a) * r
+      if fine:
+        verts.append((x * R, y * R, high(*land.uv(x * R, y * R))))
+        continue
+      far = clamp((r - 9) / 40, 0, 1)
+      z = 0 if hard or level is not None else far * far * (3 - 2 * far) * (4.5 + 7 * noise.noise(Vector((x / 26, y / 26, 3.1))) + 2.5 * noise.noise(Vector((x / 9, y / 9, 7.7))) * far)
+      verts.append((x * R, y * R, z * R * 0.75))
+  faces += [(0, 1 + i, 1 + (i + 1) % n) for i in range(n)]
+  for k in range(len(rings) - 1):
+    faces += [(1 + k * n + i, 1 + (k + 1) * n + i, 1 + (k + 1) * n + (i + 1) % n, 1 + k * n + (i + 1) % n) for i in range(n)]
+  o = base.solid(name, verts, faces, fix=False)
+  base.smooth(o, 180)
+  o.location = (b.centre.x, b.centre.y, b.bottom - R * 1e-4 + (level or 0))
+  m = make(ground, color).copy()
+  if land and 'bob_scale' in m:
+    from .materials import _set
+    _set(m, land.k * {'sea': 3, 'asphalt': 0.5}.get(ground, 1.6), 'z')
+    m['bob_fit'] = True
+  net = Net(m.node_tree)
+  p = next((x for x in m.node_tree.nodes if x.type == 'BSDF_PRINCIPLED'), None)
+  if p and level is None:
+    # Big, soft patches, as no meadow has one colour.
+    s = p.inputs['Base Color']
+    where = net.node('ShaderNodeTexCoord').outputs['Object']
+    patches = net.ramp(net.noise(where, 0.35 / R, 4, 0.6), (0.3, 0.95), (0.7, 1.55)) if not land else net.ramp(net.noise(where, 0.35 / R, 4, 0.6), (0.3, 0.85), (0.7, 1.2))
+    had = s.links[0].from_socket if s.links else tuple(s.default_value)[:3]
+    net.set(p, 'Base Color', net.mix(1.0, had, patches, 'MULTIPLY'))
+  o.data.materials.append(_hazy(m, R if not land else max(R, 1.2), low))
   o['bob_set'] = True
 
 

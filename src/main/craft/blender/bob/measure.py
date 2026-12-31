@@ -105,9 +105,24 @@ def scene(picture=None, printing=False):
   if sc.camera:
     only = (stage.NOTE.get('camera') or {}).get('focus')
     out['view'] = _view(sc, stage._points([o for o in base.meshes([o for o in only if o.name in bpy.data.objects])]) if only else points)
+  light = stage.NOTE['light']
+  out['outside'], out['place'], out['time'] = bool(light) and light[0] == 'outdoor' or any(o.get('bob_land') for o in bpy.data.objects), stage.NOTE.get('place'), light[1] if light and light[0] == 'outdoor' else None
+  if sc.camera and sc.camera.data.type == 'PERSP':
+    out['horizon'] = _horizon(sc)
   if picture:
     out['picture'] = look(picture)
   return out
+
+
+def _horizon(sc):
+  """Where the horizon runs in the picture: 0 is the lower edge, 1 the upper one; outside of that only ground or only sky is seen."""
+  cam = sc.camera
+  way = cam.matrix_world.to_quaternion() @ Vector((0, 0, -1))
+  if abs(way.z) > 0.995:
+    return -9.0 if way.z > 0 else 9.0
+  from bpy_extras.object_utils import world_to_camera_view
+  c = world_to_camera_view(sc, cam, cam.matrix_world.translation + Vector((way.x, way.y, 0)).normalized() * 1000)
+  return round(c.y, 3)
 
 
 def _moves(o):
