@@ -1,6 +1,6 @@
 'use strict';
 // Working with what a window says is in it: things by number, and filling in forms by the names of their boxes.
-const { byNumber, hitIt, locate, workIn } = require('../aim');
+const { byNumber, hitIt, locate, workIn, fresh } = require('../aim');
 const replay = require('../replay');
 const { verify: verifyField } = require('../active-field');
 const { FIELDS, plain, short } = require('../outline');
@@ -8,6 +8,8 @@ const { labelOf } = require('../which');
 const { tame } = require('../outside');
 const { Aborted, sleep } = require('../input');
 const { written, told: inPicture } = require('../menus/written');
+const { switchOf, withLabel, halfNamed, dateParts, spread, isSwitch, ON: SAYS_ON, OFF: SAYS_OFF } = require('../form-parts');
+const { setSlider } = require('../slider');
 
 const CHECK = 50002, LIST = 50003, EDIT = 50004, ITEM = 50007, RADIO = 50013, SLIDER = 50015;
 const TYPED = new Set([50004, LIST, 50016]); // a text box, a drop-down and a number box take typing
@@ -20,7 +22,7 @@ const ON = /^(?:on|yes|true|tick(?:ed)?|check(?:ed)?|select(?:ed)?|x|1)$/i, OFF 
 
 const bare = (s) => (s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 /** Whether a box reads what was put in it. It may have added spaces, brackets or decimals of its own. */
-const reads = (value, text) => (bare(text) ? bare(value) === bare(text) || (bare(text).length > 2 && bare(value).startsWith(bare(text))) : (value || '').trim() === text.trim());
+const reads = (value, text) => (/^\d+$/.test(text.trim()) && /^\s*\d+\s*$/.test(value || '') ? Number(value) === Number(text) : bare(text) ? bare(value) === bare(text) || (bare(text).length > 2 && bare(value).startsWith(bare(text))) : (value || '').trim() === text.trim());
 
 /** "Email: sam@x.com", "\"Time: from\": 9:00" or "#5: text" */
 function parse(rest, unescapeText) {
@@ -44,10 +46,30 @@ function boxBy(label, items) {
 
 async function field(bob, cmd, signal, again) {
   if (cmd.id) return byNumber(bob, cmd.id, signal, { again });
+  const onOff = SAYS_ON.test(cmd.text.trim()) || SAYS_OFF.test(cmd.text.trim());
+  if (cmd.part) {
+    // One of the boxes of a date. Their names may be there twice, so it is known by its place.
+    const list = await bob.uia.outline(workIn(bob), { patience: 700 }), it = list?.items.find((r) => r.type === cmd.part.type && r.name === cmd.part.name && Math.hypot(r.x - cmd.part.x, r.y - cmd.part.y) < 12 * (list.scale || 1));
+    if (it) return it;
+    throw Object.assign(new Error(`"${short(cmd.part.name, 40)}" has moved; look before going on`), { missing: true, waited: true });
+  }
+  const list = (!again && fresh(bob)) || (await bob.uia.outline?.(workIn(bob), { patience: 700 })), own = list && !list.items.some((r) => INPUTS.has(r.type) && r.name && cmd.names.some((n) => plain(n) === plain(r.name)));
+  const nameless = async (all) => {
+    const it = onOff && switchOf(all, cmd.names, all.scale);
+    if (it) return it;
+    // The words beside a box are only in the full list, so that is asked for when a box may need them.
+    const wide = own && (onOff ? (all.spots || []).some((s) => !s.name && [0, 1].includes(s.toggle)) : halfNamed(all, cmd.names)) ? await bob.uia.surroundings?.(workIn(bob)) : null;
+    return wide && (onOff ? switchOf({ ...wide, spots: all.spots }, cmd.names, all.scale) : withLabel(wide, cmd.names));
+  };
+  const it = list && (await nameless(list));
+  if (it) return it;
   try {
     return await locate(bob, cmd.names, signal, { types: INPUTS, patience: 700, again });
   } catch (e) {
     if (e instanceof Aborted || !bob.uia.seen) throw e;
+    const late = await nameless(bob.uia.seen); // it has come up meanwhile
+    if (late) return late;
+    if (onOff) throw e; // the box beside the words is for something else than on or off
     const label = await bob.uia.find(workIn(bob), cmd.names.flatMap((n) => [n, `${n}:`, `${n} *`, `${n}*`]), { exact: true });
     let box = label && !label.many && !label.away && boxBy(label, bob.uia.seen.items);
     if (box) return { ...box, wanted: label.name };
@@ -120,7 +142,7 @@ async function turnedOut(bob, cmd, signal, right) {
 function question(box, name, text) {
   const what = short(text.replace(/\s+/g, ' ').trim(), 70);
   if (!what) return `Emptying ${name}?`;
-  return box.type === CHECK || box.type === RADIO ? `Setting ${name} to “${what}”?` : `Filling in ${name} with “${what}”?`;
+  return isSwitch(box) || box.type === SLIDER ? `Setting ${name} to “${what}”?` : `Filling in ${name} with “${what}”?`;
 }
 
 async function setBox(bob, cmd, batch, at) {
@@ -128,22 +150,27 @@ async function setBox(bob, cmd, batch, at) {
   const clicked = bob.landing;
   await bob.landed();
   const active = batch.activeField;
+  if (!cmd.id && !cmd.part && !active && /\d/.test(text) && text.length < 40) {
+    const list = fresh(bob) || (await bob.uia.outline?.(workIn(bob), { patience: 700 }));
+    const parts = list && spread(list) ? dateParts(list, cmd.names, text) || dateParts((await bob.uia.surroundings?.(workIn(bob))) || list, cmd.names, text) : null;
+    if (parts) return dated(bob, cmd, parts, batch, at);
+  }
   let box = active?.box || await field(bob, cmd, signal, false);
   const name = short(box.name || cmd.names[0], 50);
   if (box.password) throw new Error('that is a password field; ask the user to type it themselves');
-  if (box.type === SLIDER) throw new Error(`"${name}" is a slider; click it and use the arrow keys`);
 
   // Someone who wants to be asked about everything is asked once about this, and its steps need no question of their own.
   const always = bob.settings.get('approval') === 'always';
   if (always && !bob.granted) {
     await bob.permit(question(box, name, text), signal);
     // They may have changed something themselves meanwhile. Where text goes, a look at the box's place shows that.
-    if (!active) box = await field(bob, cmd, signal, !cmd.id || box.type === CHECK || box.type === RADIO);
+    if (!active) box = await field(bob, cmd, signal, !cmd.id || isSwitch(box));
   }
   const agreed = () => always && (bob.granted = true);
   const hit = (find) => (agreed(), hitIt(bob, find, 'click', batch));
   try {
-    if (box.type === CHECK || box.type === RADIO) return await tick(bob, box, cmd, name, batch, hit);
+    if (box.type === SLIDER) return await slide(bob, box, cmd, name, batch, hit, agreed);
+    if (isSwitch(box)) return await tick(bob, box, cmd, name, batch, hit);
     await fill();
     replay.entered(bob, text, box.name || cmd.names[0]);
     bob.filled = { x: box.x, y: box.y, w: box.w, h: box.h, hwnd: workIn(bob), at: Date.now() }; // the button for it is near, see which.js
@@ -243,6 +270,31 @@ async function setBox(bob, cmd, batch, at) {
   }
 }
 
+/** A date that is spread over boxes for the day, the month and the year, one after the other. It is one question, and one Enter at the end. */
+async function dated(bob, cmd, parts, batch, at) {
+  const name = short(cmd.names[0], 50);
+  if (parts.short) throw Object.assign(new Error(`"${name}" has a box each for the day and the month; it needs ${parts.short}`), { missing: true, waited: true });
+  const always = bob.settings.get('approval') === 'always' && !bob.granted;
+  if (always) await bob.permit(`Filling in ${name} with “${short(cmd.text, 70)}”?`, batch.signal);
+  for (const [i, { box, text }] of parts.entries()) {
+    if (always) bob.granted = true;
+    await setBox(bob, { ...cmd, names: [box.name || cmd.names[0]], text, part: box, enter: cmd.enter && i === parts.length - 1 }, batch, at);
+  }
+}
+
+async function slide(bob, box, cmd, name, batch, hit, agreed) {
+  const { signal, notes } = batch, hwnd = workIn(bob), here = async () => ((r) => !!r && r.type === SLIDER && covers(box, r))(await bob.uia.focused());
+  const allow = async () => (agreed(), bob.permit(await bob.risk({ op: 'click', mods: [], label: name }, () => box, name), signal));
+  const focus = async () => {
+    await bob.uia.act?.(hwnd, box, 'focus');
+    if (!(await here())) await hit((again) => (again ? field(bob, cmd, signal, true) : box)); // the handle moves, and is put right after that
+    if (!(await here())) throw new Error(`the keyboard did not go to "${name}"; click its handle and use the arrow keys`);
+  };
+  const now = await setSlider(bob, hwnd, { ...box, name }, cmd.text, { signal, allow, focus });
+  replay.entered(bob, cmd.text, box.name || cmd.names[0]);
+  notes.push(now.exact ? `"${name}" is at ${now.value}${now.was === now.value ? ' already' : ` now; it was ${now.was}`}.` : `"${name}" is at ${now.value}; it did not go to "${short(cmd.text, 30)}".`);
+}
+
 async function tick(bob, box, cmd, name, batch, hit) {
   const want = ON.test(cmd.text.trim()) ? true : OFF.test(cmd.text.trim()) ? false : null, word = want ? 'on' : 'off';
   if (want === null) throw new Error(`"${name}" is a checkbox; set it to on or off`);
@@ -274,7 +326,7 @@ async function further(bob, hwnd, only) {
 module.exports = {
   order: 20,
   brief: `press #14              that item of the latest list. Also: double #14, right #14
-set NAME: TEXT         fills in the box, drop-down or checkbox (on or off) with that name, replacing what is there, and checks it. Best for forms. End with \\n for Enter. Also: set #5: TEXT
+set NAME: TEXT         fills in the box, drop-down, slider (40, 40%) or switch (on, off) with that name, replacing what is there, and checks it. Best for forms. End with \\n for Enter. Also: set #5: TEXT
 list                   numbers all that can be pressed, for small icons or when clicks miss. Last in a call: in place of the picture. "list WORD": those with it`,
   ops: {
     set: {

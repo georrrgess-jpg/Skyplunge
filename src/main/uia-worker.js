@@ -58,6 +58,7 @@ const Give = koffi.proto('int32 __stdcall UiaGive(void *self, int32 value)');
 const Hand = koffi.proto('int32 __stdcall UiaHand(void *self, void *value)');
 const Do = koffi.proto('int32 __stdcall UiaDo(void *self)');
 const Percent = koffi.proto('int32 __stdcall UiaPercent(void *self, double across, double down)');
+const Amount = koffi.proto('int32 __stdcall UiaAmount(void *self, double value)');
 const Shift = koffi.proto('int32 __stdcall UiaShift(void *self, int32 end, int32 unit, int32 by, _Out_ int32 *moved)');
 const Seek = koffi.proto('int32 __stdcall UiaSeek(void *self, void *words, int32 backward, int32 ignoreCase, _Out_ void **found)');
 const Against = koffi.proto('int32 __stdcall UiaAgainst(void *self, int32 end, void *range, int32 itsEnd, _Out_ int32 *off)');
@@ -669,7 +670,7 @@ function links(hwnd, words, most = 400) {
   return out;
 }
 
-const PATTERNS = { invoke: 10000, value: 10002, expand: 10005, select: 10010, text: 10014, toggle: 10015, scrolls: 10004, scroll: 10017, legacy: 10018, holds: 10019, virtual: 10020 };
+const PATTERNS = { invoke: 10000, value: 10002, expand: 10005, select: 10010, text: 10014, toggle: 10015, range: 10003, scrolls: 10004, scroll: 10017, legacy: 10018, holds: 10019, virtual: 10020 };
 const pattern = (el, id) => get(el, ELEMENT.CurrentPattern, GetPattern, id);
 
 /** Runs `use` on this element or the one around it that `target` tells of. @returns { value }, or null when it is none of them */
@@ -806,6 +807,22 @@ function put(hwnds, target, words, add) {
 
 const CAN_SCROLL = 30034, NO_SCROLL = -1; // "leave this direction as it is"
 /** Scrolls what is at a place of a window by so many dots, down when they are more than none. @returns { from, to } in percent, or null */
+/**
+ * Moves a slider (IUIAutomationRangeValuePattern). Without `to` it only tells where it stands.
+ * @returns { was, value, min, max, step, fixed }, or null when it does not tell
+ */
+function slide(hwnds, target, to) {
+  return seek(hwnds, target, (el) => using(pattern(el, PATTERNS.range), (p) => {
+    const read = () => readDouble(p, 4), was = read(), it = { was, value: was, fixed: !!readInt(p, 5), max: readDouble(p, 6), min: readDouble(p, 7), step: readDouble(p, 9) };
+    if (to === undefined || it.fixed || !(it.max > it.min)) return it;
+    const goal = Math.max(it.min, Math.min(it.max, to));
+    if (method(p, 3, Amount)(p, goal) !== 0) return it;
+    const near = Math.max(it.step, (it.max - it.min) / 200) / 2;
+    for (let i = 0; i < 8 && Math.abs(it.value - goal) > near; i++) pause(25), (it.value = read());
+    return it;
+  }));
+}
+
 function scroll(hwnd, x, y, by) {
   return using(window(hwnd), (root) => {
     let best = null;
@@ -2153,6 +2170,7 @@ const JOBS = {
   act: (m) => act(m.hwnds, m.target, m.how),
   press: (m) => press(m.hwnds, m.target),
   put: (m) => put(m.hwnds, m.target, m.text, m.add),
+  slide: (m) => slide(m.hwnds, m.target, m.to),
   scroll: (m) => scroll(m.hwnd, m.x, m.y, m.by),
   picture: (m) => picture(m.hwnds, m.area, m.width, m.single, m.expected),
   launch: (m) => launch(m.file, m.args),
