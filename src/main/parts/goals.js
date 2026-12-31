@@ -14,7 +14,7 @@ const { runner } = require('../goals/run');
 const makeChores = require('../goals/chores');
 const { making } = require('../goals/making');
 const { apply, halts, asked, read } = require('../goals/change');
-const { CHANGE, fill } = require('../goals/plan');
+const { CHANGE, fill, worded } = require('../goals/plan');
 const { summary, whole, line: way, kindOf } = require('../goals/view');
 const { understand, could, maybe, bare, spokenOf, foundFor, belongs } = require('../goals/says');
 const { batch, answers, later, named: names } = require('../goals/ask');
@@ -316,7 +316,11 @@ module.exports = function goals(ctx, { now = Date.now, ask = null, times } = {})
         spoke(only.id);
         return answer(tell.next(only, now(), more(only)), only.state === 'draft' ? toBegin(only) : only.state === 'paused' ? { kind: 'resume', id: only.id, act: () => goOn([only]), request: `Go on with ${quote(only)}` } : tell.past(only, now()) ? { kind: 'end', id: only.id, act: () => act({ do: 'end', id: only.id }, text), request: `Put away the goal ${quote(only)}` } : {});
       }
-      case 'far': if (id) spoke(id); return answer(tell.far(id ? list : store.list(), now(), more));
+      case 'far': {
+        if (id) spoke(id);
+        const making = id ? [] : plans.list();
+        return answer([tell.far(id ? list : store.list(), now(), more), making.length ? tell.MAKING(making) : ''].filter(Boolean).join(' '));
+      }
       case 'needs': return needs(list);
       case 'open': {
         if (id) spoke(id);
@@ -360,7 +364,9 @@ module.exports = function goals(ctx, { now = Date.now, ask = null, times } = {})
       }
       case 'tell': spoke(id); return answer(tell.tell(list[0], intent.about, now(), intent), intent.about === 'found' && intent.steps.length ? { acts: [{ ...see(id), label: 'See it' }] } : {});
       case 'sure': {
-        const { then } = intent, kind = { end: 'end', off: 'end' }[then.do] || 'sure';
+        const { then } = intent;
+        if (then.do === 'begin') return planned(list[0]);
+        const kind = { end: 'end', off: 'end' }[then.do] || 'sure';
         return answer((then.do === 'end' ? tell.END : then.do === 'off' ? tell.OFF : tell.SURE)(list[0], now()), { kind, id, act: () => act({ ...then, id }, text), request: `Yes, the goal ${quote(list[0])}` });
       }
       case 'took': return decide(intent.list, [], { again: true });
@@ -437,7 +443,7 @@ module.exports = function goals(ctx, { now = Date.now, ask = null, times } = {})
     if (practice || !direct || agent.approval || text === skip || talk.fromPreviousAccount?.()) return null;
     // Some questions are for the very next answer only, or an order would be taken for one.
     const next = (x) => x && x.request === talk.request, asked = alive(pending, REPLY), waits = asked && ['about', 'change', 'booked'].includes(asked.kind) && !next(asked) ? null : asked;
-    const list = [...store.list(), ...plans.list().map(asGoal)], lost = [...store.gone.values()];
+    const list = [...store.list().map((g) => worded(g, { answers: false })), ...plans.list().map(asGoal)], lost = [...store.gone.values()];
     if (!list.length && !lost.length && !waits && !could(text)) return null;
     if (wasAsked && !waits && !mine) return null; // it is the answer to something else
     const live = mine && agent.offered === mine.of ? mine : null, sort = live && !NO_PLAN.test(text) ? heard(live.kind, text) : null, plainly = live && classifyAnswer(text);
@@ -447,7 +453,7 @@ module.exports = function goals(ctx, { now = Date.now, ask = null, times } = {})
     if (current && plans.get(current.id) && next(current) && LET_GO.test(bare(text))) { const { id } = current; return does(() => (plans.drop(id), (pending = null), answer(tell.NO_WISH))); }
     if (waits?.kind === 'batch' && (next(waits) || live?.kind === 'batch' || names(text, waits.rows))) {
       const got = answers(text, waits.rows);
-      if (got) return does(() => (got.list.length ? decide(got.list, got.open) : (pending = null, answer(tell.WAIT))), { got });
+      if (got) return does(() => (got.list.length ? decide(got.list, got.open) : (pending = null, answer(tell.WAIT))), { got, whole: true }); // every part of it was read, or there would be none
     }
     // “Just do it” is a yes to “Shall I begin?”; “no plan, just do it” is none.
     if (live && !sort && plainly !== 'other' && !NO_PLAN.test(text) && text.trim().split(/\s+/).length < 5) return null;

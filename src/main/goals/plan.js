@@ -11,7 +11,8 @@
 //   refine(raw, { goal, tools, id }) → { step } | { why }   one step more for a plan that is there, held to the same rules
 //   choices(goal, ids, { tame }) → payload of OPTIONS;  chosen(json, goal, ids) → [{ id, options, pick }]   options [] when there is no real choice
 //   gapped(text, facts) → { text, uses }         values that stand in a text literally become {key}
-//   fill(text, goal) → text                      {due} as "Tuesday, March 9, 2027", {s2} as the answer of a decision
+//   fill(text, goal) → text                      {due} as "Tuesday, March 9, 2027", {s2} as the answer of a decision, or what it is about
+//   worded(goal, { answers }) → goal             the same with its gaps filled in the titles;  thing(question) → 'the hotel' | ''
 //   binds(text)                                  whether whoever does this books, pays, sends, signs in, calls, deletes …
 //   price(step, guess) → dollars                 guess(kind, tool): dollars that parts/times.js has seen for it, or undefined; kind: research, writing, made
 //   budget(goal, guess) → { guess, limit }       what is open, and the most that it may cost with it
@@ -74,6 +75,17 @@ function gapped(text, facts) {
   const known = new Set(facts.map((f) => f.key));
   return { text: out, uses: [...new Set([...out.matchAll(GAP)].map((m) => m[1].toLowerCase()).filter((k) => known.has(k)))] };
 }
+/** “Which hotel do you take?” is about “the hotel”; '' for a question that stands for itself. */
+function thing(question) {
+  const what = /^(?:which|what) ([\p{L}-]+(?: for [^?]+)?)\b(?=.* (?:do|should|would|will|shall|is|are) )/iu.exec(question)?.[1];
+  return what && !/^(?:do|should|would|will|is|are|kind|time|day)\b/i.test(what) ? `the ${what}` : '';
+}
+/** The goal with its gaps filled in the titles of its steps. @param answers without them a decision is what it is about: “Book the hotel” and not “Book Alfama Rooms” */
+function worded(goal, { answers = true } = {}) {
+  if (!goal.steps.some((s) => s.title.includes('{'))) return goal;
+  const by = answers ? goal : { ...goal, steps: goal.steps.map((s) => ({ ...s, answer: '' })) };
+  return { ...goal, steps: goal.steps.map((s) => (s.title.includes('{') ? { ...s, title: fill(s.title, by) } : s)) };
+}
 function fill(text, goal) {
   // In one go: what stands in a value is never read as a gap again.
   return String(text ?? '').replace(GAP, (all, name) => {
@@ -82,7 +94,7 @@ function fill(text, goal) {
     const f = factOf(goal, key);
     if (f) return f.value || `${f.label} (not known yet)`;
     const s = stepOf(goal, key);
-    if (s) return s.who === 'decide' && s.answer ? s.answer : s.title;
+    if (s) return s.who === 'decide' ? s.answer || thing(s.title) || '…' : s.title;
     return key.replace(/_/g, ' ');
   });
 }
@@ -218,4 +230,4 @@ function chosen(json, goal, ids) {
   });
 }
 
-module.exports = { BRIEF, OPTIONS, CHANGE, payload, shape, refine, choices, chosen, gapped, fill, binds, hands, said, dueFact, price, budget, nice };
+module.exports = { BRIEF, OPTIONS, CHANGE, payload, shape, refine, choices, chosen, gapped, fill, worded, thing, binds, hands, said, price, budget, nice };

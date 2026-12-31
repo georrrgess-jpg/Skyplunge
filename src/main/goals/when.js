@@ -57,7 +57,7 @@ const BY = '(?:by|before|until|till|no later than|not later than)';
 const LEAD = `(?:(${BY}|in time for|in|at|on|for|over|during|around|about|from|is|was) )?(?:the )?`;
 const re = (s, flags = 'giu') => new RegExp(`(?<![\\p{L}\\p{N}'’-])(?:${s})(?![\\p{L}\\p{N}]|[-'’]\\p{L})`, flags);
 // After "the 14th" comes the end or a word that goes on with the sentence. "The 3rd floor" and "his 10th birthday" are no days.
-const GOES_ON = /^(?:\s*(?:$|[.,;:!?)–—-])|\s+(?:and|but|so|at|with|to|until|till|or|then|because|if|when|where|while|is|are|please|for|as|now|instead|in|not|after|before|i|we|it|he|she|they|my|our|from|already|latest|around|about|noon|morning|afternoon|evening)(?!\p{L}))/iu;
+const GOES_ON = /^(?:\s*(?:$|[.,;:!?)–—-])|\s+(?:and|but|so|at|with|to|until|till|or|then|because|if|when|where|while|is|are|please|for|as|now|instead|in|not|after|before|i|we|it|he|she|they|my|our|from|already|latest|around|about|noon|morning|afternoon|evening|any|works|suits|fits)(?!\p{L}))/iu;
 
 /** Easter Sunday, as it is reckoned since Gauss. */
 function easter(y) {

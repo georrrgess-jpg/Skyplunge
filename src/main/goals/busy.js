@@ -92,4 +92,4 @@ async function moved(ctx, goal, { now = Date.now(), wait } = {}) {
   return { day: days[0] };
 }
 
-module.exports = { busy, occasion, moved, matching };
+module.exports = { busy, occasion, moved };

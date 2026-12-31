@@ -85,7 +85,7 @@ function making(ctx, { run, store, now = Date.now, ask = null, changed = () => {
         continue;
       }
       const got = shape(json, { wish: row.wish, words: [row.words, ...row.more].join(' '), tools, now: now(), due: row.due, facts: row.facts, guess: run.guess });
-      if (got.goal) goal = got.goal;
+      if (got.goal) goal = { ...got.goal, kind: got.goal.kind === 'other' ? row.kind : got.goal.kind };
       else wrong = got.wrong;
     }
     if (!goal) throw new Error(`no plan: ${wrong}`);

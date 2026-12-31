@@ -14,7 +14,7 @@
 const { nice, date, today, between } = require('./when');
 const { over, stepOf, factOf, choosable } = require('./store');
 const { tame } = require('../outside');
-const { fill, budget } = require('./plan');
+const { fill, thing } = require('./plan');
 const { strain } = require('./lay');
 const { summary, whole } = require('./view');
 
@@ -42,7 +42,7 @@ function short(goal) {
   const { title } = goal;
   if (/^(?:the|my|our|a) /i.test(title)) return low(title);
   // A title in capitals throughout, with a name at its head, or that is an order (“Learn Spanish”) stands as it is.
-  if (/^\p{Lu}[\p{L}]*['’]s\b/u.test(title) || /^(?:learn|move|run|finish|write|build|launch|open|get|pass|renovate|clear|set|start|make|plan|become|find|save|apply|train|swim|redecorate|clean)\b/i.test(title)) return /['’]s\b/.test(title.split(' ')[0]) ? title : quoted(title);
+  if (/^\p{Lu}[\p{L}]*['’]s\b/u.test(title) || /^(?:learn|move|run|finish|write|build|launch|open|get|pass|renovate|clear|set|start|make|plan|become|find|save|apply|train|swim|redecorate|clean)\b|\b(?:turns?|is|are|gets?|goes)\b/i.test(title)) return /['’]s\b/.test(title.split(' ')[0]) ? title : quoted(title);
   return `the ${low(title, goal.names.filter((n) => /^\p{Lu}/u.test(n)))}`;
 }
 const label = (goal) => (goal.kind === 'trip' ? up(short(goal)) : goal.title);
@@ -54,7 +54,7 @@ const TWICE = new Set(['get', 'set', 'plan', 'put', 'sum', 'map']);
 const ing = (w) => (w === 'lay' || !/e$/.test(w) ? `${w}${TWICE.has(w) ? w.at(-1) : ''}ing` : `${w.slice(0, -1)}ing`);
 function doing(goal, s) {
   const title = titleOf(goal, s), [, verb, rest] = /^(\p{L}+)(.*)$/u.exec(title) || [];
-  return verb && DOES.has(verb.toLowerCase()) ? `I’m ${ing(verb.toLowerCase())}${rest.replace(/\byour\b/g, 'your')}` : `I’m on ${quoted(title)}`;
+  return verb && DOES.has(verb.toLowerCase()) ? `I’m ${ing(verb.toLowerCase())}${rest}` : `I’m on ${quoted(title)}`;
 }
 
 // --- planning --------------------------------------------------------------------------------------------------------------------------------
@@ -144,7 +144,7 @@ function far(goals, now, more = () => ({})) {
 
 // --- what he needs ----------------------------------------------------------------------------------------------------------------------------------
 /** “Which hotel do you take?” is about the hotel; any other question stands for itself. */
-const topic = (question) => { const m = /^(?:which|what) ([\p{L}-]+(?: for [^?]+)?)\b(?=.* (?:do|should|would|will|shall|is|are) )/iu.exec(question)?.[1]; return m && !/^(?:do|should|would|will|is|are|kind|time|day)\b/i.test(m) ? `The ${m}` : ''; };
+const topic = (question) => up(thing(question));
 const reason = (why) => why.replace(/[.!]+$/, '');
 function pick(row, why) {
   const { label: name, why: because } = row.options[row.pick] || row.options[0], about = topic(row.question), kind = about.split(' ')[1]?.toLowerCase();
@@ -306,8 +306,8 @@ module.exports = { here, ask, tell, missing, past, nexts, planned, began, next, 
   FROM_MODEL, NO_LINE: 'I can’t plan it without the internet. Your wish stays on the page until I’m closed, so you can try again there.', NO_GOAL: 'That goal is no longer there.', KEEPS: (g) => say(`All right, ${short(g)} stays`), NO_WISH: 'All right, no plan then.',
   UNDONE: (g) => say(`Taken back. ${up(short(g))} is as it was before`), DAY: (day, now) => say(`${up(nice(day, now))}. The plan is nearly there`), GUESSED: 'All right, I guess a day and you can change it.', GOALS: 'Here are your goals.',
   PRESSED: (doing) => say(doing), NOTHING_TO: 'There is nothing for that right now.', OFFHAND: 'That didn’t work. Nothing has changed.',
-  LEFT: (n) => say(`${up(many(n, 'decision'))} ${n === 1 ? 'stays' : 'stay'} open`), PAUSE: (goals) => say(`${up(list(goals.map(short)))} ${goals.length > 1 ? 'are' : 'is'} on hold`), GO: (goals) => say(`I go on with ${list(goals.map(short))}`), GONE: 'Gone.', BACK: 'It’s back.', NOTHING: 'There’s nothing to take back.', LATER: 'All right. It waits on the page.', THERE: (g) => say(`${up(short(g))} is there already`),
+  LEFT: (n) => say(`${up(many(n, 'decision'))} ${n === 1 ? 'stays' : 'stay'} open`), PAUSE: (goals) => say(`${up(list(goals.map(short)))} ${goals.length > 1 ? 'are' : 'is'} on hold`), GO: (goals) => say(`I go on with ${list(goals.map(short))}`), GONE: 'Gone.', BACK: 'It’s back.', NOTHING: 'There’s nothing to take back.', THERE: (g) => say(`${up(short(g))} is there already`),
   WHICH: (goals) => `For ${list(goals.map(short), 'or')}?`, NO_PLAN: 'I couldn’t make a good plan just now. Your wish stays on the page until I’m closed, so you can try again there.', TOPIC: 'Tell me what it should be, like “new goal: move to Leeds by June”.', NONE: 'You have no goals right now. Say “help me plan” and what it is, and I’ll begin one.',
   OFFER: 'Shall I make a goal of it? I plan the steps and do my part over the days.', OPEN: (g) => `Here is ${short(g)}.`, NOTED: 'Noted.', WAIT: 'All right. They wait on the page.', OFFLINE: 'I can’t do that without the internet. Nothing has changed.', NO_KEY: 'I need your OpenAI key to plan this. You can add it in Settings. Your wish is still here.', OKAY: 'Okay.', NOT_HERE: 'That has nothing to do with this plan. Tell me on the bar.', SURE: (g, now) => `For ${short(g)}${g.due ? `, ${on(g.due.day, now)}` : ''}?`,
-  END: (g) => `Shall I put ${short(g)} away? What I found stays with it.`, OFF: (g) => `Is all of ${short(g)} off?`, HOLD: (g) => say(`All right, ${short(g)} is on hold`), WHICH_DAY: (day) => `Which day in ${date(day).split(' ')[1]}?`, NEW_OPTIONS: 'The options have changed since.', FIRST: 'Something has changed, so I look again first.', ABOUT: (words) => say(`About ${low(words)}`), ALREADY: (row) => say(`I’m planning ${short({ names: [], ...row })} already`),
-  RAISE: (g, usd) => `That would be up to ${cents(usd)} for my work on ${short(g)}, and it is ${cents(g.limit)} now.`, TOOK: (due, now) => say(`I took “${due.took}” as ${nice(due.day, now)}. The plan is nearly there`), REDAY: (day, now) => say(`${up(nice(day, now))}, then. I’m planning it anew`), ANEW: (day, now) => say(`${up(day ? `${nice(day, now)}, and ` : '')}I plan with that too`), DRAFT: (g) => say(`${up(short(g))} hasn’t begun`), REST: 'All right, I keep what we have.' };
+  END: (g) => `Shall I put ${short(g)} away? What I found stays with it.`, OFF: (g) => `Is all of ${short(g)} off?`, HOLD: (g) => say(`All right, ${short(g)} is on hold`), WHICH_DAY: (day) => `Which day in ${date(day).split(' ')[1]}?`, NEW_OPTIONS: 'The options have changed since.', FIRST: 'Something has changed, so I look again first.', ABOUT: (words) => say(`About ${low(words)}`), MAKING: (rows) => say(`I’m still planning ${list(rows.map((r) => short({ names: [], ...r })))}`), ALREADY: (row) => say(`I’m planning ${short({ names: [], ...row })} already`),
+  RAISE: (g, usd) => `That would be up to ${cents(usd)} for my work on ${short(g)}, and it is ${cents(g.limit)} now.`, TOOK: (due, now) => say(`I took “${due.took}” as ${nice(due.day, now)}. The plan is nearly there`), ANEW: (day, now) => say(`${up(day ? `${nice(day, now)}, and ` : '')}I plan with that too`), REST: 'All right, I keep what we have.' };

@@ -152,3 +152,12 @@ test('a day that holds is kept, a missed one stands for two days when time press
   assert.ok(week.goal.steps[0].day >= '2027-02-22' && !week.lay.late.length, 'nobody comes back to a heap of late steps');
   assert.deepEqual(loadOf([{ id: 'a', state: 'on', steps: plan.steps }, { id: 'b', state: 'draft', steps: plan.steps }], 'c')[TODAY], 20);
 });
+
+test('however little fits, nothing of theirs is laid after the day they leave, and it is still called late', () => {
+  const plan = goal('2027-02-19', Array.from({ length: 9 }, (_, i) => step(`s${i + 1}`, `Step ${i + 1}`, 'you', { minutes: 120, needs: i ? [`s${i}`] : [] }))), got = place(plan, { now: NOW });
+  assert.ok(got.goal.steps.every((s) => s.day <= '2027-02-19'), got.goal.steps.map((s) => s.day).join(' '));
+  assert.ok(!got.lay.fits && got.lay.late.length);
+  assert.deepEqual(place(got.goal, { now: NOW }).goal, got.goal, 'laid again, nothing moves');
+  const after = place(got.goal, { now: NOW + 5 * 864e5 }).goal;
+  assert.ok(after.steps.every((s) => s.day), 'and once that day is over, the days go on');
+});

@@ -517,4 +517,4 @@ function runner(ctx, { store, chores = null, ask = null, now = Date.now, times =
   return { tick, begin, pause, go, stop, halt, press, options, doing, seen, offline, left, moved: (id) => places.get(id) || null, guess, lie };
 }
 
-module.exports = { runner, finished, carried, outOf };
+module.exports = { runner, finished, carried };

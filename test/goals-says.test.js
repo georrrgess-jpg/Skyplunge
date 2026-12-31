@@ -145,3 +145,26 @@ test('Long and strange sentences are read quickly', () => {
   for (const x of ['help me plan '.repeat(40), 'a '.repeat(290), `Help me plan ${'very '.repeat(100)}trip`, 'the budget for the '.repeat(30), 'and '.repeat(140), `I need to ${'x'.repeat(500)}`]) understand(x, near(going));
   assert.equal(Number(process.hrtime.bigint() - from) / 1e6 < 400, true);
 });
+
+test('sentences the last look found unheard: a flight that moves, a limit, the calendar, a step that is done', () => {
+  const now = +new Date(2027, 1, 18, 9, 30), one = (id, title) => ({ id, title, who: 'you', state: 'open', needs: [], uses: [], options: [], what: '' });
+  const goals = [{ id: 'a', title: 'Trip to Lisbon', names: ['lisbon', 'trip'], kind: 'trip', state: 'on', due: { day: '2027-03-10', sure: true, from: 'said', is: 'flight' }, facts: [], steps: [one('s1', 'Pack'), one('s2', 'Book the flight')] }];
+  const said = (text, current = { id: 'a', at: now - 1000 }) => understand(text, { goals, current, now });
+  for (const text of ['The flight was cancelled, we fly on the 16th now', 'I can’t go on the 10th any more, the 17th works']) assert.equal(said(text)?.do, 'change', text);
+  for (const text of ['I can’t go to the gym on the 10th', 'I can’t go to the gym on the 10th any more', 'The 17th works better']) assert.equal(said(text), null, text);
+  assert.equal(said('I can’t go on the 10th any more, the 17th works', null), null, 'without a goal that is spoken of, it is about something else');
+  assert.deepEqual(said('Don’t spend more than 20 cents on the Lisbon trip', null), said('The limit for Lisbon is 20 cents', null));
+  assert.deepEqual(said('Spend no more than 700 euros for Lisbon', null)?.ops?.map((o) => [o.op, o.key, o.value]), [['set', 'budget', '700 euros']]);
+  assert.deepEqual([said('Put my Lisbon steps in the calendar', null)?.do, said('Put my steps for Lisbon in the calendar', null)?.do], ['calendar', 'calendar']);
+  assert.equal(said('What’s the plan for Lisbon?', null)?.do, 'next');
+  assert.deepEqual(said('I’m done packing')?.ops, said('I’m done with packing')?.ops);
+  assert.ok(said('I’m done packing')?.ops);
+  assert.equal(said('I’m done eating'), null);
+});
+
+test('a journey on foot is a trip, and who comes along is not its title', () => {
+  const text = 'My sister and I are hiking the West Highland Way in June, get everything organised';
+  assert.equal(understand(text, { goals: [], now: +new Date(2027, 1, 18, 9, 30) })?.do, 'new');
+  assert.equal(titled(text), 'Hiking the West Highland Way');
+  for (const other of ['I am walking the dog, get everything organised', 'My sister and I are hiking']) assert.notEqual(understand(other, { goals: [], now: +new Date(2027, 1, 18, 9, 30) })?.kind, 'trip', other);
+});

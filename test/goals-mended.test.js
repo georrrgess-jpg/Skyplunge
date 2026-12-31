@@ -196,3 +196,39 @@ test('numbers of cards and papers are not kept, and do not go to the model', asy
   await r.planned();
   for (const text of [JSON.stringify(r.store.list()), JSON.stringify(r.asked)]) assert.doesNotMatch(text, /4111|X1234567/);
 });
+
+test('the answers people really give to two decisions at once', async (t) => {
+  for (const [text, hotel, day] of [['Yes to the hotel, no to the day trip', 'Alfama Rooms', ''], ['Sintra, and whatever you think for the hotel', 'Alfama Rooms', 'Sintra'], ['I trust you', 'Alfama Rooms', 'Sintra'], ['Baixa House but I’m not sure about the day trip', 'Baixa House', '']]) {
+    const r = await hear(t), id = r.put(LIS([...MINE, HOTEL, TRIP])).id;
+    await r.say('What do you need from me?');
+    await r.say(text);
+    assert.deepEqual([of(r, id, 's5').answer, of(r, id, 's6').answer, r.asked.length], [hotel, day, 0], text);
+  }
+});
+
+test('a step that names a decision which is still open says what it is about, and never shows the gap', async (t) => {
+  const r = await hear(t), id = r.put(LIS([HOTEL, you('s7', 'Book {s5}', { needs: ['s5'] }), you('s8', 'See {city}')])).id, titles = async () => (await r.page.get(id)).steps.flatMap((x) => x.list.map((s) => s.title)).sort();
+  assert.deepEqual(await titles(), ['Book the hotel', 'See Lisbon', 'Which hotel do you take?']);
+  assert.match((await r.say('What’s next for the trip?')).said, /see Lisbon/i);
+  await r.say('What do you need from me?');
+  await r.say('Baixa House');
+  assert.ok((await titles()).includes('Book Baixa House'));
+  await r.say('I booked the hotel');
+  assert.equal(of(r, id, 's7').state, 'done', 'and it is still found under what it is about');
+});
+
+test('two wishes one after the other: the second is spoken of while it is planned, and “begin the birthday” is asked back once', async (t) => {
+  const r = await hear(t);
+  await r.say('Get me ready for my trip to Lisbon on the 9th of March');
+  await r.planned();
+  const first = r.store.list()[0].id, party = r.put({ ...LIS([you('s1', 'Ask for days off'), you('s2', 'Shop')]), title: 'Mum’s 60th birthday', wish: 'Plan mum’s 60th birthday on May 20th', names: ['mum', 'birthday'], kind: 'event', due: due('2027-05-20', 'party'), state: 'draft' }).id;
+  r.plans.ms = 1500;
+  await r.say('Help me move house by the 1st of June');
+  const { said } = await r.say('How far are my goals?');
+  assert.match(said, /Lisbon/);
+  assert.match(said, /still planning/);
+  assert.match((await r.say('Begin the birthday')).said, /Shall I begin\?$/);
+  assert.equal(r.store.get(party).state, 'draft', 'nothing begins by a guess');
+  await r.say('yes');
+  assert.deepEqual([r.store.get(party).state, r.store.get(first).state], ['on', 'draft']);
+});

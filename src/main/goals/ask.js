@@ -20,11 +20,13 @@ const words = (s) => plain(s).split(/[^\p{L}\p{N}']+/u).map((w) => w.replace(/'s
 const NTH = { first: 0, '1st': 0, second: 1, '2nd': 1, third: 2, '3rd': 2, fourth: 3, '4th': 3, last: -1, latter: -1, former: 0 };
 const COUNTED = { one: 0, 1: 0, two: 1, 2: 1, three: 2, 3: 2, four: 3, 4: 3 };
 
-const GO = "(?:go (?:ahead|for it|with (?:it|them|that|those|these|both|all(?: (?:of (?:them|it)|three|four))?|everything|your (?:picks?|suggestions?|choices?)))|do (?:it|that|both|them|so)|take (?:it|them|that|those|these|both|all(?: (?:of them|three|four))?|your (?:picks?|suggestions?))|(?:sounds|looks|that's|that is|all|both(?: are)?|they're|it's)? ?(?:good|great|fine|perfect|okay|ok|right|lovely)(?: (?:to|with|for|by) me)?|agreed|i agree|as you (?:say|suggest|think)|(?:to |for )?(?:both|all(?: (?:of them|three|four))?|everything)(?: (?:of them|please|are fine|yes))?|you (?:decide|choose|pick)|up to you|whatever you (?:think|say|suggest)|your (?:picks?|suggestions?|choices?))";
+const GO = "(?:go (?:ahead|for it|with (?:it|them|that|those|these|both|all(?: (?:of (?:them|it)|three|four))?|everything|your (?:picks?|suggestions?|choices?)))|do (?:it|that|both|them|so)|take (?:it|them|that|those|these|both|all(?: (?:of them|three|four))?|your (?:picks?|suggestions?))|(?:sounds|looks|that's|that is|all|both(?: are)?|they're|it's)? ?(?:good|great|fine|perfect|okay|ok|right|lovely)(?: (?:to|with|for|by) me)?|agreed|i agree|as you (?:say|suggest|think)|(?:to |for )?(?:both|all(?: (?:of them|three|four))?|everything)(?: (?:of them|please|are fine|yes))?|you (?:decide|choose|pick)|up to you|whatever you (?:think|say|suggest)|i trust you|your (?:picks?|suggestions?|choices?))";
 const YES = new RegExp(`^(?:(?:yes|yeah|yep|yup|sure|ok|okay|of course|please|absolutely|definitely|alright|right)(?: (?:yes|please|sure))?(?: ${GO})?|${GO})$`);
 const NO = /^(?:no|nope|nah|no thanks|not (?:now|yet|today|really)|neither|none(?: of (?:them|these|those))?|later|i(?:'m| am) not sure|(?:let me|i(?:'ll| have to| need to)) (?:think|look|see)(?: (?:about (?:it|that|them)|first|at (?:it|them)))?)$/;
-const NOT = /^(?:no|not|without|never|anything but|except(?: for)?|all but|nothing with)\s+/, BUT = /^(?:but|only|just|and|then|except that|although)(?:\s+|$)/;
+const NOT = /^(?:no|not|without|never|anything but|except(?: for)?|all but|nothing with|(?:i(?:'m| am) )?(?:not sure|undecided)(?: yet)? (?:about|on)|(?:i(?:'ll| have to| need to)|let me) think about)\s+/, BUT = /^(?:but|only|just|and|then|except that|although)(?:\s+|$)/;
 const FINE = /\s+(?:yes|yeah|is (?:good|fine|great|ok|okay)|sounds (?:good|fine|great)|please|as you (?:say|suggest)|works)$/; // “the hotel yes, but Cascais”
+const HIS = /^(?:whatever you (?:think|like|say|suggest|want)(?: is best)?|you (?:decide|choose|pick)|as you (?:say|suggest|think)|up to you)(?: (?:for|about|on|with))? (?=the |which )/; // “whatever you think for the hotel”
+const KIND = new Set(['trip', 'question', 'choice', 'decision', 'part', 'thing']); // “the day trip” is “Where do you go for a day?”
 
 function answers(text, all) {
   if (!all.length) return null;
@@ -40,7 +42,7 @@ function answers(text, all) {
   }
   for (let part of t.split(/\s*,\s*|\s+(?:and|but|then|plus|while)\s+(?=\S)/)) {
     for (let was = ''; was !== part; ) (was = part), (part = part.trim().replace(BUT, (m) => { if (/only|just/.test(m)) only = true; return ''; }));
-    part = part.replace(/^(?:yes|yeah|yep|sure|ok|okay) (?=(?:to|the|for) )/, (m) => { yes ||= /^(?:yes|yeah|yep|sure|ok|okay) to (?:both|all)/.test(`${m}${part.slice(m.length)}`); return ''; }).replace(/^to (?=the )/, '');
+    part = part.replace(/^(?:yes|yeah|yep|sure|ok|okay) (?=(?:to|the|for) )/, (m) => { yes ||= /^(?:yes|yeah|yep|sure|ok|okay) to (?:both|all)/.test(`${m}${part.slice(m.length)}`); return ''; }).replace(/^to (?=the )/, '').replace(HIS, '');
     if (!part) continue;
     if (YES.test(part)) { yes = true; continue; }
     if (NO.test(part)) { no = true; continue; }
@@ -58,7 +60,7 @@ function answers(text, all) {
     }
     if (!want.length) { if (/^(?:it|that|this|them|these|those|(?:the )?one)$/.test(said)) continue; return null; }
     // Only the question is named: “the hotel” is what he would take for it.
-    const about = rows.filter((r) => want.every((w) => r.asks.includes(w)));
+    const named = (all) => (all.length ? rows.filter((r) => all.every((w) => r.asks.includes(w))) : []), exact = named(want), about = exact.length ? exact : named(want.filter((w) => !KIND.has(w)));
     if (about.length === 1) {
       if (against) refused.set(about[0].n, about[0].row.options.map((_, i) => i));
       else got.set(about[0].n, { pick: about[0].row.pick });
@@ -70,7 +72,7 @@ function answers(text, all) {
       if (found.length) break;
       for (const r of rows) for (const [n, o] of r.options.entries()) {
         const has = how === 'label' ? o.label : [...o.label, ...o.more], hit = want.filter((w) => has.includes(w) || (w.length > 4 && has.some((x) => x.startsWith(w.slice(0, -1)) && Math.abs(x.length - w.length) < 3)));
-        if (hit.length && want.every((w) => hit.includes(w) || r.asks.includes(w))) found.push({ r, n, hit: hit.length, named: want.filter((w) => !hit.includes(w)).length });
+        if (hit.length && want.every((w) => hit.includes(w) || r.asks.includes(w) || KIND.has(w))) found.push({ r, n, hit: hit.length, named: want.filter((w) => !hit.includes(w)).length });
       }
     }
     const most = Math.max(0, ...found.map((f) => f.hit + f.named)), best = found.filter((f) => f.hit + f.named === most);

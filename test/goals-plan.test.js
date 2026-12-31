@@ -3,7 +3,7 @@
 require('./own-home');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { BRIEF, OPTIONS, CHANGE, shape, gapped, fill, price, budget, binds, payload, choices, chosen } = require('../src/main/goals/plan');
+const { BRIEF, OPTIONS, CHANGE, shape, gapped, fill, worded, thing, price, budget, binds, payload, choices, chosen } = require('../src/main/goals/plan');
 const { sound, stepOf } = require('../src/main/goals/store');
 const example = require('./goals-example');
 
@@ -101,4 +101,11 @@ test('the options of a decision come from the results, two to four, or there are
   const pick = chosen({ decisions: [{ id: 's8', options: [{ label: 'Sintra', why: 'x' }, { label: 'Cascais' }, { label: 'sintra' }, { label: 'Setúbal' }], pick: '3' }, { id: 's2', options: [{ label: 'Only one' }] }, { id: 's99', options: ['a', 'b'] }] }, g, ['s2', 's8']);
   assert.deepEqual(pick, [{ id: 's2', options: [], pick: 0 }, { id: 's8', options: [{ label: 'Sintra', why: 'x' }, { label: 'Cascais', why: '' }, { label: 'Setúbal', why: '' }], pick: 2 }]);
   assert.deepEqual(chosen(null, g, ['s8']), [{ id: 's8', options: [], pick: 0 }]);
+});
+
+test('what a question is about, and titles with their gaps filled', () => {
+  assert.deepEqual(['Which hotel do you take?', 'What venue for the party should we book?', 'Where do you go for a day?', 'What time do you leave?', 'What do you want?'].map(thing), ['the hotel', 'the venue for the party', '', '', '']);
+  const g = { due: null, facts: [], steps: [{ id: 's1', who: 'decide', title: 'Which hotel do you take?', answer: 'Alfama' }, { id: 's2', who: 'you', title: 'Book {s1}' }, { id: 's3', who: 'you', title: 'Pack' }] };
+  assert.deepEqual([worded(g).steps[1].title, worded(g, { answers: false }).steps[1].title, worded(g).steps[2] === g.steps[2]], ['Book Alfama', 'Book the hotel', true]);
+  assert.equal(g.steps[1].title, 'Book {s1}', 'the goal itself keeps its gap');
 });

@@ -9,7 +9,7 @@
 //       days: { s1: '2027-02-23' } of every step that is not over; last: { s1: day | null } by when it must be done
 //       tight: it has to be just then, or it stands where there is hardly room; late: it cannot be done in time, or their day for it is over
 //       cut: the fewest steps that are only nice to have (`extra`) whose loss would heal it, never the hotel or the passport; fits: whether all can be done in time
-//   place(goal, lie) → { goal, lay }     the same goal with these days
+//   place(goal, lie) → { goal, lay }     the same goal with these days, none of them after the due day while that is still to come
 //   lasts(goal) → { s1: day | null }     only the way backwards: without a calendar, null without a due day. A decision whose
 //                                        last day is today is the one that has to be taken now (its `day` is only when it would be good)
 //   strain(goal, now) → { late: Set, tight: Set }   of a goal that has its days, for the page
@@ -176,8 +176,10 @@ function spare(goal, { late }, deps) {
 }
 
 function place(goal, lie) {
-  const got = lay(goal, lie);
-  return { goal: { ...goal, steps: goal.steps.map((s) => (got.days[s.id] && got.days[s.id] !== s.day ? { ...s, day: got.days[s.id] } : s)) }, lay: got };
+  const got = lay(goal, lie), due = goal.due && goal.due.day >= dayAt(lie.now) ? goal.due.day : '';
+  // However little fits: nobody checks his passport on the day after he has left.
+  const day = (s) => { const d = got.days[s.id]; return d && due && d > due && !s.fixed ? due : d; };
+  return { goal: { ...goal, steps: goal.steps.map((s) => (day(s) && day(s) !== s.day ? { ...s, day: day(s) } : s)) }, lay: got };
 }
 
 function strain(goal, now) {

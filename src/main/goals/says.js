@@ -110,8 +110,8 @@ const DEEDS = [
 const READY = new RegExp(`^(?:get|have) ${THING}(${WORK}|${ROOMS})\\b.{0,60}\\b(?:ready|done|finished|sorted|in order|through)\\b`, 'iu');
 // Things that happen to people and want a plan: with a cry for help behind them, or none.
 const STATES = [['event', /\b(?:get(?:s|ting)?|be(?:ing)?) married\b|\bturn(?:s|ing)? \d\d\b|\bhost(?:s|ing)? (?:\w+ )?(?:thanksgiving|christmas|easter|a |the |our )/i], ['other', /\b(?:have|having|expecting|get|getting) (?:a|our|another|the|twins|my)(?: \w+)? ?(?:baby|child|twins)\b|\btwins\b|\bbecoming (?:parents|a (?:mum|mom|dad|father|mother))\b/i],
-  ['move', /\b(?:move|moving) (?:house|home|out|in|into|to|abroad|flat)\b/i], ['trip', /\b(?:go(?:ing)?|travel(?:l?ing)?|fly(?:ing)?|off) to (?:the )?\p{Lu}/u], ['learn', /\b(?:run(?:ning)?|swim(?:ming)?) (?:a|the|my|across|in)\b/i], ['project', /\b(?:presentation|talk|speech|assignment|essay|homework|paper)\b/i]];
-const HELP = /^(?:(?:so |and )?(?:please )?(?:help(?: (?:me|us))?(?: out)?(?: (?:to )?(?:prepare|train|revise|practi[sc]e|get (?:everything )?ready|get (?:it|this|that|everything) (?:done|ready|sorted)|(?:plan|organi[sz]e|prepare|arrange|manage)(?: (?:it|this|that|everything|it all|for it|for that))?|with (?:it|that|this|everything)))?|(?:let's|let us|we should|we have to|we need to|i have to|i need to|i want to|we want to) (?:plan|organi[sz]e|prepare|arrange)(?: (?:it|that|this|for it|everything|something))?(?: together)?|get (?:me|us) (?:ready|prepared)(?: for (?:it|that|this))?|prepare (?:me|us)(?: for (?:it|that|this))?|(?:make|give) (?:me|us) a plan|(?:i|we) need (?:a plan|help|your help)(?: (?:with|for) (?:it|that|this))?|plan (?:it|this|that)(?: (?:with|for) (?:me|us))?))$/i;
+  ['move', /\b(?:move|moving) (?:house|home|out|in|into|to|abroad|flat)\b/i], ['trip', /\b(?:go(?:ing)?|travel(?:l?ing)?|fly(?:ing)?|off) to (?:the )?\p{Lu}|\b(?:hik(?:e|ing)|cycl(?:e|ing)|sail(?:ing)?|driv(?:e|ing)|walk(?:ing)?) (?:in |across |through |around |along |up |down )?(?:the )?\p{Lu}/u], ['learn', /\b(?:run(?:ning)?|swim(?:ming)?) (?:a|the|my|across|in)\b/i], ['project', /\b(?:presentation|talk|speech|assignment|essay|homework|paper)\b/i]];
+const HELP = /^(?:(?:so |and )?(?:please )?(?:help(?: (?:me|us))?(?: out)?(?: (?:to )?(?:prepare|train|revise|practi[sc]e|get (?:everything )?ready|get (?:it|this|that|everything) (?:done|ready|sorted)|(?:plan|organi[sz]e|prepare|arrange|manage)(?: (?:it|this|that|everything|it all|for it|for that))?|with (?:it|that|this|everything)))?|get (?:it|that|this|it all|everything|all of (?:it|this)) (?:planned|organi[sz]ed|prepared|arranged|ready|sorted)|(?:let's|let us|we should|we have to|we need to|i have to|i need to|i want to|we want to) (?:plan|organi[sz]e|prepare|arrange)(?: (?:it|that|this|for it|everything|something))?(?: together)?|get (?:me|us) (?:ready|prepared)(?: for (?:it|that|this))?|prepare (?:me|us)(?: for (?:it|that|this))?|(?:make|give) (?:me|us) a plan|(?:i|we) need (?:a plan|help|your help)(?: (?:with|for) (?:it|that|this))?|plan (?:it|this|that)(?: (?:with|for) (?:me|us))?))$/i;
 const BABY = /^(?:(?:the|our|a|my) )?(?:new )?(?:baby|birth|twins|new tenants|arrival of .+)\b/i;
 
 const ALWAYS = /^(?:(?:(?:a |my |our |the )?(?:new|next|another|big)|(?:start|set|add|create|make|begin)(?: me| us)?(?: up)? (?:a|another)(?: (?:new|big))?|(?:i|we) have (?:a|another)(?: (?:new|big))?) goal)(?:\s*[:,;–—-]\s*| (?:is )?(?=to )|: ?| (?:called|named|for) )(?:to )?(.{3,})$/i;
@@ -170,7 +170,7 @@ function large(t, due, now) {
 
 /** "Trip to Lisbon", until the plan has a title. */
 function titled(wish, now) {
-  const t = bare(wish), due = deadlineIn(t, now), all = parts(cutOut(t, due?.said)), clean = (s) => { const x = s.replace(/^(?:i|we)(?:'m| am|'re| are|'ve got| have got| have|'ve)(?: (?:going on|having))? /i, '').replace(/^(?:to |for |with |my |our |the |a |an )+/i, '').replace(/[\s,]+(?:in|on|by|for|at|before|the|is|are|it|is due|it's|due|this)*$/i, '').trim(); return x ? x[0].toUpperCase() + x.slice(1, 60) : ''; };
+  const t = bare(wish).replace(/^(?:my |our )?\p{L}+ and i (?=are\b|want\b|need\b|have\b|will\b)/iu, 'We '), due = deadlineIn(t, now), all = parts(cutOut(t, due?.said)), clean = (s) => { const x = s.replace(/^(?:i|we)(?:'m| am|'re| are|'ve got| have got| have|'ve)(?: (?:going on|having))? /i, '').replace(/^(?:to |for |with |my |our |the |a |an )+/i, '').replace(/[\s,]+(?:in|on|by|for|at|before|the|is|are|it|is due|it's|due|this)*$/i, '').trim(); return x ? x[0].toUpperCase() + x.slice(1, 60) : ''; };
   for (const p of all) {
     if (HELP.test(p)) continue;
     for (const [re] of FRAMES) { const rest = re.exec(p)?.at(1); if (rest && kindOf(rest)) return clean(rest); }
@@ -207,7 +207,7 @@ function meant(phrase, { goals, current, now }) {
     return ids.length ? { ids, by: 'name', called: called || sorts.length > 0 } : null;
   }
   if (sorts.length) {
-    const ids = goals.filter((g) => { const w = wordsOf(g); return sorts.every((x) => w.has(x)) || sorts.every((x) => SORTS[x] === g.kind && (x === g.kind || g.kind === 'trip')); }).map((g) => g.id);
+    const ids = goals.filter((g) => { const w = wordsOf(g); return sorts.every((x) => w.has(x)) || sorts.every((x) => SORTS[x] === g.kind && (x === g.kind || g.kind === 'trip' || (g.kind === 'event' && ANY_EVENT.has(x)))); }).map((g) => g.id);
     if (!ids.length) return null;
     return { ids: ids.length > 1 && near(SPOKEN) && ids.includes(current.id) ? [current.id] : ids, by: near(SPOKEN) && ids.includes(current.id) ? 'it' : 'sort', called };
   }
@@ -293,7 +293,7 @@ function read(clause, about) {
     const hit = steps(`${m[2]} ${m[1]}`, { who: ['you'], open: false });
     if (hit && hit.found[0].state === 'done') return { id: hit.id, ops: [{ op: 'tick', step: hit.found[0].id, on: false }], sure: true };
   }
-  m = /^(?:(?:i|we)(?:'ve| have)?(?: (?:just|already|now|finally))* (?!will|want|need|would|am|can|could|should|don't|do\b|like|think)(\p{L}+) (.+?)|(?:tick|check|cross) off (.+)|mark (.+?) as (?:done|finished|complete)|(?:(?:i'm|i am|we're|we are) )?(?:all )?done with (.+)|(?:the |my |our )?(.+?)(?: (?:is|are|has been|have been))? (?:done|finished|ready|booked|bought|packed|sent|paid|ordered|sorted|ticked off))(?: (?:now|already|today|yesterday|finally))?$/iu.exec(c);
+  m = /^(?:(?:i|we)(?:'ve| have)?(?: (?:just|already|now|finally))* (?!will|want|need|would|am|can|could|should|don't|do\b|like|think)(\p{L}+) (.+?)|(?:tick|check|cross) off (.+)|mark (.+?) as (?:done|finished|complete)|(?:(?:i'm|i am|we're|we are) )?(?:all )?done (?:with )?(.+)|(?:the |my |our )?(.+?)(?: (?:is|are|has been|have been))? (?:done|finished|ready|booked|bought|packed|sent|paid|ordered|sorted|ticked off))(?: (?:now|already|today|yesterday|finally))?$/iu.exec(c);
   if (m) {
     const said = m[1] ? (/^(?:did|done|finished|completed|managed|sorted)$/i.test(m[1]) ? m[2] : `${m[1]} ${m[2]}`) : m[3] || m[4] || m[5] || m[6], past = !m[1] || PAST[m[1].toLowerCase()] || /ed$/i.test(m[1]);
     const hit = past && steps(said, { who: m[3] || m[4] ? null : ['you'] });
@@ -400,7 +400,6 @@ function read(clause, about) {
 }
 
 // --- a word about a goal ----------------------------------------------------------------------------------------------------------------
-const P = '(?: (?:for|with|on|in|about|of) (.+?))?', THE = '(?:the |my |our |this |that )?';
 // What is said of the step that he has just named.
 const DONE_IT = /^(?:(?:(?:that|this|it)(?:'s| is| has been| was)? |i(?:'m| am) |we(?:'re| are) )?(?:all |already |now )?(?:done|finished|sorted|booked|bought|paid|ordered|packed|taken care of|ticked off)(?: (?:with (?:that|it|this)|already|now|too|that|it))*|(?:i|we)(?:'ve| have)?(?: (?:just|already))* (?:did|done|finished|completed|sorted|handled|got) (?:that|it|this)(?: one)?(?: (?:already|now|too|done|yesterday|today|just now|last \w+))*|(?:tick|check|cross) (?:it|that|this) off|check|got it done)$/i;
 const SKIP_IT = /^(?:(?:skip|leave out|drop) (?:it|that|this)(?: one| step)?|leave (?:it|that) out|(?:i|we) (?:don't|do not|won't) (?:need|have|want) (?:that|it|this|to(?: do (?:that|it))?)|(?:that|it)(?:'s| is) not (?:needed|necessary))$/i;
@@ -414,7 +413,7 @@ const SHIFTED = new RegExp(`^(?:(?:the |my |our )?(?:(\\p{L}+)(?: (?:is|was|leav
 
 // [pattern, do, what it takes to be sure: 'any' (a question, which does nothing), 'plan' (it has to be called so), 'name']
 const WORDS = [
-  [/^(?:what(?:'s| is| comes| are)(?: the| my| our)? next(?: steps?| thing)?|what (?:do|should|can|must) (?:i|we) (?:have to |need to )?do(?: next| now| today)?|what(?:'s| is)(?: still)? left(?: to do)?|what(?:'s| is) (?:still )?(?:to do|open|missing)) (?:for|with|on|in|about) (.+)$/i, 'next', 'any'],
+  [/^(?:what(?:'s| is| comes| are)(?: the| my| our)? next(?: steps?| thing)?|what (?:do|should|can|must) (?:i|we) (?:have to |need to )?do(?: next| now| today)?|what(?:'s| is)(?: still)? left(?: to do)?|what(?:'s| is) (?:still )?(?:to do|open|missing)|what(?:'s| is) the plan) (?:for|with|on|in|about) (.+)$/i, 'next', 'any'],
   [/^(?:what(?:'s| is| comes) next|and next|what now|what next|what (?:do|should) i do (?:next|now)|and (?:after|then) (?:that)?)$/i, 'next', 'it'],
   [/^(?:how far (?:are (?:we|you)|am i|have (?:we|you) (?:got|come)|is it)|how(?:'s| is) it (?:going|coming(?: along| on)?)|how (?:are|am) (?:we|i|you|things) (?:doing|going|getting on|coming along)|where (?:are we|do we stand|am i)|(?:what(?:'s| is) the )?(?:status|progress|state)|are (?:we|you) (?:on time|on track|late|in time)|am i (?:on time|on track|late)) (?:for|with|on|of|in) (.+)$/i, 'far', 'any'],
   [/^(?:how far (?:are we|am i|have (?:we|you) (?:got|come)|is it)|how(?:'s| is) it (?:going|coming(?: along| on)?)|where do we stand|are we (?:on time|on track|late|in time)|am i (?:on time|on track|late))$/i, 'far', 'it'],
@@ -430,9 +429,9 @@ const WORDS = [
 ];
 const ALL_OF = /^(?:all )?(?:of )?(?:my |our |the |all )*(?:goals|big (?:goals|plans)|open goals)$/i;
 const BACK = /^(?:undo(?: (?:that|it|this|the last (?:one|change)))?|take (?:that|it) back|bring it back|put it back|no,? undo (?:that|it))$/i;
-const CALENDAR = /^(?:put|add|enter|write|copy) (?:all )?(?:my|the|our|these|those)(?: open)? steps(?: (?:for|of|from) (.+?))? (?:in(?:to)?|on|to) (?:my |the |our )?calendar$/i;
+const CALENDAR = /^(?:put|add|enter|write|copy) (?:all )?(?:my|the|our|these|those)(?: open)?(?: (?!open\b)(.+?))? steps(?: (?:for|of|from) (.+?))? (?:in(?:to)?|on|to) (?:my |the |our )?calendar$/i;
 const LIMITS = [new RegExp(`^(?:set|raise|change|lower|increase|put|make|reduce) (?:the |its |my )?(?:spending |cost )?limit(?: (?:for|of|on) (.+?))?(?: (?:to|at)) (.+)$`, 'i'), new RegExp(`^(?:you|bob) (?:can|may|could) (?:spend|use|take)(?: up to| at most| as much as)? (.+?)(?: (?:on|for) (.+))?$`, 'i'),
-  new RegExp(`^(?:the )?limit(?: (?:for|of|on) (.+?))? is(?: now)? (.+?)(?: now)?$`, 'i')];
+  new RegExp(`^(?:the )?limit(?: (?:for|of|on) (.+?))? is(?: now)? (.+?)(?: now)?$`, 'i'), /^(?:(?:don't|do not|never) (?:spend|use) (?:more than|over)|spend (?:no more than|at most|not more than)) (.+?)(?: (?:on|for) (.+))?$/i];
 const MAKER = /^(make|create|write|draw|build|design|do|draft|prepare|record|compose|produce) (.+?) for (.+)$/i;
 const CHANGES = [/^(?:for|with|on|in|about) ([^,:]+?)[,:] ?(?:please )?(.+)$/i, /^((?:the |my |our )?.+?) should (?!i\b|we\b)(.+)$/i, /^(?:make|change|adjust|adapt|simplify|shorten|rework|update|redo) (.+?)( (?:cheaper|shorter|longer|simpler|easier|smaller|bigger|greener|nicer|quicker|less .+|more .+|so (?:that )?.+|to .+|a (?:bit|little) .+|without .+|with .+)|)$/i,
   /^(?:add|include|plan|put|fit) (.+) (?:to|in|into) (.+)$/i, /^(?:leave|take|cut|drop|remove) (.+?) (?:out of|out from|from) (.+)$/i];
@@ -526,6 +525,7 @@ function ended(t, about, whom, near) {
 const UNTICKS = /\b(?:haven't|have not|didn't|did not|isn't|is not)\b/i;
 const ADDS = /^(?:add|include|plan (?:in|for)|leave out|put in)\b(?!.*\b(?:word|text|sentence|paragraph|line|page|table|row|column|cell|chart|total|font|title|heading|footer|header|picture|image|photo|logo|link|file|folder|window|tab|list|note|name|number|comma|space|contact|playlist|song|to it|cart|basket|alarm|event|meeting|appointment)s?\b)/i;
 const SHOULD = /^(?:the|my|our|it|that|there|\p{Lu}[\p{L}]+)\b.*\b(?:should|must|has to|have to|needs? to|isn't|is not|aren't|can't|won't|is coming|are coming)\b/u;
+const CANNOT = /^(?:i|we) (?:can't|cannot|can not|won't) (?:go|leave|travel|fly|come|make it|do it|move)\b/i;
 const BETTER = /^(?:make (?:it|that|the plan) |(?:a (?:bit|little)|much|far) )*(?:cheaper|shorter|simpler|easier|fewer steps|less work|less expensive|more relaxed)(?: (?:please|overall|for (?:me|us)))?$/i;
 
 function chosen(words, pending, goals) {
@@ -562,19 +562,23 @@ function known(text, t, about) {
     // What does something, or could mean a file or a program of that name, has to be called what it is.
     if (need === 'plan' && !(who.called && (who.by === 'name' || tokens(phrase).some((w) => CALLED.has(w))))) continue;
     if (need === 'called' && !(who.called && who.by !== 'sort')) continue;
-    if (need === 'name' && who.by === 'sort' && !tokens(phrase).some((w) => CALLED.has(w))) continue;
+    if (need === 'name' && who.by === 'sort' && !tokens(phrase).some((w) => CALLED.has(w))) {
+      // “Begin the birthday” may be anything, but with a plan that waits for just that, it is worth asking.
+      if (what === 'begin' && ids.length === 1 && goals.find((g) => g.id === ids[0]).state === 'draft' && !vetoed(text)) return { do: 'sure', id: ids[0], then: { do: 'begin' } };
+      continue;
+    }
     if (who.by === 'sort' && vetoed(text)) continue;
     return made(ids, { do: what === 'begin' && goals.find((g) => g.id === ids[0]).state === 'paused' ? 'go' : what });
   }
   let m = CALENDAR.exec(t);
-  if (m) { const who = m[1] ? whom(m[1]) : near ? { ids: [current.id] } : { ids: open.filter((g) => g.state === 'on').map((g) => g.id) }; if (who?.ids.length) return made(who.ids, { do: 'calendar' }); }
+  if (m) { const who = m[1] || m[2] ? whom(m[1] || m[2]) : near ? { ids: [current.id] } : { ids: open.filter((g) => g.state === 'on').map((g) => g.id) }; if (who?.ids.length) return made(who.ids, { do: 'calendar' }); }
   for (const [n, re] of LIMITS.entries()) {
-    const [, a, b] = re.exec(t) || [], usd = money((n === 1 ? a : b) || ''), whose = n === 1 ? b : a;
+    const [, a, b] = re.exec(t) || [], sumFirst = n % 2 === 1, usd = money((sumFirst ? a : b) || ''), whose = sumFirst ? b : a;
     if (usd === null || (a === undefined && b === undefined)) continue;
     const who = whose ? whom(whose) : near ? { ids: [current.id] } : null;
     if (!who) continue;
     // “You can spend 40 euros on the birthday” is about the birthday: nobody gives that for the work of an assistant.
-    if (n === 1 && usd >= 5) return made(who.ids, { do: 'ops', ops: [{ op: 'set', key: 'budget', label: 'Budget', value: tidy(a.trim()), type: 'money' }] });
+    if (sumFirst && usd >= 5) return made(who.ids, { do: 'ops', ops: [{ op: 'set', key: 'budget', label: 'Budget', value: tidy(a.trim()), type: 'money' }] });
     return made(who.ids, { do: 'limit', usd });
   }
   if (asks && !/^(?:can|could|would) you\b/i.test(straight(text).replace(LEAD, ''))) return null;
@@ -617,8 +621,10 @@ function known(text, t, about) {
     if (!vetoed(text)) return n === 2 && !rest ? { do: 'open', id: who.ids[0] } : { do: 'change', id: who.ids[0], text: straight(text) };
   }
   // Without a name only what is plainly a part of it: “I need a recipe for pancakes” is a wish of its own.
-  const long = said.split(' ').length;
-  if (spot && spot.state !== 'done' && long < 40 && !NEVER.test(said) && (BETTER.test(said) || (long > 2 && (HERE.test(said) || corrects || SHOULD.test(said) || got.some((x) => x?.change)) && (ADDS.test(said) || belongs(spot, said)))) && !vetoed(text)) return { do: 'change', id: current.id, text: straight(text) };
+  const long = said.split(' ').length, dated = (x) => x?.sure && x.ops?.every((o) => o.op === 'due');
+  // “The flight was cancelled, we fly on the 16th now”: the day is plain, and what stands beside it may matter too.
+  const half = !!spot?.due && ((got.some(dated) && !clauses.some((c, n) => !got[n] && COMMANDS.test(bare(c)))) || (CANNOT.test(said) && !ERRAND.test(said) && clauses.some((c) => deadlineIn(c, now))));
+  if (spot && spot.state !== 'done' && long < 40 && !NEVER.test(said) && (BETTER.test(said) || (long > 2 && (HERE.test(said) || corrects || SHOULD.test(said) || got.some((x) => x?.change)) && (ADDS.test(said) || belongs(spot, said))) || half) && !vetoed(text)) return { do: 'change', id: current.id, text: straight(text) };
   return null;
 }
 
@@ -670,10 +676,10 @@ function understand(text, { goals = [], lost = [], current = null, pending = nul
 const FRAME = /\b(?:help|ready|host|throw|set up|work with|plan|planning|organi[sz]\w*|prepar\w+|arrang\w+|let's|let us|lets|want|wanna|need|have to|has to|like to|love to|must|goal)\b/i;
 /** They want help with something that is a week or more ahead, in words that nothing here knows: worth it to let the model offer a goal. */
 function maybe(text, now) {
-  const t = bare(text), due = /\b(?:help|plan|organi[sz]e|prepare|arrange|get (?:me|us|everything|it|all of it) (?:ready|done|sorted))\b|\b(?:project|essay|paper|assignment|presentation|thesis|report|application)\b.* due\b/i.test(t) && !QUESTION.test(t) && !NEVER.test(t) && t.length < 400 ? deadlineIn(t, now) : null;
+  const t = bare(text), due = /\b(?:help|plan|organi[sz]e|prepare|arrange|get (?:me|us|everything|it|all of it) (?:ready|done|sorted|planned|organi[sz]ed|prepared|arranged))\b|\b(?:project|essay|paper|assignment|presentation|thesis|report|application)\b.* due\b/i.test(t) && !QUESTION.test(t) && !NEVER.test(t) && t.length < 400 ? deadlineIn(t, now) : null;
   return !!due && between(today(now), due.day) >= 7;
 }
 /** Whether a sentence is worth a closer look at all, when there is no goal and no question open. */
 const could = (text) => FRAME.test(text);
 
-module.exports = { understand, could, maybe, foundFor, belongs, resultsOf, nearOf, titled, money, within, bare, kindOf, tokens, wordsOf, spokenOf };
+module.exports = { understand, could, maybe, foundFor, belongs, titled, money, within, bare, kindOf, tokens, wordsOf, spokenOf };

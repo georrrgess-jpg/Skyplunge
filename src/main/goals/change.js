@@ -357,4 +357,4 @@ function read(json, goal, { said = '' } = {}) {
   return { ops };
 }
 
-module.exports = { apply, settle, settledBy, halts, asked, read, print, BY_ITSELF, OPS: Object.keys(OPS) };
+module.exports = { apply, settle, settledBy, halts, asked, read, print };
