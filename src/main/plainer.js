@@ -47,6 +47,8 @@ const EVERYDAY = /^(?:paint|signal|cursor|camera|photos?|pictures?|weather|news|
 const NO_NAME = /^(?:open|close|next|back|again|more|less|stop|go|up|down|left|right|on|off|yes|no|ok(?:ay)?|undo|redo|bob|target|visa|ring|shell|apple|canvas|orange|gap|indeed|monster|here|there|now|then|today|tomorrow|tonight|help|what|why|who|how|when|where)\b/i; // a word people say for itself
 const THING = '((?!(?:it|this|that|them|these|those|me|you|us|him|her|some|any|something|a|an)\\b)[\\p{L}\\d][\\p{L}\\d .\'&+-]{1,34}?)';
 const SITE = '(youtube|netflix|facebook|instagram|gmail|reddit|amazon|ebay|twitter|tiktok|wikipedia|twitch|pinterest|linkedin|disney plus|prime video|bbc iplayer|iplayer|google docs|google drive|google classroom)';
+/** What follows "write down" and is not itself what is to stand there. */
+const NO_LINE = /^(?:it|this|that|these|those|them|here|in|on|to|for|of|from|about|with|and|or|app|widget|what(?:ever)?|how|why|who|when|where|which|everything|all|every|each|both|some|any|(?:a|an|the|my|\w+) (?:\w+ )?(?:lists?|summary|points?|steps?|names?|numbers?|ideas?|facts?|answers?|questions?|results?|minutes|words?|ingredients|pros|address|text|title|date|quotes?|recipe|plan|poem|story|letter|e-?mail)\b)\b|\b(?:from|on|in|of) (?:this|that|the|my) (?:page|video|screen|site|website|document|doc|file|e-?mail|article|text|book|tab|picture|photo|slide|sheet|notes?)\b/i;
 const PUT = '(?:pop|get|stick|chuck|whack|bung|have|put|bring|throw|fire|load|give me|let me have|slap|start)';
 // [as it is said, as it is usually said]: the first that anybody understands counts.
 const USUAL = [
@@ -145,6 +147,10 @@ const USUAL = [
   [/^(?:write|make|take|leave|jot|put)(?: me)? (?:down )?a (?:quick |little )?note (?:saying|that says|to say|reading) (.+)$/i, (m) => `make a sticky note that says ${m[1]}`],
   [/^(?:(?:take|make|write|jot|keep)(?: me)?(?: down)? a (?:quick |little )?(?:mental )?note|note(?: down)?|write down) that (.{4,120})$/i, (m) => (/^i (?:need|have|should|must|ought)\b/i.test(m[1]) ? null : `make a note that ${m[1]}`)],
   [/^(?:(?:write|note|jot) (?:this|that|it) down|(?:take|make) a (?:quick )?note(?: of this)?|quick note|note to self)\s*[:,.]\s*(.{4,120})$/i, (m) => `make a sticky note that says ${m[1]}`],
+  // Any other way of having a line kept. What takes finding out ("the main points of this") is no line of theirs, and a thing to do goes to what there is to do.
+  [/^(?:make|take|leave|write|add|jot|put)(?: me)?(?: down)? an? (?:quick |little |short |mental |new )*note to (?:myself to |self to )?(?!(?:the|my|a|an|him|her|them|us|everyone|self|myself)\b)(\p{Ll}[\p{L}'-]+ .{2,100})$/iu, (m) => `add ${m[1]} to my to-do list`],
+  [/^(?:note\s*:|(?:write|jot|note)(?: (?:this|that|it))? down\s*:|(?:make|take|write|add|jot|put|leave)(?: me)?(?: down)? an? (?:quick |little |short |new )*note\s*[:,–-])\s*(.{2,200})$/i, (m) => `make a sticky note that says ${m[1]}`],
+  [/^(?:(?:(?:make|take|write|add|jot)(?: me)?(?: down)? an? (?:quick |little |short |new )*|(?:quick|new) )note|(?:write|jot|note) down)(?: for me)? (?!that\b)(.{2,120})$/i, (m) => (NO_LINE.test(m[1]) ? null : `make a sticky note that says ${m[1]}`)],
   // With no list on the screen, "the list" is what they have to do.
   [/^add (.+) to the list$/i, (m) => (/^(?:it|this|that|these|those|them)$/i.test(m[1]) ? null : `add ${m[1]} to my list`)],
   [/^(put|stick|chuck|pop|add|get) (.+) on (?:the |my )?(?:shopping |grocery )?list$/i, (m) => `add ${m[2]} to the list`],
@@ -286,4 +292,4 @@ function switched(text, was) {
   return `${does.toLowerCase()} ${thing}`;
 }
 
-module.exports = { readings, unwrapped, pieces, onward, switched, refused, pardon };
+module.exports = { NAMES: NAME, readings, unwrapped, pieces, onward, switched, refused, pardon };

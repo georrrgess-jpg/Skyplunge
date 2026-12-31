@@ -100,13 +100,13 @@ module.exports = (ctx) => {
     }
   }
   talk.use?.({
-    heeds: 'words', order: 4,
+    heeds: 'words', order: 4, briefly: true, // a few words typed are done at once, so "and press Enter" may follow; writing along may not
     match(text, { running, wasAsked } = {}) {
       if (running || wasAsked || agent.approval) return null;
       const t = unwrapped(straight(text)) || '';
       if (START.test(t.replace(/[.!?\s]+$/, ''))) return { care: 'soon', run: start };
       const words = literal(text);
-      return words ? { care: 'certain', run: () => once(words) } : null;
+      return words ? { care: 'certain', brief: true, run: () => once(words) } : null;
     },
   });
   return { scribe, finish };

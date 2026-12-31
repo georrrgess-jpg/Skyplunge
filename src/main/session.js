@@ -39,6 +39,7 @@ const dialect = require('./dialect');
 const { mended } = require('./talk/changed');
 const { loses } = require('./sense/kept');
 const { halves, alarms } = require('./talk/halves');
+const { wishes, kindOf, theirWords, holds } = require('./talk/wishes');
 const { heard: heardAll, all: allOf, here: partsHere, does: hasDeeds } = require('./sense/covers');
 const { spelled } = require('./sense/refs');
 const { mendTerms } = require('./hearing-terms');
@@ -355,8 +356,8 @@ class Session extends EventEmitter {
   *skillsFor(text, about = {}) {
     for (const s of this.skills) {
       if (this.passing && s.yields && (s.yields !== 'it' || !THIS_ONE.test(text))) continue;
-      const now = { running: this.agent.running, wasAsked: this.asked, beside: () => this.answers.elsewhere(text), ...about }, found = (!about.brief || s.brief) && s.match(text, now);
-      if (found && (now.running || now.wasAsked || heardAll(s, text, now, found))) yield s.own || s.spot ? { ...found, own: !!s.own, spot: !!s.spot } : found;
+      const now = { running: this.agent.running, wasAsked: this.asked, beside: () => this.answers.elsewhere(text), ...about }, found = (!about.brief || s.brief || s.briefly) && s.match(text, now);
+      if (found && (!about.brief || s.brief || found.brief) && (now.running || now.wasAsked || heardAll(s, text, now, found))) yield s.own || s.spot ? { ...found, own: !!s.own, spot: !!s.spot } : found;
     }
   }
 
@@ -522,15 +523,19 @@ class Session extends EventEmitter {
     // "Close the other one", with two windows of that program: it has a name. Only for what is done to a window.
     const byName = !this.agent.running && /\bother\b/i.test(text) && spelled(partsHere(text, (t) => t)?.[0] || text, this.windows()), step = byName && this.understand(byName);
     if (step?.complete && step.steps.length === 1 && /^(?:close|focus|open|window)$/.test(step.steps[0].kind)) return { text: byName };
-    const inBrief = (p) => (this.knows(p, true) ? p : [...readings(p), ...dialect.readings(p, about)].find((t) => this.knows(t, true)));
-    const each = !this.agent.running && partsHere(text, inBrief);
-    if (each) return each.length > 1 ? { text, parts: inOrder(each, text) } : { text: each[0] };
+    const inBrief = (p) => this.inBrief(p), each = !this.agent.running && partsHere(text, inBrief);
+    if (each && (each.length < 2 || holds(text, each))) return each.length > 1 ? { text, parts: inOrder(each, text) } : { text: each[0] };
     // While a job runs, a second half may be meant for that.
-    if (!this.agent.running) for (const way of [shared(text, (n) => this.named(n)), ...pieces(text)].filter(Boolean)) {
+    if (!this.agent.running) for (const way of [shared(text, (n) => this.named(n)), ...pieces(text)].filter((w) => w && holds(text, w))) {
       const parts = way.map(inBrief);
       if (parts.every(Boolean)) return { text, parts: inOrder(parts, text) };
     }
     return as;
+  }
+
+  /** The words in which a piece that stands beside others is understood here and over at once, or nothing. */
+  inBrief(p) {
+    return this.ponder('in brief', p, () => (this.knows(p, true) ? p : [...readings(p, { named: (n) => this.named(n) }), ...dialect.readings(p, { terms: this.terms?.() || [] })].find((t) => this.knows(t, true)) || ''));
   }
 
   /**
@@ -540,7 +545,11 @@ class Session extends EventEmitter {
   halves(text) {
     const two = alarms(text);
     if (two?.every((p) => this.knows(p))) return { text, parts: two };
-    const ways = pieces(text);
+    // What takes words of theirs along would swallow the next wish, see talk/wishes.js.
+    const own = wishes(text, { known: (p) => this.inBrief(p) }), takes = own?.parts?.slice(0, -1).some((p) => kindOf(p));
+    if (own?.ask) return { text: own.whole, ask: own.ask };
+    if (own && (takes || (!this.understand(text).complete && !this.skillFor(text)?.all))) return { text, parts: own.parts };
+    const ways = pieces(text).filter((w) => holds(text, w));
     if (ways.length && this.skillFor(text)?.all) return null; // "move it to the left and make it bigger" is one wish, and is taken back as one
     if (!ways.length || this.understand(text).complete) return null;
     // `spot`: such a skill does it at once and takes no words of theirs along, as a switch of Windows.
@@ -568,6 +577,14 @@ class Session extends EventEmitter {
       }
     }
     return super.emit(name, ...args);
+  }
+
+  /** "Remind me at 5 to stretch and open the calculator": the reminder has all of it, and he asks whether to open it now as well. */
+  offerNext(request, told) {
+    if (told === true || !told.answer || told.kind === 'ask' || this.agent.approval || this.asked || this.agent.offered) return;
+    const question = `Should I ${request.replace(/[?.!\s]+$/, '')} now as well?`;
+    Object.assign(told, { answer: `${told.answer} ${question}`, ...(told.voice ? { voice: `${told.voice} ${question}` } : {}) });
+    this.agent.offered = { question, request, at: Date.now() };
   }
 
   /** Several requests in one breath, one after the other, and one line about all of it. */
@@ -1611,7 +1628,8 @@ class Session extends EventEmitter {
     // (even the word "no") has no relationship to that question.
     if (guarded && this.agent.approval) return interrupted('Answer the open question before continuing.');
     if (spoken && !turn && !by && !whole && this.otherVoice(text, null)) return this.passOver();
-    const original = text, source = !by && !guarded && !reviewed ? direct : null;
+    // A part of a sentence that was said to him is said to him as well: only together() gives `whole` a source.
+    const original = text, source = !by && !submission && !reviewed ? direct : null;
     const compose = this.compose?.match(text, { direct: source });
     if (compose) return this.privateRequest(compose, 'compose', turn);
     const form = this.paperwork && allOf(text, (t) => this.paperwork.match(t));
@@ -1625,7 +1643,7 @@ class Session extends EventEmitter {
     // A point or a label is only meaningful at the moment it was asked
     // about. Never replay the lookup through the model or save the result.
     const lens = this.lens?.match(text, { direct: source, anchor });
-    if (lens && guarded && !source) return interrupted('Pointer commands need a direct request with the window in front.');
+    if (lens && guarded) return interrupted('Pointer commands need a direct request with the window in front.');
     if (lens) return this.privateRequest(lens, 'lens', turn);
     const translate = this.translation?.match(text, { running: this.agent.running, wasAsked: this.asked, spoken, direct: source, turn });
     if (translate) return this.privateRequest(translate, 'translation', turn);
@@ -1721,15 +1739,16 @@ class Session extends EventEmitter {
     if (missing) text = missing.text;
     // Keep the levels of an explicit menu path together. A previous job,
     // correction, suggestion or queued instruction cannot name a live menu.
-    const menu = this.uia && !this.early.length && !this.agent.running && !this.asked && text === original &&
+    const menu = this.uia && !whole && !this.early.length && !this.agent.running && !this.asked && text === original &&
       (source === 'typed' || source === 'spoken') && menuRoute(text, this.input);
     const each = !guarded && !by && !this.early.length && this.answers.beside() && this.answers.several(text, { spoken, during, turn });
     if (each) return each;
-    let deep = false; // it takes the model, whatever a part of it sounds like
+    let deep = false, also = ''; // deep: it takes the model, whatever a part of it sounds like; also: what may be a second wish
     if (!menu && !whole && !this.early.length) {
       const read = this.reading(text);
       deep = !!read.deep;
-      if (read.parts) return this.together(read.parts, { spoken, during, turn, by, heard, onDrawing });
+      if (read.parts) return this.together(read.parts, { spoken, during, turn, by, heard, onDrawing, direct: source });
+      if (read.ask) also = read.ask;
       if (read.text !== text && isStop(read.text)) return this.submit(read.text, { spoken, by, whole: true });
       text = read.text;
     }
@@ -1755,7 +1774,7 @@ class Session extends EventEmitter {
     if (due?.kind === 'later') text = due.text; // "after that, open Spotify": there is nothing left to wait for
     if (!early.length) {
       const { request } = this;
-      for (const skill of taught || deep ? [] : this.skillsFor(text, { wasAsked, spoken, heard: heard && !by && !submission && !reviewed, direct: text === original ? source : null, onDrawing })) {
+      for (const skill of taught || deep ? [] : this.skillsFor(text, { wasAsked, spoken, heard: heard && !by && !submission && !reviewed, direct: theirWords(text, original) ? source : null, onDrawing })) {
         const over = this.answers.looking(text), told = await (async () => skill.run())().finally(() => setImmediate(over)).catch((e) => {
           if (submission) throw e;
           console.error('That did not work:', e);
@@ -1791,6 +1810,7 @@ class Session extends EventEmitter {
           return told;
         }
         if (told !== null && told !== undefined && !skill.weak && !this.agent.running) this.wrong.after({ how: 'said', text, spoken });
+        if (told && also) this.offerNext(also, told);
         if (told) return told === true ? undefined : this.say(text, skill.own ? { ...told, other: true } : told, { aside: this.agent.running }); // true: it has said what there was to say
       }
     }

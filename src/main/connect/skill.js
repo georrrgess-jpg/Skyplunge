@@ -86,6 +86,9 @@ const BRIEF = [
 const YES = /^(?:yes|yeah|yep|yup|sure|ok(?:ay)?|please|yes please|go ahead|do (?:it|that)|go for it|that'?s (?:ok(?:ay)?|fine|right)|add it|move it|delete it|cancel it)(?: (?:now|please|anyway))?$/i;
 const NO = /^(?:no|nope|nah|no thanks|don'?t|never ?mind|leave it|cancel|stop|not now)$/i;
 
+/** Said this way something is only looked up. The rest writes, moves or answers something, and what follows may be about it. */
+const LOOKS = /^(?:(?:and|also|then) )*(?:what|whats|who|whos|when|whens|where|which|how|am i|are we|are there|is|do i|does|did|have i|has|any|anything|check|show|list|tell me|read|give me (?:my|the|a) .*(?:brief|run-?down|overview|update)|catch me up|fill me in|(?:any |some )?(?:new|unread) )/;
+
 const PAGE = re(`(?:open|show(?: me)?|go to) (?:the |my |your )?connections(?: page)?|connect (?:my|to my|an?) (?:${MAIL}(?: account)?|${AGENDA}|apps?)`);
 
 const plain = (text) => text.toLowerCase().normalize('NFC').replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(/^(?:(?:hey|hi|ok|okay|and|so|um|uh)[ ,]+)*(?:bob[ ,]+)?(?:please |(?:can|could|would) you (?:please )?)?/, '').replace(/,? (?:bob|please)$/, '').replace(/,/g, '').replace(/\s+/g, ' ').trim();
@@ -116,6 +119,7 @@ class Skill {
   constructor(deps) {
     Object.assign(this, { now: Date.now }, deps);
     this.order = 25;
+    this.briefly = true; // what is only looked up is over at once, and may stand beside another wish; what changes something may not
     this.told = null; // { at, mails } what he has just said there is
     this.reading = null; // { at, mail, from } how far he has read
     this.days = null; // { at, how } he has just told them of a day, in this way
@@ -141,7 +145,7 @@ class Skill {
     const open = this.pending && this.now() - this.pending.at < FOLLOW_MS && this.pending;
     this.pending = null; // whatever else is said now, a later yes is not for this
     const hit = open && YES.test(t) ? open.yes : open && NO.test(t) ? () => ({ answer: 'Okay, I’ll leave it.' }) : request.run(scope, () => this.meant(t, text));
-    return hit && { care: 'soon', run: async () => {
+    return hit && { care: 'soon', brief: !(open && (YES.test(t) || NO.test(t))) && LOOKS.test(t), run: async () => {
       this.last = this.now();
       try {
         return await request.run(scope, hit);

@@ -152,7 +152,7 @@ function setup(text, c) {
   // "Set up a meeting with John" is for the calendar, "start a meeting with John" is about to happen.
   if (m && !(/^set up\b/i.test(text) && / with /i.test(text)) && !ELSEWHERE.test(text) && !/\b(?:zoom|teams|google|meet|webex|recording|online|video)\b/i.test(text)) {
     const span = m[2] && spanIn(m[2]);
-    const about = strip((span ? m[2].toLowerCase().replace(span.said, ' ') : m[2] || '').replace(/^(?:for|about|with|called|and)\b/i, '').replace(/\s+/g, ' '));
+    const about = strip((span ? m[2].toLowerCase().replace(span.said, ' ') : m[2] || '').replace(/\s+/g, ' ').trim().replace(/^(?:(?:for|about|with|called|and) )+|(?: (?:for|about|with|and|of))+$/gi, ''));
     const name = m[1] && spanIn(m[1]) ? '' : m[1] || '';
     const long = span || (m[1] && spanIn(m[1]));
     return { act: 'setup', which: 'meeting', ms: long?.ms || 0, title: cap(strip(name || about)) };
@@ -161,7 +161,7 @@ function setup(text, c) {
   m = /^(?:help me (?:to )?(?:focus|concentrate)|(?:start|begin|set up|give me|do|let's do|i need)(?: an?| my| the)?(?: new)? (?:(.{2,30}?) )?(?:focus (?:session|time|timer|block|mode)|pomodoro(?: timer| session)?|deep work(?: session)?|work sprint)|(?:focus|pomodoro|focus mode)(?: time| session)?|(?:it's )?time to focus)(?:,? (?:on|for|to|with|of|about) (.+))?$/i.exec(text);
   if (m) {
     const said = [m[1], m[2]].filter(Boolean).join(' '), span = spanIn(said);
-    const goal = strip((span ? said.toLowerCase().replace(span.said, ' ') : said).replace(/\s+/g, ' ').replace(/^(?: ?(?:for|on|to|of|and|with|a|an|new|quick|long|short)\b)+/gi, '').replace(/(?: (?:for|on|of|and))+$/gi, ''));
+    const goal = strip((span ? said.toLowerCase().replace(span.said, ' ') : said).replace(/\s+/g, ' ').trim().replace(/^(?: ?(?:for|on|to|of|and|with|a|an|new|quick|long|short)\b)+/gi, '').replace(/(?: (?:for|on|of|and|about))+$/gi, ''));
     if (goal.length < 80 && !(span && span.ms > 4 * 3600e3)) return { act: 'setup', which: 'focus', ms: span?.ms || 0, goal: goal ? cap(goal) : '' };
   }
   if (/^(?:(?:stop|end|finish|quit|leave) (?:the |my |this )?(?:focus|focusing|pomodoro|deep work)(?: session| time| mode| timer)?|stop focusing)$/i.test(text) && c.shown.some((w) => w.kind === 'focus')) return { act: 'focus', how: 'end', care: care.now };
@@ -346,15 +346,20 @@ function counting(text, c) {
 }
 
 // ----------------------------------------------------------------- notes and choices ---
+/** What joins a note to its words. Each is a whole word, or "tomorrow" would lose its "to"; behind a colon all of it is theirs. */
+const JOINS = '(?:\\s*:\\s*|,?\\s+(?:that\\s+)?(?:(?:saying|says?|reading|reads|with(?: the text)?|about|to|for|called)\\b\\s*[:,]?\\s*|-\\s*)?)';
 function sticky(text, c) {
   if (/^(?:open|start|launch|run|close|quit)(?: up)? (?:my |the )?sticky ?notes?(?: app)?$/i.test(text)) return null; // a program of Windows
+  // "Note: call the plumber". Behind the colon everything is theirs, also a colour, a day or an order.
+  const down = /^(?:(?:please )?(?:(?:make|take|write|add|jot|put|leave)(?: me)?(?: down)? )?(?:an? |another )?(?:quick |little |short |new )*note(?: to (?:self|myself))?|(?:write|jot|note)(?: (?:this|that|it))? down)\s*:\s*(\S.{1,300})$/i.exec(text);
+  if (down && !c.running) return { act: 'note', text: cap(down[1].trim()), look: {}, whole: true };
   const { rest, look } = lookIn(text);
   const S = '(?:sticky(?: note)?|post-?it(?: note)?|note (?:widget|card))';
-  let m = new RegExp(`^(?:${MAKE}(?: me)?|put|stick|write|leave(?: me)?|pin|place|save)?(?: up| down)?(?: an?| another| the)? ?(?:new |little |quick )?${S}(?: (?:on|to) (?:the|my) (?:screen|desktop))?(?:[:,]? (?:that )?(?:says?|saying|reading|with(?: the text)?|about|to|for|called|:|-)? ?(.+))?$`, 'i').exec(rest)
-    || /^(?:put|stick|write|leave(?: me)?|pin|place) (?:up |down )?an? (?:new |little |quick )?note (?:on|to) (?:the|my) (?:screen|desktop)(?:[:,]? (?:that )?(?:says?|saying|reading|with|about|to|:)? ?(.+))?$/i.exec(rest);
+  let m = new RegExp(`^(?:${MAKE}(?: me)?|put|stick|write|leave(?: me)?|pin|place|save)?(?: up| down)?(?: an?| another| the)? ?(?:new |little |quick )?${S}(?: (?:on|to) (?:the|my) (?:screen|desktop))?(?:${JOINS}(.+))?$`, 'i').exec(rest)
+    || new RegExp(`^(?:put|stick|write|leave(?: me)?|pin|place) (?:up |down )?an? (?:new |little |quick )?note (?:on|to) (?:the|my) (?:screen|desktop)(?:${JOINS}(.+))?$`, 'i').exec(rest);
   if (m && !ELSEWHERE.test(rest.slice(0, rest.length - (m[1] || '').length))) {
     const said = strip((m[1] || '').replace(/^on (?:the|my) screen ?/i, ''));
-    return { act: 'note', text: /^(?:on|to|for me|please)$/i.test(said) ? '' : cap(said), look };
+    return { act: 'note', text: /^(?:on|to|for me|please)$/i.test(said) ? '' : cap(said), look, whole: /(?::|\b(?:saying|says?|reading|reads))\s*$/i.test(rest.slice(0, rest.length - (m[1] || '').length)) };
   }
   m = /^(?:put|stick|pin|show) (?:"(.+)"|(.{3,200}?)) (?:up )?(?:on|to) (?:the|my) (?:screen|desktop) as a (?:sticky )?note$/i.exec(rest);
   if (m) return { act: 'note', text: cap(m[1] || m[2]), look };
