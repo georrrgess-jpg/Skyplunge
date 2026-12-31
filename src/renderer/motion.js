@@ -327,7 +327,7 @@ export function swapText(el, words, { still = false } = {}) {
   if (figures) return roll(el, before, text), true;
   const top = away(old, { time: 110, y: -4 });
   going.set(el, () => top?.remove());
-  fade(el, from < 0.99 ? from : 0, null, { time: 160 });
+  fade(el, from < 0.99 ? from : 0, null, { time: 160, delay: from < 0.99 ? 0 : 30 }); // the old ones have a small start, so that two lines are not read at once
   return true;
 }
 /** Each figure that is another one comes up from below while the one before it goes. The true one is in the page all the time. */
@@ -390,7 +390,7 @@ export function renew(box, nodes) {
 }
 
 // --- boxes that change their size ---------------------------------------------------------------------------
-const boxes = new WeakMap(), clips = new WeakMap(); // element -> { '': …, '::before': … }: the ground that is stretched / element -> how it is cut
+const boxes = new WeakMap(), clips = new WeakMap(), gaps = new WeakMap(); // element -> { '': …, '::before': … }: the ground that is stretched / element -> how it is cut
 const SIDES = ['x', 'y', 'w', 'h'];
 /** How far the ground of a box is from where it belongs, { x, y, w, h }, and how fast, { vx, … }. null at rest */
 export function stretched(el, pseudo = '') {
@@ -437,6 +437,11 @@ export function stretch(el, size, off, speeds, { pseudo = '', by = MOVE, base = 
   }), { duration: by.time, easing: 'linear', fill: 'backwards', pseudoElement: '::after' }, goesOn));
   boxes.set(el, { ...boxes.get(el), [pseudo]: { a, all, by, from: { ...off }, v, corners: round, delay: 0 } });
   return a;
+}
+/** Shows no more of something new than what has moved out of its way. @param below how far its lower edge is under the upper one of `next`, at rest: 0 or less */
+function opened(el, below, next, by) {
+  const v = speedOf(next.on).y;
+  gaps.set(el, run(el, steps(by.time, (t) => ({ clipPath: `inset(-40px -40px ${px(Math.max(-40, below - by.left(next.off.y, v, t)[0]))} -40px)` })), { duration: by.time, easing: 'linear' }));
 }
 /** Cuts something at the moving edges of a box that is being stretched, so that nothing of it is ever seen outside. Call it after stretch().
  *  @param rect where `el` stands once all is still  @param box what is stretched  @param to where that stands once all is still  @param o.only which edges cut: some of 'xywh' for left, top, right, bottom */
@@ -573,6 +578,7 @@ export function flows(root, { rows, key = (el) => el, hangs = () => 0, frame = (
       const on = stateOf(el), box = stretched(el, '::before');
       if (on || box) caught.set(el, { on, box });
       if (on) halt(el), stopped.set(el, on);
+      gaps.get(el)?.cancel(); // the gap it came up in is another one now
       if (box) unstretch(el, '::before');
     }
   };
@@ -633,8 +639,11 @@ export function flows(root, { rows, key = (el) => el, hangs = () => 0, frame = (
         if (o && inView(n, 200)) stretch(n.el, n, { x: 0, y: 0, w: o.w - n.w + (box?.w || 0), h: o.h - n.h + (box?.h || 0) }, box, { pseudo: '::before', by });
       }
     });
+    const pushed = moves.filter(([n]) => n.off.y < -4 && !less && !(cross && row(n.el))).map(([n]) => n);
     fresh.forEach((n, i) => {
       if (!inView(n, 200)) return;
+      const next = pushed.filter((m) => m.up === n.up && m.y >= n.y + n.h - 1 && m.x < n.x + n.w && m.x + m.w > n.x).sort((a, b) => a.y - b.y)[0];
+      if (next) opened(n.el, n.y + n.h - next.y, next, by); // it is seen as far as the gap is open
       const on = at.get(n.el)?.on, still = less || (cross && row(n.el)), delay = still || on ? 0 : opens ? 40 + Math.min(120, i * 25) : 40;
       if (!still) travel(n.el, { x: 0, y: opens ? 8 : -6, s: 0 }, { delay, base: newBase.get(n) });
       fade(n.el, on?.o ?? 0, null, { time: still ? 130 : 160, delay });
