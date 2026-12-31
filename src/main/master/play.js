@@ -84,7 +84,7 @@ class Play {
       // Typed from box to box with Tab: one box too far, and everything stands in the wrong one. The text below is no box here.
       const lost = typed.flatMap((t) => t.split('\\t').slice(0, -1)).find((t) => t.trim() && !boxes.some((x) => account.stands(t, x.value || '')));
       if (lost) throw new Error(`Not pressed: “${lost.slice(0, 80)}” is in none of the boxes. ${boxes.slice(0, 4).map((x) => `“${x.name}” holds “${(x.value || '').slice(0, 60)}”`).join(', ')}. Put each right with \`set\` first`);
-      const all = typed.flatMap((t) => t.split('\\t')).map(heal.plain).filter((t) => t.length > 4), two = boxes.find((x) => all.filter((t) => heal.plain(x.value || '').includes(t) && !all.some((o) => o !== t && o.includes(t))).length > 1);
+      const all = [...new Set(typed.flatMap((t) => t.split('\\t')).map(heal.plain).filter((t) => t.length > 4))], two = boxes.find((x) => all.filter((t) => heal.plain(x.value || '').includes(t) && !all.some((o) => o !== t && o.includes(t))).length > 1);
       if (two) throw new Error(`Not pressed: “${two.name}” holds two things in one: “${two.value.slice(0, 100)}”. Put each box right with \`set\` first`);
       return;
     }
@@ -96,13 +96,22 @@ class Play {
 
   /** The files that the stages are to bring or change, as they are before anything is done. */
   async base(item) {
-    const later = (k, text) => this.stages().slice(k + 1).some((s) => s.proof.some((p) => p.is === 'nofile' && p.text === text));
-    return Promise.all(this.stages().map(async (s, k) => { const proofs = this.proofs(s, item).filter((p) => p.file && p.is !== 'nofile' && !s.proof.some((x) => this.words(x.text, item) === p.text && later(k, x.text))); return { id: s.id, proofs, was: await proof.before(proofs) }; }));
+    const stages = this.stages().filter((s) => !s.skip);
+    const files = stages.map((s) => this.proofs(s, item).filter((p) => p.file));
+    return Promise.all(stages.map(async (s, k) => {
+      const proofs = files[k].filter((p) => {
+        const same = (x) => x.file === p.file;
+        if (files.slice(k + 1).some((group) => group.some(same))) return false;
+        // Temporary files created and moved inside the job had no initial state.
+        return p.is !== 'nofile' || !files.slice(0, k).some((group) => group.some(same));
+      });
+      return { id: s.id, proofs, was: await proof.before(proofs) };
+    }));
   }
 
   /** The stages that the model did after one had stopped. @returns { lost: what is not so, blind: what nobody could see } */
   async after(item, signal) {
-    const { run } = this, { lines } = run.skill;
+    const { run } = this;
     let blind = '';
     for (const s of this.stages()) {
       if (s.skip || run.passed?.has(s.id)) continue;
@@ -113,12 +122,21 @@ class Play {
         const lacks = await this.inside(s, item, proofs);
         if (lacks) return { lost: `everything is in it: ${lacks}` };
       } else if (s.risky) {
-        const i = lines.findIndex((l, k) => k >= s.from && k < s.to && opOf(l) === 'press' && labelRisk(presses(l)[0] || ''));
         const words = this.proofs(s, item).filter((p) => p.is === 'word' || p.is === 'title');
-        if (i >= 0 && !run.sent?.get(i) && !(words.length && (await proof.shown(words, [], { ms: 400, signal, uia: this.agent.uia, input: this.agent.input })).ok)) blind ||= `whether “${this.words(gapWords(s.name, run.skill.params), item)}” worked`;
+        if (!(words.length && (await proof.shown(words, [], { ms: 400, signal, uia: this.agent.uia, input: this.agent.input })).ok)) blind ||= `whether “${this.words(gapWords(s.name, run.skill.params), item)}” worked`;
+      } else if (s === this.stages().findLast((x) => !x.skip)) {
+        const words = this.proofs(s, item).filter((p) => !p.file);
+        const actions = this.own(s, item);
+        if (!words.length && actions.filter(l => /^set /.test(l)).length === 1 && await this.settingRead(actions.at(-1))) continue;
+        // A successful explicit wait after the replacement action is usable
+        // evidence for a non-risky stage with no recorded end marker.
+        const recovery = this.agent.trail?.entries?.slice(run.gaveUp?.ran ?? 0) || [];
+        const last = recovery.at(-1);
+        if (!words.length && last?.op === 'expect' && last.sure && recovery.some((e) => e.sure && e.op === 'press')) continue;
+        if (!words.length || !(await proof.shown(words, [], { ms: 500, signal, uia: this.agent.uia, input: this.agent.input })).ok) blind ||= 'the final result';
       }
     }
-    return { lost: '', blind };
+    return { lost: '', blind: item.unchecked || blind };
   }
 
   /** What is about to go out, for the question about it. */
@@ -149,8 +167,11 @@ class Play {
   // --- without any window ------------------------------------------------------------------------------------------
   /** All of it straight on the files. @returns { ok, why, file } and never throws, except for a stop */
   async besides(item, signal) {
-    const { whole } = this.run.skill.master, last = this.stages().findLast((s) => s.proof.some((p) => p.is !== 'word'));
-    const proofs = last ? this.proofs(last, item).filter((p) => p.file) : [], was = await proof.before(proofs);
+    const { whole } = this.run.skill.master;
+    const goals = await this.base(item);
+    // Verify every surviving output, including earlier copies. A name that
+    // another step moves away is intentionally absent from base().
+    const proofs = goals.flatMap((g) => g.proofs), was = goals.flatMap((g) => g.was);
     let file = '', did = 0;
     try {
       for (const l of whole.lines) { file = (await this.straight.run(l, item, this.source(), { signal })) || file; did++; }
@@ -160,7 +181,11 @@ class Play {
     }
     const seen = await proof.shown(proofs, was, { ms: 1500, signal });
     if (seen.ok && proofs.length) this.run.saw = true;
-    return seen.ok || !proofs.length ? { ok: true, file, did } : { ok: false, did, why: `${cap(proof.words(seen.missing[0]))}: that is not so`, file };
+    if (!proofs.length) {
+      item.unchecked = 'the final file';
+      return { ok: false, file, did, why: 'I couldn’t check the final file' };
+    }
+    return seen.ok ? { ok: true, file, did } : { ok: false, did, why: `${cap(proof.words(seen.missing[0]))}: that is not so`, file };
   }
 
   // --- one stage in the job of the mouse ---------------------------------------------------------------------------
@@ -208,6 +233,7 @@ class Play {
       if (!yes) { run.refused = true; return void batch.deny(stage.name, why); }
     }
     const free = stage.below ? await this.freeRow(stage) : 0;
+    if (free) (item.free ||= {})[id] = free;
     const proofs = this.proofs(stage, item), was = await proof.before(proofs), began = this.now(), lost = run.lost;
     await this.early(stage, item, proofs, was);
     (item.owes ||= {})[id] = { proofs, was };
@@ -228,7 +254,12 @@ class Play {
     if (how === 'shown' && stage.risky && !proofs.length && n < run.items.length - 1) await agent.settle({ quiet: 500, max: 4000, expectChange: true }, batch.signal);
     run.done.push(`${n}.${id}`);
     (run.passed ||= new Set()).add(id);
-    if (stage === this.stages().filter((s) => !s.skip).at(-1)) item.ok = true;
+    const last = stage === this.stages().findLast((s) => !s.skip);
+    if ((stage.risky || last) && !item.verified?.has(id)) item.unchecked ||= 'whether “' + this.words(gapWords(stage.name, run.skill.params), item) + '” worked';
+    if (last) {
+      item.ok = !item.unchecked;
+      item.why = item.unchecked ? 'I couldn’t check ' + item.unchecked : '';
+    }
   }
 
   /** Whether the straight way of a stage went through. @returns true, false, or 'no' after a no */
@@ -250,7 +281,7 @@ class Play {
         }
       }
       // Excel and the pages of Windows Settings: with the lines that he has for them.
-      let fine = true, did = 0;
+      let fine = true, did = 0, settingsChecked = true;
       for (const l of w.lines) {
         const line = fill(l, item.values);
         if (/^settings /.test(line)) { fine = await this.settings(line.slice(9), batch); }
@@ -262,12 +293,31 @@ class Play {
           if (fine === 'no') return 'no';
         }
         if (!fine) break;
+        if (w.by === 'settings' && /^set /.test(line) && !(await this.settingRead(line))) settingsChecked = false;
         did++;
       }
+      if (fine && w.by === 'settings' && settingsChecked && /^set /.test(w.lines.at(-1))) (item.verified ||= new Set()).add(stage.id);
       if (fine) return true;
       if (did) return false;
     }
     return false;
+  }
+
+  /** A Settings page opening is not the goal. Read back the selected
+   * option or switch in that window, before leaving for another page. */
+  async settingRead(line) {
+    const set = /^set (?:"([^"]+)"|([^:]+)): (.+)$/.exec(line || '');
+    if (!set) return false;
+    const view = await this.look(this.agent);
+    if (!view || !/^systemsettings(?:\.exe)?$/i.test(view.exe) || view.id !== this.agent.input.foreground()) return false;
+    const name = set[1] || set[2], value = set[3], key = heal.plain(name);
+    const found = this.run.learned.findLast(l => heal.plain(l.name) === key)?.now || this.run.skill.master.marks?.[name]?.now;
+    const matches = view.items.filter(x => (heal.plain(x.name) === key || (found && x.name === found)) &&
+      (x.on !== undefined || x.value !== undefined));
+    if (matches.length !== 1) return false;
+    const [control] = matches;
+    if (/^(on|off)$/.test(value)) return control.on === (value === 'on');
+    return account.inBoxes([{ box: control.name, value }], matches).seen.length === 1;
   }
 
   async settings(page, batch) {
@@ -290,7 +340,7 @@ class Play {
   /** The way it was shown. @returns true, or false when the model has it now or they said no */
   async shown(stage, item, batch, n) {
     const { skill } = this.run, sure = skill.grade === 'mastered', lines = skill.lines.slice(stage.from, stage.to);
-    let looked = false;
+    let looked = false, settingsChecked = true;
     for (const [i, raw] of lines.entries()) {
       let line = fill(raw, item.values);
       if (stage.below && /^cell A\d+$/i.test(line)) line = await this.free(line, stage);
@@ -302,22 +352,68 @@ class Play {
       const blind = BLIND.has(op);
       const way = blind && (!looked || !sure) ? await this.clear(batch) : true;
       if (way === 'no') return false;
+      if (!way) return this.toModel(stage, item, batch, 'a notice is still in the way', i, n);
       // It may have come up while he was going to the cell, and then he is not there.
       const cell = way === 'closed' && opOf(lines[i - 1] || '') === 'cell' && fill(lines[i - 1], item.values);
       if (cell) { await this.line('key esc', batch); await this.line(stage.below ? await this.free(cell, stage) : cell, batch); }
+      // A dismissed notice can leave focus on a vanished button. Reacquire
+      // the one editable document only for a demonstrated full replacement.
+      if ((line === 'key ctrl+a' && (way === 'closed' || lines.slice(0, i).some((l) => opOf(l) === 'file'))) ||
+          (way === 'closed' && /^(?:type|write) /.test(line) && lines[i - 1] === 'key ctrl+a')) {
+        const target = this.proofs(stage, item).find((p) => p.is === 'changed');
+        if (target && /\.(?:txt|md|docx)$/i.test(target.file)) {
+          const name = path.basename(target.file), win = this.agent.input.front();
+          const right = () => {
+            const w = this.agent.input.front();
+            const title = (w?.title || '').replace(/^\*/, '').toLowerCase();
+            return !!w && w.id === win?.id && (title === name.toLowerCase() || title.startsWith(name.toLowerCase() + ' - '));
+          };
+          if (!right()) return this.toModel(stage, item, batch, 'the document changed after a notice', i, n);
+          const focus = await this.agent.uia.focused({ patience: 450 }).catch(() => null);
+          if (focus?.password) return this.toModel(stage, item, batch, 'the password field needs your attention', i, n);
+          if (focus?.type !== 50030) {
+            const list = await this.agent.uia.outline(win.id, { max: 100, patience: 500, words: true }).catch(() => null);
+            const docs = list?.items?.filter((x) => x.type === 50030 && !x.password && x.name && !/[|\r\n]/.test(x.name));
+            if (!right() || docs?.length !== 1 || !(await this.line('press ' + docs[0].name, batch)).fine)
+              return this.toModel(stage, item, batch, 'the document lost focus', i, n);
+          }
+          const now = focus?.type === 50030 ? focus : await this.agent.uia.focused({ patience: 450 }).catch(() => null);
+          if (!right() || now?.type !== 50030 || now.password || (line !== 'key ctrl+a' && !(await this.line('key ctrl+a', batch)).fine))
+            return this.toModel(stage, item, batch, 'I couldn’t verify the editor after a notice', i, n);
+          if (way === 'closed' || focus?.type !== 50030) this.run.helped.push('returned to the document after the notice');
+        }
+      }
       looked = blind;
       const turn = /^set (?:"([^"]+)"|([^:]+)): (on|off)$/.exec(line);
       if (turn) {
         const t = await this.turn(turn[1] || turn[2], turn[3] === 'on', batch);
         if (t === 'no') return false;
-        if (t) continue;
+        if (t) {
+          if (settingsChecked && i === lines.length - 1) (item.verified ||= new Set()).add(stage.id);
+          continue;
+        }
       }
       const goes = op === 'press' && (labelRisk(presses(line)[0] || '') || !lines.slice(i + 1).some((l) => PRESS.has(opOf(l)) || BLIND.has(opOf(l))));
       if (goes) { const bad = await this.boxes(skill.lines.slice(0, stage.from + i), item, batch); if (bad === 'no') return false; if (bad) return this.toModel(stage, item, batch, bad, i, n); }
+      if (goes && stage.risky) {
+        const words = this.proofs(stage, item).filter((p) => !p.file);
+        if (words.length && (await proof.shown(words, [], { ms: 0, signal: batch.signal, input: this.agent.input, uia: this.agent.uia })).ok)
+          item.unchecked ||= 'whether the confirmation is new';
+      }
       const r = await this.line(this.known(line), batch);
       if (goes) this.run.text = '';
+      if (r.fine && op === 'set' && !stage.risky && !stage.proof.length && /^systemsettings(?:\.exe)?$/i.test(this.agent.input?.front?.()?.exe || '')) {
+        if (!(await this.settingRead(line))) settingsChecked = false;
+        if (settingsChecked && i === lines.length - 1) (item.verified ||= new Set()).add(stage.id);
+      }
       if (r.fine) continue;
       if (r.no) return false;
+      if (goes && stage.risky && r.hard) {
+        item.unchecked ||= 'whether the action went through';
+        item.ok = false;
+        item.why = r.why;
+        return false;
+      }
       const did = await this.mend(line, raw, stage, item, batch, r);
       if (did === 'no') return false;
       if (did) continue;
@@ -364,10 +460,16 @@ class Play {
       if (round > 1) return `“${w.box}” holds “${w.holds.replace(/\s+/g, ' ').slice(0, 120)}”, and “${w.value.replace(/\s+/g, ' ').slice(0, 120)}” belongs there. Put that right before anything is sent`;
       const way = await this.clear(batch);
       if (way === 'no') return 'no';
+      if (!way) return 'a notice is still in the way';
       for (const x of wrong) {
         const again = x.line || wants.find((y) => y.box === x.box);
-        if (again.op !== 'set') { await this.line(`press ${x.box.replace(/\|/g, ' ')}`, batch); await this.line('key ctrl+a', batch); }
-        if ((await this.line(again.line, batch)).no) return 'no';
+        if (again.op !== 'set') {
+          if (!(await this.line(`press ${x.box.replace(/\|/g, ' ')}`, batch)).fine ||
+              !(await this.line('key ctrl+a', batch)).fine) return 'the cursor did not return to “' + x.box + '”';
+        }
+        const reset = await this.line(again.line, batch);
+        if (reset.no) return 'no';
+        if (!reset.fine) return 'I couldn’t restore “' + x.box + '”';
       }
     }
   }
@@ -377,12 +479,29 @@ class Play {
     const { run } = this, all = this.stages(), k = all.indexOf(stage), before = all.slice(0, k).findLast((s) => s.proof.some((p) => p.is !== 'word' && p.is !== 'title')), lines = run.skill.lines.slice(before?.to ?? 0, stage.to);
     // What was typed to look for something or to go somewhere stands in no file.
     const wrote = lines.filter((l, i) => !/^key (?:.* )?(?:ctrl\+[fgh]|f2|f5)\b/.test(lines[i - 1] || '')), wants = account.written(wrote, item.values);
+    const table = proofs.filter((p) => p.file && p.is !== 'nofile' && require('./rows').LIST.test(p.file));
+    if (table.length === 1) {
+      const expected = account.cells(lines, item.values, item.free?.[stage.id]);
+      if (expected.length) {
+        const mismatch = await account.checkCells(table[0].file, expected);
+        if (mismatch === null) {
+          item.unchecked ||= 'the saved cells in “' + path.basename(table[0].file) + '”';
+          return '';
+        }
+        if (mismatch) return mismatch;
+        run.looked.add(path.basename(table[0].file));
+        if (wrote.every((l, i) => !/^(?:type|write|paste) /.test(l) || /^cell /i.test(wrote[i - 1] || ''))) return '';
+      }
+    }
     if (!wants.length) return '';
     // A stage may write into two files, and not everything into both.
     let lack = null, name = '';
     for (const p of proofs.filter((x) => x.file && (x.is === 'changed' || x.is === 'file'))) {
       const { missing, seen } = await account.inFile(p.file, wants);
-      if (!seen) return '';
+      if (!seen) {
+        if (/\.(?:docx|txt|md|csv|tsv|xlsx|xlsm|html?|json|rtf)$/i.test(p.file)) item.unchecked ||= 'the contents of “' + path.basename(p.file) + '”';
+        continue;
+      }
       lack = lack ? lack.filter((m) => missing.includes(m)) : missing;
       name ||= path.basename(p.file);
       run.looked.add(path.basename(p.file));
@@ -431,7 +550,9 @@ class Play {
     if (!away) return true;
     const c = await this.line(`press ${away}`, batch);
     if (c.no) return 'no';
-    if (c.fine) { run.helped.push(`closed “${away.slice(0, 40)}”, which was in the way`); await agent.settle({ quiet: 120, max: 900, expectChange: true }, batch.signal); }
+    if (!c.fine) return false;
+    run.helped.push(`closed “${away.slice(0, 40)}”, which was in the way`);
+    await agent.settle({ quiet: 120, max: 900, expectChange: true }, batch.signal);
     return 'closed';
   }
 
@@ -454,6 +575,35 @@ class Play {
     return line;
   }
   fits(was, now) { return !labelRisk(now) || !!labelRisk(was); }
+
+  /** A notice can swallow Enter after a filter. Reapply only the
+   * demonstrated search, then require one result. Never choose by position. */
+  async download(stage, item, scene, batch) {
+    const expected = this.proofs(stage, item).filter((p) => p.is === 'any' || p.is === 'file');
+    if (expected.length !== 1 || stage.risky) return false;
+    const ext = path.extname(expected[0].file).slice(1).toLowerCase();
+    const matches = (view) => view.items.filter((x) => [50000, 50005].includes(x.type) &&
+      ['download', 'download ' + ext, 'get ' + ext].includes(heal.plain(x.name)) && !labelRisk(x.name));
+    let hits = matches(scene);
+    if (hits.length > 1) {
+      const lines = this.own(stage, item);
+      const query = lines.findLast((l) => /^set "?search[^:]*: .+\\n$/i.test(l));
+      const button = scene.items.filter(x => x.type === 50000 && /^(?:search|find)$/i.test(x.name));
+      if (!query || button.length !== 1 || !(await this.line(query.slice(0, -2), batch)).fine) return false;
+      if (!(await this.line('press ' + button[0].name, batch)).fine) return false;
+      await this.agent.settle({ quiet: 180, max: 1500, expectChange: true }, batch.signal);
+      const next = await this.look(this.agent);
+      if (!next || next.id !== scene.id) return false;
+      const want = this.wants([query], item);
+      if (want.length !== 1 || !account.inBoxes(want, next.items).seen.length) return false;
+      hits = matches(next);
+    }
+    if (hits.length !== 1 || this.agent.input.foreground() !== scene.id || !/^[a-z0-9 ]+$/i.test(hits[0].name)) return false;
+    const r = await this.line('press ' + hits[0].name, batch);
+    if (r.no) return 'no';
+    if (r.fine) this.run.helped.push('found the download after checking the search results');
+    return r.fine;
+  }
 
   /** A step found nothing: something may be in the way, or it is called something else now. @returns true, false or 'no' */
   async mend(line, raw, stage, item, batch, r) {
@@ -485,6 +635,12 @@ class Play {
       if (!PRESS.has(op)) return false;
       const name = op === 'set' ? boxOf(line) : presses(line)[0];
       if (!name) return false;
+      if (op === 'press' && /^download$/i.test(name) && round === 0 && /things fit|nothing called|not find|no such|isn.t|not see|no .*named/i.test(r.why)) {
+        const got = await this.download(stage, item, scene, batch);
+        // Neither an unresolved list nor a failed download is a cue to
+        // press a different button based on its old position.
+        return got;
+      }
       const all = op === 'set' ? name : presses(line).join('|');
       const hit = heal.closest(scene.items, all, { mark: master.marks[boxOf(raw) || presses(raw)[0]] || null, known: master.known, box: op === 'set' });
       if (!hit || heal.plain(hit.name) === heal.plain(name) || !this.fits(name, hit.name)) {
@@ -523,6 +679,7 @@ class Play {
     if (seen.ok || seen.sure) {
       const lacks = files ? await this.inside(stage, item, proofs) : '';
       if (lacks) return this.toModel(stage, item, batch, lacks, null, n);
+      if (seen.ok || (seen.sure && !stage.risky)) (item.verified ||= new Set()).add(stage.id);
       if (last || files) batch.acts.length = 0; // it has been seen: whether the picture is another one no longer matters
       return true;
     }
@@ -530,8 +687,20 @@ class Play {
     if (!lost.file) {
       // Something in the way may hide it; words alone are no reason to do anything a second time.
       const scene = await this.look(this.agent), away = scene && heal.inTheWay(scene, skill.master.known);
-      if (away && (await this.line(`press ${away}`, batch)).fine) { run.helped.push(`closed “${away.slice(0, 40)}”, which was in the way`); if ((await proof.shown([lost], [null], { ms: 1500, signal: batch.signal, uia: this.agent.uia, input: this.agent.input })).ok) { if (last) batch.acts.length = 0; return true; } }
+      if (away && (await this.line(`press ${away}`, batch)).fine) {
+        run.helped.push(`closed “${away.slice(0, 40)}”, which was in the way`);
+        if ((await proof.shown(proofs, was, { ms: 1500, signal: batch.signal, uia: this.agent.uia, input: this.agent.input })).ok) {
+          (item.verified ||= new Set()).add(stage.id);
+          if (last) batch.acts.length = 0;
+          return true;
+        }
+      }
       if (!last && !stage.risky) { run.unsure.push(words); return true; }
+    }
+    // A missing receipt is not permission to submit the same action again.
+    if (stage.risky && !lost.file) {
+      item.unchecked ||= words;
+      return true;
     }
     return this.toModel(stage, item, batch, `the steps went through, but it does not look as it should: ${words} was expected. Look whether it worked before doing anything twice`, null, n);
   }

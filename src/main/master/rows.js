@@ -9,14 +9,17 @@ const LIST = /\.(?:csv|tsv|xlsx|xlsm)$/i, MOST_BYTES = 12e6;
 const plain = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 /** @returns { head: [], rows: [[]] } with everything as the text it reads as, or null */
-async function table(file) {
+async function table(file, { positions = false } = {}) {
   if (!LIST.test(file)) return null;
   const { size } = await fs.promises.stat(file);
   if (size > MOST_BYTES) throw new Error('That list is too large for me.');
   const bytes = await fs.promises.readFile(file), text = /\.(?:csv|tsv)$/i.test(file) || bytes.toString('latin1', 0, 2) !== 'PK'; // some programs only call it .xlsx
   const got = text ? readCsv(bytes) : readXlsx(bytes);
+  // A cell address alone does not identify a sheet. Reading the first
+  // tab of a multi-sheet workbook could certify a different tab's value.
+  if (positions && !text && (got.length !== 1 || got[0]?.hidden)) return null;
   const sheet = Array.isArray(got) && Array.isArray(got[0]) ? got : got?.[0]?.rows || got?.sheets?.[0]?.rows || got?.rows || [];
-  const rows = sheet.map((r) => r.map((c) => (c && typeof c === 'object' && !(c instanceof Date) ? String(c.text ?? c.value ?? c.v ?? '') : c instanceof Date ? c.toISOString().slice(0, 10) : String(c ?? '')).trim())).filter((r) => r.some(Boolean));
+  const rows = sheet.map((r) => r.map((c) => (c && typeof c === 'object' && !(c instanceof Date) ? String(c.text ?? c.value ?? c.v ?? '') : c instanceof Date ? c.toISOString().slice(0, 10) : String(c ?? '')).trim())).filter((r) => positions || r.some(Boolean));
   return rows.length ? { head: rows[0], rows: rows.slice(1) } : null;
 }
 

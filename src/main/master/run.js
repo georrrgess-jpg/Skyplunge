@@ -83,7 +83,17 @@ class Master {
   async prepare(hit, about = {}) {
     const { skill } = hit, src = skill.params.find((p) => p.source) || skill.params.find((p) => p.kind === 'file' && !p.of && !p.made) || null;
     let given = { ...hit.values }, all = [{}];
-    for (const p of skill.params) if (p.kind === 'text' && !p.of && p.value && typeof given[p.key] === 'string') given[p.key] = fitted(p.value, given[p.key]);
+    for (const p of skill.params) {
+      if (p.of || !p.value || typeof given[p.key] !== 'string') continue;
+      if (p.kind === 'text') given[p.key] = fitted(p.value, given[p.key]);
+      // “For orders 1041 and 1043” can put the noun in the first slot.
+      // Only strip a label the numeric field actually has. Keep leading zeros.
+      if (p.kind === 'amount' && /^\d+$/.test(p.value)) {
+        const m = /^([\p{L} ]+?)\s+(?:#\s*)?(\d+)$/u.exec(given[p.key].trim());
+        const singular = (s) => s.toLowerCase().replace(/^search /, '').replace(/s$/, '');
+        if (m && singular(m[1]) === singular(p.label || '')) given[p.key] = m[2];
+      }
+    }
     // A whole sentence stood there, “Projector does not turn on”, and now there is only “the coffee machine”: that is no sentence to send.
     const thin = !hit.told && !hit.list && skill.params.find((p) => p.kind === 'text' && !p.of && typeof given[p.key] === 'string' && sentence(p.value) && !/["“]/.test(given[p.key]) && given[p.key].replace(/^(?:the|a|an|my|our)\s+/i, '').split(/\s+/).length < 3);
     if (thin) return { missing: thin, values: { ...given, [thin.key]: undefined } };
@@ -292,7 +302,14 @@ class Master {
     // One wish, one mail: a check that has a doubt afterwards is no reason to send, buy or delete the same thing again.
     const key = JSON.stringify([skill.id || skill.name, it.values]), had = (goal && this.over.get(goal)) || new Set();
     if (had.has(key) && skill.master.stages.some((x) => x.risky)) throw new Error(`“${skill.name}” was done a moment ago with just these values. It is not done twice for one request. Tell the user with done`);
-    const over = () => { if (it.ok && goal) { this.over.set(goal, had.add(key)); this.covered(goal, skill, it); } return batch.notes.push(this.told(run, skill)); };
+    const over = () => {
+      if ((it.ok || it.unchecked) && goal) {
+        this.over.set(goal, had.add(key));
+        if (it.ok) this.covered(goal, skill, it);
+      }
+      if (it.unchecked && this.agent.trail) this.agent.trail.uncheckedSkill = it.unchecked;
+      return batch.notes.push(this.told(run, skill));
+    };
     if (!(await this.room(skill, items))) return void (this.agent.refused = true);
     if (this.whole(skill)) {
       const r = await this.play.besides(it, batch.signal);
@@ -302,6 +319,7 @@ class Master {
       if (r.ok) return void over();
       it.ok = null;
     }
+    run.base = await this.play.base(it);
     for (const line of this.play.lines()) {
       if (batch.signal.aborted || this.agent.halted) throw new Aborted();
       if (await batch.attempt(line)) continue;
@@ -350,7 +368,11 @@ class Master {
     if (items.length === 1) {
       const [it] = items;
       if (it.kept) return `Okay, ${it.why}.`;
-      if (it.ok && !run.saw && !run.looked.size && skill.grade !== 'mastered') return `${name}${it.name ? ` for ${it.name}` : ''}: I did it, but couldn’t check whether it worked.${more}`.slice(0, 260);
+      if (it.unchecked && skill.master.stages.some(s => s.risky && !s.skip)) {
+        return `${name} — I ran the steps, but couldn’t check ${it.unchecked}. I won’t repeat the action automatically.`;
+      }
+      if (it.unchecked) return `${name}${it.name ? ` for ${it.name}` : ''}: I did it, but couldn’t check ${it.unchecked}. I won’t repeat it automatically.`;
+      if (it.ok && !run.saw && !it.verified?.size) return `${name}${it.name ? ` for ${it.name}` : ''}: I did it, but couldn’t check whether it worked.${more}`.slice(0, 260);
       if (it.ok) return `${name}${it.name ? ` for ${it.name}` : ''}: done.${it.file ? ` It’s “${path.basename(it.file)}” in ${path.basename(path.dirname(it.file))}.` : ''}${more}${doubt}`.slice(0, 260);
       return `${name} didn’t work: ${it.why || 'I couldn’t see that it did'}`.replace(/\.?$/, '.');
     }
@@ -388,7 +410,8 @@ class Master {
     const skill = this.store.get(run.id);
     if (!skill) return null;
     if (run.went === 'well') return null; // told() has kept it
-    const fine = !agent.halted && !agent.refused && agent.ended?.op === 'done' && !run.items[0].why.startsWith('it isn’t so');
+    const fine = !agent.halted && !agent.refused && agent.ended?.op === 'done' && !run.items[0].unchecked &&
+      (!run.gaveUp || run.confirmed === true) && !run.items[0].why.startsWith('it isn’t so');
     if (agent.halted || agent.refused) return null; // a stop or a no says nothing about how well he can do it
     if (run.items.length === 1) run.items[0].ok = fine;
     if (!fine && !run.items[0].why) run.items[0].why = 'I couldn’t finish it';
@@ -404,13 +427,15 @@ class Master {
    * @returns what is to be said; throws once, so that it has another go
    */
   async owed(text, signal) {
+    if (this.agent.trail?.uncheckedSkill) return 'I couldn’t verify ' + this.agent.trail.uncheckedSkill + '. I won’t repeat it automatically.';
     if (this.agent.trail?.unseen) return 'I did it, but couldn’t check what was in the boxes when it was sent.';
     const { run } = this.play;
     if (!run?.following || !run.gaveUp || run.items.length > 1 || this.agent.refused || this.agent.halted) return text;
     if (run.held) { run.items[0].why = `${run.held}, so I didn’t send it`; return `I couldn’t finish it: ${run.items[0].why}.`; }
-    const owes = this.play.stages().filter((s) => !s.skip).flatMap((s) => run.items[0].owes?.[s.id] ? [run.items[0].owes[s.id]] : []);
-    for (const { proofs, was } of owes) {
-      const files = proofs.map((p, i) => ({ p, w: was[i] })).filter((x) => x.p.file && x.p.is !== 'nofile'), seen = await shown(files.map((x) => x.p), files.map((x) => x.w), { ms: 1200, signal });
+    for (const [id, { proofs, was }] of Object.entries(run.items[0].owes || {})) {
+      const final = run.base?.find((g) => g.id === id);
+      const files = proofs.map((p, i) => ({ p, w: was[i] })).filter(({ p }) => p.file && (!final || final.proofs.some((goal) => p.file === goal.file || goal.text === p.text)));
+      const seen = await shown(files.map((x) => x.p), files.map((x) => x.w), { ms: 1200, signal });
       if (seen.ok) continue;
       const lost = sayProof(seen.missing[0]);
       if (!run.owed) { run.owed = true; throw Object.assign(new Error(`Not said to the user yet: it is not so that ${lost}, and that is how it looks when it has worked. Something may still be open or in the way. Put it right; if that can't be done, say so`), { pushedBack: true }); }
@@ -421,7 +446,12 @@ class Master {
     const { lost, blind } = await this.play.after(run.items[0], signal);
     if (lost && !run.owed) { run.owed = true; throw Object.assign(new Error(`Not said to the user yet: it is not so that ${lost}, and that is how it looks when it has worked. Something may have been in the way. Put it right; if that can't be done, say so`), { pushedBack: true }); }
     if (lost) { run.items[0].why = `it isn’t so that ${lost}`; return `I couldn’t finish it: ${run.items[0].why}.`; }
-    if (blind) return `I did it, but couldn’t check ${blind}.`;
+    if (blind) {
+      run.items[0].unchecked = blind;
+      run.items[0].why = 'I couldn’t check ' + blind;
+      return 'I couldn’t check ' + blind + '. I won’t repeat it automatically.';
+    }
+    run.confirmed = true;
     return text;
   }
 

@@ -7,13 +7,12 @@ const { sleep, Aborted } = require('../input');
 const { fill } = require('../teach/lines');
 
 const EVERY_MS = 120;
-const at = async (file) => fs.promises.stat(file).catch(() => null);
-
+const at = async (file) => fs.promises.stat(file).catch((e) => e.code === 'ENOENT' ? null : { unknown: true });
 /** What is in a file, in short; '' for one that is too large to read just for this. */
 const sum = async (file, size) => (size > 2e7 ? '' : fs.promises.readFile(file).then((b) => require('crypto').createHash('sha1').update(b).digest('hex'), () => ''));
 
 /** The files of a kind in a folder, for "*.pdf": what a web page calls its download is not known before. */
-const names = async (file) => new Set((await fs.promises.readdir(path.dirname(file)).catch(() => [])).filter((n) => n.toLowerCase().endsWith(path.basename(file).slice(1).toLowerCase())));
+const names = async (file) => fs.promises.readdir(path.dirname(file)).then((list) => new Set(list.filter((n) => n.toLowerCase().endsWith(path.basename(file).slice(1).toLowerCase()))), () => null);
 
 /** The proofs of a stage with the values in them. @returns [{ is, text, file }] */
 function filled(stage, values, places) {
@@ -25,7 +24,7 @@ function filled(stage, values, places) {
 
 /** How the files were before, so that an old one is not taken for a new one. */
 async function before(proofs) {
-  return Promise.all(proofs.map(async (p) => { if (p.is === 'any') return { names: await names(p.file) }; const s = p.file && (await at(p.file)); return s ? { ...(p.is === 'changed' ? { sum: await sum(p.file, s.size) } : {}), time: s.mtimeMs, size: s.size, ino: s.ino } : null; }));
+  return Promise.all(proofs.map(async (p) => { if (p.is === 'any') return { names: await names(p.file) }; const s = p.file && (await at(p.file)); return s?.unknown ? s : s ? { ...(p.is === 'changed' ? { sum: await sum(p.file, s.size) } : {}), time: s.mtimeMs, size: s.size, ino: s.ino } : null; }));
 }
 
 /**
@@ -33,29 +32,56 @@ async function before(proofs) {
  * @returns { ok, sure: a file has shown it, missing: [proof] }
  */
 async function shown(proofs, was, { ms = 4000, signal, uia, input } = {}) {
-  let open = proofs.map((p, i) => ({ p, was: was?.[i] || null })), last = null;
+  const checks = proofs.map((p, i) => ({ p, was: was?.[i] || null }));
+  let missing;
   for (const end = Date.now() + ms; ; await sleep(EVERY_MS)) {
     if (signal?.aborted) throw new Aborted();
-    const still = [];
-    for (const o of open) {
-      const { p } = o, s = p.file && (await at(p.file));
-      let ok;
-      if (p.is === 'any') { const got = [...(await names(p.file))].find((n) => !o.was?.names.has(n)); ok = !!got; if (got) p.found = path.join(path.dirname(p.file), got); }
-      else if (p.is === 'nofile') ok = !s;
-      else if (p.file) {
-        ok = !!s && (s.isDirectory() || s.size > 0) && (!o.was || s.mtimeMs !== o.was.time || s.ino !== o.was.ino || s.size !== o.was.size);
-        // A big file grows for a while: it is there once it has stopped.
-        // Saved again as it was is not what was wanted.
-        if (ok && p.is === 'changed' && o.was?.sum && s.size === o.was.size && (await sum(p.file, s.size)) === o.was.sum) ok = false;
-        if (ok && !s.isDirectory() && o.size !== s.size) { ok = false; o.size = s.size; }
-      } else ok = (input?.foregroundTitle?.() || '').toLowerCase().includes(p.text.toLowerCase()) || !!(await uia?.sees?.(input.foreground(), [p.text])?.catch?.(() => false));
-      if (!ok) still.push(o);
+    missing = [];
+    for (const o of checks) {
+      const { p } = o;
+      let file = p.file, ok = false;
+      if (p.is === 'any') {
+        delete p.found;
+        const list = await names(p.file);
+        const fresh = o.was?.names && list ? [...list].filter((n) => !o.was.names.has(n)) : [];
+        if (fresh.length !== 1) { o.stamp = null; missing.push(p); continue; }
+        file = path.join(path.dirname(p.file), fresh[0]);
+      }
+      if (file) {
+        // Check all files together. Losing the first output while waiting for the
+        // second undoes its proof. A permissions error never proves a deletion.
+        const s = await at(file);
+        if (p.is === 'nofile') ok = !!o.was && !o.was.unknown && s === null;
+        else if (s && !s.unknown && !o.was?.unknown) {
+          ok = (s.isDirectory() ? p.is !== 'any' : s.isFile() && s.size > 0) &&
+            (!o.was || s.mtimeMs !== o.was.time || s.ino !== o.was.ino || s.size !== o.was.size);
+          const stamp = [file, s.ino, s.mtimeMs, s.size].join('\0');
+          if (ok && !s.isDirectory() && stamp !== o.stamp) ok = false;
+          o.stamp = stamp;
+          if (ok && p.is === 'changed' && o.was?.sum && s.size === o.was.size) {
+            const now = await sum(file, s.size);
+            ok = !!now && now !== o.was.sum;
+          }
+          if (ok && p.is === 'any') p.found = file;
+        } else o.stamp = null;
+      } else {
+        const id = input?.foreground?.(), title = input?.foregroundTitle?.() || '';
+        const want = p.text?.trim().toLowerCase();
+        // “Unsent” and “Not sent” do not confirm “Sent”. Check actual
+        // labels, never an arbitrary substring of a button or error.
+        ok = !!want && title.toLowerCase().split(/\s+[-–—|]\s+/).some(part => part.trim() === want);
+        if (!ok && want && p.is === 'word' && id && uia?.find) {
+          const hit = await uia.find(id, [p.text], { exact: true, types: new Set([50020, 50026, 50033, 50035]) }).catch(() => null);
+          ok = !!hit && !hit.away && !hit.many && hit.name?.trim().toLowerCase() === want;
+        }
+        if (!id || id !== input?.foreground?.()) ok = false;
+      }
+      if (!ok) missing.push(p);
     }
-    last = open = still;
-    if (!open.length || Date.now() >= end) break;
+    if (signal?.aborted) throw new Aborted();
+    if (!missing.length || Date.now() >= end) break;
   }
-  const missing = last.map((o) => o.p), files = proofs.filter((p) => p.file);
-  return { ok: !missing.length, sure: files.length > 0 && !missing.some((p) => p.file), missing };
+  return { ok: !missing.length, sure: proofs.some((p) => p.file) && !missing.some((p) => p.file), missing };
 }
 
 /** "There is a new file “beach.png” in Pictures" */

@@ -366,6 +366,12 @@ class Distiller {
     const more = { field: a.field?.name || '', hints: [...(a.hints || []), ...(a.after || [])], copied: a.copied };
     if (!text.trim() && !sent) return end;
     if (a.field?.name && NAMED_BOX.has(a.field.type) && !SHEETS.test(this.screen?.exe || '')) {
+      // A letter can select a full choice in a combo box. Learn the
+      // observed selection so replay can require the whole value.
+      if (a.field.type === T.drop) {
+        const choice = this.chosen(a.field, i);
+        if (choice && plainly(choice).startsWith(plainly(text))) text = choice;
+      }
       // The way to the next box by Tab isn't needed when that one has a name.
       if (combo(next) === 'tab') end++;
       this.put(`set ${boxName(a.field.name)}: ${escape(text)}${sent ? '\\n' : ''}`, { ...more, text });

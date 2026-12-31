@@ -87,16 +87,61 @@ async function wordsIn(file) {
   return null;
 }
 
-/** Whether a value stands in a text, however a sheet or a page writes it. */
+// A field is the whole answer. A word in a document may be surrounded by
+// other words, but a different amount, sign or recipient is not a match.
+const normal = (s) => String(s ?? '').normalize('NFC').trim().replace(/\s+/g, ' ');
+const decimal = /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/;
+function equal(value, text, cell = false) {
+  const v = normal(value), t = normal(text);
+  if (v === t) return true;
+  if (cell && decimal.test(v) && decimal.test(t)) {
+    const trim = (s) => s.includes('.') ? s.replace(/0+$/, '').replace(/\.$/, '') : s;
+    return trim(v) === trim(t);
+  }
+  if (!/^\d{1,4}[./-]\d{1,2}[./-]\d{1,4}$/.test(v) || !/^\d{1,4}[./-]\d{1,2}[./-]\d{1,4}$/.test(t)) return false;
+  const a = dates(v)[0], b = dates(t)[0];
+  return !!a && !!b && a.date.getTime() === b.date.getTime();
+}
 function stands(value, text) {
-  // Of a long text only the beginning is known of a box.
-  if (text.length > 190 && value.length > text.length) value = value.slice(0, 150);
-  const v = plain(value), t = plain(text);
-  if (!v || t.includes(v)) return true;
-  const [d] = dates(String(value));
-  if (d && d.text.length === String(value).trim().length) return dates(text).some((x) => x.date.getTime() === d.date.getTime()) || text.includes(d.date.toISOString().slice(0, 10)) || text.includes(new Date(d.date.getTime() - d.date.getTimezoneOffset() * 60000).toISOString().slice(0, 10));
-  const n = numbers(value);
-  return n.length === 1 && n[0].length === String(value).trim().length && numbers(text).map(digits).includes(digits(n[0]));
+  const v = normal(value).toLowerCase(), t = normal(text).toLowerCase();
+  if (!v) return false;
+  if (decimal.test(v)) return (t.match(/[-+]?\d+(?:[.,:]\d+)*/g) || []).some((x) => equal(v, x, true));
+  const word = /[\p{L}\p{N}_]/u;
+  for (let i = t.indexOf(v); i !== -1; i = t.indexOf(v, i + 1)) {
+    if (!(word.test(v[0]) && word.test(t[i - 1] || '')) && !(word.test(v.at(-1)) && word.test(t[i + v.length] || ''))) return true;
+  }
+  return /^\d{1,4}[./-]\d{1,2}[./-]\d{1,4}$/.test(v) && (t.match(/\b\d{1,4}[./-]\d{1,2}[./-]\d{1,4}\b/g) || []).some((s) => equal(v, s));
+}
+
+// Only use a cell address when the lesson explicitly selects it. A different
+// row can contain exactly the same figures, especially on an invoice.
+function cells(lines, values, free) {
+  const expected = new Map();
+  for (let i = 0; i < lines.length - 1; i++) {
+    const hit = /^cell ([A-Z]{1,3})([1-9]\d*)$/i.exec(lines[i]);
+    if (!hit || !/^(?:type|write|paste) /.test(lines[i + 1])) continue;
+    const col = [...hit[1].toUpperCase()].reduce((n, c) => 26 * n + c.charCodeAt(0) - 64, 0) - 1;
+    const row = (free && col === 0 ? free : Number(hit[2])) - 1;
+    const line = lines[i + 1].replace(/^\w+ /, '').replace(/\\(n|t|\\)/g, (_, c) => c === 'n' ? '\n' : c === 't' ? '\t' : c)
+      .replace(/\{([a-z][a-z0-9_]*)\}/g, (s, k) => values[k] ?? s);
+    line.replace(/\r?\n$/, '').split(/\r?\n/).forEach((s, r) => s.split('\t').forEach((v, c) => {
+      if (v.trim()) expected.set((row + r) + ':' + (col + c), { row: row + r, col: col + c, value: v });
+    }));
+  }
+  return [...expected.values()];
+}
+
+async function checkCells(file, expected) {
+  const t = await rows.table(file, { positions: true }).catch(() => null);
+  if (!t) return null;
+  const data = [t.head, ...t.rows];
+  for (const { row, col, value } of expected) {
+    if (equal(value, data[row]?.[col], true)) continue;
+    let name = '';
+    for (let n = col + 1; n; n = Math.floor((n - 1) / 26)) name = String.fromCharCode(65 + (n - 1) % 26) + name;
+    return 'the saved value in ' + name + (row + 1) + ' is missing or different';
+  }
+  return '';
 }
 
 /** The values that a stage writes into a page or a sheet, in the order of its lines. @returns [{ key, value }] */
@@ -121,9 +166,10 @@ function inBoxes(wants, items) {
     if (!it || (!holds.trim() && !shows)) { out.blind.push(box); continue; }
     // What belongs into another box and stands behind it was typed into the wrong one.
     const stray = wants.some((o) => o.box !== box && plain(o.value).length > 4 && plain(holds).includes(plain(o.value)) && !plain(value).includes(plain(o.value)));
-    if (!stands(value, holds) || stray) out.wrong.push({ box, value, holds }); else out.seen.push(box);
+    if (holds.length >= 200 && value.length > holds.length && value.startsWith(holds)) { out.blind.push(box); continue; }
+    if (!equal(value, holds) || stray) out.wrong.push({ box, value, holds }); else out.seen.push(box);
   }
   return out;
 }
 
-module.exports = { pieces, loose, places, changes, written, inFile, inBoxes, stands };
+module.exports = { cells, checkCells, pieces, loose, places, changes, written, inFile, inBoxes, stands };

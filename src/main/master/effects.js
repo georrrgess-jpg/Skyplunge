@@ -72,7 +72,12 @@ function difference(was, now) {
       continue;
     }
     // A copy keeps its time in File Explorer, though not everywhere; one of the same name and size is a copy as well.
-    const twin = about.size > 0 && [...was].find(([f, o]) => now.has(f) && !o.dir && o.size === about.size && (path.basename(f) === path.basename(file) || (alike(o, about) && path.extname(f) === path.extname(file))));
+    // Files created together often have identical sizes and timestamps.
+    // Prefer the actual name. Never teach a random source on a tie.
+    const candidates = about.size ? [...was].filter(([f, o]) => now.has(f) && !o.dir && o.size === about.size && path.extname(f) === path.extname(file)) : [];
+    const named = candidates.filter(([f]) => path.basename(f) === path.basename(file));
+    const same = (named.length ? named : candidates).filter(([, o]) => alike(o, about));
+    const twin = named.length === 1 ? named[0] : same.length === 1 ? same[0] : null;
     out.push(twin ? { what: 'copied', file: twin[0], to: file } : { what: 'made', to: file });
   }
   for (const [file] of lost) if (!inside(file, [...lost.keys()].filter((f) => f !== file))) out.push({ what: 'gone', file });

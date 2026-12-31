@@ -193,6 +193,9 @@ class Recorder extends EventEmitter {
     if (e.own) return void (this.typing = false);
     if (e.kind === 'button') {
       if (e.down) {
+        // Capture a keyboard-selected option before the click moves focus
+        // or submits the form. The letter typed may only be its initial.
+        if (this.typing) e.selection = inTime(this.uia.focused({ value: true }), 200);
         this.typing = false;
         this.look();
         const known = this.hover && Math.abs(this.hover.x - e.x) + Math.abs(this.hover.y - e.y) <= NEAR ? this.hover.look : null;
@@ -219,6 +222,7 @@ class Recorder extends EventEmitter {
 
   async happened(e) {
     if (e.kind === 'held') return void (this.run && (this.run.edited = true));
+    if (e.selection && this.run?.field?.type === 50003) this.reads(await e.selection, true);
     if (e.kind === 'button') return e.down ? this.pressed(e) : this.released(e);
     if (e.waiting) return;
     const combo = [...e.mods, e.name], keys = combo.join('+');
