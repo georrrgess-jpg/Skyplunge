@@ -24,6 +24,7 @@ const READERS = {
   'a verdict': (s) => verdict.read(s, { about }), 'the sentences of a text': toPlain,
   'a change in code': (s) => require('../src/main/code/patch').parse(s), 'a message for a commit': (s) => require('../src/main/code/talk').cleaned(s),
   'what is pasted': (s) => markup.toRich(s), 'what is put into a document': (s) => markup.toBlocks(s), 'what goes into cells': (s) => markup.toCells(s), 'a step': (s) => parseLine(s),
+  'what is hidden before it goes anywhere': (s) => { const p = require('../src/main/aides/private'); p.bare(s); p.look(s); },
 };
 const SIGNS = { backticks: '`', stars: '*', hashes: '#', spaces: ' ', tabs: '\t', 'empty lines': '\n', '[': '[', ']': ']', '(': '(', ')': ')', '{': '{', '}': '}', '<': '<', '"': '"', "'": "'", '“': '“', '~': '~', '-': '-', '_': '_', '|': '|', '\\': '\\' };
 const AROUND = [['x', '\nb'], ['a\n', '\nb'], ['# ', 'x'], ['points: ', '']];
