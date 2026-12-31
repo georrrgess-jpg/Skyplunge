@@ -4,7 +4,7 @@
 require('./own-home');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { NOW, sheet, text, invoice, plan, world, record, ROWS } = require('./carry-over/pieces');
+const { NOW, HEADS, sheet, text, invoice, plan, world, record, ROWS } = require('./carry-over/pieces');
 const { Batch } = require('../src/main/carry-over/batch');
 const { LIMITS, Trouble } = require('../src/main/carry-over/types');
 
@@ -174,4 +174,85 @@ test('what was taken back is not in any more, each time for its own papers', asy
   assert.deepEqual([b.lapse(), b.lapse(), b.view().in, b.view().out, b.view().done], [1, 0, 3, 1, 4]);
   one.undone = 1;
   assert.deepEqual([b.lapse(), b.view().in, b.view().out, b.view().undo], [3, 0, 4, false]);
+});
+
+// --- between a stop and going on ------------------------------------------------------------------
+const quiet = async (work) => { const was = console.error; console.error = () => {}; try { return await work(); } finally { console.error = was; } };
+/** All of them are read and settled, the first block could not be written, and Bob was closed. @returns what is stored */
+async function settled(w) {
+  const s = store(), own = w.to.write;
+  w.to.write = async () => { throw new Error('gone'); };
+  await quiet(() => batch(w, { store: s }).run());
+  w.to.write = own;
+  assert.ok(s.data.items.every((i) => i.state === 'ready' && i.rows.length === 1), 'their values are kept');
+  return structuredClone(s.data);
+}
+const goOn = (w, data, more = {}) => Batch.back(data, { from: w.from, to: w.to, store: store(), now: () => NOW + 1000, note: () => {}, ...more });
+/** The sheet with other columns: `heads` in their order now, and what each row holds by the name of its heading. */
+function columns(w, heads) {
+  const rows = w.rows.map((r) => heads.map((h) => r[HEADS.indexOf(h)] ?? '')), open = () => sheet({ heads, rows, formats: heads.map((h) => (h === 'Date' ? 'dd.mm.yyyy' : '')), stamp: `n${rows.length}` });
+  w.to.open = async () => open();
+  w.to.write = async (t, list) => ({ rows: list.map((r) => { rows.push(t.fields.map((f) => { const c = r.cells.find((x) => x.key === f.key); return !c ? '' : c.typed.t === 'd' ? { date: c.typed.v } : c.typed.t === 'n' ? Number(c.typed.v) : c.typed.v; })); return { id: r.id, at: rows.length + 1, ok: true, wrong: [] }; }), by: 'cells' });
+  w.to.has = async () => new Set();
+  return rows;
+}
+test('a column put in, moved or taken out while he was closed: each value still goes under its own heading', async () => {
+  for (const heads of [['Date', 'Supplier', 'Invoice no.', 'Discount', 'Net', 'VAT', 'Total', 'Category'], ['Invoice no.', 'Total', 'VAT', 'Net', 'Category', 'Supplier', 'Date'], ['Date', 'Supplier', 'Invoice no.', 'Total', 'Category']]) {
+    const w = world(papers(3)), data = await settled(w), rows = columns(w, heads), b = goOn(w, data);
+    assert.equal((await b.run()).in, 3, heads.join());
+    const want = { Date: '2026-03-14', Supplier: 'Harbour Print GmbH', 'Invoice no.': 2003, Net: 300, VAT: 57, Total: 357, Category: 'Print', Discount: '' };
+    assert.deepEqual(rows.at(-1).map((c) => c?.date || c), heads.map((h) => want[h]), heads.join());
+  }
+});
+test('and so do the corrections, when it happens while he is at it', async () => {
+  const w = world({ 'a.pdf': slash(81) }), b = batch(w);
+  await b.run();
+  const c = b.card('f1').rows[0].cells;
+  b.take('f1', { act: 'set', key: c.find((x) => x.label === 'Category').key, text: 'Office' });
+  b.take('f1', { act: 'order', order: 'dmy' });
+  const rows = columns(w, ['Note', ...HEADS]);
+  assert.equal((await b.run()).in, 1);
+  assert.deepEqual(rows.at(-1).map((x) => x?.date || x), ['', '2026-04-03', 'Blue Lamp', 81, '', '', 81, 'Office']);
+});
+test('what they typed in by hand meanwhile is not put in a second time', async () => {
+  const w = world(papers(3)), data = await settled(w), log = w.log.length;
+  w.rows.push([{ date: '2026-03-14' }, 'Harbour Print', 2001, 100, 19, 119, 'Paper'], [{ date: '2026-03-15' }, 'Harbour Print GmbH', 2002, 200, 38, 238, '']);
+  const b = goOn(w, data), got = await b.run();
+  assert.deepEqual([got.there, got.wait, got.in, states(b).join()], [1, 1, 1, 'there,look,in']);
+  assert.match(b.view().waiting[0].items[0].why, /^Row 7 looks like the same entry/);
+  assert.equal(w.log.slice(log).filter((l) => l.startsWith('read')).length, 0, 'and no paper is read again for it');
+  assert.ok(await b.look('f2') && b.card('f2').rows[0].twin, 'the card can be looked at all the same');
+});
+test('a sheet that never comes to rest: he gives up and says so, and a stop ends the waiting', async () => {
+  const w = world(papers(2));
+  let n = 0;
+  w.to.write = async () => { n++; throw new Trouble('It has changed.', 'changed'); };
+  const got = await batch(w).run();
+  assert.deepEqual([got.code, got.left, n <= 5], ['changed', 2, true]);
+  assert.match(got.why, /Expenses.*keeps changing.*stopped/);
+  const ctl = new AbortController(), begun = Date.now();
+  setTimeout(() => ctl.abort(), 60);
+  n = 0;
+  const stop = await batch(w).run({}, ctl.signal);
+  assert.deepEqual([stop.stopped, stop.left, stop.code], [true, 2, '']);
+  assert.ok(n <= 2 && Date.now() - begun < 1000);
+});
+
+test('one sum that does not add up is one reason, and one answer is enough for all of a kind', async () => {
+  const w = world({ 'a.pdf': invoice(3001, { total: '326,10' }), 'b.pdf': invoice(3002, { total: '999,00' }), 'c.pdf': invoice(3003, { total: '500,00', who: 'Copper Kettle Ltd', date: '03/04/2026' }) }), b = batch(w);
+  await b.run();
+  const [sum] = b.view().waiting.filter((g) => g.kind === 'sum');
+  assert.equal(sum.items.length, 2);
+  assert.equal(sum.items[0].why, 'Net and tax make 226.10, and the total says 326.10.');
+  assert.equal(b.accept({ why: sum.why }), 2);
+  assert.equal(b.count('look'), 1);
+  b.take('f3', { act: 'order', order: 'dmy' });
+  assert.equal(b.view().waiting[0].kind, 'sum', 'the next reason comes up once the first is settled');
+  assert.equal(b.accept({ why: b.view().waiting[0].why }), 1);
+  assert.equal((await b.run()).in, 3);
+});
+test('"they are all day first" is for every sender that waits for it', async () => {
+  const w = world({ 'a.pdf': slash(81), 'b.pdf': slash(84, '03/04/2026', 'Copper Kettle Ltd'), 'c.pdf': new Trouble('x', 'no') }), b = batch(w);
+  await b.run();
+  assert.deepEqual([b.settle({ act: 'order', order: 'dmy' }), b.count('ready'), b.settle({ act: 'order', order: 'mdy' })], [2, 2, 0]);
 });

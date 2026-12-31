@@ -9,24 +9,29 @@
 //   view() -> what the page shows; card(id) -> the Card of one that waits (it may have to be read again: await open(id) first)
 //   take(id, change) -> { changed, said, also }  a correction, which counts for all that wait for the same reason from the same sender
 //   accept({ id, why }) -> how many              "Put in 3": what they show is right. leave(id), retry(id)
+//   settle(change) -> how many                   "they are all day first", for every sender that waits for it
 //   States: 'waiting' 'read' 'ready' 'writing' 'in' 'there' 'look' 'failed' 'left' 'out' (taken back)
 const { randomUUID } = require('node:crypto');
 const { LIMITS } = require('./types');
 const Values = require('./values');
 const Plan = require('./plan');
+const { check } = require('./check');
 const { infoOf, usual } = require('./match');
 const { fold, core, vendorKey, leading } = require('./labels');
 const { TWO } = require('./dates');
 
 const AT_ONCE = 2, SHOWN = 5;
+const TRIES = 4, REST_MS = 300; // so often he begins a block anew when the sheet has changed under his hands, each time after a longer rest
+const rest = (ms, signal) => new Promise((go) => { const t = setTimeout(done, ms); signal?.addEventListener('abort', done, { once: true }); function done() { clearTimeout(t); signal?.removeEventListener('abort', done); go(); } });
+const ONE = new Set(['order', 'sum', 'scan']); // of which a paper has one, however many boxes show it
 const OPEN = new Set(['waiting', 'read', 'ready', 'writing']);
 const MUST = new Set(['total', 'date', 'vendor', 'title', 'person', 'mail']); // without these a row says nothing
 const senderOf = (plan) => vendorKey(plan?.rows[0]?.cells.find((c) => infoOf(c.label).role === 'vendor')?.value || Plan.inner(plan)?.rows.values().next().value?.values.find((v) => v.role === 'vendor')?.value || '');
 const TEXT = { order: 'dates that can be read in two ways', habit: 'values taken over from earlier rows', twin: 'entries that are there already with other values', empty: 'papers without a value that is needed', arrive: 'rows that did not arrive as they should', nothing: 'papers in which I found nothing that fits', sum: 'papers whose sums don’t add up', scan: 'values read off a picture', label: 'values whose label I don’t know', other: 'values to look at' };
 
 class Batch {
-  constructor({ id = randomUUID(), files = [], items = null, plan = null, way = null, from, to, ref, ask = null, known = null, store = null, note = () => {}, now = Date.now, name = '', want = 'one', only = [], at = now(), confirmed = null, more = 0 }) {
-    Object.assign(this, { id, from, to, ref, way, ask, known, store, note, now, name, want, only, at, more, running: false, why: '', code: '', bad: 0 });
+  constructor({ id = randomUUID(), files = [], items = null, plan = null, way = null, from, to, ref, ask = null, known = null, store = null, note = () => {}, now = Date.now, name = '', want = 'one', only = [], at = now(), confirmed = null, more = 0, heads = null }) {
+    Object.assign(this, { id, from, to, ref, way, ask, known, store, note, now, name, want, only, at, more, heads, running: false, why: '', code: '', bad: 0 });
     this.items = items || files.slice(0, LIMITS.files).map((r, i) => ({ id: `f${i + 1}`, ref: r, name: r.name, state: 'waiting', why: '', reasons: [], changes: [], rows: [], at: '' }));
     this.plans = new Map();
     this.entries = [];
@@ -42,9 +47,9 @@ class Batch {
   }
 
   save() {
-    const { id, ref, way, name, want, only, at, confirmed, more } = this;
+    const { id, ref, way, name, want, only, at, confirmed, more, heads } = this;
     if (!this.left()) return void this.store?.clear?.();
-    this.store?.put?.({ id, ref, way, name, want, only, at, confirmed, more, items: this.items.map((i) => ({ ...i, rows: ['ready', 'writing'].includes(i.state) ? i.rows : [] })) });
+    this.store?.put?.({ id, ref, way, name, want, only, at, confirmed, more, heads, items: this.items.map((i) => ({ ...i, rows: ['ready', 'writing'].includes(i.state) ? i.rows : [] })) });
   }
   /** What is not finished yet, one way or the other. */
   left() { return this.items.some((i) => OPEN.has(i.state) || i.state === 'look' || i.state === 'failed'); }
@@ -97,7 +102,11 @@ class Batch {
 
   /** Whether it goes in by itself, is there already, or waits for a look, and for what. */
   judge(item, plan) {
-    const reasons = [], sender = senderOf(plan), add = (kind, key, text) => reasons.push({ kind, key, text, group: `${kind}|${key}|${['order', 'habit', 'label', 'other'].includes(kind) ? sender : ''}` });
+    // Three boxes of one sum that does not add up are one reason, and so are all that was read off one picture.
+    const reasons = [], sender = senderOf(plan), add = (kind, key, text) => {
+      const of = ONE.has(kind) ? '' : key, group = `${kind}|${of}|${['order', 'habit', 'label', 'other'].includes(kind) ? sender : ''}`;
+      if (!item.agreed?.includes(group) && !reasons.some((x) => x.group === group)) reasons.push({ kind, key: of, text, group });
+    };
     let there = 0;
     const rows = Plan.bare(plan) ? [] : plan.rows;
     if (!rows.length) add('nothing', '', 'I found nothing in it that fits.');
@@ -111,7 +120,7 @@ class Batch {
           if (item.accepted) continue;
           if (c.by === 'habit' && this.confirmed.words[known]?.toLowerCase() === c.value.toLowerCase()) continue; // it was on the card that they said yes to
           const kind = c.why === TWO ? 'order' : c.by === 'habit' ? 'habit' : /sums|tax doesn/.test(c.why) ? 'sum' : /off a picture|on the scan/.test(c.why) ? 'scan' : c.by === 'model' || /label|kind fits/.test(c.why) ? 'label' : 'other';
-          add(kind, c.key, `${c.label}: ${c.why}`);
+          add(kind, c.key, (kind === 'sum' && r.notes.find((n) => n.kind === 'sum')?.text) || `${c.label}: ${c.why}`);
         } else if (c.state === 'empty' && !c.value && c.by !== 'you' && !item.accepted && field && usual(field, this.target) && (field.need || (MUST.has(role) && this.confirmed.filled.includes(c.key)))) add('empty', c.key, `I found nothing for “${c.label}”.`);
         // A bare "Amount" is the total on one paper and something else on the next.
         else if (c.state === 'sure' && c.by === 'pc' && c.from && !item.accepted) {
@@ -125,7 +134,8 @@ class Batch {
     item.why = reasons[0]?.text || '';
     if (reasons.length) item.state = 'look', item.rows = [];
     else {
-      item.rows = Plan.rowsToWrite(plan).map((r) => ({ ...r, id: `${item.id}/${r.id}` }));
+      const taken = (r) => plan.rows.find((x) => x.id === r.id).cells.filter((c) => c.by === 'habit' && c.value).map((c) => c.key);
+      item.rows = Plan.rowsToWrite(plan).map((r) => ({ ...r, id: `${item.id}/${r.id}`, habit: taken(r) }));
       item.state = item.rows.length ? 'ready' : there ? 'there' : 'look';
       if (item.state === 'look') item.reasons = [{ kind: 'nothing', key: '', text: 'I found nothing in it that fits.', group: 'nothing||' }], item.why = item.reasons[0].text;
       item.at = there ? rows.find((r) => r.twin)?.twin.at ?? '' : '';
@@ -143,7 +153,33 @@ class Batch {
     return all || out.length >= LIMITS.block ? out : [];
   }
 
-  async open(signal) { return (this.target = await this.to.open(this.ref, { signal, like: null })); }
+  async open(signal) {
+    const target = await this.to.open(this.ref, { signal, like: null }), map = this.heads && Plan.moves(this.heads, target.fields);
+    this.target = target;
+    this.heads = target.fields.map(({ key, label, type }) => ({ key, label, type }));
+    if (map) this.shift(map);
+    return target;
+  }
+  /** Columns were put in, moved or taken out since the last look, perhaps while Bob was closed: whatever is known of one goes along with its heading. */
+  shift(map) {
+    const { labels, filled, words, seen, ...more } = this.confirmed;
+    this.confirmed = { ...more, seen, labels: Plan.keyed(labels, map), filled: filled.map((k) => map.get(k)).filter(Boolean), words: Object.fromEntries(Object.entries(words).map(([k, v]) => { const i = k.lastIndexOf('|'), to = map.get(k.slice(i + 1)); return [to && `${k.slice(0, i)}|${to}`, v]; }).filter(([k]) => k)) };
+    this.way = Plan.wayOn(this.way, map);
+    for (const i of this.items) {
+      i.changes = i.changes.map((c) => Plan.carriedOn(c, map)).filter(Boolean);
+      const plan = this.plans.get(i.id);
+      if (plan) {
+        this.plans.set(i.id, Plan.again(plan, this.target));
+        if (i.state === 'look' || i.state === 'ready') this.judge(i, this.plans.get(i.id));
+        continue;
+      }
+      if (!i.rows.length) continue;
+      const rows = i.rows.map((r) => ({ ...r, habit: (r.habit || []).map((k) => map.get(k)).filter(Boolean), cells: r.cells.map((c) => ({ ...c, key: map.get(c.key) })) }));
+      // A value whose column is gone, or is of another kind now, has to be thought about anew: the paper is read once more.
+      if (rows.every((r) => r.cells.every((c) => c.key))) i.rows = rows;
+      else if (OPEN.has(i.state)) Object.assign(i, { state: 'waiting', rows: [] });
+    }
+  }
 
   /** After a crash: what is there is in, and the rest is written now. */
   async mend(signal) {
@@ -158,48 +194,61 @@ class Batch {
     signal?.throwIfAborted?.();
   }
 
-  /** @returns false when it must not go on */
-  async write(items, signal) {
-    // An earlier one of this batch, or somebody else, may have put the same entry in meanwhile.
-    for (const i of items) {
-      const plan = this.plans.get(i.id);
-      if (!plan) continue;
+  /** Whether it is in the sheet by now: typed in by hand, or by another one of this batch. */
+  meanwhile(i) {
+    const plan = this.plans.get(i.id);
+    if (plan) {
       const now = Plan.again(plan, this.target);
       this.plans.set(i.id, now);
-      this.judge(i, now);
+      return this.judge(i, now);
     }
-    const twins = new Map(), go = items.filter((i) => i.state === 'ready').filter((i) => {
-      const k = JSON.stringify(i.rows.map((r) => r.cells.map((c) => [c.key, c.value])));
-      if (i.accepted || !twins.has(k)) return twins.set(k, i), true;
-      Object.assign(i, { state: 'there', why: `It is the same as ${twins.get(k).name}.` }); // the same paper twice in one folder
-      return false;
-    });
-    if (!go.length) return true;
-    go.forEach((i) => (i.state = 'writing'));
-    this.save();
-    this.note();
-    let result;
-    const back = () => go.forEach((i) => i.state === 'writing' && (i.state = 'ready'));
-    try {
-      // What has been begun is finished: a stop counts for the next block.
-      for (let round = 0; !result; round++) {
-        try {
-          result = await this.to.write(this.target, go.flatMap((i) => i.rows), {});
-        } catch (e) {
-          if (e.code !== 'changed' || round > 2) throw e;
-          await this.open();
-          back();
-          this.save();
-          return this.write(go, signal);
-        }
-      }
-    } catch (e) {
-      // It may have come through all the same.
-      const there = await Promise.resolve(this.to.has(this.target, go.flatMap((i) => i.rows))).catch(() => new Set());
-      for (const i of go) i.state = i.rows.every((r) => there.has(r.id)) ? 'in' : 'ready';
+    // Settled before a restart: its values are at hand, its paper is not.
+    if (i.accepted || i.changes.some((c) => c.act === 'twin')) return;
+    const field = (key) => this.target.fields.find((f) => f.key === key), twins = i.rows.filter((r) => r.how !== 'update').map((r) => check({ cells: r.cells.map((c) => ({ key: c.key, label: field(c.key)?.label || '', type: field(c.key)?.type || 'text', value: c.value, state: 'sure', by: r.habit?.includes(c.key) ? 'habit' : 'pc' })) }, [], this.target, { now: this.now() }).twin).filter(Boolean);
+    if (!twins.length) return;
+    if (twins.length === i.rows.length && twins.every((t) => t.same)) return void Object.assign(i, { state: 'there', at: twins[0].at, rows: [] });
+    const why = `Row ${twins[0].at} looks like the same entry, with other values.`;
+    Object.assign(i, { state: 'look', why, rows: [], reasons: [{ kind: 'twin', key: '', text: why, group: 'twin||' }] });
+  }
+
+  /** @returns false when it must not go on */
+  async write(items, signal) {
+    let go, result;
+    for (let round = 1; !result; round++) {
+      // An earlier one of this batch, or somebody else, may have put the same entry in meanwhile.
+      for (const i of items) if (i.state === 'ready') this.meanwhile(i);
+      const twins = new Map();
+      go = items.filter((i) => i.state === 'ready').filter((i) => {
+        const k = JSON.stringify(i.rows.map((r) => r.cells.map((c) => [c.key, c.value])));
+        if (i.accepted || !twins.has(k)) return twins.set(k, i), true;
+        Object.assign(i, { state: 'there', why: `It is the same as ${twins.get(k).name}.` }); // the same paper twice in one folder
+        return false;
+      });
+      if (!go.length) { this.save(); return true; }
+      go.forEach((i) => (i.state = 'writing'));
       this.save();
-      if (e.short) { this.why = e.message; this.code = e.code; return false; }
-      throw e;
+      this.note();
+      try {
+        // What has been begun is finished: a stop counts for the next block.
+        result = await this.to.write(this.target, go.flatMap((i) => i.rows), {});
+      } catch (e) {
+        if (e.code === 'changed') {
+          // Nothing of this block is in. Somebody is at work there: he lets them, looks again, and gives up when it does not come to rest.
+          go.forEach((i) => (i.state = 'ready'));
+          this.save();
+          if (round < TRIES) await rest(REST_MS * round, signal);
+          if (signal?.aborted) return false;
+          if (round >= TRIES) { this.why = `${this.ref.name ? `“${this.ref.name}”` : 'The sheet'} keeps changing while I write, so I stopped.`; this.code = 'changed'; return false; }
+          await this.open(signal);
+          continue;
+        }
+        // It may have come through all the same.
+        const there = await Promise.resolve(this.to.has(this.target, go.flatMap((i) => i.rows))).catch(() => new Set());
+        for (const i of go) i.state = i.rows.every((r) => there.has(r.id)) ? 'in' : 'ready';
+        this.save();
+        if (e.short) { this.why = e.message; this.code = e.code; return false; }
+        throw e;
+      }
     }
     let good = true;
     // All that are wrong go in one step, from the last to the first: after each single one the others would stand elsewhere.
@@ -232,7 +281,6 @@ class Batch {
     try {
       await this.open(signal);
       await this.mend(signal);
-      // What was settled before a restart had its values in memory only.
       let writing = Promise.resolve();
       const flush = (all) => (writing = writing.then(async () => {
         for (;;) {
@@ -292,7 +340,7 @@ class Batch {
   take(id, change) {
     const item = this.get(id), plan = this.plans.get(id);
     if (!item || !plan || !['look', 'ready'].includes(item.state)) return { changed: false, said: '', also: 0 };
-    const key = change.key, was = plan.rows.find((r) => (change.id ? r.id === change.id : r.cells.some((c) => c.key === key)))?.cells.find((c) => c.key === key), groups = new Set(item.reasons.filter((r) => !key || r.key === key || r.kind === 'order').map((r) => r.group));
+    const key = change.key, was = plan.rows.find((r) => (change.id ? r.id === change.id : r.cells.some((c) => c.key === key)))?.cells.find((c) => c.key === key), groups = new Set(item.reasons.filter((r) => !key || !r.key || r.key === key).map((r) => r.group));
     const got = Plan.change(plan, change);
     if (!got.changed) return { ...got, also: 0 };
     this.keep(item, got.plan, change);
@@ -328,21 +376,39 @@ class Batch {
     this.judge(item, plan);
   }
 
-  /** They have looked at them, and what the cards show is right. One with an open choice still waits. */
+  /**
+   * They have looked at them, and what the cards show is right. One with an open choice still waits, and one that waits for
+   * something else as well goes to the others of that kind.
+   * @returns how many are ready now by it
+   */
   accept({ id = '', why = '' } = {}) {
     let n = 0;
     for (const item of this.items) {
-      if (item.state !== 'look' || !(id ? item.id === id : item.reasons.some((r) => !why || r.group === why || r.kind === why))) continue;
+      const mine = item.state === 'look' && (id ? item.id === id : true) ? item.reasons.filter((r) => id || !why || r.group === why || r.kind === why) : [];
+      if (!mine.length) continue;
       const plan = this.plans.get(item.id);
-      if (!plan || Plan.bare(plan) || plan.rows.some((r) => r.on && r.cells.some((c) => c.options.length)) || item.reasons.some((r) => ['nothing', 'twin'].includes(r.kind))) continue;
-      if (why && !id && item.reasons.some((r) => r.group !== why && r.kind !== why)) continue; // it waits for something else as well
-      for (const r of plan.rows) for (const c of r.cells) if (c.by === 'habit') this.confirmed.words[`${item.sender}|${c.key}`] = c.value;
-      item.accepted = true;
+      if (!plan || Plan.bare(plan) || plan.rows.some((r) => r.on && r.cells.some((c) => c.options.length)) || mine.some((r) => ['nothing', 'twin', 'arrive'].includes(r.kind))) continue;
+      if (id || !why || mine.some((r) => r.kind === 'habit')) for (const r of plan.rows) for (const c of r.cells) if (c.by === 'habit') this.confirmed.words[`${item.sender}|${c.key}`] = c.value;
+      if (id || !why) item.accepted = true;
+      else item.agreed = [...(item.agreed || []), ...mine.map((r) => r.group)];
       this.judge(item, plan);
       if (item.state === 'ready') n++;
     }
     this.save();
     this.note();
+    return n;
+  }
+  /** "They are all day first": for every sender that waits for it. @returns how many it settled */
+  settle(change) {
+    let n = 0;
+    for (const item of this.items) {
+      const plan = item.state === 'look' && item.reasons.some((r) => r.kind === 'order') && this.plans.get(item.id), got = plan && Plan.change(plan, change);
+      if (!got?.changed) continue;
+      this.confirmed.order[item.sender] = change.order;
+      this.keep(item, got.plan, change);
+      n++;
+    }
+    if (n) this.save(), this.note();
     return n;
   }
   /** Each time it goes on is an entry of its own in the history. Which papers it has put in is known while Bob runs. */
@@ -362,7 +428,7 @@ class Batch {
   put(id, state) {
     const item = this.get(id);
     if (!item || !['look', 'failed', 'ready'].includes(item.state)) return false;
-    Object.assign(item, { state, why: '', reasons: [], rows: [], accepted: false });
+    Object.assign(item, { state, why: '', reasons: [], rows: [], accepted: false, agreed: [] });
     this.plans.delete(id);
     this.save();
     this.note();

@@ -9,6 +9,7 @@
 //   counts(plan) -> { rows, cells, sure, doubt, empty, yours, twins }      of the rows that are on
 //   rowsToWrite(plan) -> [{ id, how, at, cells: [{ key, typed, put, value }] }]
 //   again(plan, target) -> Plan                                  the same source against a target that has changed; what they had set by hand stays set
+//   moves(fields, fields) -> null | Map                          which column is where now; carriedOn, keyed, wayOn: what was said about them goes along
 //   written(plan, result) -> Plan                                after writing: where the rows went and what did not arrive
 //   moved(result, taken) -> result              the row numbers after some were taken out again
 //   inner(plan) -> { source, found, target, way, changes }       what stays private; put(plan, id, cells, asked) for ask.js
@@ -206,15 +207,36 @@ function put(plan, id, cells, asked) {
   return build(p);
 }
 
+/**
+ * Keys of a sheet are places. When a column was put in or taken out meanwhile, the same place is another column.
+ * @returns null when every heading is where it was, else a Map(old key -> its key now, or '' when it is gone)
+ */
+function moves(was, now) {
+  if (was.every((f) => now.some((n) => n.key === f.key && n.label === f.label))) return null;
+  const nth = (list, f) => list.filter((x) => x.label === f.label).indexOf(f);
+  // Without a heading nobody can say which one it was.
+  return new Map(was.map((f) => [f.key, (f.label && now.filter((n) => n.label === f.label)[nth(was, f)]?.key) || '']));
+}
+/** What was said about a box, for the place where it is now; null when the box is gone. */
+function carriedOn(what, map) {
+  if (!map) return what;
+  const out = { ...what };
+  for (const k of ['key', 'a', 'b']) if (what[k] && map.has(what[k]) && !(out[k] = map.get(what[k]))) return null;
+  return out;
+}
+/** The same for { [key]: anything }, as the ways have it. */
+const keyed = (o, map) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [map.has(k) ? map.get(k) : k, v]).filter(([k]) => k));
+const wayOn = (way, map) => (way && map ? { ...way, pairs: keyed(way.pairs, map), fixed: keyed(way.fixed, map) } : way);
+
 function again(plan, target) {
-  const p = inner(plan);
-  let next = make(p.source, p.found, target, { way: p.way, now: p.now, only: p.only, id: p.id, blank: p.blank });
+  const p = inner(plan), map = moves(p.target.fields, target.fields), at = (key) => (map ? map.get(key) : key);
+  let next = make(p.source, p.found, target, { way: wayOn(p.way, map), now: p.now, only: p.only, id: p.id, blank: p.blank });
   // What a small model found has been paid for already.
   for (const [id, r] of p.rows) {
-    const found = Object.fromEntries(r.base.filter((c) => c.by === 'model' && next.rows.find((x) => x.id === id)?.cells.some((y) => y.key === c.key && y.label === c.label && y.state === 'empty')).map((c) => [c.key, c]));
+    const found = Object.fromEntries(r.base.filter((c) => c.by === 'model' && next.rows.find((x) => x.id === id)?.cells.some((y) => y.key === at(c.key) && y.label === c.label && y.state === 'empty')).map((c) => [at(c.key), { ...c, key: at(c.key) }]));
     if (Object.keys(found).length) next = put(next, id, found);
   }
-  for (const c of p.changes) next = change(next, c).plan;
+  for (const c of p.changes) { const now = carriedOn(c, map); if (now) next = change(next, now).plan; }
   inner(next).asked = p.asked;
   next.asked = p.asked;
   return next;
@@ -286,4 +308,4 @@ function card(plan, { stage = '' } = {}) {
   };
 }
 
-module.exports = { make, change, card, counts, rowsToWrite, bare, again, alike, written, moved, as, put, inner, showDate, wanted };
+module.exports = { make, change, card, counts, rowsToWrite, bare, again, alike, written, moved, as, put, inner, showDate, wanted, moves, carriedOn, keyed, wayOn };
