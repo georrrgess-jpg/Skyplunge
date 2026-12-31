@@ -52,7 +52,7 @@ function shape(value, field) {
   }
   if (type === 'time') return { show: showTime(v, form), put: showTime(v, form), typed: { t: 's', v: showTime(v, form) } };
   if (isFigure(type) && NUMBER.test(v)) {
-    const put = showNumber(v, form, isAmount(type) || isAmount(field.type)), coin = form.currency || value.currency || '';
+    const put = showNumber(v, form, isAmount(type) || isAmount(field.type)), coin = !value.currency || /^(?:\$|kr)$/.test(value.currency) ? form.currency || value.currency || '' : value.currency; // no other currency is ever made of it
     // What is shown may say the currency; a box that holds a number gets the number alone.
     const text = !isFigure(field.type) && !['code'].includes(field.type);
     return { show: isAmount(type) && coin ? `${put} ${coin}` : put, put: text && isAmount(type) && coin ? `${put} ${coin}` : put, typed: isFigure(field.type) ? { t: 'n', v: canonNumber(v) } : { t: 's', v: text && coin && isAmount(type) ? `${put} ${coin}` : put } };
