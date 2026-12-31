@@ -51,10 +51,10 @@ async function moment(x, { everyone, how = {} }) {
   for (const e of ['stopped', 'taken', 'prefer', 'jobs', 'maybe', 'overheard', 'approval']) talk.on(e, (v) => live && seen.push(e === 'maybe' && !v ? 'maybe over' : e));
   talk.on('caption', (c) => live && c.maybe && c.kind === 'ask' && seen.push('maybe'));
   talk.on('caption', (c) => live && c.text && !c.maybe && !/^\W*(?:I|IG|IGN|IGNO|IGNOR|IGNORE|N|NO|NOT|NOTH|NOTHI|NOTHIN|NOTHING)\W*$/.test(c.text) && !(c.acts && /dozing/.test(c.text)) && seen.push(`says ${c.text.slice(0, 60)}`));
-  const { dispatch } = talk;
-  talk.dispatch = function (text, about, route) {
-    if (live && route) seen.push('taken'); // by a part that has its own way with it, see protectedSpeech()
-    return dispatch.apply(this, arguments);
+  const { privateRequest } = talk;
+  talk.privateRequest = function (...a) {
+    if (live) seen.push('taken'); // by a part that does it by itself and tells nobody
+    return privateRequest.apply(this, a);
   };
   talk.on('local-caption', (c) => live && seen.push(`says ${String(c.text).slice(0, 60)}`));
   talk.on('state', ({ state }) => live && state !== 'ready' && seen.push(`state ${state}`));

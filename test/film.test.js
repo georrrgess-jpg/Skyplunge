@@ -103,6 +103,17 @@ test('the editor who judges it finds what a viewer would stumble over', () => {
   assert.deepEqual(['a one minute video', 'shorten it to 90 seconds', 'a 15-second vertical short', 'cut the first 10 seconds', 'music after 5 seconds', 'cut it to the beat'].map(asked), [60, 90, 15, 0, 0, 0]);
 });
 
+test('one long shot is cut as if there were two cameras, and nothing of it is lost', () => {
+  const c = cut({ clips: [{ file: 'c1', from: 1, to: 19 }], angles: { every: 4 }, titles: [{ text: 'End', clip: 1, at: 1 }] }), v = c.video;
+  assert.ok(v.length >= 4, String(v.length)); assert.equal(c.frames, 18 * 25);
+  v.forEach((x, i) => { if (i) assert.ok(Math.abs(x.from - (v[i - 1].from + v[i - 1].frames / 25)) < 0.002, 'it goes on where it was'); if (i) assert.ok(Math.abs(x.zoom[0] - v[i - 1].zoom[1]) > 0.1, 'the change can be seen'); });
+  assert.deepEqual(v[0].zoom, [1, 1.05]); assert.equal(v.at(-1).zoom[1], 1, 'the end goes back'); assert.ok(v.some((x) => Math.abs(x.from - 8) < 0.05), 'a cut is in the pause from 7 to 9');
+  const two = cut({ clips: [{ file: 'c1', from: 0, to: 12 }, { file: 'c2', from: 0, to: 3 }], angles: { every: 4 }, titles: [{ text: 'B', clip: 2, at: 0 }] }); assert.equal(two.titles[0].at, two.video.find((x) => x.media === 'c2').at, 'clip 2 is still clip 2'); assert.deepEqual(two.video.at(-1).zoom, [1, 1]);
+  const beat = cut({ clips: [{ file: 'c1', from: 0, to: 14 }], angles: { every: 4 }, music: [{ file: 'c4' }], beat: { every: 2 } }).video; beat.forEach((x, i) => { if (i) assert.ok(Math.abs(x.from - (beat[i - 1].from + beat[i - 1].frames / 25)) < 0.002, 'also on the beat'); });
+  const made = (list, request) => measure({ made: { cut: cut(list) }, request }).map((f) => f.what).join(), one = { clips: [{ file: 'c1' }] };
+  assert.match(made(one, 'make a cinematic film of it'), /one single shot/); assert.doesNotMatch(made({ ...one, angles: { every: 4 } }, 'make a cinematic film of it'), /single shot/); assert.doesNotMatch(made(one, 'remove the background noise from my film'), /single shot/);
+});
+
 test('the judge sees the cut on its tracks above the pictures', () => {
   const { strip } = require('../src/main/craft/film/strip'), c = cut({ clips: [{ file: 'c1', from: 2, to: 6 }, { file: 'c2', from: 0, to: 4 }], titles: [{ text: 'Bees', at: 0, for: 2 }], music: [{ file: 'c4' }] }), said = [], boxes = [];
   const sheet = { width: 1230, text(x, y, s) { said.push(s); return this; }, box(...b) { boxes.push(b); return this; } }, quiet = strip(c), loud = strip(c, [0, 1, 0.5]);

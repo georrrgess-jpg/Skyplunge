@@ -18,6 +18,7 @@ const PLAN = {
   music: ['many', { file: ['text', 260], from: ['time', 0], at: ['time', 0], to: ['time', null], gain: ['num', -40, 6, -12], duck: ['yes', true], fadeIn: ['num', 0, 20, 0.5], fadeOut: ['num', 0, 30, 2.5] }, 8],
   beat: ['some', { music: ['text', 8, ''], every: ['num', 1, 16, 1] }],
   tighten: ['some', { longer: ['num', 0.2, 10, 0.6], keep: ['num', 0.05, 3, 0.25], fillers: ['yes', false], zoom: ['yes', true] }],
+  angles: ['some', { every: ['num', 1.5, 60, 5], near: ['num', 1.12, 2, 1.25] }],
   captions: ['some', { from: ['one', ['speech', 'list'], 'speech'], list: ['many', { from: ['time'], to: ['time'], text: ['text', 200] }, 2000], burn: ['yes', true] }],
   markers: ['many', { at: ['time', 0], clip: ['num', 1, 400, null], name: ['text', 80], note: ['text', 300, ''], colour: ['one', ['blue', 'red', 'green', 'yellow', 'purple', 'cyan', 'pink'], 'blue'] }, 200],
   look: ['some', LOOK], fadeIn: ['num', 0, 5, 0], fadeOut: ['num', 0, 8, 0], voice: ['one', ['clean', 'as it is'], 'as it is'], lufs: ['num', -31, -8, -14],
@@ -25,6 +26,40 @@ const PLAN = {
 };
 const FOR = ['film', 'resolve', 'premiere', 'capcut', 'otio', 'edl', 'captions'];
 const round = (x) => Math.round(x * 1000) / 1000;
+
+/**
+ * One camera as if there were two: a long shot is cut between the whole picture and a nearer one, while its time and its sound go on. The cuts
+ * are in pauses or after a word where there are any. The whole picture comes slowly nearer, and at the end the camera goes back.
+ */
+function angles(bits, { every, near }, fps, seen) {
+  const out = [];
+  let close = false;
+  bits.forEach((b, i) => {
+    const speed = b.c.speed, frame = speed / fps, step = every * speed, stop = b.b, parts = [b];
+    if (!b.still) {
+      const own = b.c.sound || b.c.file, quiet = (seen.media[own].sound?.pauses || []).map(([x, y]) => (x + y) / 2 - b.later), words = seen.words?.[own] || [], ends = words.filter((w, k) => /[.!?]$/.test(w.word) || (words[k + 1] && words[k + 1].start - w.end > 0.18)).map((w) => w.end - b.later + 0.06);
+      for (let n = 0; stop - parts.at(-1).a > step * 1.5; n++) {
+        const last = parts.at(-1), want = last.a + step * (n % 2 ? 1.15 : 0.85), far = Math.min(last.a + step * 1.5, stop - step * 0.4), best = (list) => list.filter((t) => t > last.a + step * 0.5 && t < far).sort((x, y) => Math.abs(x - want) - Math.abs(y - want))[0];
+        const at = last.a + Math.round(((best(quiet) ?? best(ends) ?? want) - last.a) / frame) * frame;
+        last.b = at;
+        parts.push({ ...b, a: at, b: stop, cross: null, joined: true });
+        if (parts.length > 1500) break;
+      }
+    }
+    const before = bits[i - 1], same = before && !b.cross && before.c.file === b.c.file;
+    parts.forEach((x, k) => {
+      close = k || same ? !close : false;
+      if (parts.length > 1 || same) x.zoom = close ? [near, near + 0.04] : [1, 1.05];
+      out.push(x);
+    });
+  });
+  const end = out.at(-1), had = out.at(-2);
+  if (had && had.c.file === end.c.file && !end.still) end.zoom = had.zoom[0] > 1.1 ? [1.08, 1] : [near, 1];
+  bits.splice(0, bits.length, ...out.map((b) => ({ ...b })));
+}
+
+/** Where things move is mostly the middle of somebody; a nearer picture has to leave room for the head above it. */
+const focusOf = (m, c, nearer) => { const [x, y] = (c.turn ? null : m.focus) || [0.5, 0.5]; return nearer ? [x, round(Math.max(0, y - 0.07))] : [x, y]; };
 
 /** @param seen { media, words, sync }  @returns { cut, bad, opts } */
 function read(source, seen, title = 'Film') {
@@ -87,6 +122,7 @@ function read(source, seen, title = 'Film') {
     parts.forEach(([a, b], k) => bits.push({ c, m, still, later, a, b, cross: k ? null : c.cross, zoom: p.tighten?.zoom && parts.length > 1 && k % 2 && c.zoom[0] === 1 && c.zoom[1] === 1 ? [1.12, 1.12] : c.zoom }));
   });
   if (bad.length) return { cut: null, bad };
+  if (p.angles) { angles(bits, p.angles, fps, seen); p.clips.forEach((c, i) => { const k = bits.findIndex((b) => b.c === c); if (k >= 0) starts[i] = k; }); }
   if (bits.length > 1500) no('That would be more than 1500 pieces');
 
   // --- cut to the beat ---------------------------------------------------------------------------------------------------
@@ -110,7 +146,8 @@ function read(source, seen, title = 'Film') {
     }
     if (n < 2) return no(`clips[${p.clips.indexOf(c)}] is shorter than two frames`);
     const own = c.sound ? media[c.sound] : m, base = own.sound ? (own.sound.snr > 14 && own.sound.lufs > -50 ? Math.max(-12, Math.min(12, -20 - own.sound.lufs)) : Math.min(0, -26 - own.sound.lufs)) : 0;
-    video.push({ id: `v${video.length + 1}`, media: c.file, from: round(b.a), at, frames: n, speed: c.speed, gain: c.gain === 'off' || !own.sound ? null : Math.round((base + c.gain) * 10) / 10, fit: c.fit || fitOf(m, width, height, c.turn), focus: c.focus || (c.turn ? null : m.focus) || [0.5, 0.5], zoom: b.zoom, ...(c.steady ? { steady: true } : {}), ...(c.turn ? { turn: c.turn } : {}), cross: over ? { kind: c.cross.kind, frames: over } : null,
+    if (bits[i + 1]?.joined) bits[i + 1].a = b.a + (n / fps) * c.speed; // the beat may have moved the cut, but the shot goes on
+    video.push({ id: `v${video.length + 1}`, media: c.file, from: round(b.a), at, frames: n, speed: c.speed, gain: c.gain === 'off' || !own.sound ? null : Math.round((base + c.gain) * 10) / 10, fit: c.fit || fitOf(m, width, height, c.turn), focus: c.focus || focusOf(m, c, p.angles), zoom: b.zoom, ...(c.steady ? { steady: true } : {}), ...(c.turn ? { turn: c.turn } : {}), cross: over ? { kind: c.cross.kind, frames: over } : null,
       sound: c.sound ? { media: c.sound, from: round(b.a + b.later) } : null, look: look(c.look), note: c.note, clip: p.clips.indexOf(c) });
     at += n;
   });

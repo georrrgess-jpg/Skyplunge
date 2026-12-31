@@ -10,7 +10,7 @@
 
 If that new step fails, the installer is held back. The stock Electron loads the archive, since the packed Bob refuses the test switch. So the archive was tried, but not `Bob.exe` itself nor an installed Bob.
 
-Both on 9a51aa3d, my merge of the join a94ffbc1. The mends for several recordings and for notebooks came after it; one more packed run with them is under way.
+Both on 9a51aa3d, my merge of the join a94ffbc1. The mends for several recordings and for notebooks came after it; one more packed run with them (ce65db56) is 80 of 80 too.
 
 **Packing:** nothing was missing in `build.files`, `asarUnpack` or `extraResources`. `test/packed-files.test.js` names each file that another program reads, and fails when a program is handed a path inside Bob.
 

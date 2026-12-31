@@ -115,8 +115,8 @@ test('an old skill is shown as before, a new one as a recipe, and all of it stay
   assert.equal(await parts.count(), 4);
   assert.match(await parts.nth(1).innerText(), /Export the picture as\s*Name.*Straight on the file, without a window.*There is a new file “beach.png”/s);
   // One picture for each of the first two; the torn one and the missing one leave nothing behind
-  await page.waitForFunction(() => document.querySelectorAll('.sk-pic').length === 2);
-  assert.deepEqual(await page.locator('.sk-pic').first().evaluate((x) => [x.offsetWidth, x.offsetHeight]), [136, 86]);
+  await page.waitForFunction(() => document.querySelectorAll('.sk-stages .sk-pic').length === 2);
+  assert.deepEqual(await page.locator('.sk-stages .sk-pic').first().evaluate((x) => [x.offsetWidth, x.offsetHeight]), [136, 86]);
   assert.match(await parts.nth(3).innerText(), /Careful.*Asks you first/s);
   assert.match(await parts.nth(2).innerText(), /Left out/);
   assert.ok((await page.locator('.sk-left').innerText()).includes(EVIL));
@@ -218,6 +218,27 @@ test('a press still counts when the list changes under it', { skip }, async (t) 
   await page.mouse.up();
   await page.getByText('Changed meanwhile').waitFor();
   assert.deepEqual(p.calls, [['again', 'new']]);
+});
+
+test('how sure he is of each: a new one, a doubtful one and one that he has mastered', { skip }, async (t) => {
+  const { told } = require('../src/main/master/grade'), run = (ok, d) => ({ at: Date.now() - d * 864e5, ok, ms: 1900, count: 1, what: 'beach.jpg', helped: '', why: ok ? '' : 'the window asked for a password' });
+  const one = (pic, id, name, about, runs) => { const s = newSkill(pic), stages = s.master.stages.slice(0, 2); return { ...s, id, name, about, steps: s.steps.slice(0, 4).map((x) => step(x.text === s.steps[3].text ? 'Type “beach”' : x.text)), master: { ...s.master, ...told(runs), said: ['You take a picture, make it 1200 wide and save it as a smaller file in Pictures.', 'File is different each time.'], left: [], runs, stages } }; };
+  for (const theme of ['dark', 'light']) {
+    const p = await opened(t, (pic) => ({ ...base(), skills: [
+      one(pic, 'a', 'picture for the web', 'Saves a picture smaller, in Pictures.', [1, 2, 3, 4, 5, 6].map((d) => run(true, d))),
+      one(pic, 'b', 'invoice copy', 'Fetches an invoice and names it.', [run(false, 0), run(false, 1), run(true, 2)]),
+      one(pic, 'c', 'packing list', 'Writes the list for a journey.', []),
+    ] }), { theme }), { page, button } = p;
+    assert.deepEqual(await page.locator('.sk-pill').allInnerTexts(), ['5 of 5', '0 of 5', '0 of 5']);
+    assert.deepEqual(await page.locator('.sk-pill').evaluateAll((all) => all.map((x) => x.className)), ['sk-pill sk-is-good', 'sk-pill sk-is-bad', 'sk-pill sk-is-new']);
+    assert.match(await page.locator('.sk-card').nth(1).innerText(), /didn’t work/);
+    await p.sound();
+    await p.shot(`shelf-${theme}`);
+    await button('View: Picture for the web').click();
+    assert.match(await page.locator('.sk-lead').innerText(), /Mastered: it went well 6 times in a row.*You take a picture/s);
+    await p.sound();
+    await p.shot(`mastered-${theme}`);
+  }
 });
 
 test('narrow and light: the open recipe fits, and the keyboard gets everywhere', { skip }, async (t) => {

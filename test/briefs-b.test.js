@@ -139,7 +139,10 @@ test('the examples in the briefs and in the chapters are what the tools take', (
   const lines = [...tool.slides.brief.matchAll(/^== (\w+) {2}(.*)$/gm)].map((m) => m[1]);
   assert.deepEqual([...lines, 'funnel'].sort(), Object.keys(require('../src/main/craft/slides/layouts').LAYOUTS).sort());
   // music
-  assert.deepEqual(tool.music.check(between(tool.music.brief, '{\n', '\nEach pattern on')), []);
+  const sketch = between(tool.music.brief, '{\n', '\nFrom it come'), full = between(tool.music.brief, '\n"tracks": { "drums": { "kit"', '\nThen every pattern');
+  assert.deepEqual(tool.music.check(sketch), []);
+  const { genre, tempo, key, chords } = JSON.parse(sketch);
+  assert.deepEqual(tool.music.check(JSON.stringify({ genre, tempo, key, chords, ...JSON.parse(`{${full}}`) }, null, 1)), []);
   // sound
   const ready = { media: MEDIA, words: { a1: [{ word: 'um', start: 1, end: 2 }] } }, inside = (key, name) => new RegExp(`"${name}": \\[.*?\\](?=[;,. ])`).exec(told(key, 'music chapters resolve captions silence').join('\n'))[0];
   assert.deepEqual(tool.audio.check(between(tool.audio.brief, '{\n', '\nThere are also'), { ready }), []);
