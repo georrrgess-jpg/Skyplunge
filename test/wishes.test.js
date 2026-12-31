@@ -117,3 +117,9 @@ test('a question about the world and a wish: the wish at once, and the question 
   assert.deepEqual(r.handed, ['what\'s the capital of Peru']);
   for (const s of ['what is the shortcut to mute the sound and open Word', 'who wrote Dune and turn it down', 'what’s the best way to stretch and set a timer for 5 minutes', 'what happens if I open Word and mute the sound']) assert.equal(wishes(s, { known: (p) => (/^(?:open|mute|set|turn)\b/i.test(p) ? p : '') }), null, s);
 });
+
+test('two alarms and a program are three things', async (t) => {
+  const x = await someone(t), r = await x.turn('set an alarm for 6:45 and one for 7 and open Spotify');
+  assert.equal(r.where, 'here');
+  assert.match(r.said, /6:45.AM.*7.AM.*Spotify/);
+});

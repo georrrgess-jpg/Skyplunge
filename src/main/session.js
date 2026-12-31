@@ -546,9 +546,10 @@ class Session extends EventEmitter {
     const two = alarms(text);
     if (two?.every((p) => this.knows(p))) return { text, parts: two };
     // What takes words of theirs along would swallow the next wish, see talk/wishes.js.
-    const own = wishes(text, { known: (p) => this.inBrief(p) }), takes = own?.parts?.slice(0, -1).some((p) => kindOf(p));
+    const both = (p) => { const at = alarms(p); return at?.every((x) => this.knows(x)) ? at : null; }; // "set an alarm for 6:45 and one for 7"
+    const own = wishes(text, { known: (p) => this.inBrief(p) || (both(p) ? p : '') }), takes = own?.parts?.slice(0, -1).some((p) => kindOf(p));
     if (own?.ask) return { text: own.whole, ask: own.ask };
-    if (own && (takes || (!this.understand(text).complete && !this.skillFor(text)?.all))) return { text, parts: own.parts };
+    if (own && (takes || (!this.understand(text).complete && !this.skillFor(text)?.all))) return { text, parts: own.parts.flatMap((p) => both(p) || [p]) };
     const ways = pieces(text).filter((w) => holds(text, w));
     if (ways.length && this.skillFor(text)?.all) return null; // "move it to the left and make it bigger" is one wish, and is taken back as one
     if (!ways.length || this.understand(text).complete) return null;

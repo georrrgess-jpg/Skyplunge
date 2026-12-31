@@ -16,7 +16,7 @@ function which(items, said = '') {
 }
 
 const SHOP = '(?:the )?(?:shops?|store|supermarket|grocer(?:y store|y|s)|market)';
-const LEFT = new RegExp(`^(?:what (?:else )?(?:do|did) (?:i|we) (?:still )?(?:need|have) to buy(?: (?:from|at|in) ${SHOP})?(?: (?:today|tomorrow|later|again))?|what (?:else )?(?:do|should|must) (?:i|we) (?:still )?(?:(?:need|have) to )?(?:need|buy|get|pick up) (?:from|at|in) ${SHOP}(?: (?:today|tomorrow))?|what(?:'s| is) (?:left|still) to buy|is there anything (?:left |else )?to buy|do (?:i|we) (?:still )?need (?:to buy )?anything (?:from|at) ${SHOP})$`, 'i');
+const LEFT = new RegExp(`^(?:what (?:else )?(?:do|did) (?:i|we) (?:still )?(?:need|have) to buy(?: (?:from|at|in) ${SHOP})?(?: (?:today|tomorrow|later|again))?|what (?:else )?(?:do|should|must) (?:i|we) (?:still )?(?:(?:need|have) to )?(?:need|buy|get|pick up) (?:from|at|in) ${SHOP}(?: (?:today|tomorrow))?|what(?:'s| is) (?:left|still) to buy|(?:is there |do (?:i|we) have )?anything (?:left |else )?(?:to buy|(?:i|we) (?:still )?need to buy)|do (?:i|we) (?:still )?need (?:to buy )?anything (?:from|at) ${SHOP})$`, 'i');
 const JOIN = /^(?:join|merge|combine|put together|put) (?:(?:my|the|both|both my|both of my|both the) )?(?:(?:two )?(?:shopping|grocery) lists?(?: and (?:my |the )?(?:shopping|grocery) lists?)?)(?: together| into one| on one list)?$/i;
 const DINNER = /^(?:add|put|copy|move) (?:all )?(?:the |my |our )?(?:(?:dinner|meal)(?:s| plan(?:ner)?)?(?:'s)? (?:groceries|ingredients|shopping(?: list)?)|(?:groceries|ingredients) (?:for|from|of) (?:the |my |our )?(?:dinners?|meals?|week|(?:dinner|meal) plan(?:ner)?)) (?:to|on|onto|in|into) (?:the |my |our )?(?:shopping list|grocery list|groceries|list)$/i;
 

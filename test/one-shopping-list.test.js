@@ -74,3 +74,14 @@ test('one that they ask for by another name is made, and he offers to put the tw
   assert.deepEqual(low(x), [['shopping list', 'milk'], ['grocery list', 'bread']]);
   assert.match(r.said, /You also have a shopping list with 1 thing\. Should I put them on one list\?/);
 });
+
+test('however they put something on it', async (t) => {
+  for (const [say, items] of [['add pears to the groceries', ['Pears']], ['I need bread and olive oil on the shopping list', ['Bread', 'Olive oil']], ['we need fish and chips on my grocery list', ['Fish and chips']]]) {
+    const x = await someone(t);
+    await x.turn(say);
+    assert.deepEqual(x.lists().map((l) => l.slice(1)), [items], say);
+  }
+  const x = await someone(t);
+  assert.match((await x.turn('what’s on my food list')).said, /no shopping list/);
+  assert.equal((await x.turn('add it to the groceries')).where, 'model', '“it” is not a thing to buy');
+});

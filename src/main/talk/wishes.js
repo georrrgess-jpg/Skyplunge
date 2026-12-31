@@ -29,7 +29,7 @@ const ENDS_ON_LIST = new RegExp(`${A_LIST}$`, 'i');
 /** A clock or a line on a list: nobody's chore but his own. */
 const HIS_CLOCK = new RegExp(`^(?:(?:set|start|put on|make|give me|create|run|begin|do|cancel|stop|pause) .{0,60}\\b(?:timers?|alarms?|stopwatch|countdown|pomodoro)\\b.*|(?:an? )?[\\w-]+(?: and a half)?[ -](?:second|minute|hour)s? (?:timer|countdown)\\b.*|wake me\\b.*|remind me\\b.*|(?:add|put|write|stick|chuck|pop|throw|jot|get) .+ ${A_LIST})$`, 'i');
 const SOUND = /^(?:(?:un)?mute\b(?! (?:the )?(?:phone|tv|call|meeting)).*|(?:turn|switch) (?:it|that|this|(?:the |my )?(?:sound|volume|music|audio)) (?:up|down|off|on)\b.*|(?:turn|switch) (?:up|down|off) (?:the |my )?(?:sound|volume|music|audio)\b.*|(?:set |put )?(?:the )?volume\b.*|louder|quieter|(?:pause|resume|stop) (?:the |my )?(?:music|song|video|playback)|(?:play the )?(?:next|previous) (?:song|track)|skip (?:this|the) (?:song|track))$/i;
-const NOW = /^(?:(?:take|grab|make) a screenshot\b.*|(?:turn|switch) (?:on|off) (?:the )?(?:dark|light) mode|(?:turn|switch) (?:the )?(?:dark|light) mode (?:on|off)|(?:dark|light) mode(?: on| off)?)$/i;
+const NOW = /^(?:(?:dim|brighten) (?:the |my )?(?:screen|display)|(?:take|grab|make) a screenshot\b.*|(?:turn|switch) (?:on|off) (?:the )?(?:dark|light) mode|(?:turn|switch) (?:the )?(?:dark|light) mode (?:on|off)|(?:dark|light) mode(?: on| off)?)$/i;
 const OPENS = /^(?:open|launch|start|go to|switch to|pull up|bring up|show me|close|quit|exit|google|search|look up|play|turn|switch|enable|disable|log)\b/i;
 /** What cannot simply be taken back. */
 const HARSH = /^(?:close|quit|exit|kill|shut|lock|log|sign|restart|reboot|sleep|delete|remove|clear|empty|cancel|send|reply|e-?mail|buy|order|pay|post|(?:turn|switch) (?:off )?(?:the |my )?(?:pc|computer|laptop|screen|monitor|wi-?fi|bluetooth|internet))\b/i;
@@ -105,7 +105,7 @@ function verdict(kind, sort, tail, { strong, stop }, own) {
  * "What's the capital of Peru, and set a timer for 3 minutes": a plain question about the world, which has its own lane. Nothing
  * that hangs on theirs, and none that names a deed: "what's the shortcut to open Word and close it".
  */
-const WORLD = /^(?:(?:what|who|when|where)(?:'s| is| are| was| were| did| does)|how (?:old|many|much|far|tall|big|long|high|deep|fast|heavy) (?:is|are|was|were|does|do|did))\b/i;
+const WORLD = /^(?:(?:what|who|when|where)(?:'s| is| are| was| were| did| does)|who (?!(?:will|can|could|should|would|has|have|do)\b)\p{L}+\b|how (?:old|many|much|far|tall|big|long|high|deep|fast|heavy) (?:is|are|was|were|does|do|did))\b/iu;
 const NOT_WORLD = /\b(?:to|if|command|shortcut|keys?|button|way|open|close|press|mute|set|turn|i|i'm|me|my|mine|you|your|we|us|our)\b/i;
 const ofTheWorld = (p) => (WORLD.test(p) && !NOT_WORLD.test(p) && !hangs(p) && p.split(' ').length > 2 && p.split(' ').length < 14 ? p : '');
 

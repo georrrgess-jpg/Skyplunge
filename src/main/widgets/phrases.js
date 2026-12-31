@@ -37,8 +37,9 @@ function things(said) {
   // Only the last of a row may still hold an "and" of the row: "milk, eggs and bread". Without commas "a and b" are two when short.
   const last = parts.pop();
   const two = last.split(/\s+and\s+/i), row = parts.length && !/,\s*and\s/i.test(s); // "milk, bread and butter" are three
-  const pair = /^(?:mac|salt|fish|bed|pros|rock|peanut butter|black|washing|gin|surf|bread|cookies|oil|bits|arts|drag|copy|research)$/i;
-  if (two.length === 2 && (row || !pair.test(two[0])) && two.every((p) => p.split(' ').length < 6)) parts.push(...two);
+  // "Bread and butter" is one, "bread and olive oil" are two.
+  const pair = /^(?:(?:mac|bed|pros|rock|peanut butter|black|washing|surf|cookies|bits|arts|drag|copy|research) and .*|bread and butter|(?:salt|oil) and (?:pepper|vinegar)|fish and chips|gin and tonic)$/i;
+  if (two.length === 2 && (row || !pair.test(last)) && two.every((p) => p.split(' ').length < 6)) parts.push(...two);
   else if (two.length > 2 && !parts.length && two.every((p) => p.split(' ').length < 4)) parts.push(...two);
   else parts.push(last);
   return parts.flatMap(apart).map((p) => strip(p.replace(/^(?:some|a|an|the|then) (?=\w{3})/i, (m) => (/^some/i.test(m) ? '' : m)))).filter(Boolean).map((p) => cap(p));
@@ -147,6 +148,7 @@ function understand(raw, c) {
   if (buy && (buy.act !== 'join' || shop)) return buy.act === 'buy' && shop ? { act: 'left', id: shop.id, care: care.soon } : { ...buy, care: buy.act === 'buy' ? care.soon : care.certain };
   const asked = /^(?:(?:tell me |show me )?what(?:'s| is| do i have| have i got) (?:still )?on|read(?: me)?(?: out)?(?: what(?:'s| is) on)?|go through) (?:the|my|our) ((?:[\w'-]+ ){0,4}?(?:check ?list|list)|groceries)(?: (?:out|to me|aloud|out loud|now|again))?$/i.exec(text), ids = asked && !/^(?:to-?do|task|check) ?list$|^list$/i.test(asked[1]) && refer(asked[1], c, { put: true, kinds: ['list'] });
   if (ids?.length === 1) return { act: 'left', id: ids[0], care: care.soon };
+  if (asked && isShopping(asked[1])) return { act: 'buy', care: care.soon };
   for (const read of [meeting, setup, tickOff, stopwatch, counting, sticky, picks, clocks, habits, days, countdown, shelf, list, looks, screens]) {
     const got = read(text, c);
     if (got) return { care: care.certain, ...got };
