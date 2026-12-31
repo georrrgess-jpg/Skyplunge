@@ -98,7 +98,7 @@ const NEEDS = {
 const PLAIN = {
   picture: ['make a square post that says we are hiring', 'a story for instagram: new season, new drops'],
   photo: ['make cat.jpg brighter in gimp', 'crop lake.jpg square', 'straighten the horizon and sharpen it'],
-  blender: ['make a wooden stool in 3D', 'a 3D model of a guitar', 'model a wine glass in blender', 'a guitar amp in 3D'],
+  blender: ['make a wooden stool in 3D', 'a 3D model of a violin', 'model a wine glass in blender', 'a guitar amp in 3D'],
   shape: ['a spinning top', 'print me a dice with rounded corners', 'a doorstop', 'a soap dish with slots'],
   circuit: ['make an LED blink with an Arduino', 'make a circuit where a button turns on a light', 'wire up a servo with a potentiometer', 'a buzzer and two buttons'],
   program: [],
