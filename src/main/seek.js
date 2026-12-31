@@ -44,6 +44,7 @@ page('trips', 'trips', 'Trip Keeper', ['Show my trip']);
 page('detective', 'detective', 'Number Detective', ['Open Number Detective']);
 page('compare-tabs', 'compare-tabs', 'Compare tabs', ['Compare my open tabs', 'Compare prices']);
 page('webtable', 'webtable', 'Table from a website', ['Website to table', 'Scrape a list', 'Web page to Excel', 'Saved website lists']);
+page('carry-over', 'carry', 'Carry over', ['Invoice into a sheet', 'Receipts into Excel', 'Fill in a form from a document', 'Dates into my calendar', 'Remembered ways']);
 page('evidence', 'evidence', 'Table from files', ['Compare PDFs', 'Compare two PDFs', 'Document comparison', 'Compare two documents']);
 page('guard', 'guard', 'Check a link', ['Is this message a scam?', 'Is this link safe?', 'Scam checker', 'Fake email']);
 page('translation', 'translation', 'Translate a window', ['Translate window', 'Screen translator', 'Translate my screen', 'Translate this app']);

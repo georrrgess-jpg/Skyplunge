@@ -3,6 +3,7 @@
 // leave the PC and somebody else may be in the room. Names of a sheet, a folder and a box are said.
 //   question(card) -> text            what he asks beside the card
 //   said(outcome, { from }) -> { answer, voice, failed }     `from`: 'mail', 'letter'…: what the source is called when his name for it is a file
+//   again(card) -> the question alone, after a correction
 //   ways(list) -> { answer }, WHICH: when a correction could be about several rows
 const NUMBERS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 const number = (n) => NUMBERS[n] || String(n);
@@ -96,7 +97,9 @@ function said(outcome, { from = '' } = {}) {
 }
 
 const ways = (list) => ({ answer: !list.length ? 'I remember none yet. After a card that you’ve said yes to, I know which value goes where.' : `I remember ${count(list.length, 'way')}: ${and(list.slice(0, 4).map((w) => `“${short(w.name, 40)}”`))}${list.length > 4 ? ' and more' : ''}. They’re on the page “Carry over”.` });
+/** The question once more, without what stands before it: after a correction. */
+const again = (card) => /[^.?!]+\?$/.exec(question(card))?.[0].trim() || 'Shall I put them in?';
 const CHANGED = 'The sheet changed in the meantime. Here’s the new card.';
 const WHICH = 'Which one do you mean? Say the first, the second, or its name.';
 
-module.exports = { said, question, ways, CHANGED, WHICH };
+module.exports = { said, question, again, ways, papers, number, CHANGED, WHICH };

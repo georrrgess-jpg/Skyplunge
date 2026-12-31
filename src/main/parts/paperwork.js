@@ -11,6 +11,7 @@ const { labels, hints, maximum, own } = require('../paperwork/labels');
 const { form, review, ANSWER } = require('../paperwork/form');
 const match = require('../paperwork/match');
 const { manyOf } = require('../routes/many');
+const { understand: carriesOver } = require('../carry-over/phrases');
 
 // Check before ordinary conversation, history and tools. Avoid the language
 // cache here. Someone may have included a phone number or other details.
@@ -21,6 +22,7 @@ const FORMS = /\b(?:forms?|webforms?|pdfs?|scans?|paper ?work)\b/;
 const ACTION = /\b(?:open|show|start|launch|use|bring up|go to|help me with|add|save|change|update|clear|manage)\b/;
 function requested(text) {
   if (typeof text !== 'string' || manyOf(text)) return false; // a list that they have copied is not about their own details, see many.js
+  if (/\b(?:put|enter|add|copy|transfer|take|get|move|type|fill|use)\b/i.test(text) && carriesOver(text)) return false; // out of another paper, and not out of their own details
   const words = text.normalize('NFKC').toLowerCase().replace(/\p{Cf}/gu, '').replace(/[^a-z0-9]+/g, ' ').trim()
     .replace(/^(?:(?:hey|hi|bob|please|kindly|could you|would you|will you|can you|just) )+/, '')
     .replace(/ (?:for me|please|thanks)$/, '');

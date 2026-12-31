@@ -18,6 +18,7 @@ const ALSO = {
   finish: 'batch apply pattern finish column rows examples',
   settings: 'personalize appearance change preferences microphone colour color voices',
   tasks: 'my reminders today schedule to do list',
+  'carry-over': 'carry over copy enter transfer type in invoice receipt bill into sheet spreadsheet excel form calendar list bookkeeping expenses data entry',
   evidence: 'compare pdf files spreadsheets tables documents research',
   spaces: 'my saved windows layouts workspace',
   study: 'flash cards flashcards practice learn study',
