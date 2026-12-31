@@ -41,14 +41,17 @@ In my judgement, likeliest first. Ordinary days cost the same as before (13.80¢
 
 **Smaller**: a false warning about an attachment (`e6bb690b`), "put the essay into Word" when the essay was worked over or made into slides (`75489502`), "model of bicycle gears" (`204a6557`), about nine more in the making of things.
 
+## Mended afterwards, until `6dee35e0`
+- **Keys, passwords and card numbers had nine more ways out**: files read for making things, hand-offs between jobs, tables, prompts for other AIs, taught jobs, copied references, `bob.log`. `test/review-secrets.test.js`. Still open: a program that is let into a folder reads its `.env` itself; pictures are not searched; a secret without a known form or a telling word is not found.
+- **"Keep no history" holds for the Studio, verdicts and taste** (`src/main/off-record.js`, one test each). On the disk stays the source of a thing, or it could not be changed after a restart. Plans and taught jobs from before the switch stay until they are deleted.
+- **"Yes?" and "Send it?" sent**, in 8.3 as well; now he asks again. Questions about what he waits for are answered, on a call too.
+- One sign written 60,000 times held Bob for seconds, thousands of blanks for minutes. `test/review-time.test.js`
+- The catalogues are named before the first search.
+
 ## Shown, for the owner to decide
 - **Critic mode is on by default.** People who come from 8.3 pay for at least one more request on longer texts, and more rounds on things that are made. `src/main/settings.js:23`
-- With "keep no history" the Studio still writes the wish into `craft/made.json` and `craft/looks.json`, and keeps the list of code projects. `src/main/craft/shelf.js:21`, `src/main/craft/studio.js:69`
-- During an open approval "Who is it going to?" was answered in 8.3. Now: "Was that an answer? Say yes or no." `src/main/session.js:1236`
-- 60,000 backticks in an answer hold Bob for about 2.7 seconds.
 
 ## Suspected, not shown
-- "Only your search words go to those sites" is said only after the first search in the catalogues. `src/main/parts/scholar.js:16`
 - "1.234" in a number box is typed as it stands; a German user may mean 1234.
 - On Windows: a program's children that outlive the stop, a thing titled "CON", time asleep counted against a tool's limit.
 
