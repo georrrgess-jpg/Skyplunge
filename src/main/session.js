@@ -1910,6 +1910,12 @@ class Session extends EventEmitter {
         return interrupted('I wasn’t sure that request was for me.');
       }
     }
+    // The same wish in words that are known here costs a twentieth of a picture and an answer, see parts/plainly.js.
+    if (this.inPlainWords && !done.length && !early.length && !ran.error && !guarded && !wasAsked && !unanswered && !taught && !menu && !this.agent.running && !this.agent.approval && !this.by && !this.jobs.carriesOn(text) && !this.agent.routines.ready(text, { place: placeOf(this.agent.front()), title: this.input.foregroundTitle() })) {
+      const { request } = this, lines = await this.inPlainWords(text);
+      if (epoch !== this.epoch || request !== this.request || !this.active || lost()) return interrupted();
+      if (lines) return this.together(lines, { spoken });
+    }
     if (done.length) this.agent.note(`Bob has already done the first part of this request: ${done.map((s) => s.note).join('; ')}. Do not repeat it, carry on from there; a new window may still be loading${done.some((s) => s.kind === 'screenshot') ? '. The screenshot is on the clipboard, ready to paste with ctrl+v' : ''}`);
     else if (hint) this.agent.note(`Bob’s own first guess, which may be wrong: ${hint}`);
     if (ran.error) this.agent.note(`A shortcut for the next part did not work: ${ran.error}. Do it the normal way`);
