@@ -439,3 +439,25 @@ FACE, what the page needs beyond section 5.7. Everything marked (may be missing)
 **For REACH**: `parts/tasks.js view()` gives, beside `by` and `goal` (the id), `goalTitle: ctx.parts.goals?.get(t.goal)?.title || ''`, as the panel has no other way to know it.
 
 **In `daily/common.js`** `record()` has three more functions for all: `wipe()` (the copies beside the file), `clear()` (the file too), `aside()` (keeps one that will not open).
+
+REACH, as it is built. The heads of `run.js`, `check.js`, `busy.js` and `chores.js` have the exact signatures.
+
+**For VOICE**
+- `ask` of `runner` and `judge` is `ask(instructions, payload, { signal, max, paid }) → JSON`. Leave it out and the runner takes the one of `daily/common.js`; what it costs goes onto the goal.
+- `runner` has more: `lie(goal)` → everything that `apply` and `place` need (busy times, hours, load, now, tools, guess), so `alter` can begin with `await run.lie(goal)`; `guess(kind, tool)` in dollars; `moved(id)` as of the last look (once a day); `seen(id)` for `now` of `get`; `offline()`.
+- `begin`, `pause` and `go` write the state themselves, with a place in the undo, and give the goal back. `pause` and `halt` stop the jobs. After an undo call `run.halt(id, halts(was, now))` as CORE says; when it is forgotten, the next tick finds the job and stops it.
+- After “Stop” that has hit a step of a goal nothing new begins, not even another step, until `begin`, `go` or `press`, or until Bob is woken the next time. One that is stopped in the Workshop is held alone.
+- `left(id)`: only when the limit really keeps something from beginning; `steps` are all steps of Bob's that are still open, `usd` is what they cost.
+- Deletion: `const goal = store.get(id); run.halt(id); store.drop(id); chores.drop(goal)`. At the end of Bob: `run.stop(); chores.stop()`.
+- `chores.sync` hears ticks on the task list by itself and calls `changed(id)` then: `run.tick()` belongs there. `chores.calendar(goal)` without steps takes all open steps of theirs that have a day.
+- `parts/calendar.js` has `hours()` too, beside `add(event)`.
+
+**What differs from section 5.5**
+- A decision is only assumed when they could have seen it: three hours after its options stood there (or after the goal was begun), one hour when its last day is over.
+- “Once more” is left out when the lane has gone back for the same thing itself (`jobs.js` counts too), for `SCREEN`, and when there is no money for it. A second try that brings less does not replace the first.
+- A line that is down, a busy service or a key that is refused count as no try. It is tried again after 1, 5 and 15 minutes; waking up starts from the beginning. `jobs.js` keeps `job.code` for that.
+- `parts/crew.js start()` refuses a job `after` one of a goal: what a tool would do in their window it says as “Left to do”.
+- Jobs of a goal are kept out of more places than the design names: “bring that back”, “insert that”, what “it” means, the list that is saved for the next start, how long the rest takes, and the caption that the internet is gone. Those of the user come first in the line (`sooner: -1`).
+- One place of each kind (writing and research, or making) stays free for the user, so with two places one step of a goal runs at a time.
+
+**In `tasks/list.js`**: a task of a goal is only the twin of one of the same goal. When they put the same thing on the list themselves, it becomes theirs and stays when the goal goes; a tick on it still counts for the step.

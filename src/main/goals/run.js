@@ -11,6 +11,7 @@
 //     press(id, step)             a step that is `held` for a press: from now on its questions are put
 //     options(id)                 the options of all decisions that are ready, in one request
 //     doing(id) → [stepId]        left(id) → { usd, steps } | null: what is left when the limit keeps the next from beginning
+//     seen(id) → { s4: 'Reading a page about hotels' }     offline() → his part waits for the line, or for the service
 //     moved(id) → { day } | null  where the calendar has the event of the due day, as of the last look (once a day)
 //     guess(kind, tool)           dollars that such a step has cost on this PC, for price() and the `lie` of change.js
 //     lie(goal) → Promise         what lay() and apply() need: busy times, load, now, tools, guess
@@ -429,6 +430,9 @@ function runner(ctx, { store, chores = null, ask = null, now = Date.now, times =
     tick();
     return true;
   }
+  /** What the job of each step does just now, a line as the Workshop has it. */
+  const seen = (id) => Object.fromEntries([...live.values()].filter((r) => r.id === id && r.job).map((r) => [r.step, line(r.job.steps?.at(-1)?.text || r.job.detail, 120)]).filter(([, text]) => text));
+  const offline = () => !!jobs.line.down || now() < offTill;
   const doing = (id) => [...live.values()].filter((r) => r.id === id).map((r) => r.step);
   function left(id) {
     const goal = store.get(id);
@@ -473,7 +477,7 @@ function runner(ctx, { store, chores = null, ask = null, now = Date.now, times =
     for (const ctl of asking.values()) ctl.abort();
     for (const [on, name, fn] of wires) (on.off || on.removeListener)?.call(on, name, fn);
   }
-  return { tick, begin, pause, go, stop, halt, press, options, doing, left, moved: (id) => places.get(id) || null, guess, lie };
+  return { tick, begin, pause, go, stop, halt, press, options, doing, seen, offline, left, moved: (id) => places.get(id) || null, guess, lie };
 }
 
 module.exports = { runner, finished, carried, outOf };

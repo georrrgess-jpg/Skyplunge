@@ -453,10 +453,12 @@ test('the line goes away in the middle: it waits without a word, and goes on whe
   await r.sleep(150);
   assert.equal(r.store.get(id).steps.filter((s) => s.state === 'failed' || s.tries).length, 0);
   assert.ok(tries < 6, String(tries));
+  assert.equal(r.run.offline(), true);
   assert.deepEqual(r.silent(), QUIET);
   down = false;
   r.clock.at += 20 * 60e3;
   await until(() => r.store.get(id).state === 'done', 20000);
+  assert.deepEqual([r.run.offline(), r.run.seen(id)], [false, {}]);
   assert.deepEqual(r.silent(), QUIET);
 });
 
