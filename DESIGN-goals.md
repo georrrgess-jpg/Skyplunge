@@ -462,3 +462,23 @@ REACH, as it is built. The heads of `run.js`, `check.js`, `busy.js` and `chores.
 - One place of each kind (writing and research, or making) stays free for the user, so with two places one step of a goal runs at a time.
 
 **In `tasks/list.js`**: a task of a goal is only the twin of one of the same goal. When they put the same thing on the list themselves, it becomes theirs and stays when the goal goes; a tick on it still counts for the step.
+
+VOICE, as it is built. The heads of `says.js`, `ask.js`, `making.js` and `parts/goals.js` have the exact signatures.
+
+**New file** `src/main/goals/making.js`: a wish on its way to a plan (the calendar first, then the model, at most two requests, 90 seconds). What they say meanwhile is taken in. It keeps what is on its way, or did not work out, only in memory: a wish whose plan failed is gone when Bob is closed.
+
+**For CORE**
+- `store.add(goal, { id })` takes the id that the goal had while it was planned, if it is free; `newId()` is exported. The page stays open on the same one that way.
+
+**For FACE**
+- `view()` and `get(id)` as you asked. `view()` also has `awake`. `redo({ id })` does all stale steps again.
+- The acts of the bar carry `do: 'begin'` or `do: 'take'`. Pressed long after, "Take these" opens the page instead, since other decisions may be waiting by then.
+
+**What differs from sections 5.7 and 9**
+- `understand` takes `lost` (the goal that was just forgotten), `last`, `maker`, `trouble` and `yours` besides, and has the intents `of`, `just` and `which`. `spokenOf(text, goals)` says which goal is named by a word that is its own and not an everyday one ("trip", "party").
+- "It", "that" and "undo that" mean the goal only while nothing else has been said since. By its name it is meant for longer. While a job of theirs runs, a sentence without the name is for that job.
+- An offer ("Shall I begin?") is answered through `agent.offered`; its request comes back as a wish of its own, and the part knows it for three minutes. A bare "yes" is never taken by this part.
+- The question of the day goes with the kind: "Which day do you leave?", "Which day do you move?", "When is the party?".
+- "The poster for the project" is made by the tool that "a poster" would get; what is only written (an invitation, a speech) needs none.
+- `api` has `change(name, text)` and `offerOf(wish)` for the pack, and `inside.plans`. `change` throws when no goal has that name. It does not take the only one that is open instead.
+- `self/pages.js`: "show me the goals", said without his window open, is for the match and not for his page.
