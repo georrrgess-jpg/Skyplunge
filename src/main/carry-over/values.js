@@ -10,7 +10,8 @@
 // A Value has, beyond the design: scan (it was read off a picture), weak (its label can mean something else as well) and
 // of ('vendor' | 'customer' | 'sender' | '', whose address or phone it is). The parse of a source is kept as long as the source is.
 const papers = require('../rules/papers');
-const { secretText, codeColumn } = require('../evidence/sensitive');
+const { codeColumn } = require('../evidence/sensitive');
+const { isPrivate, follows, FIRM_TAX } = require('./private');
 const { blot } = require('../memory/secrets');
 const { amountsIn, decOf, currencyOf, cents } = require('./numbers');
 const dates = require('./dates');
@@ -22,18 +23,7 @@ const clean = (s) => String(s ?? '').replace(/\r\n?/g, '\n').replace(/[\u00ad\u2
 const pieces = (line) => line.split(/\t+|\s{3,}| {2,}|\s[|¦]\s/).map((s) => s.trim()).filter(Boolean);
 
 // --- what stays private --------------------------------------------------------------------------
-// Beyond passwords, cards and identity numbers: whatever a bank line is made of, in the languages of the papers.
-const BANK = /(?<![\p{L}\d])(?:iban|bic|swift(?:[ -]code)?|sort code|routing(?: (?:no|number))?|account (?:no|number|holder)|acc(?:oun)?t\.? no|bank(?: ?(?:account|details|verbindung|leitzahl))|blz|konto-? ?(?:nr|nummer|inhaber)|n[°º]? ?(?:de )?compte|rib|n[úu]mero de cuenta|cuenta bancaria|conto corrente|c\/c|rekening ?(?:nr|nummer)|(?:credit|debit|bank|payment) ?card|card (?:no|number)|cardholder|karten ?(?:nr|nummer)|kreditkarte|carte bancaire n|tarjeta (?:n|de cr)|carta di credito|cvv|cvc|passport|reisepass|ausweis|passeport|pasaporte|passaporto|paspoort|social security|national insurance|steuer-?id(?:entifikationsnummer)?|codice fiscale|dni|nie|bsn)(?![\p{L}])/iu;
-// The tax number of a firm stands on every invoice. It is not carried, and there is nothing to tell about it either.
-const FIRM_TAX = /(?<![\p{L}\d])(?:vat (?:reg(?:istration)?\.? ?)?(?:id|no|nr|number|reg)|tax (?:id|no|number|reg)|ein|ust-? ?id(?:-? ?nr)?|umsatzsteuer-? ?id\p{L}*|steuer-? ?(?:nr|nummer)|uid|hrb|siret|siren|rcs|ape|n[°º]? ?(?:de )?tva(?: intra\p{L}*)?|tva intra\p{L}*|cif|nif|p\.? ?iva|partita iva|btw-? ?(?:nr|nummer|id)|kvk(?:-? ?(?:nr|nummer))?|company (?:no|reg(?:istration)?)[^:]*|registered (?:no|in)[^:]*|gstin|abn)(?![\p{L}])\.?\s*[:#]?\s*[A-Z\d]/iu;
-const CENTS = /(?<![\d.,])\d{1,3}(?:[.,' ]?\d{3})*[.,]\d\d(?![\d.,])/g;
-function isPrivate(text) {
-  const t = text.replace(CENTS, '1.00'); // "Sales tax 12500.00" holds no tax number
-  if (BANK.test(t) && (/\d/.test(t) || t.length < 40)) return true;
-  if (secretText(t)) return true;
-  const label = /^[^:]{2,60}(?=:)/.exec(t)?.[0] || '';
-  return !!label && !FIRM_TAX.test(t) && codeColumn(label.trim());
-}
+// Told in ./private: what of it is left out here is neither carried nor sent to anybody.
 const onlyLabel = (text) => /:\s*$/.test(text) ? !/\d{4}/.test(text) : !/[\d:]/.test(text) && pieces(text).every((p) => p.length < 30);
 
 // --- lines ---------------------------------------------------------------------------------------
@@ -58,9 +48,10 @@ function linesIn(source) {
   const fromTables = out.splice(0);
   for (const p of source.passages || []) for (const l of clean(p.text).split('\n')) if (!inTables.has(flat(l))) add(l, p.where);
   out.push(...fromTables);
-  let next = false;
+  let next = false, above = '';
   const open = out.filter((l) => {
-    const secret = next || isPrivate(l.text);
+    const secret = next || isPrivate(l.text) || (!!above && follows(above, l.text));
+    above = secret && !l.table ? l.text : '';
     // "IBAN:" alone, and the number on the next line.
     next = !next && secret && onlyLabel(l.text) && !l.table;
     if (secret) held++;

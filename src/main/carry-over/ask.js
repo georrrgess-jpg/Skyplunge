@@ -14,7 +14,8 @@ const { amountsIn, readAmount, decOf, cents } = require('./numbers');
 const dates = require('./dates');
 const { shape } = require('./shape');
 const { usual, infoOf } = require('./match');
-const { linesOf, isPrivate } = require('./values');
+const { linesOf } = require('./values');
+const { isPrivate, isPersonal } = require('./private');
 const Plan = require('./plan');
 
 const PATIENCE_MS = 8000, FIELDS = 8, LINES = 30, LETTERS = 160, ALL = 2400;
@@ -28,7 +29,11 @@ const MEANT = 'I found it by its meaning, not by a label.';
 const HOLDS = {
   date: (s) => dates.all(s).length > 0, time: (s) => dates.times(s).length > 0, amount: (s) => amountsIn(s).length > 0, number: (s) => /\d/.test(s), code: (s) => /\d/.test(s), mail: (s) => /@/.test(s), phone: (s) => /(?:\d\D{0,2}){7}/.test(s), link: (s) => /www\.|https?:/i.test(s),
 };
-const holds = (type, s) => (HOLDS[type] || ((x) => /\p{L}{3}/u.test(x)))(s);
+// For words, a line with a long number in it is left out: nobody asked for the number, and nobody knows what it opens.
+const LONG = /\d(?:[ ./-]?\d){6,}/, plain = (s) => dates.all(s).reduce((t, d) => t.replace(d.raw, ' '), s);
+const holds = (type, s) => (HOLDS[type] || ((x) => /\p{L}{3}/u.test(x) && !LONG.test(plain(x))))(s);
+/** What says something about the person stays here, and so does what stands under a label that asks for it. */
+const open = (lines) => lines.filter((l, i) => !isPersonal(l.text) && !(i && isPersonal(lines[i - 1].text) && !/\d/.test(lines[i - 1].text)));
 
 // "Dear Dana," and "Best regards" say nothing that a box asks for.
 const POLITE = /^\s*(?:dear|hello|hi|hey|sehr geehrte\p{L}*|liebe[rs]?|hallo|guten tag|chère?|bonjour|estimad\p{L}+|hola|gentile|egregio|geachte|beste|(?:kind |best |warm )?regards|best wishes|yours|sincerely|thanks?|thank you|many thanks|cheers|see you|mit freundlichen|viele gr[üu]|liebe gr[üu]|cordialement|saludos|cordiali saluti|met vriendelijke)(?!\p{L})[^\d]{0,40}$/iu;
@@ -36,10 +41,10 @@ const seen = new WeakSet(), secret = new WeakMap(); // sources that were asked a
 function unclear(plan, source) {
   const p = Plan.inner(plan), row = plan.rows[0];
   if (!p || !row || plan.rows.length !== 1 || seen.has(source)) return null;
-  const open = row.cells.filter((c) => c.state === 'empty' && c.by !== 'you' && !p.target.fields.find((f) => f.key === c.key)?.formula && c.label && !isPrivate(`${c.label}: `) && usual(p.target.fields.find((f) => f.key === c.key) || {}, p.target));
-  if (!open.length) return null;
-  const used = new Set(row.cells.flatMap((c) => [c.from?.quote, ...c.options.map((o) => o.from?.quote)]).filter(Boolean)), free = linesOf(source).filter((l) => l.text.length > 1 && !POLITE.test(l.text) && !used.has(blot(l.text)));
-  const wanted = open.filter((c) => free.some((l) => holds(c.type, l.text))).slice(0, FIELDS);
+  const wanting = row.cells.filter((c) => c.state === 'empty' && c.by !== 'you' && !p.target.fields.find((f) => f.key === c.key)?.formula && c.label && !isPrivate(`${c.label}: `) && !isPersonal(c.label) && usual(p.target.fields.find((f) => f.key === c.key) || {}, p.target));
+  if (!wanting.length) return null;
+  const used = new Set(row.cells.flatMap((c) => [c.from?.quote, ...c.options.map((o) => o.from?.quote)]).filter(Boolean)), free = open(linesOf(source)).filter((l) => l.text.length > 1 && !POLITE.test(l.text) && !used.has(blot(l.text)));
+  const wanted = wanting.filter((c) => free.some((l) => holds(c.type, l.text))).slice(0, FIELDS);
   if (!wanted.length) return null;
   const fields = wanted.map((c, i) => ({ n: i + 1, label: c.label.slice(0, 60), type: c.type })), lines = [], known = new Set();
   let room = ALL - fields.reduce((n, f) => n + f.label.length + f.type.length, 0);
