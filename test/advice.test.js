@@ -11,7 +11,7 @@ test('a wish for advice needs no screen, though it says “my” and “it”', 
   for (const t of [
     'how do I ask my boss for a raise', 'should I take the job in Calgary or stay here', 'I can’t sleep lately, any advice', 'explain why my rent went up when inflation went down', 'my son hates vegetables, what can I do',
     'my basil plant keeps dying, why', 'I need ideas for my dad’s seventieth birthday', 'what’s a polite way to turn down my neighbour’s invitation', 'I had a fight with my brother, how do I fix it', 'how much should I tip my hairdresser',
-    'is it worth learning to code at forty', 'which phone would you get for my mum', 'what would you do in my place', 'how do I read my electricity bill', 'what should I do this weekend with my parents', 'should I open a savings account for my daughter', 'Bob, my neighbour plays the drums at night, what can I do?',
+    'is it worth learning to code at forty', 'which phone would you get for my mum', 'do you think I should tell my landlord about the mould', 'my toddler won’t stay in bed, ideas', 'what would you do in my place', 'how do I read my electricity bill', 'what should I do this weekend with my parents', 'should I open a savings account for my daughter', 'Bob, my neighbour plays the drums at night, what can I do?',
   ]) assert.ok(isQuestion(t), t);
 });
 

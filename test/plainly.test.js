@@ -17,13 +17,13 @@ test('a reading that says the same is taken', () => {
   for (const [said, plain, before] of [
     ['not that loud', 'turn the volume down', 'turned the volume up'], ['wake me at 7 but only on weekdays', 'wake me at 7 on weekdays'], ['take the apples off again', 'remove apples from my shopping list', 'add apples to my shopping list'],
     ['okay so I gotta call the dentist tomorrow morning don’t let me forget', 'remind me tomorrow morning to call the dentist'], ['don’t let the screen go dark for the next two hours', 'keep my screen on for 2 hours'],
-    ['not Lisa, Laura', 'rename the reminder to call Laura', 'remind me tonight to call Lisa'], ['dark mode on and mute the sound', 'turn on dark mode / mute the sound'], ['no, level 4', 'remember that the car is parked on level 4', 'the car is parked on level 3'],
+    ['not Lisa, Laura', 'rename the reminder to call Laura', 'remind me tonight to call Lisa'], ['dark mode on and mute the sound', 'turn on dark mode / mute the sound'], ['don’t remind me about the gym any more', 'delete the reminder about the gym'], ['no, level 4', 'remember that the car is parked on level 4', 'the car is parked on level 3'],
   ]) assert.ok(keeps(said, plain.split(' / '), before), said);
 });
 
 test('a reading that loses, turns or adds something is not', () => {
   for (const [said, plain, before] of [
-    ['don’t turn off the wifi', 'turn off the wifi'], ['remind me tomorrow to call Lisa', 'remind me tomorrow to call Laura', 'Laura'], ['wake me at 7 but only on weekdays', 'wake me at 7'], ['turn it back on', 'turn off the wifi', 'the wifi is off'],
+    ['don’t turn off the wifi', 'turn off the wifi'], ['don’t remind me about the gym any more', 'remind me about the gym'], ['remind me tomorrow to call Lisa', 'remind me tomorrow to call Laura', 'Laura'], ['wake me at 7 but only on weekdays', 'wake me at 7'], ['turn it back on', 'turn off the wifi', 'the wifi is off'],
     ['mute it unless Dana calls', 'mute the sound'], ['put everything except the eggs on my list', 'add eggs to my shopping list', 'eggs'], ['dark mode on and turn off the wifi', 'turn on dark mode'], ['open Word and Spotify', 'open Word'], ['same for Excel', 'open Word', 'open Word'],
     ['wake me at 7 and remind me about the bins', 'wake me at 7'], ['set it to 30', 'set the volume to 50', 'volume 50'], ['remind me about the dentist on Friday', 'remind me tomorrow about the dentist'], ['it is way too loud', 'turn the volume up'],
     ['how much space is on my D drive', 'how much space do I have left'], ['is it dark outside', 'turn on dark mode'], ['cancel both timers', 'cancel the pasta timer', 'pasta bread'], ['that was the last timer', 'cancel the timer'], ['take the apples off again', 'add apples to my shopping list'],

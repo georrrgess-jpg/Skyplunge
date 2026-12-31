@@ -23,13 +23,14 @@ const NAMED = /\b(?:my|our|the|a|an|his|her|their|some|any|your)\s+(?!it\b|them\
 const EXPLETIVE = /\b(?:is|was|would|will|does|did|be|makes?|if|when|worth) it\b(?=\s+(?:be |really |actually |still |ever |a |an |too |so |just |even |usually |normally )*(?:worth|good|bad|okay|ok|normal|safe|rude|weird|wise|smart|better|worse|legal|illegal|possible|hard|easy|time|too late|late|healthy|dangerous|true|cheaper|take|takes|make|cost|mean|help|matter|idea|sense|\w+ to\b))|\bmake it (?:up|work|through|right)\b|\b(?:worth|deal with|get over|used to|about) it\b/i;
 
 const I = '(?:i|we|you|one|my \\w+|our \\w+|someone|somebody)';
-const TAIL = '(?:any (?:\\w+ )?(?:advice|tips?|ideas?|suggestions?|thoughts|recommendations?)|what (?:can|do|should|would|could) (?:i|we|you) (?:do|say|try|tell|suggest|recommend|advise|think)|what now|what could it be|what helps|is (?:that|this|it) (?:normal|bad|okay|ok|serious|dangerous)|how (?:do|can|should|could) (?:i|we) \\w+|why(?: is that)?|should i(?: be)? \\w+)';
+const TAIL = '(?:(?:any (?:\\w+ )?)?(?:advice|tips?|ideas?|suggestions?|thoughts|recommendations?)|what (?:can|do|should|would|could) (?:i|we|you) (?:do|say|try|tell|suggest|recommend|advise|think)|what now|what could it be|what helps|is (?:that|this|it) (?:normal|bad|okay|ok|serious|dangerous)|how (?:do|can|should|could) (?:i|we) \\w+|why(?: is that)?|should i(?: be)? \\w+)';
 /** The forms in which people ask for advice, wherever it is about. */
 const SHAPES = [
   new RegExp(`^(?:what|which|who|where|when|how(?: (?:long|much|many|often|far|big|old|early|late|soon|hot|warm))?)\\b[^?]{0,60}?\\b(?:should|do|can|could|would|shall|must) ${I}\\b(?! (?:have|got) (?:left|open|on)\\b)`, 'i'),
   new RegExp(`^(?:should|shall|must|can|could|do|would) (?:i|we|my|our|a|an)\\b`, 'i'),
   /^(?:is|was|would|are) (?:it|there|my|our|a|an|the)\b.{0,40}\b(?:worth|good|bad|better|best|normal|okay|ok|safe|wise|smart|rude|weird|healthy|unhealthy|way|too (?:late|old|early|much|young)|enough|worse|cheaper|idea|worry|serious|dangerous)\b/i,
   /^(?:what(?:'s| is| are| would be)|which(?: is)?|is there|are there|any|give me|name|suggest|recommend|tell me|help me (?:find|pick|choose|think of|come up with|decide on))\b.{0,40}\b(?:way|ways|name|names|idea|ideas|tip|tips|advice|suggestions?|recommendations?|gift|gifts|present|place|places|thing|things|book|books|excuse|reason|reasons|answer|reply|trick|tricks|recipe|recipes|questions|steps|order|time|age|activity|activities|hobby|options?|alternatives?)\b/i,
+  /^do you (?:think|reckon|feel) (?:that )?(?:i|we|i'm|it|it's|my|our|he|she|they|a|an|the)\b/i,
   /^why (?:does|do|did|is|are|was|were|has|have|won't|doesn't|don't|isn't|aren't|can't) (?:my|our|i|we|his|her|their|people|kids|\w+)\b/i,
   /^explain (?:to me )?(?:why|what|when|whether|the difference)\b/i,
   /^(?:i(?:'m| am| really| just| also| still)? |we |could i |can i )?(?:need|want|could use|would like|'d like|have no|looking for|am looking for)\b.{0,20}\b(?:advice|tips?|ideas?|suggestions?|inspiration|recommendations?)\b/i,
@@ -53,8 +54,8 @@ function advises(text) {
 }
 
 /** A choice, a plan or a worry wants a recommendation with its reason; "how long do I boil eggs" is still a fact. */
-const WEIGHS = /\b(?:(?<!\bhow (?:long|much|many|often|early|late|far|big|hot|warm) )should (?:i|we)|which\b.*\b(?:should|buy|get|take|choose|pick|better|best|one)|better|best|worth|or|vs|versus|compare|recommend\w*|suggest\w*|advice|tips?|ideas?|good idea|help me|get (?:me )?ready|prepare|what (?:can|should|do|would) (?:i|we|you) (?:do|say|try|tell|bring|pack|wear|cook|make|give|ask|need|suggest|recommend)|how (?:do|can|should) (?:i|we) (?:ask|tell|stop|get|deal|handle|convince|negotiate|start|improve|fix|avoid|survive|prepare|learn|save)|where do (?:i|we) start|swamped|running late|nervous|worried|stressed|struggl\w*|decide|torn)\b/i;
-const FACT = /^(?:who|when|what(?:'s| is| was) the (?:capital|population|date|time|height|weight|temperature|speed|name|meaning|definition|difference)|how (?:tall|old|far|high|deep|heavy|big|many)|is it true|define|translate|convert|spell)\b/i;
+const WEIGHS = /\b(?:do you (?:think|reckon)|(?<!\bhow (?:long|much|many|often|early|late|far|big|hot|warm) )should (?:i|we)|which\b.*\b(?:should|buy|get|take|choose|pick|better|best|one)|better|best|worth|or|vs|versus|compare|recommend\w*|suggest\w*|advice|tips?|ideas?|good idea|help me|get (?:me )?ready|prepare|what (?:can|should|do|would) (?:i|we|you) (?:do|say|try|tell|bring|pack|wear|cook|make|give|ask|need|suggest|recommend)|how (?:do|can|should) (?:i|we) (?:ask|tell|stop|get|deal|handle|convince|negotiate|start|improve|fix|avoid|survive|prepare|learn|save)|where do (?:i|we) start|swamped|running late|nervous|worried|stressed|struggl\w*|decide|torn)\b/i;
+const FACT = /^(?:who|when(?! should\b)|what(?:'s| is| was) the (?:capital|population|date|time|height|weight|temperature|speed|name|meaning|definition|difference)|how (?:tall|old|far|high|deep|heavy|big|many)|is it true|define|translate|convert|spell)\b/i;
 const weighs = (text) => {
   const t = String(text).trim().replace(/[‘’]/g, "'").replace(/^(?:(?:hey|hi|ok|okay|so|um|and|bob)[ ,.!]+)*/i, '');
   return !FACT.test(t) && WEIGHS.test(t);

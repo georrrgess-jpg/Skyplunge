@@ -68,13 +68,13 @@ const names = (s) => new Set((plain(s).replace(/^\W*\w+/, '').match(/\p{Lu}[\p{L
 const TURNED = [
   [/\b(?:do not|don't)(?: you)? let me forget\b(?: to| about)?/i, /^remind me /i], [/^(?:no,? )?not (?:so|that|too|as) (?:loud|noisy|bright)\b/i, /^turn (?:the )?(?:volume|sound|brightness|music) down$/i], [/^(?:no,? )?not (?:so|that|too|as) (?:quiet|soft|dark|dim)\b/i, /^turn (?:the )?(?:volume|sound|brightness|music) up$/i],
   [/\b(?:do not|don't) let (?:the|my|this) (?:screen|pc|computer|laptop) (?:go (?:dark|black|off|to sleep)|turn off|fall asleep|sleep|lock)\b/i, /^keep my screen on/i],
-  [/\b(?:do not|don't) need (?:that|it|this|the|my)\b/i, /^(?:cancel|delete|remove|turn off)\b/i], [/^no,? /i, /./], [/\bwhy (?:do not|don't) (?:you|we)\b/i, /./],
+  [/\b(?:do not|don't) (?:remind|wake) me\b/i, /^(?:cancel|delete)\b/i], [/\b(?:do not|don't) need (?:that|it|this|the|my)\b/i, /^(?:cancel|delete|remove|turn off)\b/i], [/^no,? /i, /./], [/\bwhy (?:do not|don't) (?:you|we)\b/i, /./],
 ];
 const NOT = /\b(?:not|no|never|none|without|except|neither|nor|nobody|nothing)\b|n't\b/i;
 const IF = /\b(?:if|unless|until|till|whenever|once|provided)\b|(?<=\w )(?:when|while|after)\b/gi;
 
 const ASKED = /^(?:and |so |but )?(?:is|are|was|were|did|does|do i|have i|has|am i|how|what|when|where|which|who|why)\b/i, LOOKS = /^(?:how|which|when|what|who|where|do i|find|read|show|google)\b/i;
-const TAKES = /^(?:cancel|delete|remove)\b/i, TAKEN = /\b(?:cancel|delete|remove|drop|scrap|lose|cross|take|stop|forget|need|instead|not|off|got|rid|clear)\b|n't\b/i;
+const TAKES = /^(?:cancel|delete|remove)\b/i, TAKEN = /\b(?:cancel|delete|remove|done with|drop|scrap|lose|cross|take|stop|forget|need|instead|not|off|got|rid|clear)\b|n't\b/i;
 
 /**
  * Whether these sentences are what they said and nothing else.
