@@ -7,6 +7,7 @@ const { everyone, sleep } = require('./all-parts');
 const { Hand } = require('../src/main/hand/hand');
 const { fits, plain } = require('../src/main/hand/words');
 const { swap } = require('../src/main/hand/swap');
+const { again } = require('../src/main/hand/again');
 
 /** A Bob with everything, and say(): what he answers to each, 'MODEL' when he passed it on. */
 async function ready(t) {
@@ -228,4 +229,15 @@ test('what was still sent away in fresh talk: more time in passing, a better tim
   await asks([['put orange juice and stamps on my shopping list', /2 things/], ['add glue', /Added glue/], ['how many things is that', /3 things/]]);
   assert.equal(again('now for rye bread', { last: { kind: 'search', query: 'sourdough tutorials', where: 'youtube' } })[0], 'search youtube for rye bread tutorials');
   assert.deepEqual(again('for rye bread', { last: { kind: 'search', query: 'sourdough tutorials', where: 'youtube' } }), []);
+});
+
+test('a reminder whose times he only half understood is not set to one of them', async (t) => {
+  const { say, fresh, list } = await ready(t);
+  for (const text of ['remind me every day to take pills at 8 and after dinner', 'remind me to feed the fish mornings at 7 and nights at 9', 'remind me at 8 to take a pill and at 10']) {
+    fresh();
+    assert.equal(await say(text), 'MODEL', text);
+    assert.equal(list.items.length, 0, text);
+  }
+  fresh();
+  assert.match(await say('remind me at 5 to take the 6:30 train'), /at 5 PM to take the 6:30 train/);
 });

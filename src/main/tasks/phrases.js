@@ -88,10 +88,15 @@ function understand(raw, c) {
   if (span?.ms && span.said.trim().toLowerCase() === wait[2].toLowerCase()) text = `${wait[1]} in ${wait[2]}`;
   const reply = answering(text, c);
   if (reply) return c.pending.expected?.length ? { ...reply, expected: c.pending.expected } : reply;
-  return (
-    goingOff(text, c) || panel(text, c) || timer(text, c) || byEvent(text, c) || remind(text, c) || errand(text, c) || create(text, c) || addTo(text, c) || about(text, c) || manage(text, c) || later(text, c) || absent(text, c) || null
-  );
+  const got =
+    goingOff(text, c) || panel(text, c) || timer(text, c) || byEvent(text, c) || remind(text, c) || errand(text, c) || create(text, c) || addTo(text, c) || about(text, c) || manage(text, c) || later(text, c) || absent(text, c) || null;
+  return got?.act === 'add' && got.tasks.some((t) => t.when?.type !== 'timer' && torn(t.title)) ? null : got;
 }
+/**
+ * A name that still holds half of when: "Take pills at 8 and". One of the times was not understood, and a reminder at the
+ * wrong hour that sounds agreed is the worst that can come of it, so somebody else reads the sentence.
+ */
+const torn = (title = '') => /(?:\s(?:and|or|then|again|at)|,)$/i.test(title) || /\b(?:mornings?|afternoons?|evenings?|nights?|noon|midnight|daily|every ?day) at \d|\bat \d[\d:]*(?: ?[ap]\.?m\.?)?(?: in the \w+| at night)?(?:,| and\b)/i.test(title);
 
 /** Asked to cancel or snooze what is not there. All the others have looked first, so saying so takes no model. */
 function absent(text, c) {
