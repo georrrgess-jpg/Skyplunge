@@ -179,14 +179,14 @@ class WidgetSkill {
   }
   do_join() {
     const done = join(this.store);
-    if (!done?.more) return done ? 'There is only the one list.' : 'You have no shopping list yet.';
+    if (!done?.others) return done?.full ? 'Together they are too long for one list, so I left them as they are.' : done ? 'There is only the one list.' : 'You have no shopping list yet.';
     this.touch(done.id);
     return `It’s all on ${this.name(this.store.get(done.id))} now, ${things(left(this.store.get(done.id)).length)}.`;
   }
   /** "What do I need to buy?", and there is no list. */
   do_buy() {
     const n = this.dinner?.().length || 0;
-    if (!n) return 'Nothing yet: you have no shopping list. Say “add milk to my shopping list” to begin one.';
+    if (!n) return 'You have no shopping list yet. Say “add milk to my shopping list” to begin one.';
     const question = `Your dinner plan needs ${things(n)}. Should I put them on a shopping list?`;
     this.offer?.(question, 'add the dinner groceries to my shopping list');
     return question;

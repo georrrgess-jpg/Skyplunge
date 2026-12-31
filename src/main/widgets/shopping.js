@@ -4,6 +4,7 @@
 // himself. What the dinner planner needs goes onto the same list when they say so.
 const NAME = /^(?:(?:the|my|our) )?(?:(?:food|grocery|groceries|supermarket|weekly) )?(?:shopping|grocery|groceries|food|supermarket)(?: (?:check ?)?list)?$/i;
 const isShopping = (name) => NAME.test(String(name || '').trim());
+const MOST = 200; // as many as a list holds, see store.js
 const open = (w) => w.data.items.filter((i) => !i.done);
 
 /** The lists of that kind, the one they used last first. */
@@ -37,14 +38,16 @@ function offer(store, id) {
   return `You also have ${/^[aeiou]/i.test(other.title) ? 'an' : 'a'} ${other.title.toLowerCase()} with ${n} thing${n === 1 ? '' : 's'}. Should I put them on one list?`;
 }
 
-/** All of them on the one they used last. What is ticked stays ticked. @returns { id, more } or null when there is only one */
+/** All of them on the one they used last, and what is ticked already goes with the lists that go. @returns { id, others } or null */
 function join(store) {
   const [first, ...others] = lists(store.items);
-  if (!others.length) return first ? { id: first.id, more: 0 } : null;
-  const added = store.put(first.id, others.flatMap((w) => open(w).map((i) => i.text)));
+  if (!first) return null;
+  const texts = others.flatMap((w) => open(w).map((i) => i.text));
+  if (!others.length || first.data.items.length + texts.length > MOST) return { id: first.id, others: 0, full: !!others.length }; // a list that is full takes no more, and nothing may be lost
+  store.put(first.id, texts);
   store.edit(first.id, { open: true });
   store.remove(...others.map((w) => w.id));
-  return { id: first.id, more: added.length };
+  return { id: first.id, others: others.length };
 }
 
 module.exports = { isShopping, which, understand, offer, join };

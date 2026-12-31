@@ -157,13 +157,15 @@ function understand(raw, c) {
 }
 
 /** With a meeting open, "note that ...", "we agreed ..." and "action item for Dana: ..." are for its own notes and list, and not for his memory. */
-const TAKEN_DOWN = /^(?:(?:please |also |and )*(?:(?:note|write|jot|take)(?: (?:this|that|it))? down(?: that)?|(?:note|minute|record)(?: that)?|(?:take|make|add) a note(?: that)?|(?:for|add (?:to|this to)|put in) the (?:notes|minutes|record)(?: that)?)(?:\s*[:,]\s*|\s+))(?!(?:it|this|that|down)$)(\S.{2,300})$/i;
+const TAKEN_DOWN = /^(?:(?:please |also |and )*(?:(?:note|write|jot|take)(?: (?:this|that|it))? down(?: that)?|note(?: that)?|(?:minute|record) that|(?:take|make|add) a note(?: that)?|(?:for|add (?:to|this to)|put in) the (?:notes|minutes|record)(?: that)?)(?:\s*[:,]\s*|\s+))(?!(?:it|this|that|down)$|.*\b(?:from|of|on) (?:this|that|the|my) (?:page|screen|document|file|e-?mail|site|video|chat)\b)(\S.{2,300})$/i;
 const SETTLED = /^(?:(?:so|okay|ok|right|and),? )*((?:we(?:'ve| have)? (?:all )?(?:agreed|decided|settled)|(?:it (?:is|was)|that's) (?:agreed|decided)|(?:the )?(?:decision|agreement)(?: is|:)?)\b.{4,300})$/i;
-const TO_DO = /^(?:(?:please |also |and )*(?:add |note |new |put down )?(?:an? |the |another )?(?:action(?: item| point)?|follow[ -]?up|next step)(?: for ([\p{L}'-]+(?: and [\p{L}'-]+)?))?(?: is)?)\s*[:,]?\s+(?:that |to )?(\S.{2,200})$/iu;
+const TO_DO = /^(?:(?:please |also |and )*(?:add |note |new |put down )?(?:an? |the |another )?(?:action (?:item|point)(?: for ([\p{L}'-]+(?: and [\p{L}'-]+)?))?(?:\s*[:,]| is\b)?|(?:action|follow[ -]?up|next step)(?: for ([\p{L}'-]+))?(?:\s*:| is\b)))\s+(?:that |to )?(\S.{2,200})$/iu;
+const FOLLOW = /^follow[ -]?up (?:with|on) \S.{2,200}$/i;
 function meeting(text, c) {
   const at = (key) => c.shown.find((w) => w.key === `meeting-${key}`), notes = at('notes'), actions = at('actions');
   let m = actions && TO_DO.exec(text);
-  if (m) return { act: 'put', id: actions.id, texts: [cap(m[1] ? `${cap(m[1])}: ${m[2]}` : m[2])], care: care.certain };
+  const who = m && (m[1] || m[2]), what = m ? m[3] : actions && FOLLOW.test(text) ? text : '';
+  if (what) return { act: 'put', id: actions.id, texts: [cap(who ? `${cap(who)}: ${what}` : what)], care: care.certain };
   m = notes && (TAKEN_DOWN.exec(text) || SETTLED.exec(text));
   return m ? { act: 'jot', id: notes.id, text: cap(m[1]), whole: true } : null;
 }

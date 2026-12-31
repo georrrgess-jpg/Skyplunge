@@ -85,3 +85,17 @@ test('however they put something on it', async (t) => {
   assert.match((await x.turn('what’s on my food list')).said, /no shopping list/);
   assert.equal((await x.turn('add it to the groceries')).where, 'model', '“it” is not a thing to buy');
 });
+
+test('nothing is lost when two lists become one: the same thing on both, and too much for one list', async (t) => {
+  const x = await someone(t), { store } = x.b.widgets.inside, many = (n, w) => Array.from({ length: n }, (_, i) => `${w} ${i}`);
+  store.add({ kind: 'list', title: 'Grocery list', data: { items: ['Milk'] } });
+  store.add({ kind: 'list', title: 'Shopping list', data: { items: ['Milk'] } });
+  assert.match((await x.turn('join my shopping lists')).said, /all on your shopping list now, 1 thing/);
+  assert.equal(x.lists().length, 1);
+  assert.match((await x.turn('join my shopping lists')).said, /only the one list/);
+  const y = await someone(t), other = y.b.widgets.inside.store;
+  other.add({ kind: 'list', title: 'Grocery list', data: { items: many(150, 'tin') } });
+  other.add({ kind: 'list', title: 'Shopping list', data: { items: many(150, 'jar') } });
+  assert.match((await y.turn('join my shopping lists')).said, /too long for one list/);
+  assert.deepEqual(y.lists().map((l) => l.length), [151, 151]);
+});

@@ -177,7 +177,7 @@ function timerWords(body) {
 // ------------------------------------------------------------ work and breaks in turn ---
 const POMODORO = /\b(?:pomodoros?|pomo|focus (?:timer|session|block|clock|mode)|(?:study|work|homework|revision|reading|writing) (?:session|block|sprint)|deep work(?: session| timer)?)\b/i;
 /** "Block an hour tomorrow at 3 for deep work" belongs in the calendar: a timer would start now. */
-const ANOTHER_TIME = /\b(?:tomorrow|tonight|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|next week|this weekend|every (?:day|morning|week))\b|\bat \d{1,2}(?::\d\d| ?[ap]\.?m\b| o'clock)|^(?:block|book|reserve|schedule|set aside)\b.*\bat (?:\d{1,2}\b|noon)/i;
+const ANOTHER_TIME = /^(?:(?:can|could|would) you |please )*(?:block|book|reserve|schedule|set aside|plan|put|add)\b.*\b(?:tomorrow|tonight|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|next week|this weekend|every (?:day|morning|week)|at (?:\d{1,2}|noon))\b|\bat \d{1,2}(?::\d\d| ?[ap]\.?m\b| o'clock)/i;
 const BREAKS = /\b(?:breaks?|rests?)\b/i;
 function pomodoro(t) {
   const s = halves(t);
