@@ -16,6 +16,7 @@ const USUAL = /^(?:(?:speak|talk|read)(?: again)? (?:normally|at (?:your|the|a) 
 const MORE = /^(?:no[\s,]+)?(?:(?:still|even|a (?:bit|little)|much|way|too|not)[\s]+)*(slower|slowly|slow|faster|quicker|fast)(?: (?:please|again|enough))*$/i; // only right after it was changed
 const THAT = /^(?:say|repeat|read) (?:that|it)(?: (?:again|once more))?(?: (?:but|and))?(?: (?:just )?(?:a (?:bit|little)|much))? (?:more )?(?:slower|slowly)$/i;
 
+const DOES = /^(?:(?:please|just|don't|do not) )*(?:stop|cancel|drop|skip|forget|leave|pause|hold|resume|continue|go on|make|write|change|turn|use|put|add|remove|take|give|keep|let|set|open|close|find|look|search|show|play|tell|say|start|do|delete|undo|move|rename|send|mention|include|limit|shorten|(?:the|my|that|this) [\w' -]{2,40}? (?:should|must|has to|needs?|can wait)\b)\b/i; // what is said after "no" or "actually" that is a request of its own
 const CORRECT_MS = 90e3; // for this long it is about what they said last
 
 module.exports = (ctx) => {
@@ -77,15 +78,19 @@ module.exports = (ctx) => {
     amends: true, // parts/heard.js asks everybody but this one
     match(text, about = {}) {
       const { running, wasAsked } = about, fix = !running && !wasAsked && last && Date.now() - last.at < CORRECT_MS && !talk.agent.approval && corrects(text);
-      if (!fix || fix.split(' ').length > 8) return null;
+      if (!fix) return null;
+      // "No, stop the timer" and "actually make it red" say themselves what to do: "make it stop the timer" would be nonsense.
+      const does = DOES.test(fix);
+      if (!does && fix.split(' ').length > 8) return null;
       // Whoever knows such words himself comes first. A reminder, a timer or an alarm is changed in its place.
-      for (const way of [text, `make it ${fix}`]) {
+      for (const way of does ? [text, fix] : [text, `make it ${fix}`]) {
         for (const s of talk.skills) {
           const found = s !== mine && s.match(way, about);
           if (found) return found;
         }
       }
       // Something opened or looked up is done once more, the right way.
+      if (does) return null;
       const whole = mended(`${last.text.replace(/[.!?\s]+$/, '')}, no, I mean ${fix}`);
       if (whole.includes('I mean') || talk.skillFor(whole) || !talk.knows(whole)) return null;
       return { care: 'soon', run: async () => (await talk.submit(whole), true) };

@@ -34,6 +34,8 @@ const COST = re(`(?:how much|what) (?:has|have|did|does|do|is|will|'s) (?:(it|th
 const LIST = re(`(?:(?:what|which things)(?: all)?(?: have|'ve| did)? you|(?:show me|tell me|list) (?:all |everything |what )?(?:that )?(?:you(?:'ve| have)?|the things you(?:'ve| have)?)) (?:made|make|created?|built|build|finish(?:ed)?)(?: for me)?(?: (today|yesterday|this week|so far|lately|recently|up to now))?(?: for me)?`);
 const STOP = { stop: 'drop', cancel: 'drop', drop: 'drop', forget: 'drop', 'forget about': 'drop', abort: 'drop', scrap: 'drop', skip: 'drop', 'leave out': 'drop', "don't make": 'drop', "don't do": 'drop', pause: 'pause', hold: 'pause', resume: 'resume', unpause: 'resume', continue: 'resume', 'go on with': 'resume', 'carry on with': 'resume', 'keep going with': 'resume', 'keep working on': 'resume', finish: 'resume', keep: 'resume' };
 const VERB = `(${Object.keys(STOP).sort((a, b) => b.length - a.length).join('|')})`;
+/** "Keep the slides to six" is about how they are to be, and no "go on with them". */
+const KEEPS_TO = /^(?:keep|hold) .{3,40}? (?:to|under|at|below|short|simple|small|clean|light|dark|as|in|on|within) \S/i;
 const REST = /\b(?:the rest|the others?|everything else|all else|the remaining)\b/i;
 const ONE = re(`${VERB} ${THE}(?: for now| for a (?:moment|minute|while)| again)?`);
 const TWO = new RegExp(`^(.{6,60}?),? (?:but|and) (.{6,70})$`, 'i');
@@ -166,7 +168,7 @@ function aware(text, { live = [], made = [], others = [], programs = [], stray =
     return last?.wish ? crafts.filter((j) => j.wish === last.wish) : [];
   }
   function single(s, find) {
-    const m = ONE.exec(s);
+    const m = KEEPS_TO.test(`${s} `) ? null : ONE.exec(s);
     const hit = m && !/^(?:it|that|this)$/i.test(m[2]) && !PLAYS.test(m[2]) ? out(STOP[m[1].toLowerCase()], find(m[2], live)) : null;
     if (hit) return hit;
     const over = m && STOP[m[1].toLowerCase()] === 'drop' && !PLAYS.test(m[2]) && !/^(?:it|that|this)$/i.test(m[2]) ? who(m[2], made, programs) : [];

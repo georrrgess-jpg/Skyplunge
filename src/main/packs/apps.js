@@ -340,7 +340,7 @@ async function further(bob, hwnd, only) {
 module.exports = {
   order: 20,
   brief: `press #14              that item of the latest list. Also: double #14, right #14
-set NAME: TEXT         fills in the box, drop-down, slider (40, 40%) or switch (on, off) with that name, replacing what is there, and checks it. Best for forms. End with \\n for Enter. Also: set #5: TEXT
+set NAME: TEXT         fills in the box, drop-down, slider (40%) or switch (on, off) of that name, replaces what is there, checks it. Best for forms. End with \\n for Enter. Also: set #5: TEXT
 list                   numbers all that can be pressed, for small icons or when clicks miss. Last in a call: in place of the picture. "list WORD": those with it`,
   ops: {
     set: {

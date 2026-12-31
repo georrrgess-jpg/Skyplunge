@@ -69,6 +69,11 @@ const AT_ONCE = /^(?:play|pause|resume|mute|unmute|skip|open (?:youtube|netflix|
  *   { act: 'move' | 'take' | 'show' }; { act: 'recall', how: 'show' | 'tell' | 'copy', name, what } something he brought before; { act: 'save', name, this, told: the one just told, as } a result as a file; { act: 'study', text } research that needs nothing of theirs; { act: 'pause' | 'resume' | 'drop' | 'first' | 'tell', name, text }, where `name` may be '' for all; or null
  */
 function read(text) {
+  const said = reading(text);
+  // "Pause the music, look up the flights and write a list" is no word about a job with that long a name.
+  return said?.name && ['pause', 'resume', 'drop', 'first'].includes(said.act) && /[,;] (?:and |then )?\w+|\band (?:then )?(?:write|make|find|look|search|draft|check|create|tell|open)\b/i.test(said.name) ? null : said;
+}
+function reading(text) {
   const t = plain(text);
   for (const [act, re] of [['move', MOVE], ['take', TAKE], ['show', SHOW]]) if (re.test(t)) return { act };
   const all = ALL.exec(t) || ALL_FIRST.exec(t) || ALL_LAST.exec(t);

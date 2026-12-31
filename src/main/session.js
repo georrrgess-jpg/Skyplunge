@@ -1777,7 +1777,7 @@ class Session extends EventEmitter {
     this.wasOffered = offer || null; // "how long would that take?" is about it, see parts/times.js
     let agreed = null; // they have said yes to it: what is done now is their own wish, as if they had said it
     if (offer) {
-      const a = offer.next ? toOffer(text) : classifyAnswer(text);
+      const a = this.aimed?.(text) ? '' : offer.next ? toOffer(text) : classifyAnswer(text); // "no, skip the poem" is no answer to it, see parts/crew.js
       if (offer.next) this.agent.offers?.heard(offer, a);
       if (a === 'later') return this.say(text, { answer: 'Okay, another time.' });
       if (a === 'no') {
