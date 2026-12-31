@@ -280,3 +280,26 @@ test('a reason, a half past, one more day, the same for something else', async (
   const last = { kind: 'search', query: 'guitar lessons', where: 'youtube' };
   assert.equal(again('same but for piano', { last })[0], 'search youtube for piano lessons');
 });
+
+test('a name, a number of them, another time, twice as long', async (t) => {
+  const { say, fresh, list, things, timers } = await ready(t);
+  const run = async (...all) => { fresh(); let said; for (const x of all) said = await say(x); return said; };
+  await run('remind me at 5 to pick up Mia', 'no wait, it\'s Emma I have to pick up');
+  assert.deepEqual(list.items.map((x) => x.title), ['Pick up Emma']);
+  await run('remind me tomorrow at 10 to order ink', 'can we do 11 instead');
+  assert.deepEqual(list.items[0].when.times, [660]);
+  await run('wake me at 7', 'every weekday please');
+  assert.deepEqual([list.items.length, list.items[0].when.type, list.items[0].when.times], [1, 'week', [420]]);
+  await run('add yogurt to my shopping list', 'two of them');
+  assert.deepEqual(things().map((i) => i.text), ['Yogurt (2)']);
+  await run('add sparkling water to my shopping list', 'actually no, still water');
+  assert.deepEqual(things().map((i) => i.text), ['Still water']);
+  await run('set a timer for 90 seconds', 'double it');
+  assert.equal(timers()[0].when.ms, 180e3);
+  await run('set a timer for 25 minutes for the bread', 'the bread\'s done');
+  assert.equal(timers().length, 0);
+  const last = { kind: 'search', query: 'weather radar Ottawa', where: 'google' };
+  assert.equal(again('the same for Montreal', { last })[0], 'google weather radar Montreal');
+  assert.equal(again('what about hotels', { last: { ...last, query: 'flights to Lisbon' } })[0], 'google hotels in Lisbon');
+  assert.deepEqual(again('what about us', { last: { ...last, query: 'flights to Lisbon' } }), []);
+});

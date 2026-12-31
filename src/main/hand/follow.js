@@ -130,7 +130,7 @@ function follow(text, c) {
     m = /^(pause|hold|freeze|resume|continue|unpause|restart|start over|reset) (.+?)(?: again)?$/i.exec(s) || ((m = /^start (.+?) (?:over|again|from (?:the start|the beginning|scratch))(?: again)?$/i.exec(s)) && ['', 'restart', m[1]]);
     if (m && (!IT.test(m[2]) || (/^restart$/i.test(m[1]) && hand.latest()?.kind === 'timer')) && (f = which(m[2], ['timer']))) return on(f, does(/^(?:pause|hold|freeze)/i.test(m[1]) ? 'pause' : /^(?:restart|start|reset)/i.test(m[1]) ? 'again' : 'go'));
     // "The bread is out, you can stop that", "I don't need the pasta timer any more", "forget about calling Peter"
-    m = /^(.+?) (?:is|are|'s) (?:out|done|ready|finished|cooked|off the (?:stove|heat))(?: already| now)?(?:[,;.]? (?:so |and )?(?:you can |please |just )?(?:stop|cancel|end|turn off|forget|drop) (?:that|it|the timer))?$/i.exec(s);
+    m = /^(.+?)(?: is| are|'s) (?:out|done|ready|finished|cooked|off the (?:stove|heat))(?: already| now)?(?:[,;.]? (?:so |and )?(?:you can |please |just )?(?:stop|cancel|end|turn off|forget|drop) (?:that|it|the timer))?$/i.exec(s);
     if (m && !/^(?:it|that|this|is|are|what|who|when|how|everything|all)\b/i.test(m[1]) && (f = which(m[1], ['timer']))) return on(f, does('remove'));
     m = new RegExp(`^(?:you can )?${WANT} (.+?)(?: again| then| for me| now)?$`, 'i').exec(s) || /^i (?:don't|do not|no longer) (?:need|want) (.+?)(?: any ?more| any longer| after all| now)?$/i.exec(s) || /^(?:there's )?no need for (.+?)(?: any ?more)?$/i.exec(s);
     if (m && !IT.test(m[1]) && !/^(?:the|my) (?:timer|alarm|reminder)s$/i.test(m[1]) && !/\b(?:everything|all)\b/i.test(m[1]) && (f = which(m[1], CLOCKED)) && !(f.bare && f.all.length > 3)) {
@@ -193,6 +193,9 @@ function follow(text, c) {
       const all2 = itemsOf(m[1], now);
       if (all2) return { run: () => one(all2, (i) => now.can.done(i)) };
     }
+    // "Two of them", "make it three", of what was put there last
+    m = /^(?:and |i need |we need |make (?:it|that) )?(two|three|four|five|six|\d{1,2}) (?:of (?:them|those|it)|packs?|bottles?|bags?|boxes|cans?|tins?|jars?)$/i.exec(s) || /^make (?:it|that) (two|three|four|five|six|\d{1,2})$/i.exec(s);
+    if (m && c.now() - now.at < 60e3 && hand.latest()?.id === now.id && now.items.length) return { run: () => now.can.rename(now.items.at(-1), `${now.items.at(-1).replace(/ \(\d+.*\)$/, '')} (${/^(?:.* )?of |^make \S+ \S+$/i.test(s) ? amount(m[1]) : s.replace(/^(?:and |i need |we need |make (?:it|that) )/i, '')})`) };
     // "The seeded kind", straight after the bread
     m = /^(?:the |just the )([\p{L}-]{3,20}(?: [\p{L}-]{3,20})?) (?:kind|sort|type|ones?|version)$/iu.exec(s);
     if (m && c.now() - now.at < 60e3 && hand.latest()?.id === now.id && now.items.length && !NTH.test(m[1])) return { run: () => now.can.rename(now.items.at(-1), `${m[1]} ${small(now.items.at(-1))}`) };
@@ -241,6 +244,9 @@ function follow(text, c) {
     if (!e || c.now() - e.at > 3 * 60e3 || !e.can.rename || !['reminder', 'todo', 'job', 'timer', 'event', 'file'].includes(e.kind)) return null;
     const call = /^(?:call|name|rename) (?:it|that|this|the timer|the reminder)(?: to)? (.+)$/i.exec(s);
     if (call) return { run: () => e.can.rename(call[1]) };
+    // "It's Emma I have to pick up", "I meant Emma": one name in the place of the only one that is there
+    const who = /^(?:it's|it is|it was|that's|i meant?|i mean|make (?:it|that)) (\p{Lu}[\p{L}'-]+)(?: (?:that )?(?:[Ii]|we) (?:have|need|want|wanted) to .+)?$/u.exec(s), names = who && e.name.split(' ').filter((w, k) => k && /^\p{Lu}\p{Ll}/u.test(w) && !/^(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day/.test(w));
+    if (names?.length === 1 && names[0] !== who[1]) return { run: () => e.can.rename(e.name.replace(names[0], who[1])) };
     if (!swap || !swap.from) {
       // "And also to call Paul"
       const m = e.can.also && /^(?:and |oh and |also )+(?:also )?to ([a-z]+ .{2,60})$/i.exec(t);
@@ -262,11 +268,11 @@ function follow(text, c) {
     const e = hand.latest();
     if (!e) return null;
     const fresh = c.now() - e.at < 3 * 60e3;
-    if (/^(?:when|what time) (?:was|is|were) (?:that|it)(?: again| for| set for)*$|^(?:when|what time) (?:did i say|did you say|again)$/i.test(s) && e.can.ask && [...CLOCKED, 'event', 'countdown'].includes(e.kind)) return { run: () => e.can.ask() };
+    if (/^(?:when|what time) (?:was|is|were) (?:that|it)(?: again| for| set for)*$|^(?:when|what time) (?:did i say|did you say|again|did (?:you|i) (?:put|set|make|have) (?:that|it) (?:for|at|to)|(?:is|was) (?:that|it) (?:set|down) for)$/i.test(s) && e.can.ask && [...CLOCKED, 'event', 'countdown'].includes(e.kind)) return { run: () => e.can.ask() };
     if (/^(?:i (?:don't|do not) (?:need|want) (?:that|it|this)(?: (?:any ?more|after all|now|one))?|(?:you can )?(?:forget|drop|scrap|cancel|delete|remove|lose) (?:about )?(?:that|it|this)(?: (?:again|one|then))*|don't(?: do (?:that|it))?|please don't|(?:no,? )?on second thought,? (?:no|don't|leave it))$/i.test(s) && fresh && e.can.remove && e.made) return { run: () => e.can.remove() };
     // "Hmm, better 6:15", "let's say Monday", "quarter past would be nicer"
     if (fresh && e.can.set && (CLOCKED.includes(e.kind))) {
-      const m = /^(?:(?:hmm+|or|well|no|maybe)[, ]+)*(?:better|rather|let's (?:say|do|make it)|i'd (?:rather|prefer)|make (?:it|that)|more like|say)(?: (?:at|to|have it at|do))? (.{1,30}?)(?: (?:instead|then|please))?$/i.exec(t) || /^(.{1,30}?) (?:would be|is|sounds?) (?:better|nicer|best)$/i.exec(t);
+      const m = /^(?:(?:hmm+|or|well|no|maybe)[, ]+)*(?:better|rather|(?:can|could|shall) (?:we|you|i) (?:do|make (?:it|that)|say|have (?:it|that))(?: at)?|let's (?:say|do|make it)|i'd (?:rather|prefer)|make (?:it|that)|more like|say)(?: (?:at|to|have it at|do))? (.{1,30}?)(?: (?:instead|then|please))?$/i.exec(t) || /^(.{1,30}?) (?:would be|is|sounds?) (?:better|nicer|best)$/i.exec(t);
       const value = m && m[1].replace(/^(?:at|for) /i, ''), long = value && e.kind === 'timer' && /\d|minute|hour|second/i.test(value) && lengthOf(value);
       if (long || (value && e.kind !== 'timer' && e.can.reads?.(value))) return { run: () => e.can.set(long || value) };
     }
@@ -322,7 +328,7 @@ function change(s) {
   m = /^(?:the )?(.{2,40}?) instead of (?:the )?(.{2,40})$/i.exec(s);
   if (m) return { from: m[2], to: m[1].replace(/^(?:make (?:it|that)|put|take|use) /i, '') };
   m = /^(?:make (?:it|that)|i meant?|i mean|it should be|that should be) (?:the )?(.{2,60}?)(?: instead)?$/i.exec(s) || /^(?:it's|it is|that's) (?:actually )?((?=\S*\d)\S{2,20})(?: actually| not \S+)?$/i.exec(s);
-  return m ? { from: '', to: m[1] } : null;
+  return m ? { from: '', to: m[1].replace(NO, '') } : null;
 }
 /** "Level 4", of something that has a level in it. */
 const level = (s) => { const m = /^(?:it's |on |in |at |the )*([a-z]{3,12}) (\d{1,4}|[a-z])$/i.exec(s); return m ? { from: m[1], to: `${m[1]} ${m[2]}`, after: true } : null; };

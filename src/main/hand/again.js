@@ -13,7 +13,7 @@ const name = (s) => s.trim().replace(/^(?:the same |same )?(?:for|to|in|near) /i
 /**
  * @param last what is on hand from the sentence just before: { kind: 'search', query, where } | { kind: 'volume', level, up } | { kind: 'window', name, side } |
  *   { kind: 'picture' } | { kind: 'file', asked } | { kind: 'event', name } | { kind: 'switch', what, on }, or null
- *   { kind: 'open', from: the program that was in front }; { kind: 'timer' } a timer that was just set
+ *   { kind: 'open', from: the program that was in front }; { kind: 'timer', ms } a timer that was just set
  * @param answered { kind, text } the question he has just answered himself, or null
  * @param set the reminder or alarm that was made or moved just before: { title, hour: 0-23, minute }, or null
  * @param program (name) → whether that is a program or a site: "and Word" opens it
@@ -37,6 +37,7 @@ function again(text, { last = null, answered = null, set = null, program = () =>
   // "Skip that, I'm sleeping in", "cancel it, we're eating out": the reason is for him to hear, and not part of the wish.
   m = /^((?:[\p{L}']+ ){1,3}(?:it|that|this|them|one)(?: (?:again|now|off|one))?)[,;.] ?(?:i'm|i am|i've|i have|i'll|i don't|i won't|we're|we've|we'll|we don't|because|since|it's (?:too|not|been)|there's) .+$/iu.exec(s);
   if (m) out.push(m[1].replace(/^skip (?:it|that|this)$/i, 'cancel that'));
+  if (/^what (?:did|have) i (?:ask|tell|asked|told)(?: you)?(?: you)? to remind me (?:of|about)$|^what (?:are you|will you|should you be) (?:reminding|remind) me (?:of|about)$/i.test(s)) out.push('what are my reminders', 'show my reminders');
   if (set) {
     // "Push that to half past", with the hour that it has. By itself "half past" would be of the hour that it is now.
     m = /^(.{2,40}? (?:to|at|for)|make (?:it|that)|at|for|better|rather|no) (half|quarter|a quarter|five|ten|twenty) (past|to)(?: instead| then| please)*$/i.exec(s);
@@ -44,6 +45,7 @@ function again(text, { last = null, answered = null, set = null, program = () =>
     if (m && !(less && many === 30)) out.push(`${/^(?:at|for|better|rather|no|make (?:it|that))$/i.test(m[1]) ? 'make it' : m[1].replace(/ (?:at|for)$/i, ' to')} ${hour % 12 || 12}:${String(less ? 60 - many : many).padStart(2, '0')} ${hour < 12 ? 'am' : 'pm'}`);
     // "And on Monday too": one more of the same
     m = /^(?:and |also |plus )+(?:add )?((?:on |at |next |every )?.{2,30}?) (?:too|as well|also)$/i.exec(t);
+    if (/^(?:and |oh )?(?:every|each) .{3,30}$|^(?:daily|weekly|every ?day)$/i.test(s)) out.push(`make it ${s.replace(/^(?:and|oh) /i, '').replace(/ (?:please|then|instead)$/i, '')}`);
     if (m && when(m[1])) out.push(`remind me ${m[1]}${/\bat \d/.test(m[1]) ? '' : ` at ${set.hour % 12 || 12}:${String(set.minute || 0).padStart(2, '0')} ${set.hour < 12 ? 'am' : 'pm'}`} to ${set.title}`);
   }
   if (!last) return out;
@@ -51,6 +53,9 @@ function again(text, { last = null, answered = null, set = null, program = () =>
     const q = last.query, w = WHERE.exec(q), at = SITE[last.where] || 'google', go = (what) => (at === 'google' || at === 'maps' ? `google ${what}` : `search ${at} for ${what}`);
     m = /^(?:and |also |now )*(?:what about |how about )?(?:some |any )?(.{3,40}?) (?:there|around there|nearby|near there|for (?:it|that))(?: too| as well)?$/i.exec(s);
     if (m && w && !/^(?:is|are|do|put|go|look|open|click|stay|get|over|what|how|who|why)\b/i.test(m[1])) out.push(go(`${m[1]} in ${w[3]}`));
+    // "What about hotels", after flights to somewhere: one or two plain words, which are no place of their own
+    const what = !m && w && /^(?:and |ok(?:ay)? )?(?:what|how) about (\p{Ll}[\p{L}-]*s|\p{Ll}[\p{L}-]+ \p{Ll}[\p{L}-]*s)$/u.exec(s);
+    if (what && !/^(?:the|this|these|those|his|her|its|yours|ours|us|others)\b/i.test(what[1])) out.push(go(`${what[1]} in ${w[3]}`));
     m = /^(?:and |now |do |then )*(?:the same|same(?: thing| search)?|that)(?: again)?(?:,? but)? (?:for|with|in|to) (.{2,40})$/i.exec(s) || (w && /^(?:and |what about |how about )+(?:for |to |in )?(\p{Lu}[\p{L}'-]+(?: \p{Lu}[\p{L}'-]+)?)$/u.exec(s));
     // "Now for rye bread", "try rye bread instead": another thing of the same sort takes its place, as far as that sort can be told
     const other = !m && (/^(?:and |now |then |ok(?:ay)? )*(?:for|try|look (?:for|up)|find|search(?: for)?) (.{2,40}?)(?: instead| now| too| as well)?$/i.exec(s) || /^(.{2,40}?) instead$/i.exec(s));
@@ -58,7 +63,8 @@ function again(text, { last = null, answered = null, set = null, program = () =>
       const kind = KIND.exec(q), what = other[1].replace(/^(?:some |the )/i, '');
       out.push(go(kind && !new RegExp(`\\b${kind[1]}\\b`, 'i').test(what) ? `${what} ${kind[1]}` : what));
     }
-    if (m && !program(name(m[1]))) out.push(go(w ? `${w[1]} ${w[2]} ${name(m[1])}` : KIND.test(q) ? `${name(m[1])} ${KIND.exec(q)[1]}` : `${q} ${name(m[1])}`));
+    const place = m && !w && /^\p{Lu}/u.test(name(m[1])) && /^(.*\S) \p{Lu}[\p{L}'-]+$/u.exec(q); // "weather radar Ottawa", and then Montreal
+    if (m && !program(name(m[1]))) out.push(go(place ? `${place[1]} ${name(m[1])}` : w ? `${w[1]} ${w[2]} ${name(m[1])}` : KIND.test(q) ? `${name(m[1])} ${KIND.exec(q)[1]}` : `${q} ${name(m[1])}`));
     if (/^(?:and |just |now )*(?:show me |i want |give me |only |as |the )*(?:pictures?|images?|photos?)(?: (?:of (?:it|that|them)|instead|only|please|then))*$/i.test(s)) out.push(`search for pictures of ${q}`);
     if (/^(?:and |just |now )*(?:show me |i want |give me |only |as |the )*(?:videos?|clips?)(?: (?:of (?:it|that|them)|instead|only|about (?:it|that)))*$/i.test(s)) out.push(`search youtube for ${q}`);
   }
@@ -70,6 +76,9 @@ function again(text, { last = null, answered = null, set = null, program = () =>
     if (last.before >= 0 && /^(?:like|as|back to (?:what|how)|the way) (?:it was )?(?:before|it was)$|^(?:put|turn|set) it back(?: (?:to )?(?:how|where|what) it was)?$/i.test(s)) out.push(`set the volume to ${last.before}`);
   }
   if (last.kind === 'timer') {
+    // "Double it" is the time that was just set, before it is the size of its card.
+    const by = { double: 2, triple: 3, halve: 0.5 }[/^(double|halve|triple)(?: (?:it|that|the time|the timer))$/i.exec(s)?.[1].toLowerCase()], secs = by && last.ms && Math.round((last.ms * by) / 1000);
+    if (secs) out.push(`set the timer to ${[[Math.floor(secs / 3600), 'hour'], [Math.floor(secs / 60) % 60, 'minute'], [secs % 60, 'second']].filter(([n]) => n).map(([n, unit]) => `${n} ${unit}${n > 1 ? 's' : ''}`).join(' and ')}`);
     // "And one for the eggs, six minutes", "another one for the rice, ten minutes"
     m = /^(?:(?:and|also|plus|then) )*(?:(?:start|set|make|add|give me|i need) )?(?:(?:another|a second|one more|a new) (?:one|timer)|another(?= for)|one) (.+)$/i.exec(s);
     const long = m && /(?:^|[\s,])((?:for )?(?:(?:an?|half an|[a-z]+(?:[ -][a-z]+)?(?: and a half)?|\d+(?:\.\d+)?) )(?:seconds?|secs?|minutes?|mins?|hours?))\b/i.exec(m[1]), what = long && `${m[1].slice(0, long.index)} ${m[1].slice(long.index + long[0].length)}`.replace(/[\s,]+/g, ' ').trim().replace(/^for /i, '');
