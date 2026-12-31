@@ -4,10 +4,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: transparent;
   /* The glass of the dark look, as this stays dark when the rest is light */
   --night: linear-gradient(180deg, #20222b, #14151b 60%, #0f1015); --edge: linear-gradient(180deg, rgba(255, 255, 255, 0.32), rgba(255, 255, 255, 0.1) 30%, rgba(255, 255, 255, 0.06) 66%, rgba(255, 255, 255, 0.1));
   --say: 'Onest', 'Segoe UI Variable Text', 'Segoe UI', sans-serif; --lamp: color-mix(in srgb, var(--bob) 62%, white);
-  position: absolute; inset: 0; opacity: 0; transition: opacity 0.45s; color: #f6f5f2;
+  position: absolute; inset: 0; opacity: 0; transition: opacity calc(var(--d-scene) * 0.7); color: #f6f5f2;
 }
 #holo[hidden] { display: none; }
-#holo.on { opacity: 1; }
+#holo.on { opacity: 1; transition-duration: var(--d-scene); }
+.ghost { position: absolute; inset: 0; pointer-events: none; }
 /* The case it stands in: the glass of a museum at night. A soft cloud of dark looked like a stain on a light desktop. */
 #dusk { position: absolute; border-radius: 40px; pointer-events: none; background: radial-gradient(64% 58% at 50% 56%, rgba(43, 45, 62, 0.94), rgba(24, 25, 35, 0.95) 62%, rgba(15, 16, 22, 0.96)); box-shadow: 0 2px 6px rgba(8, 9, 16, 0.24), 0 40px 80px -28px rgba(8, 9, 16, 0.55); }
 #space { position: absolute; cursor: grab; touch-action: none; }
@@ -20,7 +21,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: transparent;
 #lines g.off { opacity: 0; }
 #lines g.on path { opacity: 1; stroke-width: 1.5; }
 
-:is(#dusk, #tools, #signs button)::after { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; background: var(--edge); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); pointer-events: none; }
+:is(#dusk, #signs button)::after { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; background: var(--edge); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); pointer-events: none; }
 #signs button { position: absolute; left: 0; top: 0; max-width: 260px; padding: 7px 13px; border-radius: var(--r-2); background: rgba(20, 21, 28, 0.94); box-shadow: 0 8px 20px -10px rgba(0, 0, 0, 0.8); color: #f6f5f2; font: 600 calc(14.5px * var(--fine, 1))/1.3 var(--say); letter-spacing: -0.01em; text-align: left; transition: opacity var(--d-move), background var(--d-quick); cursor: pointer; }
 #signs button.off { opacity: 0; pointer-events: none; }
 #signs button:hover::after { background: linear-gradient(100deg, var(--lamp), color-mix(in srgb, var(--bob) 40%, transparent)); }
@@ -54,7 +55,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: transparent;
 #head p { max-width: 520px; margin: calc(7px * var(--fine, 1)) auto 0; font: 450 calc(14px * var(--fine, 1))/1.5 var(--say); color: #c9ccd6; text-wrap: balance; }
 
 /* One bar of glass under it. What is on has his light in it. */
-#tools { position: absolute; display: flex; align-items: center; gap: 2px; padding: 5px; border-radius: var(--r-3); background: var(--night); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 16px 34px -12px rgba(0, 0, 0, 0.75); transform: translateX(-50%); }
+#tools { position: absolute; display: flex; align-items: center; gap: 2px; padding: 5px; border-radius: var(--r-3); --ground: var(--night); --ground-shade: 0 1px 2px rgba(0, 0, 0, 0.5), 0 16px 34px -12px rgba(0, 0, 0, 0.75); --rim: var(--edge); transform: translateX(-50%); }
 #tools i { width: 1px; height: 18px; margin: 0 5px; background: rgba(255, 255, 255, 0.14); }
 #tools button { position: relative; display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 36px; height: 36px; padding: 0 9px; border: 0; border-radius: var(--r-2); background: none; color: #b4b8c3; font: 600 13px var(--say); letter-spacing: -0.005em; white-space: nowrap; cursor: pointer; transition: background var(--d-quick), color var(--d-quick), scale var(--d-quick) var(--spring); }
 #tools button:has(span) { padding: 0 13px 0 10px; color: #f6f5f2; }
