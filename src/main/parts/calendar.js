@@ -68,7 +68,6 @@ module.exports = (ctx) => {
     const saved = { ...item, id: was?.id || randomUUID(), at: Date.now(), rang: was?.rang || 0 };
     if (was && (was.day !== item.day || was.time !== item.time || was.alert !== item.alert)) saved.rang = 0;
     change({ ...current, items: [...current.items.filter((x) => x !== was), saved] });
-    if (byVoice) noted();
     return saved;
   }
   function drop(id) {
@@ -264,7 +263,8 @@ module.exports = (ctx) => {
 
   // --- one calendar for all of Bob ------------------------------------------------------------
   const linked = () => !!parts.connections?.has?.('calendar');
-  const mine = { items: () => { try { return read().items; } catch { return []; } }, save: (item) => save(item, true), drop(id) { drop(id); noted(); if (edge.active()) home.tell('calendar', { refresh: true }); } };
+  const byWord = (item, byVoice = true) => { const saved = save(item, byVoice); if (saved) noted(); return saved; };
+  const mine = { items: () => { try { return read().items; } catch { return []; } }, save: byWord, drop(id) { drop(id); noted(); if (edge.active()) home.tell('calendar', { refresh: true }); } };
   /** An event that another part of Bob has just told of, or a list of them: what is said next is about that one, not about one of before. */
   function spoken(e) {
     const own = e?.account?.local && mine.items().find((x) => x.id === e.id);
@@ -295,7 +295,7 @@ module.exports = (ctx) => {
   }
   function act(request, context) {
     const current = read(), first = current.prefs.first < 0 ? weekStart : current.prefs.first;
-    return respond(request, { current, first, recent: context, now: Date.now(), open, save, cancel, more: { beside, undo, on: linked(), reminders: (from, to) => parts.tasks?.inside?.skill?.during?.(from, to) },
+    return respond(request, { current, first, recent: context, now: Date.now(), open, save: byWord, cancel, more: { beside, undo, on: linked(), reminders: (from, to) => parts.tasks?.inside?.skill?.during?.(from, to) },
       remember(value) {
         recent = value && { ...value, told: 0, at: Date.now(), turn: talk.request || 0, expires: Date.now() + AFTER_MS };
         if (value?.rows.length === 1) onHand(value.rows[0]);
@@ -376,6 +376,12 @@ module.exports = (ctx) => {
       };
       if (!linked()) return say(between(mine.items(), from, to));
       return Promise.race([whole.list(from, to, { interactive: false }).then((r) => say(r.events), () => ''), new Promise((r) => setTimeout(r, 2000, null).unref?.()).then(() => say(between(mine.items(), from, to)))]);
+    },
+    /** Puts one in for the user. Whoever does says himself how it is taken back, see carry-over/to/added.js. @returns the event as it is kept, or false when it is there already */
+    add(item) {
+      const saved = save(item, true);
+      if (saved && edge.active()) home.tell('calendar', { refresh: true });
+      return saved;
     },
     /** What is in it, for the gaps of a template. */
     items: () => { try { return read().items.map((x) => ({ ...x })); } catch { return []; } },

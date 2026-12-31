@@ -154,15 +154,15 @@ async function replace(file, by) {
   }
 }
 
-const REVERSIBLE = new Set(['move', 'made', 'folder', 'bin', 'doc', 'typed', 'setting', 'tasks', 'window', 'office', 'field', 'pc', 'windows', 'own', 'self', 'calendar']);
+const REVERSIBLE = new Set(['move', 'made', 'folder', 'bin', 'doc', 'typed', 'setting', 'tasks', 'window', 'office', 'field', 'pc', 'windows', 'own', 'self', 'calendar', 'added']);
 /** Whether there is anything in a job to undo, or to redo. */
-const some = (job, redo = false) => job.steps.some((s) => REVERSIBLE.has(s.op) && !(redo && ['window', 'calendar'].includes(s.op)) && !s.failed && !!s.undone === redo && !(redo && s.beside));
+const some = (job, redo = false) => job.steps.some((s) => REVERSIBLE.has(s.op) && !(redo && ['window', 'calendar', 'added'].includes(s.op)) && !s.failed && !!s.undone === redo && !(redo && s.beside));
 /** Whether all of a job can come back, as far as one can tell without looking: what has gone out, such as a mail, stays out. */
 const whole = (job) => some(job) && !job.steps.some((s) => s.op === 'out' && !s.failed);
 
 class Back {
   /**
-   * @param others what is no file: { typed, setting, tasks, window, office, field, pc, windows, own, self }, each (step, { redo }) => like those above
+   * @param others what is no file: { typed, setting, tasks, window, office, field, pc, windows, own, self, added }, each (step, { redo }) => like those above
    */
   constructor(journal, others = {}) {
     Object.assign(this, { journal, others });
@@ -234,8 +234,15 @@ class Back {
           out.left.push({ step, why: way.why });
           continue;
         }
-        const got = way.skip ? null : await way.act();
-        this.journal.mark(job, step, { ...(got || {}), undone: !redo });
+        const { stays, note, ...got } = (way.skip ? null : await way.act()) || {};
+        if (stays) {
+          // Some of it is back and some was changed since: both are told, and what stays can be tried again.
+          this.journal.mark(job, step, got);
+          out.left.push({ step, why: stays });
+          if (note) out.notes.push(note);
+          continue;
+        }
+        this.journal.mark(job, step, { ...got, undone: !redo });
         if (way.note) out.notes.push(way.note);
         else if (!way.skip) out.does.push(step);
       } catch (e) {

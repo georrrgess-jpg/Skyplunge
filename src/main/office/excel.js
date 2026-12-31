@@ -643,6 +643,7 @@ const JOBS = {
   /** @returns { done, left }: how many cells were changed by somebody else since and stay as they are */
   undo(ctx, { step, redo }) {
     const { app, doc, win } = ctx;
+    if (step.kind === 'lines') return LINES.undo(ctx, { step, redo });
     if (step.kind === 'cells') {
       const { range } = place(ctx, step.at), now = formulas(range), [from, to] = redo ? [step.before, step.after] : [step.after, step.before], same = (i, j) => String(now[i]?.[j]) === String(from[i][j]);
       const moved = from.flatMap((r, i) => r.map((v, j) => (String(v) !== String(to[i][j]) ? same(i, j) : null))).filter((v) => v !== null), left = moved.filter((v) => !v).length;
@@ -731,5 +732,9 @@ function chosen({ app, win, doc }) {
   }
   throw new ComError('nothing', 'no single block of cells is selected there');
 }
+
+// The table on a sheet wherever the cell in use is, and rows at its end.
+const LINES = require('./lines').jobs({ used, sheetOf, grid, formulas, setFormulas, size, address, quoted, letters, number, plainCells, quietly, show });
+Object.assign(JOBS, { lines: LINES.lines, append: LINES.append, goto: LINES.goto });
 
 module.exports = { JOBS, letters, number, quoted, typed };

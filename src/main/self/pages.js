@@ -44,6 +44,7 @@ const ALSO = {
   guard: 'scam (?:guard|checker|protection)|scams?|link checker|check (?:a |the )?links?',
   marks: 'mark(?:ed|ing)? (?:what matters|sentences?)(?: page)?|marks page|sentences? that matter page|highlights? page',
   webtable: 'tables? from (?:a |the )?web ?sites?|web ?(?:site)? tables?|website lists?|saved lists? from (?:the )?web(?:sites?)?',
+  'carry-over': 'carry(?:ing)?[ -]?over(?: page)?|(?:values?|invoices?|receipts?) into (?:a |my )?(?:sheet|spreadsheet|excel)(?: page)?|remembered ways?(?: page)?',
   camera: 'pictures?(?: page)?|camera(?: page)?|webcam page|photo tool',
   evidence: 'evidence(?: tables?)?|tables? from (?:my )?files|document comparison|comparison tables?',
   widgets: 'widgets?(?: gallery)?|gadgets',

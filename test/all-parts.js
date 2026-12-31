@@ -76,6 +76,8 @@ async function everyone(t, options) {
   add('calendar');
   add('camera');
   add('captions');
+  if (options?.carrySides) ctx.carrySides = options.carrySides; // a pretend source and target for “Carry over”
+  add('carry-over');
   add('coach');
   add('compose');
   add('pc-doctor');

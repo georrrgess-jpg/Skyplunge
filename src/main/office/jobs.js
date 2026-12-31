@@ -4,7 +4,7 @@ const { ComError } = require('./com-error');
 const { PROGRAMS: ABOUT, attach, shut } = require('./attach');
 
 const PROGRAMS = { word: './word', excel: './excel', powerpoint: './powerpoint', outlook: './outlook' };
-const READING = new Set(['state', 'read', 'total', 'here', 'check']), FILES = new Set(['save', 'pdf', 'create', 'copy']);
+const READING = new Set(['state', 'read', 'total', 'here', 'check', 'lines', 'goto']), FILES = new Set(['save', 'pdf', 'create', 'copy']);
 
 /** A question in a window of the program would hold everything up; whether a file may be replaced was asked before. */
 function quietly({ com, app }, key, work) {

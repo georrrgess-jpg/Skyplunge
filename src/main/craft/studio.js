@@ -45,7 +45,7 @@ function sayings(tool) {
 const THEIRS = /^(?!Make a program\b).*\b(?:my|recordings?|a photo|photos|vacation photo|a book I name)\b/i;
 const startsAtOnce = (text) => !THEIRS.test(text);
 /** The kind of a file or a tool, for its sign. */
-const KINDS = [[SOUND, 'sound'], [/\.mid$/i, 'sound'], [/\.(?:glb|gltf|blend|stl|3mf|obj|step|scad)$/i, 'model'], [/\.(?:pptx|odp)$/i, 'slides'], [/\.(?:mp4|mov|webm|srt|vtt|edl|fcpxml)$/i, 'film'],
+const KINDS = [[SOUND, 'sound'], [/\.mid$/i, 'sound'], [/\.(?:glb|gltf|blend|stl|3mf|obj|step|scad)$/i, 'model'], [/\.(?:pptx|odp)$/i, 'slides'], [/\.(?:mp4|mov|webm|gif|srt|vtt|edl|fcpxml)$/i, 'film'],
   [/\.(?:png|jpe?g|svg|psd|xcf|webp)$/i, 'picture'], [/\.(?:ino|kicad_\w+|cir)$/i, 'circuit'], [/\.(?:py|ipynb|js|html|r|m|c|cpp|sql|ps1)$/i, 'code'], [/\.(?:apkg|csv|xlsx)$/i, 'cards'], [/\.(?:pdf|docx|tex|md|txt)$/i, 'page']];
 const kindOf = (files) => { for (const f of files || []) for (const [re, kind] of KINDS) if (re.test(f.path)) return kind; return 'thing'; };
 const TOOL_KINDS = [[/\b(?:beats?|songs?|music|audio|podcasts?|sounds?)\b/i, 'sound'], [/\b(?:circuits?|Arduino)\b/i, 'circuit'], [/\b(?:slides?|presentations?)\b/i, 'slides'], [/\b(?:3D|solid|print(?:ed|ing)?|STL)\b/i, 'model'], [/\b(?:videos?|films?|clips?)\b/i, 'film'],

@@ -139,9 +139,9 @@ const DO = {
     return true;
   },
   /** The words of one document, whether it is in the index or not. */
-  words: async ({ file }) => {
-    const doc = await extract(file);
-    return { scans: doc.scans, large: !!doc.large, passages: doc.passages };
+  words: async ({ file, lines = false }) => {
+    const doc = await extract(file, { lines });
+    return { scans: doc.scans, large: !!doc.large, passages: doc.passages, ...(lines && { tables: doc.tables || [], privateForm: !!doc.privateForm }) };
   },
   path: async ({ fileId, mtime }) => {
     const file = index.path(fileId);

@@ -50,6 +50,7 @@ const PAGES = [
   { name: 'doctor', title: 'Check a spreadsheet', icon: 'doctor', at: 'documents', words: 'spreadsheet doctor excel workbook formulas mistakes errors check audit sums explain sheet' },
   { name: 'evidence', title: 'Table from files', icon: 'evidence', at: 'documents', words: 'evidence tables compare documents side by side invoices receipts contracts quotes fees csv source columns' },
   { name: 'pdf', title: 'Work on a PDF', icon: 'pdf', at: 'documents', words: 'sign signature black out redact edit pdf change text stamp page numbers reorder pages scan straighten searchable word smaller' },
+  { name: 'carry-over', title: 'Carry over', icon: 'carry', at: 'documents', words: 'put copy enter transfer invoice receipt into sheet form calendar list fill expenses same again' },
   { name: 'paperwork', title: 'Fill in a form', icon: 'paperwork', at: 'documents', words: 'paperwork my details fill forms autofill pdf scanned scan web fields answers' },
   { name: 'lab', title: 'Discover', icon: 'compass', at: 'learn', words: 'explore look inside try simulation simulate play with interactive model experiment visual lessons how it works lab topic map of ideas' },
   { name: 'study', title: 'Study', icon: 'quiz', at: 'learn', leaf: 'Cards', words: 'quiz learn flashcards exam revise notes test memorize study coach' },
@@ -118,7 +119,7 @@ let how = {}, now = null, shortcut = ''; // his state, the job he is on, and the
 const pageOf = (name) => PAGES.find((p) => p.name === name), root = (name) => pageOf(name)?.of || name, house = (name) => pageOf(name)?.at || pageOf(root(name))?.at || '';
 // A focused button can contain a form value, an address or recognized text.
 // Even an in-memory Back entry must not keep a copy of those words.
-const PRIVATE = new Set(['detective', 'trips', 'pc-doctor', 'photos', 'documents', 'changes', 'manuscript', 'comments', 'doctor', 'pdf', 'programs', 'browserlink', 'calendar', 'writing', 'proof', 'templates', 'movies', 'dinner', 'paper', 'finish', 'paperwork', 'camera', 'evidence', 'translation', 'guard', 'sidekick', 'lessons', 'marks', 'aides']);
+const PRIVATE = new Set(['carry-over', 'detective', 'trips', 'pc-doctor', 'photos', 'documents', 'changes', 'manuscript', 'comments', 'doctor', 'pdf', 'programs', 'browserlink', 'calendar', 'writing', 'proof', 'templates', 'movies', 'dinner', 'paper', 'finish', 'paperwork', 'camera', 'evidence', 'translation', 'guard', 'sidekick', 'lessons', 'marks', 'aides']);
 // While one of these is open, pictures of the screen do not show the window, and that ends as soon as it is left: so its words must be
 // gone by then, and do not fade. test/motion-film-home.test.js compares this with the pages that ask for it in src/main.
 const SHIELDED = new Set([...PRIVATE, 'compare-tabs', 'drive', 'map', 'webtable']);

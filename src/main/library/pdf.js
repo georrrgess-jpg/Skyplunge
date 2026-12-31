@@ -3,6 +3,7 @@
 // it wants a canvas; Bob has none here and needs none, so it gets bare stand-ins.
 const path = require('path');
 const { pathToFileURL } = require('url');
+const { printed } = require('./lines');
 
 const PAGES = 500;
 const FEW = 12; // letters; the number of a page, or a stamp
@@ -81,7 +82,8 @@ async function pdf(buf, out, { pause, see } = {}) {
       out.where(`page ${n}`);
       // Next to no letters: most likely a scan, or a drawing.
       if (see && items.reduce((n, it) => n + (it.str?.trim().length || 0), 0) < FEW) see(n);
-      page(items, out);
+      if (out.lines) printed(items).forEach((l) => out.para(l));
+      else page(items, out);
       p.cleanup();
       await pause?.();
     }

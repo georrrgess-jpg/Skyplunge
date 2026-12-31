@@ -33,6 +33,7 @@ const KINDS = [
   ['marks', '(?:marks|marked (?:sentences|texts?))'], ['webtable', '(?:(?:website|web) (?:tables?|lists?)|tables? from (?:a |the |that |this )?web ?sites?|recipes? for (?:the |that |a )?web ?sites?)'],
   ['evidence', '(?:evidence tables?|document comparisons?|tables? (?:from|out of) (?:my |the |those |these )?files)'],
   ['plainly', '(?:(?:my )?ways? (?:i|of) (?:say(?:ing)?|put(?:ting)?) (?:things|it)|(?:my )?phrasings?)'],
+  ['carry-over', '(?:(?:remembered )?ways? (?:of|to) carry(?:ing)?(?: (?:things|values|it))? over|remembered ways?)'], ['carry-batch', '(?:(?:papers|invoices|receipts|files) (?:that|which) (?:wait|are waiting|still need)(?: for)?(?: a look| me)?|waiting (?:papers|invoices|receipts))'],
   ['critic', '(?:verdicts?|critiques?)'], ['taste', 'tastes?'],
   ['game', '(?:game (?:notes?|memories|memory|profiles?)|sidekick (?:notes?|memories|memory|profiles?))'],
   ['file', '(?:files?|documents?|docs?|pictures?|images?|photos?|screenshots?|screen ?grabs?|drawings?|pdfs?|spreadsheets?|copy|copies|folders?|letters?|text files?|zips?|downloads?|recordings?)'],

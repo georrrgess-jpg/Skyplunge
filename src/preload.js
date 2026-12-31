@@ -5,7 +5,7 @@ const RECEIVE = new Set([
   'state', 'doing', 'pages', 'hearing', 'transcript', 'caption', 'approval', 'level', 'look', 'hover', 'mode', 'settings',
   'glide', 'click', 'working', 'draw', 'style', 'clear', 'plan', 'jobs', 'asked', 'ideas', 'call', 'capture:call', 'mic', 'duck', 'soften', 'voice',
   'home:event', 'home:go', 'account-changed',
-  'wake', 'ears', 'deaf', 'ease', 'guide', 'threads', 'draft',
+  'wake', 'ears', 'deaf', 'ease', 'guide', 'threads', 'draft', 'carry',
 ]);
 const PANEL = /^(?:(tasks|canvas|teach|widgets|holo|refs|text|desk|deck|video):[a-z]+|play:(?:scene|away))$/;
 const SEND = /^(?:(island|overlay|capture|mic|tasks|canvas|teach|widgets|holo|refs|text|deck|video):[a-z]+|play:(?:ready|motion|shown|touch))$/;

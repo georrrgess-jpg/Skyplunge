@@ -1,0 +1,102 @@
+/* The card of "Carry over", see carry-card.js. The upper half is a value and the box to put it right in, on the bar and on the page;
+   the lower half is the card on the bar. A doubt has a warm edge, a sign and its reason in words, never only a colour. */
+.cc-val { display: grid; justify-items: start; gap: 3px; min-width: 0; }
+.cc-val svg, .cc-note svg, .cc-sign svg, .cc-arrow svg, .cc-link svg { flex: none; width: calc(15px * var(--sign)); height: calc(15px * var(--sign)); fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.cc-value { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: calc(24px * var(--text)); margin-left: -8px; padding: 1px 8px; border-radius: var(--r-1); font-size: var(--t-3); font-weight: var(--w-2); line-height: var(--lh-1); text-align: left; font-variant-numeric: tabular-nums; transition: background var(--d-quick); }
+.cc-value:hover { background: var(--fill-2); }
+.cc-value:focus-visible, .cc-option:focus-visible, .cc-act:focus-visible, .cc-link:focus-visible { outline: 2px solid var(--tint); outline-offset: 1px; }
+.cc-show { min-width: 0; overflow-wrap: anywhere; }
+.cc-value svg { opacity: 0.45; color: var(--dust); transition: opacity var(--d-quick); }
+.cc-value:is(:hover, :focus-visible) svg { opacity: 1; }
+.cc-none { color: var(--dust); font-weight: var(--w); }
+.cc-value[aria-busy='true'] { color: var(--dust); }
+.cc-was { font-size: var(--t-1); line-height: 1.4; color: var(--dust); }
+.cc-fixed { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; font-size: var(--t-2); line-height: 1.4; color: var(--dust); }
+.cc-why { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px; align-items: start; font-size: var(--t-1); font-weight: var(--w-2); line-height: 1.4; color: var(--amber); text-wrap: pretty; overflow-wrap: anywhere; }
+.cc-why svg { width: calc(13px * var(--sign)); height: calc(13px * var(--sign)); margin-top: calc(2px * var(--text)); }
+.cc-no { color: var(--coral); }
+.cc-hint { font-size: var(--t-1); line-height: 1.4; color: var(--dust); }
+.cc-options { display: flex; flex-wrap: wrap; gap: 6px; padding: 1px 0 2px; }
+.cc-option { min-height: max(30px, var(--hit)); padding: 4px 12px; border-radius: var(--r-1); background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--edge); font-size: var(--t-2); font-weight: var(--w-2); line-height: var(--lh-1); font-variant-numeric: tabular-nums; transition: background var(--d-quick), scale var(--d-press); }
+.cc-option:hover { background: var(--fill-3); }
+.cc-option:active { scale: 0.97; }
+.cc-option[aria-busy='true'] { color: var(--dust); }
+.cc-other { display: grid; place-items: center; min-width: max(30px, var(--hit)); padding: 4px 7px; box-shadow: none; background: none; color: var(--dust); }
+.cc-input { width: 100%; min-width: 0; height: max(32px, calc(var(--t-3) * 2.1)); margin: -2px 0 0; padding: 0 10px; border: 0; border-radius: var(--r-1); background: var(--well); box-shadow: inset 0 0 0 1.5px var(--tint), 0 0 0 3px color-mix(in srgb, var(--tint) 18%, transparent); color: inherit; font: inherit; font-size: var(--t-3); font-weight: var(--w-2); font-variant-numeric: tabular-nums; user-select: text; }
+.cc-input:focus { outline: none; }
+.cc-input[aria-invalid] { box-shadow: inset 0 0 0 1.5px var(--coral), 0 0 0 3px color-mix(in srgb, var(--coral) 16%, transparent); }
+.cc-note { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 7px; margin: 0; font-size: var(--t-2) !important; font-weight: var(--w) !important; line-height: 1.4 !important; letter-spacing: 0 !important; color: var(--cream); }
+.cc-note svg { margin-top: calc(2px * var(--text)); color: var(--dust); }
+.cc-odd, .cc-odd svg { color: var(--amber); }
+.cc-arrow { display: inline-grid; vertical-align: -0.12em; color: var(--dust); }
+.cc-arrow svg { stroke-width: 2.2; }
+.cc-link { display: inline-flex; align-items: center; gap: 3px; min-height: 24px; padding: 0 2px; margin: 0 -2px; border-radius: 6px; font: inherit; font-weight: var(--w-2); color: var(--tint); text-align: left; }
+.cc-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* --------------------------------------------------------- on the bar --- */
+/* The question keeps its height, the card takes what is left and scrolls, and the two answers never leave their place. */
+.drawer-in:has(> .approval.with-card:not([hidden])) { grid-template-rows: auto minmax(5em, 1fr) auto auto; }
+.approval.with-card { grid-row: span 3; gap: 12px; }
+.with-card #approvalText { max-height: calc(5.6em * var(--text)); }
+.with-card[data-risk='plain'] .risk { display: none; } /* the question itself says what is asked */
+.with-card #yesWord { display: none; }
+.cc-typing > .composer, .cc-typing .row .mid > * { display: none !important; } /* island.js shows them whenever the bar has the keyboard */
+.cc { display: grid; align-content: start; gap: 9px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -6px; padding: 0 6px 2px; scroll-padding: 8px; }
+.cc-head { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; }
+.cc-sign { display: grid; place-items: center; width: calc(30px * var(--sign)); height: calc(30px * var(--sign)); border-radius: var(--r-1); background: var(--fill-2); color: var(--tint); }
+.cc-sign svg { width: calc(18px * var(--sign)); height: calc(18px * var(--sign)); stroke-width: 1.7; }
+.cc-title { margin: 0; font-size: var(--t-3); font-weight: var(--w-2); letter-spacing: -0.006em; line-height: 1.3; overflow-wrap: anywhere; }
+.cc-head small { display: block; font-size: var(--t-1); line-height: 1.4; color: var(--dust); overflow-wrap: anywhere; }
+.cc-head small:not([hidden]) { display: inline; }
+.cc-head small:not([hidden]) + .cc-tip::before { content: ' · '; }
+.cc-notes { display: grid; gap: 5px; }
+.cc-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.cc-box { display: grid; align-content: start; gap: 1px; min-width: 0; padding: 6px 10px 7px; border-radius: var(--r-1); background: var(--fill); }
+.cc-box { position: relative; transition: background var(--d-quick); }
+.cc-box .cc-value { background: none; }
+.cc-box .cc-value::after { content: ''; position: absolute; inset: 0; border-radius: var(--r-1); } /* the whole box can be pressed */
+.cc-box:has(.cc-value:hover) { background: var(--fill-2); }
+.cc-box[data-state='doubt']:has(.cc-value:hover) { background: color-mix(in srgb, var(--amber) 9%, var(--fill-3)); }
+.cc-box .cc-value:focus-visible { outline: none; }
+.cc-box .cc-value:focus-visible::after { outline: 2px solid var(--tint); outline-offset: -2px; }
+.cc-label { font-size: var(--t-1); line-height: 1.4; color: var(--dust); overflow-wrap: anywhere; }
+.cc-from { overflow: hidden; font-size: var(--t-1); line-height: 1.4; color: var(--dust); white-space: nowrap; text-overflow: ellipsis; }
+.cc-box[data-state='doubt'], .cc-line[data-state='doubt'] { background: color-mix(in srgb, var(--amber) 9%, var(--fill)); box-shadow: inset 2.5px 0 0 var(--amber); }
+.cc-box[data-state='doubt'] { padding-left: 13px; }
+.cc-box[data-look], .cc-line[data-look] { outline: 2px solid var(--tint); outline-offset: -2px; } /* they asked about this one */
+.cc-box[data-wide] { grid-column: 1 / -1; }
+.cc-box:has(.cc-options) .cc-val { margin-top: 3px; }
+.cc-many { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.cc-line { padding: 5px 10px; border-radius: var(--r-1); background: var(--fill); }
+.cc-line label { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 11px; min-height: 34px; cursor: pointer; }
+.cc-line b { display: block; font-size: var(--t-3); font-weight: var(--w-2); line-height: 1.3; overflow-wrap: anywhere; }
+.cc-line label small { display: block; font-size: var(--t-1); line-height: 1.4; color: var(--dust); overflow-wrap: anywhere; }
+.cc-line small:empty { display: none; }
+.cc-line .cc-val { margin-left: calc(19px + 11px); }
+.cc-line .cc-val:not(:empty) { padding-bottom: 5px; }
+.cc-line[data-off] b { color: var(--dust); font-weight: var(--w); }
+.cc-line input { appearance: none; flex: none; display: inline-grid; place-items: center; width: 19px; height: 19px; margin: 0; border-radius: 6px; background: var(--fill); box-shadow: inset 0 0 0 1.6px var(--edge); cursor: pointer; }
+.cc-line input:checked { background: var(--tint); box-shadow: none; }
+.cc-line input:checked::after { content: ''; width: 32%; height: 60%; margin-top: -14%; border: solid var(--ink); border-width: 0 2.4px 2.4px 0; rotate: 42deg; }
+.cc-line input:focus-visible { outline: 2px solid var(--tint); outline-offset: 2px; }
+.cc-more { margin-top: -3px; font-size: var(--t-2); }
+.approval p.cc-rest { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; margin: 0; font-size: var(--t-2); font-weight: var(--w); letter-spacing: 0; line-height: 1.4; color: var(--dust); }
+.cc-rest b { font-weight: var(--w-2); color: var(--cream); }
+.cc-sent { margin-left: auto; color: var(--dust); font-weight: var(--w); }
+.cc-others { display: flex; flex-wrap: wrap; gap: 6px; }
+.cc-act { min-height: max(30px, var(--hit)); padding: 4px 12px; border-radius: var(--r-1); background: var(--fill-2); font-size: var(--t-2); font-weight: var(--w-2); line-height: var(--lh-1); transition: background var(--d-quick); }
+.cc-act:hover { background: var(--fill-3); }
+@container (width < 24em) {
+  .cc-list { grid-template-columns: minmax(0, 1fr); }
+  .cc-sign { display: none; }
+  .cc-head { grid-template-columns: minmax(0, 1fr); }
+}
+:root[data-text='large'] .cc-list { grid-template-columns: minmax(0, 1fr); }
+:root[data-contrast='high'] :is(.cc-box, .cc-line) { box-shadow: inset 0 0 0 1px var(--edge); }
+:root[data-contrast='high'] :is(.cc-box, .cc-line)[data-state='doubt'] { box-shadow: inset 0 0 0 1px var(--amber), inset 4px 0 0 var(--amber); }
+:root[data-contrast='high'] .cc-value svg { opacity: 1; }
+@media (forced-colors: active) {
+  .cc-box, .cc-line, .cc-option, .cc-act { border: 1px solid CanvasText; }
+  :is(.cc-box, .cc-line)[data-state='doubt'] { border: 2px dashed Highlight; }
+  .cc-line input { appearance: auto; }
+}
