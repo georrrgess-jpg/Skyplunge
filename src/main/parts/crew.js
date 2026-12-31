@@ -517,6 +517,7 @@ module.exports = (ctx) => {
       const now = around(), found = (!agent.running && takesBack(text) && changedNow(now)) || aware(text, now);
       if (!found) return null;
       const list = found.act === 'several' ? found.list : [found];
+      if (found.act === 'change' && found.items.some((i) => !i.job && i.entry && require('../know/studio').inEditor(text, i.entry, input))) return null;
       // "Turn the essay into slides" makes slides, and leaves the essay as it is.
       if (list.some((x) => x.act === 'change' && x.items.some((i) => i.past)) && madeOf(text)?.parts.some((p) => isCraft(p.kind) && !p.project)) return null;
       if (list.every((x) => x.act === 'change') && talk.others?.(text, list.map(aboutOf).join(' '))) return null;

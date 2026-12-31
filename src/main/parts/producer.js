@@ -10,7 +10,7 @@ const path = require('path');
 const { voice } = require('../daily/common');
 const tool = require('../craft/tools/music');
 const { study, fileIn } = late(() => require('../craft/music/study'));
-const { STEPS } = require('../craft/music/programs');
+const { readyFiles, checkProject, media, inView } = late(() => require('../craft/music/programs/check'));
 const { foldersOf } = late(() => require('../craft/music/programs/flstudio'));
 const { plain, wants } = require('../craft/music/wishes');
 
@@ -41,24 +41,52 @@ module.exports = (ctx) => {
   tool.own.find = async (name) => {
     if (path.isAbsolute(name)) return fs.existsSync(name) ? name : '';
     const hits = (await ctx.files?.find?.(name, { also: /\.(?:wav|wave|midi?|mp3|m4a|aac|ogg|flac|aiff?|wma|opus)$/i }).catch(() => [])) || [], same = (h) => path.basename(h.file).toLowerCase() === name.toLowerCase();
-    return (hits.find(same) || hits.find((h) => path.extname(h.file).toLowerCase() === path.extname(name).toLowerCase()))?.file || '';
+    const matches = [...new Set(hits.filter(same).map((h) => h.file))];
+    if (matches.length > 1) throw new Error('I found more than one “' + name + '”. Say its full path so I use the right one.');
+    return matches[0] || '';
   };
 
-  const of = (p, ext, folder = '') => p.files.map((f) => f.path).find((f) => f.toLowerCase().endsWith(ext) && fs.existsSync(f) && (!folder || path.basename(path.dirname(f)) === folder));
+  const of = (p, ext) => {
+    const files = readyFiles(p, ext);
+    if (files.length > 1) throw new Error('There is more than one matching file. Choose a version first.');
+    return files[0] || '';
+  };
   async function bring(p, to) {
     if (!fs.existsSync(p.folder)) return 'Its folder isn’t where I put it any more.';
-    ctx.parts.craft?.use?.(p.id); // from now on a program may have its files in a project
-    if (to.key === 'project') {
-      const file = of(p, to.ext) || (to.ext === '.dawproject' && await asDaw(p));
-      if (!file) return `There is no project for ${to.name} beside it. Tell me to make the beat again with projects.`;
-      const problem = await open(file);
-      return problem ? `I couldn’t open it: ${problem}. The file is ${path.basename(file)}, in Bob\\${path.basename(p.folder)}.` : `I’ve opened “${p.title}” for ${to.name}.${to.ext === '.dawproject' ? ` If another program came up, use Open in ${to.name}.` : ''}`;
-    }
-    if (to.key === 'fl') return intoFL(p);
-    const wavs = to.key === 'bandlab' ? await asWav(p) : '';
-    await open(wavs || p.folder);
-    if (to.key === 'live') return [`I’ve opened its folder. In Live, set the tempo to ${tempoOf(p)}, press Tab, and drag all the stems in at bar one while you hold Ctrl.`, STEPS.ableton.map((s, i) => `${i + 1}. ${s}`).join('\n')].join('\n\n');
-    return [`I’ve opened its folder. In BandLab’s Studio, set the tempo to ${tempoOf(p)}, then drag ${wavs ? 'these stems in, which I’ve written as WAV for it, or the files from its folder MIDI' : 'the MIDI files into it'}.`, 'On the New Track page the button is called **Import Audio/MIDI**. Take the files in the folder MIDI one at a time, so that each gets its own track. BandLab doesn’t take the tempo from them for certain, so set it first.'].join('\n\n');
+    try {
+      if (to.key === 'project') {
+        const file = of(p, new RegExp('\\' + to.ext + '$', 'i')) || (to.ext === '.dawproject' && await asDaw(p));
+        if (!file) return `I couldn’t identify a single project for ${to.name}. Check the files for “${p.title}”.`;
+        const issue = await checkProject(p, file);
+        if (issue) return issue;
+        ctx.parts.craft?.use?.(p.id);
+        const front = () => agent.input?.front?.();
+        const visible = () => inView(front(), to.name, file);
+        if (visible()) return `“${path.basename(file)}” is already in view in ${to.name}.`;
+        const problem = await open(file);
+        if (problem) return `I couldn’t open “${path.basename(file)}” in ${to.name}. ${problem}`;
+        // Shell success only means Windows accepted the request. It may
+        // start another editor for a shared format like DAWproject.
+        for (let i = 0; i < 6 && agent.input?.front; i++) {
+          if (visible()) return `I can see “${path.basename(file)}” in ${to.name}.`;
+          await new Promise((resolve) => setTimeout(resolve, 120));
+        }
+        return `I asked Windows to open “${path.basename(file)}”. I can’t confirm it’s in ${to.name} yet. If it doesn’t appear, use File > Open in ${to.name} and choose ${file}.`;
+      }
+      if (to.key === 'fl') return await intoFL(p);
+      const { parts, midi, mix } = media(p);
+      const wavs = to.key === 'bandlab' && parts.some(f => !/\.wav$/i.test(f)) ? await asWav(p, parts.length) : '';
+      const stems = wavs || (parts.length && (to.key === 'live' || parts.every(f => /\.wav$/i.test(f))) && path.dirname(parts[0]));
+      const audio = mix && (to.key === 'live' || /\.wav$/i.test(mix)) && mix;
+      if (!stems && !midi.length && !audio) return `There are no usable tracks here for ${to.name}. Restore this version’s stems or MIDI first.`;
+      const folder = stems || p.folder, problem = await open(folder);
+      if (problem) return `I couldn’t open the folder for ${to.name}. ${problem}`;
+      ctx.parts.craft?.use?.(p.id);
+      const start = `Set ${to.name} to ${tempoOf(p)}. `;
+      if (!stems) return start + (midi.length ? `Import “${path.basename(midi[0])}” from ${path.dirname(midi[0])} as MIDI and assign instruments. I found no usable separate audio tracks.` : `Drag “${path.basename(audio)}” to an audio track. This is the mix only.`);
+      if (to.key === 'live') return start + `Use Arrangement View. In “${path.basename(folder)}”, select the ${parts.length} stems and Ctrl-drag them to bar 1. Check that each has its own lane and the starts line up. If a clip drifts, turn Warp off for that clip.`;
+      return start + `Choose Import Audio/MIDI in BandLab Studio and select the WAVs in “${path.basename(folder)}”. Check for ${parts.length} separate tracks at bar 1. I haven’t uploaded anything.`;
+    } catch (e) { return `I couldn’t finish the handoff to ${to.name}. ${e.message}`; }
   }
   /** A DAWproject holds all stems once more, so it is made only when one of its programs is asked for. @returns the file, or '' */
   async function asDaw(p) {
@@ -69,14 +97,15 @@ module.exports = (ctx) => {
     } catch (e) { console.error('DAWproject:', e.message); return ''; } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   }
   /** The stems are kept as FLAC, which BandLab doesn't take, so they are played once more into WAV files. @returns their folder, or '' */
-  async function asWav(p) {
+  async function asWav(p, count) {
     const into = path.join(p.folder, `Stems for BandLab${p.version > 1 ? ` v${p.version}` : ''}`), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-stems-'));
     try {
-      if (fs.existsSync(into)) return into;
+      const complete = () => readyFiles({ folder: into, files: fs.readdirSync(into).map(name => ({ path: path.join(into, name) })) }, /\.wav$/i).length === count;
+      if (fs.existsSync(into)) return complete() ? into : '';
       const made = await tool.make({ source: p.source, title: p.title, options: { ...p.options, give: 'stems', stems: 'wav' }, dir });
       fs.mkdirSync(into);
       for (const f of made.files) fs.copyFileSync(f.path, path.join(into, path.basename(f.path)));
-      return into;
+      return complete() ? into : '';
     } catch (e) { console.error('Stems for BandLab:', e.message); return ''; } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   }
   /** “Clean up the old versions of my beat”: nothing of a song goes without this order and a yes. */
@@ -93,23 +122,40 @@ module.exports = (ctx) => {
 
   /** FL reads scripts for its piano roll from one folder in Documents; putting one there is a change to FL, so it is asked first. */
   async function intoFL(p) {
-    const script = of(p, '.pyscript'), { data, scripts } = Object.fromEntries(Object.entries(foldersOf(documents())).map(([k, f]) => [k, f.split(/[\\/]/).join(path.sep)]));
-    if (!script) { await open(p.folder); return 'I’ve opened its folder. In FL Studio, choose File, Import, MIDI file, and drag the stems into the playlist.'; }
-    if (!fs.existsSync(data)) { await open(p.folder); return 'I can’t find FL Studio’s own folder in your Documents, so I’ve opened the folder of the beat. In FL Studio, choose File, Import, MIDI file, and drag the stems into the playlist.'; }
-    const target = path.join(scripts, path.basename(script));
-    if (!fs.existsSync(target) || !fs.readFileSync(target).equals(fs.readFileSync(script))) {
-      const { yes } = await agent.consent(`May I put the notes of “${p.title}” into FL Studio’s folder for piano roll scripts${fs.existsSync(target) ? ', in place of the ones that are there' : ''}?`);
-      if (!yes) return 'Then I’ll leave FL Studio as it is. The MIDI file and the stems are in the folder of the beat.';
-      fs.mkdirSync(scripts, { recursive: true });
-      fs.copyFileSync(script, target);
+    const script = of(p, /\.pyscript$/i), { data, scripts } = Object.fromEntries(Object.entries(foldersOf(documents())).map(([k, f]) => [k, f.split(/[\\/]/).join(path.sep)]));
+    if (!script || !fs.existsSync(data)) {
+      const { parts, midi } = media(p);
+      if (!midi.length && !parts.length) return 'I found no FL Studio script I can use here and no MIDI or stems to import.';
+      const problem = await open(p.folder);
+      if (problem) return 'I couldn’t open the folder for FL Studio. ' + problem;
+      ctx.parts.craft?.use?.(p.id);
+      return ['I couldn’t use the FL Studio script folder.', midi.length && 'Choose File > Import > MIDI file and select “' + path.basename(midi[0]) + '”.',
+        parts.length && 'Drag the tracks from “' + path.basename(path.dirname(parts[0])) + '” into the Playlist at bar 1.'].filter(Boolean).join(' ');
     }
-    return [`The notes are in FL Studio now. Set the tempo to ${tempoOf(p)}, open a piano roll, and in its menu choose Script, then “${path.basename(script, '.pyscript')}”. It asks which instrument you want.`, STEPS.flstudio.map((s, i) => `${i + 1}. ${s}`).join('\n')].join('\n\n');
+    // Never install an edited Python file from a project folder. Recreate
+    // Bob's own script from the stored score, then verify the bytes copied.
+    const { compile } = require('../craft/music/score');
+    const { pyscript } = require('../craft/music/programs/flstudio');
+    const bytes = Buffer.from(pyscript(compile(p.source, { title: p.title })));
+    if (!fs.readFileSync(script).equals(bytes)) return 'The script has changed since I made it. I left FL Studio alone. You can import the MIDI instead.';
+    const target = path.join(scripts, path.basename(script));
+    const old = fs.existsSync(target) ? fs.readFileSync(target) : null;
+    if (!old?.equals(bytes)) {
+      const { yes } = await agent.consent(`May I put the notes of “${p.title}” into FL Studio’s folder for piano roll scripts${old ? ', replacing “' + path.basename(target) + '”' : ''}?`);
+      if (!yes) return 'Then I’ll leave FL Studio as it is.';
+      fs.mkdirSync(scripts, { recursive: true });
+      if (old && (fs.lstatSync(target).isSymbolicLink() || !fs.readFileSync(target).equals(old))) return 'That file changed. I left it alone.';
+      fs.writeFileSync(target, bytes, { flag: old ? 'w' : 'wx' });
+    }
+    if (!fs.readFileSync(target).equals(bytes)) return 'I couldn’t verify the script in FL Studio’s folder.';
+    ctx.parts.craft?.use?.(p.id);
+    return `The script is ready. The notes still need to be imported. Set FL Studio to ${tempoOf(p)}, select the instrument and open its Piano roll (F7). Choose Script > “${path.basename(script, '.pyscript')}” and pick the part. Check the notes before running it again.`;
   }
 
   async function tellOf(name) {
-    const file = await tool.own.find(name);
-    if (!file) return `I can’t find “${name}”.`;
     try {
+      const file = await tool.own.find(name);
+      if (!file) return `I can’t find “${name}”.`;
       const { words, tempo, key, kind } = await study(file), first = kind === 'midi' ? words.split('\n')[0] : tempo || key ? `${path.basename(file)} is ${[tempo && `about ${Math.round(tempo)} beats a minute`, key && `in ${key}`].filter(Boolean).join(' and ')}, as far as I can measure.` : words.split('\n')[0];
       return [first, words].join('\n\n');
     } catch (e) { return e.message; }
@@ -126,8 +172,15 @@ module.exports = (ctx) => {
         const songs = (ctx.parts.craft?.list() || []).filter((x) => x.tool === 'music'), p = songs.find((x) => x.title.length > 3 && s.includes(plain(x.title))) || (/\b(?:beat|song|track|music|stems)\b/.test(s) && songs[0]);
         if (p) return { care: 'certain', run: async () => ({ answer: await cleanUp(p) }) };
       }
-      if (!BRING.test(s) || !THIS.test(s) || name) return null;
-      const to = INTO.find((x) => x.said.test(s)), p = to && last();
+      if (!BRING.test(s) || name) return null;
+      const targets = INTO.filter((x) => x.said.test(s));
+      if (targets.length !== 1) return null;
+      const [to] = targets;
+      // Explicit titles outrank recency. A similarly named project or
+      // track must never silently become the latest song.
+      const titles = (ctx.parts.craft?.list() || []).filter((x) => x.tool === 'music' && x.title?.length >= 4 && (' ' + s + ' ').includes(' ' + plain(x.title) + ' '));
+      if (titles.length > 1) return { care: 'certain', run: async () => ({ answer: 'Which music project do you mean? Give me one title.' }) };
+      const p = titles[0] || (THIS.test(s) && last());
       return p ? { care: 'certain', run: async () => ({ answer: await bring(p, to) }) } : null;
     },
   });

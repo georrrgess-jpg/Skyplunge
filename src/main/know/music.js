@@ -38,6 +38,7 @@ const programs = [
     key: 'flstudio', exe: ['fl64', 'fl', 'fl64 (scaled)', 'fl (scaled)'], title: /(?:^| [-–] )FL Studio(?: [\w.]+){0,2}$/i, said: /\bf\.? ?l\.? ?studio\b|\bfruity ?loops\b/i, ideas: ['Quantize these notes', 'Export this as WAV', 'Turn on the metronome'],
     guide: 'FL Studio. Windows by key: f5 Playlist, f6 Channel Rack, f7 Piano roll, f9 Mixer, f8 Plugin Picker, alt+f8 Browser. space plays and stops, r arms recording, l switches between the pattern and the whole song. Notes belong to a pattern; nothing is in the song before that pattern stands in the Playlist. Left-click puts in a step, note or clip, right-click removes it. Most of it is drawn, not named: look at the picture before a click, and after it.',
     more: [
+      [/\b(?:mixer|piano roll|channel rack|playlist|pattern)\b/i, 'Check which panel is visible before toggling it. Verify the pattern, instrument or mixer insert in its header after switching. If a plugin is in front, return focus to FL before using panel shortcuts.'],
       [A.double, 'ctrl+b repeats what is selected right after itself; with nothing selected, all of it.'],
       [A.loop, 'A loop: fill the pattern, put it into the Playlist (f5), then ctrl+b for each time it should come again.'],
       [A.plugin, 'A plugin that isn’t listed: Options, Manage plugins (under File settings in some versions), tick Verify plugins, press Find installed plugins. Then tick its star or F column, and it is in the + of the Channel Rack. Never copy one into FL Studio’s own folder.'],
@@ -60,8 +61,9 @@ const programs = [
   },
   {
     key: 'ableton', exe: [...LIVE, 'ableton live'], title: / [-–] Ableton Live \d+(?: \w+)?$|^Ableton Live\b/i, said: /\bab(?:le|el) ?ton\b|\blive 1[0-3] (?:suite|lite|intro|standard)\b/i, ideas: ['Quantize this clip', 'Export all tracks', 'Set the tempo to 120'],
-    guide: 'Ableton Live. tab switches between Session (clips to launch) and Arrangement (the song from left to right); shift+tab between a clip and the devices of its track. space plays and stops, f9 records; ctrl+t new audio track, ctrl+shift+t new MIDI track, ctrl+f searches the browser on the left. A clip started in Session replaces the Arrangement until Back to Arrangement is pressed. Single letters are commands too, so type only in an open field.',
+    guide: 'Ableton Live. Use the view selector for Session (grid) or Arrangement (timeline). tab may move focus. shift+tab between a clip and the devices of its track. space plays and stops, f9 records; ctrl+t new audio track, ctrl+shift+t new MIDI track, ctrl+f searches the browser on the left. Use Back to Arrangement after launching Session clips. Single letters are commands too, so type only in an open field.',
     more: [
+      [/\b(?:arrangement|session|import|stems|warp)\b/i, 'Check the timeline and track names first. After a drop, count lanes, check their starts and watch for Warp changing the duration. If clips are stacked on one track, undo only that drop before importing again.'],
       [A.cut, 'ctrl+e splits the clip at the selection, ctrl+j joins the selection to one clip.'],
       [A.double, 'Select it, then Edit, Duplicate.'],
       [A.track, 'ctrl+alt+t is a return track, ctrl+g groups the selected tracks, ctrl+shift+m puts an empty MIDI clip into the selected slot.'],

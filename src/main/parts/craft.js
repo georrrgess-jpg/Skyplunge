@@ -368,6 +368,10 @@ module.exports = (ctx) => {
     match(text, info = {}) {
       if (info.practice) return void warm(text);
       if (info.wasAsked || info.running) return null;
+      if (/^(?:where|how)\b/i.test(text)) {
+        const answer = require('../know/studio').directions(text, agent.input?.front?.());
+        if (answer) return { care: 'certain', run: async () => ({ answer }) };
+      }
       const gone = traces.wish(text);
       if (gone) return { care: 'certain', run: () => takeOut(gone) };
       if (agent.running || ctx.parts.crew?.placed?.() || ctx.parts.crew?.minds?.(text)) return null;
@@ -391,6 +395,9 @@ module.exports = (ctx) => {
       const into = (job) => ({ care: 'certain', run: () => (jobs.steer(job.id, text.charAt(0).toUpperCase() + text.slice(1)) ? { answer: `Okay, I’ll work that into “${short(job.title, 40)}”.` } : null) });
       for (const p of about) {
         if (p !== called_ && !making && covered(p, text)) continue;
+        // The user may have moved from a generated draft to a different
+        // project. Keep implicit edits in the editor they are working in.
+        if (p !== called_ && !p.job && !at(p) && require('../know/studio').inEditor(text, p, agent.input)) continue;
         const before = craft.tools.get(p.tool); // one that is `sure` tells by itself what is about its things: “without the melody”
         if (before && !NOT_IT.test(text) && !ctx.parts.crew?.elsewhere?.(text, p.title) && (before.sure || ON.test(text)) && before.follows?.(text, p) && (p === called_ || !talk.others?.(text, `${p.title} ${p.request || ''}`))) return p.job || at(p) ? into(p.job || at(p)) : { care: 'certain', run: () => begin(before, text, p) };
       }
