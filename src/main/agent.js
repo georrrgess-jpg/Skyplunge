@@ -8,7 +8,6 @@ const { ApiError } = require('./openai');
 const { Thrift, LUNA, oneStep, leans } = require('./thrift');
 const { Pace } = require('./pace');
 const { outlineOf } = require('./sense/outline');
-const { wish: wishParts } = require('./sense/wish');
 const { changes, cuts, enough, imageTokens, readOff } = require('./sight');
 const { Aborted, sleep } = require('./input');
 const BLIND = new Set(['click', 'double', 'right', 'drag', 'key', 'type', 'paste']); // see eachPart
@@ -2538,16 +2537,17 @@ class Agent extends EventEmitter {
   }
 
   /**
-   * A wish of several parts, or with a limit, that is called done in the same breath as clicks and keys: he has not seen what
-   * came of them. He looks once, part by part, before they hear that it is all done.
+   * He calls it done in the same breath as clicks and keys, has not seen what came of them, and a part of the wish has left no
+   * trace in what he did: "and the same on Saturday". Or all was wanted but one, and what he hit blindly may have been that one.
+   * He looks once before they hear that it is done. “Both” alone, an answered question or going on after a pause is no reason,
+   * a route that has proven itself is checked by followRoute(), and a longer job gets its second look from lookOver().
    */
   eachPart(batch) {
-    if (this.partsSeen || batch.known || !batch.acts.length || this.refused || this.trail.noReplay || this.stuck >= GIVE_IN) return;
-    // "All but one", "and the same on Saturday": several things in one part, which no list tells apart.
-    const { parts } = wishParts(this.goal.words()), all = /\b(?:all|every|each|both|everything|except|separately|(?:and|but|then) the same)\b/i.test(this.goal.text);
-    if (!((all && !batch.proof) || (parts.length > 1 && batch.blind > 1))) return;
+    if (this.partsSeen || batch.known || !batch.acts.length || batch.proof || this.refused || this.trail.noReplay || this.stuck >= GIVE_IN || check.worth(this, this.settings.get('check'))) return;
+    const missing = this.goal.unseen(this.trail), but = batch.blind > 1 && !this.goal.said.length && /\b(?:all|every\w*|each|both)\b.*\b(?:except|but not|apart from|but the)\b/i.test(this.goal.text);
+    if (!missing.length && !but) return;
     this.partsSeen = true;
-    const list = parts.length > 1 ? parts.map((p, i) => `${i + 1}. ${short(p.text, 60)}`).join('  ') : short(this.goal.text, 160);
+    const { parts } = this.outlineFor(this.goal.text), list = parts.length > 1 ? parts.map((p, i) => `${i + 1}. ${short(p.text, 60)}`).join('  ') : short(this.goal.text, 160);
     throw Object.assign(new Error(`Not said to the user yet, as you have not seen what came of the last steps. They asked for: ${list}. Is each of it there now, and nothing else changed? If so, repeat the done. Otherwise do what is missing.`), { pushedBack: true });
   }
 

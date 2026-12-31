@@ -73,6 +73,11 @@ class Goal {
     return `Your job, in their words: ${quoted(this.text, SHORT)}.${more ? ` They added: ${more}.` : ''}${other ? ` They corrected: ${other}; that counts over what was said before.` : ''}${left.length ? ` Still to come: ${short(left.join('; '), SHORT)}.` : ''} Finish all of it, and do nothing twice.`;
   }
 
+  /** The parts of the first wish that have left no trace in what was done, whatever he says about them. @param now the trail */
+  unseen(now) {
+    return this.before === null || this.said.length ? [] : ticked(this.text, { text: () => `${this.before}\n${now.text()}` }).missing.slice(0, 2);
+  }
+
   /**
    * What of it is plainly open, although he wants to call it done. Each thing is brought up once.
    * @param now the trail: what was done  @param words with which he wants to finish  @param at how many things are done by now

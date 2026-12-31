@@ -146,11 +146,15 @@ const FORM = /^(?:make|save|export|store|turn|convert|give me|render|output)(?: 
 /** "A business card for me, name on the front": that is no name to be given. */
 const THERE = /^(?:name|address|title|date|logo|photo|text) (?:on|in|at) (?!the (?:web|internet)\b)/i;
 const HOW = /^(?:make|keep) (?:it|them|that|this) (?!into\b|for\b|with\b)/i;
+/** "Analyze sales.xlsx and tell me what stands out": the answer stands in the notebook. */
+const FINDINGS = /^(?:tell|show|explain to) me (?:what|which|how|where|when|why|whether|if)\b/i;
+/** "Read chapter 3 of bio.pdf and make cards": that is what the cards are made of. "Make 15 basic and 10 cloze cards" is one pile. */
+const FROM_IT = /^(?:read|look (?:at|through|over)|go through|open|take|use) .*(?:\.[a-z]{2,5}\b|\b(?:chapters?|pages?|notes|script|slides)\b)/i, HALF = /^(?:make|create|write|generate|prepare)(?: me| us)? \d{1,3} [\w-]+$/i;
 /** @returns whether it only says more about the thing before it, which a tool makes */
 function detail(p, before) {
   const was = before && part(before.bare || before.text);
   if (!was) return false;
-  if (SIZE.test(p) || THERE.test(p)) return true;
+  if (SIZE.test(p) || THERE.test(p) || (was === 'craft:notebook' && FINDINGS.test(p))) return true;
   const mine = FORM.test(p) || HOW.test(p) ? part(p) : null;
   return FORM.test(p) || (mine !== null && (!mine || mine === was));
 }
@@ -173,6 +177,7 @@ function pieces(text) {
     const [, whole, inside] = INSIDE.exec(p) || [], laid = inside && part(`make ${inside}`), into = laid && part(whole);
     if (into && laid !== into && CARRIED.test(laid)) { out.push({ text: `make ${inside}`, next }, { text: `${whole} with ${inside.replace(/^an? /i, 'the ')} in it`, next: true }); continue; }
     if (!next && detail(p, before)) { before.bare ||= before.text; before.text += joint + raw; continue; }
+    if (!next && before && !tool(before.text) && ((FROM_IT.test(before.text) && NEW.test(p) && tool(p)) || (HALF.test(before.text) && /^\d/.test(p) && tool(`make ${p}`)))) { before.text += joint + raw; continue; }
     if (begins(p) || INTO.test(p) || (!THING.test(p) && !!tool(p)) || ((NEW.test(p) || /^(?:3-?d[- ]?print|set|cut|clean up|edit|master|trim|plot|wire) /i.test(p)) && !!part(p))) { out.push({ text: p, next }); continue; }
     const named = THING.test(p) && (WRITING.test(p) ? `write ${p}` : part(`make ${p}`) || (films() && WITH.test(p) && FILMED.test(`make ${p}`)) ? `make ${p}` : '');
     if (named) {

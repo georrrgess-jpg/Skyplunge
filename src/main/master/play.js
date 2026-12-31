@@ -379,7 +379,7 @@ class Play {
     run.lost = { stage: stage.id, i, own, ran: this.agent.trail.entries.length, line: i === null ? '' : run.skill.lines[stage.from + i] };
     run.gaveUp ||= run.lost;
     const rest = this.stages().filter((s) => !s.skip).slice(this.stages().filter((s) => !s.skip).indexOf(stage) + 1).map((s) => `stage ${n + 1}.${s.id}`);
-    throw Object.assign(new Error(`The stage “${this.words(gapWords(stage.name, run.skill.params), item)}” stopped${left.length ? ` at \`${left[0].slice(0, 160)}\`` : ''}: ${String(why).slice(0, 300)}. ${left.length ? `Do only what is left of it, another way: ${left.join(' → ').slice(0, 700)}. ` : ''}${rest.length ? `Then write these lines as they are, they do the rest: ${rest.join(' → ')}` : 'That is the last of it.'}`), { pushedBack: true });
+    throw Object.assign(new Error(`The stage “${this.words(gapWords(stage.name, run.skill.params), item)}” stopped${left.length ? ` at \`${left[0].slice(0, 160)}\`` : ''}: ${String(why).slice(0, 300)}. ${left.length ? `Do only what is left of it, another way, with exactly these texts, names and values: ${left.join(' → ').slice(0, 700)}. ` : ''}${rest.length ? `Then write these lines as they are, they do the rest: ${rest.join(' → ')}` : 'That is the last of it.'}`), { pushedBack: true });
   }
 
   /** Why something did not work, for the user. */

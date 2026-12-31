@@ -11,7 +11,7 @@ const ALSO = {
   start: 'home page|first page|overview|main page|landing page',
   tasks: 'to-?dos?|to-?do list|reminders|timers|task list|list of tasks|alarms',
   crew: 'jobs|background jobs|jobs page|what you(?:\'re| are) working on|work in progress|everything you(?:\'re| are) doing',
-  studio: '(?:your |the )?studio|(?:things|what|everything) you(?:\'ve| have)? made(?: for me)?|(?:programs|tools) you (?:can )?(?:work|make things) (?:in|with)',
+  studio: '(?:your |the )?studio|(?:what|(?:the )?things|everything|all) (?:that )?you can (?:make|build|create)(?: for me)?|(?:things|what|everything) you(?:\'ve| have)? made(?: for me)?|(?:programs|tools) you (?:can )?(?:work|make things) (?:in|with)',
   history: 'what you(?:\'ve| have)? (?:done|did)(?: (?:lately|recently|before|so far|today|for me))?|undo (?:list|history|page)|activity|past work|job history|log|list of what you did',
   documents: 'documents?(?: page| tools?)?|document helpers?',
   learn: 'learn(?:ing)?(?: page| tools?)?|school(?: page| tools?)?',
@@ -110,6 +110,9 @@ const ELSEWHERE = /^(?:documents?|programs?|learn(?:ing)?|every ?day|automation|
 
 /** @param how { here: his window is in front, so that a plain name means his  } @returns { place, name, page } where in his window it is, or null when no page is named or it may not be his */
 function pageFor(s, { here = false } = {}) {
+  if (/^what(?:'s| is) new(?: (?:in|with|about) (?:you|bob|this version|the update|(?:bob )?\d(?:\.\d)?))?\??$/.test(s)) return { place: 'news', page: 'news', name: 'What’s new' }; // a model knows nothing of his newest version
+  if (/^(?:which|what) programs can you (?:use|work (?:in|with)|make things (?:in|with))\??$/.test(s)) return pageFor('open your studio', { here });
+  if (/^what (?:else |things )?can you (?:make|build|create)(?: for me)?\??$/.test(s)) return pageFor('open your studio', { here }); // the page shows it better than two sentences do
   const m = GO.exec(s), { pages, parts } = all();
   let words = (m ? m[1] : s).replace(/,/g, '').trim();
   // What has an answer of its own, and not only a page: what he did just now, what he has learned, the guides one has made.
