@@ -50,15 +50,15 @@ Every sentence went through both versions: where does it go? Then the 740 with a
 | | sentences | go elsewhere now |
 |---|---|---|
 | everyday ones, written new by a helper that saw no code | 98 | **0** |
-| `test/corpus` and the 111 blind wishes | 9,205 | 100 |
+| `test/corpus` and the 111 blind wishes | 9,205 | 97 |
 | this stream's own (known, later, the 200) | 740 | 38: 14 right that were not, 3 marked worse |
 
-- The 9,205 ran on the state before the last small fixes (drill beat, "show me"); the everyday ones before the "show me" fix. Files with a marking and the tests ran after them.
-- Of the 100, about 60 are makings that a new tool now does (poster, beat, slides, film), most others go to the critic, scholar, formulas, projects or other AIs, whose wishes they are.
+- The 9,205 ran on the join of 00:50 (its last merges came later), before the last fix: a part that passes a wish on no longer ends it in silence. The marked ones, the everyday ones (before that fix) and the tests ran on the same join.
+- Of the 97, about 60 are makings that a new tool now does (poster, beat, slides, film), most others go to the critic, scholar, formulas, projects or other AIs, whose wishes they are. Nine of the makings now ask "Which recording?" first, as the pretend PC has no such file; "the clips in my holiday folder" should not need that.
 - The 3 marked worse: two go to the model whole, but the marking stumbles over a spelling ("808", "quantize"). "Dim the screen, night light on, and turn the sound down to twenty" is now read in three parts; the pretend PC can't confirm one of them. To be tried on Windows.
 - **Cause of the fall:** the reading for a change of mind made "make a logo" of "make a flyer, no logo". 8.3 did that too, but nobody understood the result; the making tools take any subject. Now such wishes stay as said, and no reading may lose a limit (`sense/kept.js`).
 - Also narrowed: scholar ("since 2018, let's say 2020, reviews only" goes to the model), crew ("a beat, then loop it and name it" is one thing), craft (Blender in front is not "not on this PC"). "Show me" about what was just said is asked back again, as in 8.3. Two of the six misses were the bench's, which overlooked the second of two jobs.
-- **Still worse than 8.3:** "Google? No, Bing." is searched for as the word "Bing"; 8.3 gave it to the model.
+- Fell again with the late branches (194 → 192) and mended: "Which recording?" was asked with Audacity in front and the recording open in it. "Google? No, Bing." goes to the model again.
 - The sentences found are a test: `test/kept-sentences.test.js`.
 
 - **The list did not get better on unseen wishes.** Of 110 with several parts 47 are taken apart wholly right (43 %; 41 % in the first round, counted slightly differently). New rules raised the known ones from 55 to 59 % and the unseen ones not at all, so I stopped: more of them would only fit my own examples.
@@ -75,5 +75,5 @@ Every sentence went through both versions: where does it go? Then the 740 with a
 - `session.js`: the gate in `skillsFor`, parts done one by one in `readAs`, program words in `hearAs`. `agent.js`: `outlineFor`, at "done" a pushback for a broken limit and one look at each part (`eachPart`), and a note that they said yes. `asked.js`: exports `SIGNS`.
 - One word, `heeds`, on skills that hand a wish on: art/studio, tasks, rules, memory, toolkit, parts crew, dictation, features, learned, live-typing, long, names, terms, text, visual. **A new skill needs it only if it passes the sentence on unread:** `'all'`, `'limits'` or `'words'`, see `covers.js`.
 - `hearing.js`: 12 terms instead of 8. `parts/pointing.js`: asks `refs.js` for every sentence. `test/blind.test.js`: reads only `.json`.
-- Third round, a few lines each: `scholar/phrases.js`, `parts/crew.js`, `parts/craft.js`, `parts/visual.js`.
+- Third round, a few lines each: `scholar/phrases.js`, `parts/crew.js`, `parts/craft.js`, `parts/visual.js`, `parts/lacking.js`.
 - **For `listening`:** `hearing-terms.js` exports `expects(title)` and `mendTerms(text, { front, known })`. `parts/terms.js` already puts its words before those of `dialect/trades.js`; `hearing.js` now takes 12 of them instead of 8.

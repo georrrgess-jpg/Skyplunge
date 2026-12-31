@@ -100,6 +100,8 @@ const interrupted = (reason = 'This request was interrupted. Check what changed 
 const THIS_ONE = /\b(?:this|these) (?:list|text|paragraph|sentence|e-?mail|letter|message|note|document|page|table|word|line|title|heading|article)s?\b/i;
 const MURMUR = /^\W*(?:m+-?h+m+|mm+|uh-?huh|hm+|huh)\W*$/i;
 
+const PASSED = Symbol('passed'); // a part that took a sentence at once saw that it is for somebody else after all
+
 class Session extends EventEmitter {
   constructor({ agent, socket, screen, input, apps, uia, settings, saveScreenshot, voice, chat, weather }) {
     super();
@@ -1185,7 +1187,7 @@ class Session extends EventEmitter {
       this.live?.passOver?.();
       this.listens(false);
       this.emit('transcript', { text: '', final: true });
-      return this.privateRequest(compose || form || daily, compose ? 'compose' : form ? 'paperwork' : 'daily', turn);
+      return this.privateRequest(compose || form || daily, compose ? 'compose' : form ? 'paperwork' : 'daily', turn).then((over) => (over === PASSED ? this.submit(text, { spoken: true, turn }) : over));
     }
     // "Um, let me think" is for nobody. What they had begun waits, and he says nothing.
     if (text && !this.agent.approval && !this.live?.line && hums(text, this.agent.running)) {
@@ -1512,6 +1514,7 @@ class Session extends EventEmitter {
     try {
       const result = await skill.run();
       if (epoch !== this.epoch || request !== this.request || !this.active) return interrupted();
+      if (result === null && skill.passes) return PASSED;
       if (unsuccessful(result)) outcome = interrupted('I couldn’t confirm the result of that local request.');
       if (kind === 'lens' && result?.answer) this.emit('local-caption', { kind: 'done', text: result.answer, read: skill.read });
       else if (result?.answer) this.emit('caption', { kind: 'done', text: result.answer, voice: result.voice, ...(result.acts?.length && { acts: result.acts }) });
@@ -1614,7 +1617,11 @@ class Session extends EventEmitter {
     const form = this.paperwork && allOf(text, (t) => this.paperwork.match(t));
     if (form) return this.privateRequest(form, 'paperwork', turn);
     const daily = this.daily && allOf(text, (t) => require('./daily/common').direct(this,t,source));
-    if (daily) return this.privateRequest(daily, 'daily', turn);
+    if (daily) {
+      const over = await this.privateRequest(daily, 'daily', turn);
+      if (over !== PASSED) return over;
+      if (lost() || !this.active) return interrupted();
+    }
     // A point or a label is only meaningful at the moment it was asked
     // about. Never replay the lookup through the model or save the result.
     const lens = this.lens?.match(text, { direct: source, anchor });
