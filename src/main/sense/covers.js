@@ -82,6 +82,7 @@ function here(text, known) {
   const w = wish(text);
   if (w.hint || w.unsure || w.pending || w.keep.length || w.context.length || (w.parts.length < 2 && !w.turned)) return null;
   if (!w.parts.length || w.parts.some((p) => p.not.length || p.when.length || p.under)) return null;
+  if (w.turned && !w.off.length && w.parts.length < 2) return null; // "Google? No, Bing.": they changed their mind, and nothing was found that they took back
   const texts = w.parts.map((p) => known(p.text));
   return texts.every(Boolean) ? texts : null;
 }
