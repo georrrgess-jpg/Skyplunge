@@ -6,7 +6,7 @@ const has = (words) => `(?=[^]*\\b(?:${words})\\b)`;
 
 module.exports = {
   order: 72,
-  when: new RegExp(`^${has('put(?:s|ting)?|enter(?:s|ing)?|add(?:s|ing)?|cop(?:y|ies|ying)|transfer(?:s|ring)?|tak(?:e|es|ing)|get(?:s|ting)?|mov(?:e|es|ing)|typ(?:e|es|ing)|fill(?:s|ing)?|belongs?')}${
+  when: new RegExp(`^${has('put(?:s|ting)?|enter(?:s|ing)?|add(?:s|ing)?|cop(?:y|ies|ying)|transfer(?:s|ring)?|tak(?:e|es|ing)|get(?:s|ting)?|mov(?:e|es|ing)|typ(?:e|es|ing)|fill(?:s|ing)?|belongs?|grab|jot|pull|extract|log|record')}${
     has('invoices?|receipts?|letters?|e?-?mails?|pdfs?|scans?|photos?|forms?|pages?|clipboard|selection')}${has('sheets?|tables?|spreadsheets?|excel|forms?|calendar|lists?|templates?')}`, 'i'),
   section: `carry SOURCE | TARGET   puts values of one document, mail, page or selection into the user's sheet, form, calendar, list or template. It finds them, shows one card and asks by itself. SOURCE and TARGET in the user's words. Never copy such values field by field yourself. End the call after it.`,
   ops: {

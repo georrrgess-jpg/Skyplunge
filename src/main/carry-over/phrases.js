@@ -110,12 +110,13 @@ function detail(text) {
 
 /** A source as a whole. @returns { paper, want, only } or null */
 function source(text) {
-  const s = text.trim().replace(/^of /i, ''), whole = paper(s);
+  // "The invoice details" are the details of the invoice.
+  const s = text.trim().replace(/^of /i, '').replace(/^((?:the|this|that|my) )?(invoice|receipt|bill|letter|e?mail) (details|data|values|figures|numbers|info(?:rmation)?)$/i, (_, det = 'the ', thing, words) => `the ${words} of ${det}${thing}`), whole = paper(s);
   if (whole) return { paper: whole, want: '', only: [], bare: true };
   if (/^(?:what|everything|all)(?:'s| is| that's| that is)? (?:in|on|written in|written on|printed on) /i.test(s)) { const p = paper(s.replace(/^.*?\b(?:in|on) /i, '')); return p && { paper: p, want: '', only: [] }; }
   if (/^(?:everything|all) i(?:'ve| have)?(?: just)? copied$/i.test(s)) return { paper: paper('what I copied'), want: '', only: [] };
   // "The rows of the table in this PDF": every cut is tried, the first that reads on both sides is it.
-  for (const m of s.matchAll(/ (?:from|in|on|of|at|inside|mentioned in|listed in|named in|written on|given in) /gi)) {
+  for (const m of s.matchAll(/ (?:from|out of|in|on|of|at|inside|mentioned in|listed in|named in|written on|given in) /gi)) {
     const d = detail(s.slice(0, m.index)), p = d && paper(s.slice(m.index + m[0].length));
     if (p) return { paper: p, want: d.want, only: d.only, single: d.single };
   }
@@ -162,7 +163,7 @@ function target(text, { fresh = false } = {}) {
 }
 
 // --- the sentence ------------------------------------------------------------------------------------------------------------------
-const VERB = '(?:put|enter|add|copy|transfer|take|get|move|type(?: up| in)?|fill(?: in)?|write|log|record|carry(?: over)?|bring|stick|pop|key(?: in)?|insert|import|pull|grab|note(?: down)?|book|register|file|chuck|drop|list|input|paste|read|collect|extract|bung|shove|throw|feed|schedule)';
+const VERB = '(?:put|enter|add|copy|transfer|take|get|move|type(?: up| in)?|fill(?: in)?|write|log|record|carry(?: over)?|bring|stick|pop|key(?: in)?|insert|import|pull|grab|(?:note|jot)(?: down)?|book|register|file|chuck|drop|list|input|paste|read|collect|extract|bung|shove|throw|feed|schedule)';
 /** These say that values are meant, whatever the source is. */
 const VALUES = /^(?:enter|transfer|carry|log|record|key|register|input|type|import|extract|read|fill|feed)\b/i;
 const FILL = '(?:auto ?fill|pre ?fill|fill|complete|populate)';
@@ -203,6 +204,7 @@ function wish(from, to, verb, { fresh }) {
 }
 
 function split(s, verb, rest, info) {
+  rest = rest.replace(/ for (?=(?:my|our|the) (?:calendar|agenda|diary)$)/i, ' into ');
   const cuts = [...rest.matchAll(PREP)].reverse();
   for (const c of cuts) {
     const to = target(rest.slice(c.index + c[0].length), info), from = to && source(rest.slice(0, c.index).replace(/ (?:and|over|down|up)$/i, ''));
@@ -252,13 +254,12 @@ function carry(s, info) {
 // --- right after a card, and about what waits --------------------------------------------------------------------------------------
 const PAPERS = '(?:invoices|bills|receipts|letters|e?mails|messages|pdfs|scans|photos|pictures|files|documents|papers|statements|orders|quotes|pages|tickets|forms|attachments|contracts|business cards|cvs)';
 const ONE = '(?:invoice|bill|receipt|letter|e?mail|message|pdf|scan|photo|picture|file|document|paper|statement|order|quote|page|ticket|contract|business card|cv)';
-const PAPERS_ = PAPERS;
 const AGAIN = '(?:do|repeat|and|same|the same|go on|carry on|continue|keep going|now|then)';
 const TOO = '(?:,? (?:too|as well|also|the same way|like that|in the same way|like this one))?';
 // "The rest of the folder", "the whole folder": the folder that the last one came from.
 const WHOLE = /^(?:(?:do|repeat|and|the same|same|go on with|carry on with|continue with|now|then|take|that) )*(?:(?:for|with|to) )?(?:(?:all )?the )?(?:(?:rest|others|other ones|remaining ones|whole|entire|remaining|everything else|everything|all) )?(?:(?:of|in|from) )?(?:the |this |that )?(?:whole |entire |same )?folder(?:,? (?:too|as well|also|the same way|like that))?$/i;
 // "Now February", "the ones in the February folder too".
-const FOLDERS = re(`^(?:(?:do|and|now|then|also|same|the same|take|that|it) )*(?:(?:for|with) )?(?:(?:the |all the |all )?(?:ones|others|${PAPERS_}) (?:in|from) )?(?:the folder "?(${NAME})"?|(?:the |my )?"?(${NAME})"? folder)(?:,? (?:too|as well|also|next|the same way))?$`, 'iu');
+const FOLDERS = re(`^(?:(?:do|and|now|then|also|same|the same|take|that|it) )*(?:(?:for|with) )?(?:(?:the |all the |all )?(?:ones|others|${PAPERS}) (?:in|from) )?(?:the folder "?(${NAME})"?|(?:the |my )?"?(${NAME})"? folder)(?:,? (?:too|as well|also|next|the same way))?$`, 'iu');
 const REST = re(`^(?:${AGAIN} )*(?:(?:that|this|it|the same|the same thing) )?(?:again )?(?:(?:for|with|to) )?((?:all |every one |everyone |each )?(?:of )?(?:(?:the|these|those|my) )?(?:rest|others|other ones|remaining ones|remaining|other ${PAPERS}|remaining ${PAPERS}|${PAPERS}|of them)(?: of (?:them|the ${PAPERS}|these ${PAPERS}))?|all of them|every(?: other)? ${ONE})$`);
 const THIS_ONE = re(`^(?:(?:do|and|now|then|also|same|the same|again) )*(?:(?:that|the same|it|this) )?(?:again )?(?:(?:for|with) )?(?:(this|that|the next(?! (?:one|page))|the last)(?: (one|${ONE}))|(this)(?= (?:too|as well)))${TOO}$`);
 const ADD_TOO = re(`^(?:add|put|enter|do|take|log|include) (?:in )?(this|that|the next) (one|${ONE})(?: in)?(?:,? (?:too|as well|also))(?: there| in there)?$`);

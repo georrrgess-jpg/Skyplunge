@@ -2,7 +2,8 @@
 // Reads days and times as papers write them. 03/04/2026 has two readings: both are given back, and only something else
 // on the same paper can decide between them. The language or the country of a paper decides nothing.
 //   readings(raw, { order, near }) -> { value, options, proof, why }     one date; '' and [] when it is none
-//   all(text, { order, near, hint }) -> [{ at, end, raw, value, options, proof, why }]   every date in a line
+//   all(text, { order, near, hint, spans }) -> [{ at, end, raw, value, options, proof, why }]   every date in a line; with `spans`
+//     "20-22 June 2026" and "June 5 and 12, 2026" are two
 //   settle(values) -> values      looks at all dates of a source together, and settles what the paper itself proves
 //   times(text) -> [{ at, end, raw, value }]       every time in a line, as HH:MM
 //   spoken(text, { near, order }) -> { value, options, why }     what they say or type on the card: "the fifth", "5 March", "3/4"
@@ -53,17 +54,34 @@ function yearFor(m, d, near) {
   return '';
 }
 
-function all(text, { order = '', near = '', hint = '' } = {}) {
-  const line = String(text).replace(/[\t\u00a0\u202f]/g, ' '), out = [], want = first(order);
+/** Two days that share the month and the year which stand behind the second, or before the first. */
+const NTH = '(?:st|nd|rd|th|\\.)?', LINK = '\\s?(?:[-–—/&]|(?:to|until|till|and|bis|und|et|au|y|al|e|en|tot)(?!\\p{L}))\\s?(?:the |den |dem )?';
+const SPANS = [
+  [new RegExp(`(?<![\\p{L}\\d.,:/-])(\\d\\d?)${NTH}${LINK}(\\d\\d?)${NTH} (?:of |de |d['’])?(\\p{L}{3,11})\\.?,? (?:de |del )?(\\d{4})(?!\\d)`, 'giu'), 1, 2, 3, 4],
+  [new RegExp(`(?<![\\p{L}\\d])(\\p{L}{3,11})\\.? (\\d\\d?)${NTH}${LINK}(\\d\\d?)${NTH},? (\\d{4})(?!\\d)`, 'giu'), 2, 3, 1, 4],
+  [new RegExp(`(?<![\\p{L}\\d.,:/-])(\\d\\d?)\\.${LINK}(\\d\\d?)\\.(\\d\\d?)\\.(\\d{4})(?![\\d.])`, 'giu'), 1, 2, 3, 4],
+];
+function spansIn(line) {
+  return SPANS.flatMap(([re, a, b, m, y]) => [...line.matchAll(re)].flatMap((x) => {
+    const month = /^\d/.test(x[m]) ? Number(x[m]) : monthOf(x[m]), two = [a, b].map((i) => day(x[y], month, x[i]));
+    if (!month || !two[0] || !two[1] || two[0] >= two[1]) return [];
+    // The first ends behind its own number, and the second reaches to the end of the whole.
+    const first = x.index + x[0].search(/\d/) + x[a].length, second = first + line.slice(first).search(/\d/), end = x.index + x[0].length, is = { options: [], proof: ['one-reading'], why: '' };
+    return [{ at: x.index, end: first + /^(?:st|nd|rd|th|\.)?/i.exec(line.slice(first))[0].length, value: two[0], ...is }, { at: second, end, value: two[1], ...is }].map((d) => ({ ...d, raw: line.slice(d.at, d.end) }));
+  }));
+}
+
+function all(text, { order = '', near = '', hint = '', spans = false } = {}) {
+  const line = String(text).replace(/[\t\u00a0\u202f]/g, ' '), out = spans ? spansIn(line) : [], want = first(order);
   const a = datesIn(line, 'day'), b = datesIn(line, 'month');
+  const free = (at, end) => !out.some((o) => at < o.end && end > o.at);
   a.forEach((x, i) => {
     const two = [...new Set([x.day, b[i]?.day].filter(Boolean))], raw = line.slice(x.at, x.end);
-    if (!two.length) return;
+    if (!two.length || (spans && !free(x.at, x.end))) return;
     if (two.length === 1) return out.push({ at: x.at, end: x.end, raw, value: two[0], options: [], proof: ['one-reading'], why: '' });
     if (want) return out.push({ at: x.at, end: x.end, raw, value: want === 'day' ? x.day : b[i].day, options: [], proof: ['order'], why: '' });
     out.push({ at: x.at, end: x.end, raw, value: '', options: first(hint) === 'month' ? [b[i].day, x.day] : [x.day, b[i].day], proof: [], why: TWO });
   });
-  const free = (at, end) => !out.some((o) => at < o.end && end > o.at);
   for (const m of line.matchAll(POLISH_FULL)) {
     const iso = day(m[3], monthOf(m[2]), m[1]);
     if (iso && free(m.index, m.index + m[0].length)) out.push({ at: m.index, end: m.index + m[0].length, raw: m[0], value: iso, options: [], proof: ['one-reading'], why: '' });

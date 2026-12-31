@@ -33,10 +33,10 @@ function sums(cells, values, against, notes) {
   }
   const lines = values.filter((v) => v.role === 'sum' && v.value).map((v) => cents(v.value)), of = lines.reduce((a, b) => a + b, 0);
   const all = [...net, ...total, ...values.filter((v) => v.role === 'sub' && v.value).map((v) => cents(v.value))];
-  if (lines.length > 1 && all.length && !all.some((x) => Math.abs(x - of) <= OFF) && !['shipping', 'tip', 'discount', 'tax'].some((r) => values.some((v) => v.role === r))) notes.push({ kind: 'sum', text: `The lines make ${show(of)}, and the total says ${show(all.at(-1))}.` });
+  if (lines.length > 1 && total.length && !all.some((x) => Math.abs(x - of) <= OFF) && !['shipping', 'tip', 'discount', 'tax'].some((r) => values.some((v) => v.role === r))) notes.push({ kind: 'sum', text: `The lines make ${show(of)}, and the total says ${show(total[0])}.` });
 }
 
-function days(cells, values, against, notes, now) {
+function days(cells, values, against, notes, now, ahead = false) {
   const role = (r) => cells.find((c) => c.type === 'date' && infoOf(c.label).role === r && c.value), date = role('date'), due = role('due') || null, on = date?.value || values.find((v) => v.role === 'date' && v.value)?.value;
   if (due && on && due.value < on) {
     notes.push({ kind: 'due', text: 'It would be due before it was made out.' });
@@ -46,6 +46,7 @@ function days(cells, values, against, notes, now) {
     if (c.type !== 'date' || !c.value || c.by === 'you') continue;
     const v = values.find((x) => x.type === 'date' && x.value === c.value), day = v ? weekdayBeside(v.from.quote, v.raw) : 0;
     if (day && weekdayOf(c.value) !== day) against[c.key] ||= 'The weekday beside it is another one.';
+    else if (ahead && Date.parse(`${c.value}T23:59:59Z`) < now) against[c.key] ||= 'That day is over already.';
     else if (Math.abs(new Date(`${c.value}T12:00:00Z`) - now) > FAR && !['birth', 'from', 'until'].includes(infoOf(c.label).role)) against[c.key] ||= 'That is more than a year away.';
   }
 }
@@ -81,7 +82,7 @@ function twinOf(cells, target) {
 function check(row, values, target, { now = Date.now() } = {}) {
   const against = {}, notes = [], cells = row.cells.filter((c) => c.state !== 'yours');
   sums(cells, values, against, notes);
-  days(cells, values, against, notes, now);
+  days(cells, values, against, notes, now, target.kind === 'calendar');
   return { notes, twin: target.many === false && target.kind !== 'sheet-file' && target.kind !== 'excel' ? null : twinOf(cells, target), against };
 }
 

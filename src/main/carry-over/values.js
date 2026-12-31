@@ -219,8 +219,8 @@ function addressIn(line, text, label = '', of = '') {
 // --- labels and what stands beside or below them ----------------------------------------------------
 const COLON = /^([\p{L}(#][^:：]{0,48}?)\s*[:：](?!\/\/)\s*(.*)$/u;
 const ITEMS = new Set(['item', 'quantity', 'unit', 'sum']);
-/** The known words at the end of a longer label: "Harbour Print Invoice no" */
 const OWN_TAX = /^(?:city|tourist|tourism|occupancy|local|road|eco|environmental|property|income|import|excise|fuel|airport|departure|luxury|stay|visitor|hotel|energy|carbon)$/i;
+/** The known words at the end of a longer label: "Harbour Print Invoice no" */
 function lastLabel(label) {
   const all = label.split(/\s+/);
   for (let i = 0; i < all.length && i < 5; i++) {
@@ -360,14 +360,14 @@ function splitName(name) {
 }
 
 // --- one record: an invoice, a receipt, a form, a letter ---------------------------------------------
-const abs = (v) => Math.abs(cents(v));
+const abs = (v) => Math.abs(cents(v)), money = (n) => (n / 100).toFixed(2);
 const near2 = (a, b) => Math.abs(a - b) <= 2;
 const TWO_TOTALS = 'More than one line could be the total.';
 
-/** Which amount is the total, and what adds up with what. */
 /** What may come on top of net and tax: the discount is often in the net amount already. */
 const extras = (shipping, tip, discount) => new Set([shipping, tip, discount, shipping + tip, shipping + discount, shipping + tip + discount]);
 const CHANGE = /^(?:change|change due|ruckgeld|rueckgeld|wechselgeld|zuruck|zurueck|rendu|monnaie rendue|cambio|vuelto|resto|wisselgeld|terug)$/, GIVEN = /^(?:cash|cash tendered|tendered|amount tendered|bar|gegeben|bar gegeben|especes|efectivo|entregado|contanti|contant|ontvangen)$/;
+/** Which amount is the total, and what adds up with what. */
 function settleSums(pairs, items, how) {
   const of = (role) => pairs.filter((v) => v.role === role && v.type === 'amount'), out = pairs.filter((v) => !['total', 'net', 'tax', 'sub'].includes(v.role) || v.type !== 'amount');
   let totals = of('total');
@@ -376,11 +376,14 @@ function settleSums(pairs, items, how) {
   const list = (vs) => [...new Set(vs.flatMap((v) => (v.value ? [v.value] : v.options)))];
   const net = list([...nets, ...subs]), tax = list(taxes.filter((v) => v.value)), single = tax.map(cents), all = single.reduce((a, b) => a + b, 0);
   const taxSums = [...new Set([...single, all])].filter(() => single.length);
+  // "Net 7%" and "Net 19%", each with its tax: only all of them together make the total.
+  const parts = nets.every((v) => v.value) ? list(nets) : [], netAll = parts.length > 1 && single.length > 1 ? parts.reduce((a, v) => a + cents(v), 0) : 0;
   const part = (r) => extra.reduce((a, v) => a + (v.role !== r ? 0 : r === 'discount' ? -abs(v.value) : cents(v.value)), 0), adds = [...extras(part('shipping'), part('tip'), part('discount'))], lines = items.reduce((a, x) => a + cents(x.amount.value), 0);
   /** Which net and tax make this total, or null */
   const made = (total) => {
     const t = cents(total), bases = [...net, ...list(totals).filter((v) => v !== total)];
     for (const n of bases) for (const x of taxSums) for (const e of [0, ...adds]) if (x && near2(cents(n) + x + e, t)) return { net: n, tax: x };
+    if (netAll && [0, ...adds].some((e) => near2(netAll + all + e, t))) return { net: money(netAll), tax: all };
     // A paper without tax: its articles, or its subtotal and the postage.
     if (!single.length && extra.length) for (const n of net) if (adds.some((e) => near2(cents(n) + e, t))) return { net: n, tax: 0 };
     return null;
@@ -417,7 +420,9 @@ function settleSums(pairs, items, how) {
   // "Total 100, GST 10, Total incl GST 110": the first one is the net amount.
   const under = proof?.tax && !nets.length && !subs.some((v) => v.value === proof.net) && totals.find((v) => v.value === proof.net && v.value !== mine);
   if (under) put([under], 'net', good);
-  put(nets, 'net', good);
+  /** Several lines that only together are the net amount or the tax. */
+  const together = (vs) => { const [first] = vs, lines = merged(vs); return { ...first, raw: lines.map((v) => v.raw).join(' + '), value: money(lines.reduce((a, v) => a + cents(v.value), 0)), from: { ...first.from, quote: lines.map((v) => v.from.quote).join(' · ').slice(0, 200) } }; };
+  put(proof && netAll && proof.net === money(netAll) ? [together(nets)] : nets, 'net', good);
   // A subtotal is the net amount only when the tax on top of it makes the total.
   const plainNet = subs.filter((v) => !nets.length && v.value && proof?.net === v.value && proof.tax);
   put(plainNet, 'net', good);
@@ -425,7 +430,8 @@ function settleSums(pairs, items, how) {
   // With several rates and a line for all of them, that line is the tax of this paper.
   const whole = single.length > 2 ? tax.find((v) => near2(2 * cents(v), all)) : '', proven = (v) => !!proof?.tax && (near2(cents(v), proof.tax) || near2(all, proof.tax));
   const mineTax = whole ? taxes.filter((v) => v.value === whole) : taxes;
-  put(mineTax, 'tax', proven);
+  const added = !whole && single.length > 1 && taxes.every((v) => v.value) && proof?.tax === all;
+  put(added ? [together(taxes)] : mineTax, 'tax', proven);
   if (whole) put(taxes.filter((v) => v.value !== whole), '', null);
   // A rate that makes the tax out of the net amount.
   const n = out.find((v) => v.role === 'net' && v.value), t = out.filter((v) => v.role === 'tax' && v.value);
@@ -540,6 +546,10 @@ function one(source, near, { lines, text } = linesIn(source)) {
     const mails = values.filter((v) => v.type === 'mail'), above = mails.length === 1 && lines[lines.findIndex((l) => l.n === mails[0].n) - 1], name = above ? above.text.trim().replace(/[,;.]$/, '') : '';
     if (name && isName(name)) values.push(make(above, 'name', 'person', '', name, name, { proof: ['one-reading', 'mail'] }));
   }
+  if (!['invoice', 'receipt'].includes(what) && !values.some((v) => ['person', 'first', 'last', 'customer'].includes(v.role))) {
+    const [home, other] = places.filter((v) => v.role === 'street'), above = home && !other && lines[home.n - 1], name = above?.text.trim() || '';
+    if (isName(name)) values.push(make(above, 'name', 'person', '', name, name, { doubt: 'It stands above the address, and nothing says that it is a person.' }));
+  }
   for (const x of items.filter((i) => i.text).slice(0, 60)) values.push(make(x.line, 'amount', 'sum', x.text, x.amount.raw, x.amount.value, { currency: x.amount.currency, proof: ['one-reading'] }));
   if (items.length === 1 && items[0].text) values.push(make(items[0].line, 'text', 'item', '', items[0].text, items[0].text, { proof: ['one-reading'] }));
 
@@ -619,6 +629,8 @@ function blocks(lines, values) {
     if (taken.has(zip.value) && taken.has(town.value)) return;
     taken.add(zip.value).add(town.value);
     out.push(...(street ? [street] : []), ...got.filter((v) => v.role !== 'address'));
+    const land = lines[i + 1]?.text.trim() || '';
+    if (COUNTRY.test(land) && !got.some((v) => v.role === 'country')) out.push(make(lines[i + 1], 'address', 'country', '', land, land, { proof: ['one-reading'], of: got[0].of }));
     if (street) out.push(make(l, 'address', 'address', '', `${before}, ${t}`, `${before}, ${t}`, { proof: ['one-reading'], of: got[0].of }));
   });
   return out;
@@ -630,7 +642,7 @@ function peopleIn(line, text) {
   const out = [];
   let from = 0;
   for (const m of text.matchAll(MAIL)) {
-    const before = text.slice(from, m.index), name = new RegExp(`(${NAME}|\\p{Lu}[\\p{L}'’-]+, \\p{Lu}[\\p{L}'’-]+)["”']?[\\s,;:(<\\[–-]*(?:mailto:)?$`, 'u').exec(before)?.[1];
+    const before = text.slice(from, m.index), name = new RegExp(`(${NAME}|\\p{Lu}[\\p{L}'’-]+, \\p{Lu}[\\p{L}'’-]+)["”']?(?: ?\\([^()]{1,40}\\))?[\\s,;:(<\\[–-]*(?:mailto:)?$`, 'u').exec(before)?.[1];
     from = m.index + m[0].length;
     const row = [], mail = m[0].toLowerCase();
     if (name) row.push(make(line, 'name', 'person', '', name, name, { proof: ['one-reading', 'mail'] }));
@@ -704,33 +716,56 @@ const HALL = /\b(?:hall|room|school|office|street|road|centre|center|building|li
 const IN = /(?<!\p{L})(?:in|at|im|beim?|zur?|zum|dans|à|au|aux|en|a|al|nella?|nell['’]|presso|te|op)\s+((?:the|der|dem|den|la|le|l['’]|el|il|de|het)\s+)?([\p{L}\d][\p{L}\d'’&. -]{2,50}?)(?=[.,;!?)]|\s(?:at|on|from|um|am|ab|à|le|el|il|om|op|and|und|et|y|e|en)\s|$)/giu;
 const OFF = /^(?:latest|least|noon|night|midnight|all|once|advance|writing|person|time|case|order|spring|summer|autumn|winter|total|general|fact|particular|addition|spätestens|voraus|pers[oö]n\w*)\b/i;
 
+const AND = /^\s*(?:[,/&]|and|und|et|y|e|en)\s*(?:the |den |on |am )?$/i;
+const UPTO = /^\s*(?:[-–—]|to|until|till|through|bis(?: zum)?|au|jusqu['’]au|al|hasta el|tot(?: en met)?)\s*(?:the |den |dem )?(?:\p{L}{2,10},? )?$/iu;
+/** Words before a date that say that something is done then: that line is not the head of a letter. */
+const HAPPENS = /\b(?:by|due|on|until|till|before|from|deadline|exam|test|closed|open|start|starts|begins?|ends?|frist|bis|am|ab|avant|antes|entro|v[óo][óo]r)\b/i;
 function withDates(source, near) {
   const { lines } = linesIn(source), rows = [];
   const table = tableOf(source, (heads) => heads.some((h) => ['date', 'start', 'birth', 'due', 'delivery'].includes(roleOf(h).role) || roleOf(h).type === 'date') && heads.length > 1);
   if (table) return dates.settle(asRows(source, table).flat()).reduce((all, v) => { (all[v.row] ||= []).push(v); return all; }, []).filter(Boolean).filter((r) => r.some((v) => v.type === 'date'));
-  const every = sentences(lines).map((l) => ({ ...l, found: dates.all(l.text) }));
+  const every = sentences(lines).map((l) => ({ ...l, found: dates.all(l.text, { spans: true }) }));
   // The day of the letter itself: alone in its line, or behind a town.
-  const head = every.slice(0, 15).find((l) => l.found.length === 1 && /^(?:\p{L}[\p{L} .-]{1,30},? )?(?:(?:den|le|the|date|datum|fecha|data)[: ]+)?(?:\p{L}{2,12},? )?$/iu.test(l.text.slice(0, l.found[0].at)) && l.text.slice(l.found[0].end).trim().length < 3);
+  // "Hand it in by 5 June" is no such line, and what is still to come is what happens and not when it was written.
+  const top = every.slice(0, 15), hello = top.findIndex((l) => GREETING.test(l.text));
+  const head = top.find((l, i) => l.found.length === 1 && (i < hello || !(l.found[0].value > near)) && /^(?:\p{Lu}[\p{L}.-]*(?: \p{L}[\p{L}.-]*){0,2}(?:, ?| (?=(?:den|le) )))?(?:(?:[Dd]en|[Ll]e|[Tt]he|[Dd]ate|[Dd]atum|[Ff]echa|[Dd]ata)[: ]+)?(?:\p{L}{2,12},? )?$/u.test(l.text.slice(0, l.found[0].at)) && !HAPPENS.test(l.text.slice(0, l.found[0].at)) && l.text.slice(l.found[0].end).trim().length < 3);
   const written = head?.found[0].value || '', base = written || near;
-  for (const l of every) {
-    if (l === head) continue;
-    const found = dates.all(l.text, { near: base }), clocks = dates.times(l.text);
+  every.forEach((l, at) => {
+    if (l === head) return;
+    const found = dates.all(l.text, { near: base, spans: true }), clocks = dates.times(l.text);
+    // "From 20 July to 31 July 2026" is one thing with two ends, and the year behind the second counts for both.
+    const ends = (i) => found[i + 1] && UPTO.test(l.text.slice(found[i].end, found[i + 1].at));
     found.forEach((d, i) => {
+      if (i && ends(i - 1)) return;
+      const last = ends(i) ? found[i + 1] : null;
+      if (last?.value && d.value && d.why === dates.NO_YEAR) { const y = Number(last.value.slice(0, 4)), day = d.value.slice(4); d = { ...d, value: `${`${y}${day}` > last.value ? y - 1 : y}${day}`, proof: ['one-reading'], why: '' }; }
       if (written && d.value && d.value < written) return; // "your letter of 3 March"
-      const from = i ? found[i - 1].end : 0, to = found[i + 1]?.at ?? l.text.length, own = clocks.filter((t) => t.at >= d.end && t.at < to), some = own.length ? own : found.length === 1 ? clocks.slice(0, 2) : [];
+      const from = i ? found[i - 1].end : 0, stop = last || d, to = found[i + (last ? 2 : 1)]?.at ?? l.text.length, own = clocks.filter((t) => t.at >= stop.end && t.at < to), some = own.length ? own : found.length === 1 ? clocks.slice(0, 2) : [];
+      let also = null;
       const row = [], day = dates.weekdayBeside(l.text, d.raw), fits = d.why === dates.NO_YEAR && day && dates.weekdayOf(d.value) === day;
       row.push(make(l, 'date', 'date', '', d.raw, d.value, { options: d.options, proof: fits ? ['weekday'] : d.proof, doubt: fits ? '' : d.why }));
       const [a, b] = some, range = b && /^\s*(?:[-–—]|to|until|till|bis|à|a|alle|tot|h)\s*(?:die )?$/i.test(l.text.slice(a.end, b.at));
       if (a) row.push(make(l, 'time', 'start', '', a.raw, a.value, { proof: ['one-reading'] }));
       if (range) row.push(make(l, 'time', 'end', '', b.raw, b.value, { proof: ['one-reading'] }));
-      row.unshift(titleOf(l, l.text.slice(from, d.at), l.text.slice(d.end, to)));
-      const tail = l.text.slice(d.end, to), place = [...tail.matchAll(IN)].find((m) => !OFF.test(m[2]) && !/^\d+(?:[:.]\d\d)?\s*(?:am|pm|uhr|h)?$/i.test(m[2]) && !dates.all(m[2]).length);
+      if (last) {
+        const both = l.text.slice(d.at, last.end);
+        row.push(make(l, 'date', 'until', '', last.raw, last.value, { options: last.options, proof: last.proof, doubt: last.why }), make(l, 'text', 'note', '', both, both, { proof: ['one-reading'] }));
+      }
+      // Alone in its line, a date belongs to the heading above it.
+      const over = found.length === 1 && !/\p{L}{2}/u.test(clocks.reduceRight((s, c) => s.slice(0, c.at) + s.slice(c.end), l.text).replace(d.raw, '').replace(PREP, '')) && every[at - 1];
+      if (over && !over.found.length && over.text.length <= 60 && !GREETING.test(over.text) && over.table === undefined) row.unshift(make(over, 'text', 'title', '', over.text, flat(over.text), { doubt: 'It stands in the line above the date.' }));
+      else if (i && rows.at(-1)?.[0].n === l.n && AND.test(l.text.slice(from, d.at))) row.unshift({ ...rows.at(-1)[0] }), (also = rows.at(-1)); // "on 5 and 12 June at 6 pm"
+      else row.unshift(titleOf(l, l.text.slice(from, d.at), l.text.slice(stop.end, to)));
+      // "At 2 pm in the main hall": the time is no part of the place.
+      const tail = clocks.reduce((s, c) => (c.at >= stop.end && c.at < to ? s.slice(0, c.at) + ','.repeat(c.end - c.at) + s.slice(c.end) : s), l.text).slice(stop.end, to), place = [...tail.matchAll(IN)].find((m) => !OFF.test(m[2]) && !/^\d+(?:[:.]\d\d)?\s*(?:am|pm|uhr|h)?$/i.test(m[2]) && !dates.all(m[2]).length);
       // "18:00, Town Library": behind a comma it needs no "in".
       const named = place && (HALL.test(place[2]) || /^\p{Lu}/u.test(place[2])) ? place[2] : tail.split(/\s*[,;|]\s*/).slice(1).find((x) => HALL.test(x) && /^\p{Lu}/u.test(x) && x.length < 50 && !/\d{3}/.test(x))?.replace(/[.!]+$/, '');
       if (named) row.push(make(l, 'text', 'place', '', named, named.trim(), { proof: ['one-reading'] }));
+      // The time and the place behind the second day are those of the first too.
+      if (also) also.push(...row.filter((v) => ['start', 'end', 'place'].includes(v.role) && !also.some((o) => o.role === v.role)));
       rows.push(row);
     });
-  }
+  });
   const flatRows = dates.settle(rows.flatMap((r, i) => r.map((v) => ({ ...v, row: i })))), out = rows.map((_, i) => flatRows.filter((v) => v.row === i).map(({ row, ...v }) => v)), seen = new Set();
   return out.filter((r) => { const k = r.map((v) => v.value || v.options.join()).join('|').toLowerCase(); return !seen.has(k) && seen.add(k); });
 }

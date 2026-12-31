@@ -34,6 +34,7 @@ function fits(want, have) {
 }
 // What says nearly the same. It is offered, and always as a doubt.
 const ALIKE = { person: ['customer'], customer: ['person', 'company'], vendor: ['company', 'person'], company: ['vendor', 'customer'], net: ['sub'], title: ['item'], item: ['title'], note: ['reference'], address: [], total: ['open'], from: ['date'], reference: ['order'], order: ['reference'] };
+const PRICE = /^(?:price|preis|prix|precio|prezzo|prijs)$/;
 const BY_KIND = new Set(['date', 'time', 'amount', 'mail', 'phone', 'link']);
 const NO_LABEL = '@';
 /** What a way remembers of a value: its label, or its meaning where it has none. No figure of a rate, or next year's would not fit. */
@@ -51,6 +52,11 @@ function derived(values, infos) {
     const [first, last] = ['first', 'last'].map((r) => values.find((v) => v.role === r && v.value));
     if (first && last) out.push({ ...last, id: `${last.id}:whole`, role: 'person', label: '', raw: last.raw, value: `${first.value} ${last.value}`, from: { where: last.from.where, quote: `${first.from.quote} · ${last.from.quote}`.slice(0, 200) }, doubt: first.doubt || last.doubt });
   }
+  // A column for the currency: the paper names it only beside its amounts. A bare $ belongs to several countries, and says which one to nobody.
+  if (wants('currency') && !has('currency')) {
+    const paid = values.filter((v) => v.type === 'amount' && v.currency), [v] = paid;
+    if (v && /^[A-Z]{3}$/.test(v.currency) && paid.every((x) => x.currency === v.currency)) out.push({ ...v, id: `${v.id}:currency`, role: 'currency', type: 'text', label: '', raw: v.currency, value: v.currency, options: [], proof: ['one-reading'], doubt: '', weak: false });
+  }
   if (wants('address') && !has('address')) for (const of of ['', 'vendor', 'customer']) {
     const [street, zip, town] = ['street', 'zip', 'town'].map((r) => values.find((v) => v.role === r && v.value && v.of === of));
     if (street && zip && town) out.push({ ...street, id: `${street.id}:whole`, role: 'address', type: 'address', label: '', value: `${street.value}, ${zip.value} ${town.value}`, from: { where: street.from.where, quote: `${street.from.quote} · ${town.from.quote}`.slice(0, 200) } });
@@ -65,6 +71,8 @@ function strength(field, info, v, way) {
   if (info.of && v.of && info.of !== v.of) return 0;
   const a = core(fold(field.label)), b = core(fold(v.label));
   if (a && a === b && (!info.role || !v.role || info.role === v.role || info.weak || v.weak)) return 90 - (info.weak ? 5 : 0);
+  // The subtotal of a paper is its net amount as well, and a column of that name still takes it.
+  if (info.role === 'sub' && v.role === 'net' && roleOf(v.label).role === 'sub') return 80;
   if (info.role && info.role === v.role) return 80 - (info.weak ? 5 : 0) - (v.weak ? 10 : 0) + (info.of && info.of === v.of ? 3 : 0);
   if (info.role && ALIKE[info.role]?.includes(v.role)) return 40;
   // Only the kind fits. Where both sides say what they are and it is not the same, they are not the same.
@@ -140,6 +148,11 @@ function match(values, target, { way = null, row = 0 } = {}) {
   // A label that was confirmed once and is not on this paper says nothing about it, and must not keep another one out.
   if (way) way = { ...way, pairs: Object.fromEntries(Object.entries(way.pairs || {}).filter(([, l]) => names.has(l))) };
   shopColumn(fields, infos, all, target);
+  // Beside the price of one piece, "Price" means that one, and "Sum" what the whole line comes to.
+  if (all.some((v) => v.role === 'unit')) infos.forEach((x, i) => {
+    if (x.role === 'total' && x.weak && PRICE.test(fold(fields[i].label))) infos[i] = { ...x, role: 'unit' };
+    else if (x.role === 'sum' && !all.some((v) => v.role === 'sum')) infos[i] = { ...x, role: 'total' };
+  });
   const { byField, byValue, all: could } = assign(fields, infos, all, way), proven = all.some((v) => v.role === 'total' && v.value && v.proof.includes('sum') && !v.doubt);
   const vendorAt = infos.findIndex((x) => x.role === 'vendor'), seller = vendorAt < 0 ? null : met(all[byField.get(vendorAt)?.j], fields[vendorAt], target), vendor = vendorAt < 0 ? null : { key: fields[vendorAt].key, value: seller?.value || '' };
   /** A form can ask for the same thing twice: "Date of birth" on its first page, and "DOB" on the next. */

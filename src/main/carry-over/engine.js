@@ -18,17 +18,18 @@ const Plan = require('./plan');
 const Ask = require('./ask');
 const { Ways } = require('./ways');
 const { Batch } = require('./batch');
+const Said = require('./said');
+const Follow = require('./follow');
+const { legible } = require('../outside');
 
 const BEAT_MS = 200, ROUNDS = 3;
 const REFUSED = new Set(['', 'they said no']);
-const { legible } = require('../outside');
-const plural = { invoice: 'Invoice', receipt: 'Receipt', letter: 'Letter', form: 'Form', table: 'Table', mail: 'Mail' };
+const TITLES = { invoice: 'Invoice', receipt: 'Receipt', letter: 'Letter', form: 'Form', table: 'Table', mail: 'Mail' };
 const outcome = (code, data = {}, failed = false) => ({ code, data, failed });
 const options = (refs) => refs.map(({ id, name }) => ({ id, name }));
-const lazy = (file, name) => { try { return require(file)[name]; } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; return null; } };
 
 class Engine extends EventEmitter {
-  constructor({ ctx, from, to, record = null, now = Date.now, follow = null, question = null }) {
+  constructor({ ctx, from, to, record = null, now = Date.now, follow = Follow.read, question = Said.question }) {
     super();
     Object.assign(this, { ctx, from, to, now, follow, question, plan: null, batch: null, stage: 'empty', trouble: '', names: null, waiting: null, asking: null, done: null, later: [], entry: null, lastSent: [], closed: false });
     const kept = (id) => { try { return record?.(id) || null; } catch { return null; } };
@@ -247,7 +248,7 @@ class Engine extends EventEmitter {
     return outcome('asked', { to: this.plan.target.name });
   }
   /** The question that belongs to the card as it is now: also for who hears it again later, or has it read to them. */
-  words() { const ask = this.question || lazy('./said', 'question') || ((c) => `Shall I put this into ${c.to}?`); return legible(ask(this.card(), { second: !!this.second })); }
+  words() { return legible(this.question(this.card(), { second: !!this.second })); }
   /** The card for the bar, with its question while that is open. */
   deal() {
     const { approval } = this.ctx.agent, ask = approval && this.asking && approval.id === this.asking.id ? (approval.question = this.words()) : '';
@@ -278,7 +279,7 @@ class Engine extends EventEmitter {
   twins(rows) { return outcome('twin', { at: rows[0].twin.at, same: rows[0].twin.same, what: this.plan.source.what, to: this.plan.target.name, count: rows.length }); }
   /** What is said while the card is open. @returns true when it was about the card, so that it is no answer to the question */
   heard(text) {
-    const read = this.follow || (this.follow = lazy('./follow', 'read')), change = read?.(text, this.card());
+    const change = this.follow(text, this.card());
     if (!change) return false;
     if (change.act === 'hush') return true; // it was understood, and whoever read it does what is to be done
     const { data } = this.change(change);
@@ -323,7 +324,7 @@ class Engine extends EventEmitter {
     this.at('writing');
     let result;
     try {
-      result = await this.beside(`${plural[before.source.what] || 'Values'} into ${target.name}`, async () => {
+      result = await this.beside(`${TITLES[before.source.what] || 'Values'} into ${target.name}`, async () => {
         const got = await this.to.write(target, rows, { signal });
         const wrong = rows.filter((r) => !got.rows.find((x) => x.id === r.id)?.ok), there = wrong.map((r) => ({ ...r, at: got.rows.find((x) => x.id === r.id)?.at ?? '' })).filter((r) => r.at !== '');
         if (!there.length) return got;
@@ -356,7 +357,7 @@ class Engine extends EventEmitter {
     this.hold();
     // What could not be taken out again stands there, and the page has to say so.
     this.stuck = result.stuck ? { at: wrong.find((r) => r.at !== '' && r.at !== undefined)?.at ?? '' } : null;
-    this.trouble = result.stuck ? lazy('./said', 'said')?.(outcome('partly', data)).answer || '' : good.length ? '' : 'Nothing was written.';
+    this.trouble = result.stuck ? Said.said(outcome('partly', data)).answer : good.length ? '' : 'Nothing was written.';
     this.at(good.length && !result.stuck ? 'done' : 'trouble');
     if (result.by === 'none') return outcome('cloud-sheet', data);
     return wrong.length ? outcome('partly', data, !good.length) : outcome('written', data);
