@@ -110,3 +110,10 @@ test('A day in which nobody speaks of goals asks the model for nothing, and tell
   const lore = r.agent.lore.map((f) => f({ texts: ['Write a letter to my landlord'], wish: 'x', fresh: true })).filter(Boolean).join(' ');
   assert.doesNotMatch(lore, /Lisbon|goal/i);
 });
+
+test('His page opens by its name, and “the goals” of a match are not his', () => {
+  const { pageFor } = require('../src/main/self/pages');
+  for (const said of ['open the goals page', 'show me my goals', 'open goals']) assert.equal(pageFor(said)?.page, 'goals', said);
+  for (const said of ['show me the goals', 'show me the goals of the match', 'show me the goals from last night']) assert.equal(pageFor(said), null, said);
+  assert.equal(pageFor('show me the goals', { here: true })?.page, 'goals');
+});

@@ -133,7 +133,7 @@ function pageFor(s, { here = false } = {}) {
     return null;
   }
   const page = pages.find((p) => p.say.test(bare)) || pages.find((p) => p.say.test(words));
-  if (page && (owned || kind || !ELSEWHERE.test(bare))) return { place: page.name, page: page.name, name: page.title };
+  if (page && (owned || kind || !(ELSEWHERE.test(bare) || (!here && /\bthe goals\b/.test(s))))) return { place: page.name, page: page.name, name: page.title };
   const part = parts.find((p) => p.say.test(bare));
   return part && (owned || kind || part.tab || /^(?:accessibility|ease of access)$/.test(bare)) ? { place: part.place, part: part.id || part.tab, name: part.title || titleOf(part.id) } : null;
 }
