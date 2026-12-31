@@ -4,7 +4,7 @@
 
 const TICKS = /^[ \t]*(`{3,})[ \t]*([\w+-]*)/, CLOSES = /^[ \t]*(`{3,})[ \t]*$/;
 const HEAD = { title: /^\s*title:\s*(.{2,80}?)\s*$/im, options: /^\s*options:\s*(.{2,400}?)\s*$/im, score: /^\s*score:\s*(\d+(?:\.\d+)?)/im, wrong: /^\s*wrong:\s*(.{2,600}?)\s*$/im };
-const ENDS = { done: /^\s*done\b[:\s]*(.{0,400}?)\s*$/im, cannot: /^\s*cannot\b[:\s]+(.{2,400}?)\s*$/im };
+const ENDS = { done: /^\s*done\b(?![:\s]*(?:no|not (?:yet|done)|false)\b[.!]?\s*$)[:\s]*(.{0,400}?)\s*$/im, cannot: /^\s*cannot\b[:\s]+(.{2,400}?)\s*$/im };
 
 /** "size=2 m, format=glb" as { size: '2 m', format: 'glb' } */
 const options = (s) => Object.fromEntries((s || '').split(/[,;]\s*(?=[\w-]+\s*=)/).map((p) => /^\s*([\w-]+)\s*=\s*(.+?)\s*$/.exec(p)).filter(Boolean).map((m) => [m[1].toLowerCase(), m[2]]));

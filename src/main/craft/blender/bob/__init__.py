@@ -107,6 +107,9 @@ def _kindly(make):
     if more.get('parent') is not None:
       for x in base.flat(o):
         hang(x, more['parent'])
+    for x in base.flat(o):
+      if hasattr(x, 'get'):
+        x['bob_ready'] = make.__name__
     return o
   return one
 
