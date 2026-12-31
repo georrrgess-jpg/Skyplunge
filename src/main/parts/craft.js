@@ -453,18 +453,19 @@ module.exports = (ctx) => {
   }
   require('../packs/craft').craft = { here: () => craft.here(), fits, start };
   // "What can you make?", "which programs can you use?": what is here is known on this PC, and a model would have to guess.
+  const canMake = () => {
+    const here = craft.here(), away = [...craft.tools.values()].filter((t) => !here.includes(t)).map((t) => t.name), list = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a.at(-1)}` : a[0]);
+    const own = here.map((t) => MAKES[t.key]).filter(Boolean);
+    return { answer: `I can make ${list(own)}, without a window in your way.${away.length ? ` With ${list(away)} on this PC I could make more: ${away.length > 1 ? 'they aren’t' : 'it isn’t'} here yet.` : ''} Other programs I use as you do, with the mouse.`, common: true };
+  };
   talk.use({
     order: 88, // before the general "what can you do"
     match(text, { running = false, wasAsked = false } = {}) {
       if (running || wasAsked || agent.approval || !CAN_MAKE.test(text.trim())) return null;
-      return { care: 'soon', weak: true, run: async () => {
-        const here = craft.here(), away = [...craft.tools.values()].filter((t) => !here.includes(t)).map((t) => t.name), list = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a.at(-1)}` : a[0]);
-        const own = here.map((t) => MAKES[t.key]).filter(Boolean);
-        return { answer: `I can make ${list(own)}, without a window in your way.${away.length ? ` With ${list(away)} on this PC I could make more: ${away.length > 1 ? 'they aren’t' : 'it isn’t'} here yet.` : ''} Other programs I use as you do, with the mouse.`, common: true };
-      } };
+      return { care: 'soon', weak: true, run: async () => canMake() };
     },
   });
 
-  const api = { start, begin, fits, helping, bring, asJob, open, last, tools: () => craft.here(), list: () => shelf.list(), get: (id) => shelf.get(id), drop: (id) => { ctx.parts.critic?.drop(id); return studio.drop(id); }, traces: () => traces.list(settings.get('craftOk') || []), dropTrace, craft, shelf, sparing, studio };
+  const api = { canMake, start, begin, fits, helping, bring, asJob, open, last, tools: () => craft.here(), list: () => shelf.list(), get: (id) => shelf.get(id), drop: (id) => { ctx.parts.critic?.drop(id); return studio.drop(id); }, traces: () => traces.list(settings.get('craftOk') || []), dropTrace, craft, shelf, sparing, studio };
   return api;
 };
