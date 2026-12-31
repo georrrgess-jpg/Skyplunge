@@ -225,8 +225,9 @@ module.exports = (ctx) => {
   const takes = (id) => settings.get('widgetTimers') !== false && tasks()?.list.get(id)?.when?.type === 'timer';
 
   // --- the day ----------------------------------------------------------------------------------
-  const calendar = () => ctx.parts.connections?.calendars || null;
-  const hasCalendar = () => !!ctx.parts.connections?.has?.('calendar');
+  // Every calendar there is, the one on this PC included.
+  const calendar = () => ctx.parts.calendar?.whole?.() || ctx.parts.connections?.calendars || null;
+  const hasCalendar = () => !!(ctx.parts.connections?.has?.('calendar') || ctx.parts.calendar?.any?.());
   async function day(offset = 0) {
     const from = new Date(), midnight = new Date(from.getFullYear(), from.getMonth(), from.getDate() + offset).getTime(), to = new Date(from.getFullYear(), from.getMonth(), from.getDate() + offset + 1).getTime();
     const [events, weather] = await Promise.all([

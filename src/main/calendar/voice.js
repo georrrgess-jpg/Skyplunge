@@ -79,9 +79,76 @@ function entry(words, now, color, length = 60) {
     until: when.until ? dayKey(new Date(when.until)) : '' });
 }
 
-// Short replies are meaningful only during a recent, still open private visit.
+const DAY_WORD = '(?:today|tonight|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)', IT = '(?:it|that|this|that one|this one|the (?:event|appointment|meeting))';
+/** What is in calendars, so that “I have …” is no headache and “move …” no file. */
+const KIND = /\b(?:meetings?|appointments?|event|call|interview|dentist|doctor|physio\w*|therap\w+|vet|optician|orthodontist|hairdresser|barber|haircut|check-?up|stand-?up|sync|review|lunch|dinner|breakfast|brunch|coffee|drinks|party|birthday|wedding|funeral|concert|gig|match|game|gym|yoga|class|lesson|lecture|seminar|exam|test|workshop|training|webinar|flight|train|rehearsal|practice|presentation|date|visit|viewing|session|surgery|scan|massage|show|play|movie|reservation|deadline)\b/i;
+const EVERY = { day: 'daily', weekday: 'weekdays', week: 'weekly', month: 'monthly', year: 'yearly', daily: 'daily', weekly: 'weekly', monthly: 'monthly', yearly: 'yearly' };
+
+/** What a short sentence does to the event that they have just made, moved or heard of. */
+function onIt(words, now) {
+  const t = words.replace(/^(?:(?:actually|no|oh|sorry|wait|and|ok|okay|then|hmm|also|please|better)[, ]+)+/i, '').replace(/,? (?:instead|then|please|actually)$/i, '').trim(), name = 'it';
+  const clocked = (s) => {
+    const { spec, rest, found } = pull(s, { ...options(now), terse: true });
+    return found && !rest && (spec.clock?.length === 1 || !spec.clock) && !spec.rec && !spec.every && !spec.rel?.ms && !spec.sooner && !spec.soft && consistent(spec, now, s) ? spec : null;
+  };
+  if (/^(?:undo(?: (?:it|that))?|take (?:it|that) back|put (?:it|that) back)$/i.test(t)) return { kind: 'undo' };
+  let m = new RegExp('^(?:cancel|delete|remove|scrap|drop) ' + IT + '$', 'i').exec(t);
+  if (m) return { kind: 'cancel', name };
+  m = /^(?:remind|notify|alert|tell|warn) me (?:about it )?(.+?) (?:before(?:hand)?|earlier|ahead|early|in advance)(?: (?:it|that))?$/i.exec(t);
+  if (m) return alerts.includes(duration(m[1])) || /^(?:a|one) day$/i.test(m[1]) ? { kind: 'alert', name, value: /day$/i.test(m[1]) ? '24 hours' : m[1] } : undefined;
+  m = new RegExp('^(?:repeat ' + IT + '|make ' + IT + ' repeat|make ' + IT + '|(?:it|that) (?:repeats|is))(?: (?:happen|repeat))? ?(?:every )?(day|weekday|week|month|year|daily|weekly|monthly|yearly)$', 'i').exec(t);
+  if (m && /every|ly$/i.test(t)) return { kind: 'repeat', name, value: EVERY[m[1].toLowerCase()] };
+  m = new RegExp('^(?:(?:call|rename|name) ' + IT + '(?: to)?|(?:it|that)(?:[\'’]s| is) called|(?:it|that) should be called) (.+)$', 'i').exec(t);
+  if (m) return { kind: 'rename', name, value: m[1] };
+  // “An hour later”, “push it back 30 minutes”, “half an hour earlier”
+  m = new RegExp('^(?:(?:make|move|push|shift|bring|put|have) ' + IT + ' )?(?:back |forward |up |out )?(?:by )?(.+? (?:minutes?|mins?|hours?))(?: (later|earlier|back|sooner|forward))?$', 'i').exec(t);
+  if (m && duration(m[1])) {
+    const verb = /^\w+/.exec(t)[0].toLowerCase(), way = (m[2] || '').toLowerCase();
+    if (way) return { kind: /earlier|sooner|forward/.test(way) ? 'earlier' : 'later', name, value: m[1] };
+    if (/^(?:make|have)$/.test(verb)) return { kind: 'resize', name, value: m[1] };
+    if (/^(?:push|move|shift)$/.test(verb)) return { kind: 'later', name, value: m[1] };
+    if (verb === 'bring') return { kind: 'earlier', name, value: m[1] };
+    return;
+  }
+  m = new RegExp('^(?:make|have) ' + IT + ' (.+?)(?: long)$|^(?:it|that) (?:takes|lasts|will take|will last|goes on for)(?: about)? (.+)$|^(?:it[\'’]s |it is )?for (.+? (?:minutes?|mins?|hours?))$', 'i').exec(t);
+  if (m && duration(m[1] || m[2] || m[3])) return { kind: 'resize', name, value: m[1] || m[2] || m[3] };
+  m = new RegExp('^(?:(?:move|change|make|set|put|shift|push|reschedule|have|switch) ' + IT + '|(?:it|that)(?:[\'’]s| is| starts| begins)) (?:to |at |for |on |from )?(.+)$', 'i').exec(t);
+  if (m && (clocked(m[1]) || clocked('at ' + m[1]))) return { kind: 'move', name, value: clocked(m[1]) ? m[1] : 'at ' + m[1] };
+  // The hour alone: “at 3”, “3 pm”, “at half past two”
+  m = /^(?:at |from )?(noon|\d{1,2}(?::\d\d)?(?: ?[ap]\.?m\.?| o['’]?clock)?|(?:half|quarter) (?:past|to) \w+|\w+ (?:o['’]?clock|thirty|fifteen))$/i.exec(t);
+  if (m && (/^(?:at|from) /i.test(t) || /[ap]\.?m|clock|noon|:/i.test(m[1])) && clocked('at ' + m[1])?.clock) return { kind: 'move', name, value: 'at ' + m[1] };
+  m = /^(?:(?:it|that)(?:['’]s| is) (?:at|in)|(?:the )?(?:place|address|location) is) (.{3,120})$/i.exec(t);
+  if (m && !clocked('at ' + m[1])) return { kind: 'place', name, value: m[1] };
+}
+
+/** “I have a haircut Saturday at ten”, “put dinner with Tom on Friday at 7”, “block an hour tomorrow at 3 for deep work”: only when all of it is a day, an hour and a name. */
+function stated(words, now) {
+  if (words.length > 140 || /[?;]|, (?:can|could|so|but|what|which|please|and)\b| (?:so|because|but|which|if|unless|or) |\b(?:last|yesterday|ago|did|had)\b/i.test(words)) return;
+  let m = /^(?:block|reserve|set aside|keep|hold)(?: off| out)? (.+)$/i.exec(words);
+  if (m) {
+    const d = "((?:an?|half an?|\\d+|one|two|three|four)(?: and a half)?[- ](?:hours?|minutes?|mins?)(?: and a half)?)";
+    const x = new RegExp('^' + d + ' (.+?) (?:for|to) (?!\\d)(.+)$', 'i').exec(m[1]), y = !x && new RegExp('^(.+?) (?:for|to) (?!\\d)(.+)$', 'i').exec(m[1]);
+    const said = x ? x[3] + ' ' + x[2] + ' for ' + x[1] : y ? y[2] + ' ' + y[1] : '';
+    // “An hour for deep work” is now, and a timer; with a day or an hour of its own it is an event.
+    return said && (/\b(?:tomorrow|\w+day)\b/i.test(x ? x[2] : y[1]) || /\bat \d/i.test(x ? x[2] : y[1])) && sound(said, now, true) ? { words: said } : undefined;
+  }
+  m = /^(?:i(?:['’]ve got| have got| have| got)|we(?:['’]ve got| have got| have)|there(?:['’]s| is)|my) (?:(?:an?|my|the|our) )?(.+)$/i.exec(words);
+  if (m && KIND.test(m[1]) && sound(m[1].replace(/^(.+?) is (?=on |at |tomorrow|today|tonight|next |\w+day)/i, '$1 '), now)) return { words: m[1].replace(/^(.+?) is (?=on |at |tomorrow|today|tonight|next |\w+day)/i, '$1 ') };
+  m = /^(?:put|note|pop|stick) (?:(?:an?|my|the|our) )?(.+)$/i.exec(words);
+  if (m && !/\b(?:list|note|board|document|page|slide|sheet|table|screen|desktop|folder|volume|light|lights|heating|oven|music|on at|off at|on (?:today|tomorrow|tonight)$)\b/i.test(m[1]) && sound(m[1], now, true)) return { words: m[1] };
+}
+/** Whether it is a whole event: a name of a few words, a day, and the hour where that is needed. */
+function sound(words, now, hour = false) {
+  let item;
+  try { item = entry(words, now, 'blue'); } catch {}
+  if (!item || item.title.split(' ').length > 7 || /^(?:to|question|idea|headache|feeling|problem|doubt|thought|chance|plan) /i.test(words) || / about the /i.test(words) || /\b(?:on|off|up|down|a lot|nothing|no|to)$/i.test(item.title)) return;
+  return (!hour || item.time) && (item.time ? new RegExp('\\b(?:' + DAY_WORD + '|\\d{1,2}(?:st|nd|rd|th)|january|february|march|april|may|june|july|august|september|october|november|december|every)\\b', 'i').test(words) || KIND.test(item.title) : true);
+}
+
+// Short replies are meaningful only straight after an event was made, moved or told of.
 // A provider name, guest action or a different app always belongs to its own route.
-function command(text, { connected = false, recent = false, now = Date.now() } = {}) {
+/** @param recent one event was just spoken of  @param several more than one was, and he asked which  @param known(name) whether one that is called so is in the book */
+function command(text, { connected = false, recent = false, several = null, known = () => false, now = Date.now() } = {}) {
   if (typeof text !== 'string' || text.length > 600) return;
   let words = tidy(text).replace(/[?!.]+$/, '').trim().replace(/^whats /i, "what's ");
   if (elsewhere.test(words) || task.test(words) || /\b(?:and then|then (?:add|open|go)|on (?:google|outlook|icloud)|in (?:outlook|icloud|google))\b/i.test(words)) return;
@@ -99,6 +166,18 @@ function command(text, { connected = false, recent = false, now = Date.now() } =
     const when = page[2].replace(suffix?.[0] || '', '').replace(/^(?:(?:for |on |to )?(?:the )?(?:week|day|month) )?of /i, '');
     if (!period(when, now) && !/^(?:(?:for|on|to) )?(?:\d|today|tomorrow|yesterday|next|this|last|january|february|march|april|may|june|july|august|september|october|november|december)/i.test(when)) return;
     return { kind: 'show', when, mode: mode || /^(?:for |on |to )?(?:the )?(week|month|day) of /i.exec(page[2])?.[1].toLowerCase(), full };
+  }
+  if (several) {
+    const which = /^(?:the )?(first|second|third|last)(?: one)?$/i.exec(words);
+    if (which) return { ...several, name: 'the ' + which[1].toLowerCase() + ' one' };
+    const at = /^(?:the (?:one )?)?(?:(?:on|at) )?(.{2,30}?)(?: one)?$/i.exec(words);
+    if (at && period(at[1], now)) return { ...several, name: String(several.name).replace(/ (?:on|at) .*$/i, '') + ' ' + (/^\d/.test(at[1]) ? 'at ' : 'on ') + at[1] };
+  }
+  const after = recent && onIt(words, now);
+  if (after) return after;
+  if (!explicitLocal || !connected) {
+    const said = stated(words, now);
+    if (said) return said;
   }
   // Calendar creation was already local in 6.2, including on PCs with a
   // connected read-only overlay. Keep existing connector questions and edits.
@@ -132,8 +211,10 @@ function command(text, { connected = false, recent = false, now = Date.now() } =
     m = /^(?:what about |how about |go to |show me )?(.+)$/i.exec(words);
     if (m && /^(?:today|tomorrow|yesterday|(?:this|next|last) (?:week|month)|(?:mon|tues|wednes|thurs|fri|satur|sun)day)$/i.test(m[1])) return { kind: 'follow', when: m[1] };
   }
-  const target = (name) => scope || /\b(?:meeting|appointment|event|dentist|doctor|lunch|dinner|breakfast|standup|stand-up|rehearsal|practice|haircut|lesson|checkup|interview)\b/i.test(name) ||
-    (recent && /^(?:it|that|that one|this one|the first one|the second one|the third one)$/i.test(name));
+  // A name alone, without a word for an appointment, is an event only if one is called so and nothing else can be meant.
+  const target = (name, value) => scope || /\b(?:meeting|appointment|event|dentist|doctor|lunch|dinner|breakfast|standup|stand-up|rehearsal|practice|haircut|lesson|checkup|interview)\b/i.test(name) ||
+    (recent && /^(?:it|that|that one|this one|the first one|the second one|the third one)$/i.test(name) && (value === undefined || /^rename/i.test(clean) || !!period(value, now) || !!duration(value))) ||
+    (value === undefined ? /^(?:cancel|when)/i.test(clean) : !!period(value, now) || !!duration(value)) && known(name);
   m = /^(?:cancel|delete|remove|edit|update|when is|when's|what time is|how long is|find|show me) (.+)$/i.exec(clean);
   if (m && target(m[1]) && !computer.test(m[1]) && !/\b(?:file|document|folder|video|link|notes|recording|window|tab|app|all|every)\b/i.test(m[1])) {
     if (/^(cancel|delete|remove) /i.test(clean)) return { kind: 'cancel', name: m[1] };
@@ -141,7 +222,7 @@ function command(text, { connected = false, recent = false, now = Date.now() } =
     if (!/^update /i.test(clean)) return { kind: 'lookup', name: m[1] };
   }
   m = /^(move|reschedule|rename|change|update|make|extend|shorten|push) (.+?) (?:to|by|back by|last|for) (.+)$/i.exec(clean);
-  if (m && target(m[2]) && !computer.test(m[2]) && !/\b(?:file|document|folder|video|link|notes|recording|window|tab|app|location|duration|place|name|title|color|time of|date of)\b/i.test(m[2])) {
+  if (m && target(m[2], m[3]) && !computer.test(m[2]) && !/\b(?:file|document|folder|video|link|notes|recording|window|tab|app|location|duration|place|name|title|color|time of|date of)\b/i.test(m[2])) {
     const verb = m[1].toLowerCase(), name = m[2], value = m[3];
     if (verb === 'rename') return { kind: 'rename', name, value };
     if (/^(?:extend|shorten)$/.test(verb)) return { kind: verb, name, value, absolute: / to /i.test(clean) };
@@ -161,4 +242,4 @@ function command(text, { connected = false, recent = false, now = Date.now() } =
   }
   return { words: add[1].replace(local, '').replace(/\s+/g, ' ').trim() };
 }
-module.exports = { command, entry };
+module.exports = { command, entry, KIND };

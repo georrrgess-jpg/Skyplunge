@@ -216,8 +216,8 @@ module.exports = (ctx) => {
 
     // --- the meeting that begins ----------------------------------------------------------
     async join() {
-      const { calendars, has } = ctx.parts?.connections || {};
-      if (!has?.('calendar')) return null;
+      const remote = ctx.parts?.connections?.has?.('calendar'), calendars = ctx.parts?.calendar?.whole?.() || ctx.parts?.connections?.calendars;
+      if (!remote && !ctx.parts?.calendar?.any?.()) return null;
       const now = Date.now(), { events } = await calendars.list(now - 3 * 36e5, now + 12 * 36e5), next = events.filter((e) => !e.allDay && e.end > now), at = (e) => new Date(e.start).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
       const here = next.filter((e) => e.start < now + SOON_MS), linked = here.map((e) => ({ e, url: MEETING.exec(`${e.link || ''} ${e.place || ''} ${e.text || ''}`)?.[0] })).filter((x) => x.url);
       if (!here.length) return say(next.length ? `Nothing is on right now. “${next[0].title}” begins at ${at(next[0])}.` : 'You have no meeting today any more.');

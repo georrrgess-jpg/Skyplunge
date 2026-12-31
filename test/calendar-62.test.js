@@ -45,9 +45,9 @@ test('direct speech opens Calendar and saves the Tuesday appointment without mod
   assert.equal(b.opened.at(-1), 'calendar');
   b.say(appointment);
   await b.answered();
-  assert.match(b.captions.at(-1), /Added to your calendar/);
+  assert.match(b.captions.at(-1), /^Added Doctor's appointment to your calendar, Tuesday at 3 PM\.$|^Added Doctor's appointment to your calendar on this PC, Tuesday at 3 PM\.$/);
   assert.equal(b.parts.calendar.list().length, 1);
-  assert.doesNotMatch(JSON.stringify([b.agent.history, heard, b.log, b.captions, b.parts.calendar.list()]), /doctor/i);
+  assert.doesNotMatch(JSON.stringify([b.agent.history, heard, b.log, b.parts.calendar.list()]), /doctor/i);
   assert.equal(b.requests.length, 0);
   await b.talk.submit(appointment, { direct: 'typed' });
   assert.match(b.captions.at(-1), /already/);
@@ -85,7 +85,7 @@ test('local reminders and series keep wall time through a daylight saving transi
   assert.equal(range('2027-05-17', 'month', 0).count, 42);
 });
 
-test('reminders ring once while running and never send the event name outside Calendar', (t) => {
+test('reminders ring once while running, name the event and its time, and name nothing while Windows is locked', (t) => {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: at('2030-07-20T12:14:55') });
   const b = fixture(t), said = [];
   b.ctx.parts.tasks = { inside: { tell: (...args) => said.push(args) } };
@@ -95,10 +95,21 @@ test('reminders ring once while running and never send the event name outside Ca
   t.mock.timers.tick(2);
   assert.equal(said.length, 1);
   assert.equal(said[0][2], true);
-  assert.doesNotMatch(JSON.stringify(said), /Robotics/);
+  assert.equal(said[0][0], 'Robotics: Today at 12:30 PM.');
   b.call('color', { revision: 1, color: 'rose' });
   t.mock.timers.tick(30000);
   assert.equal(said.length, 1);
+});
+
+test('while Windows is locked the reminder names nothing', (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: at('2030-07-20T12:14:55') });
+  const b = fixture(t), said = [];
+  b.ctx.powerMonitor = { getSystemIdleState: () => 'locked' };
+  b.ctx.parts.tasks = { inside: { tell: (...args) => said.push(args) } };
+  b.call('save', { revision: 0, item: { ...item, alert: 15 } });
+  t.mock.timers.tick(5001);
+  assert.equal(said.length, 1);
+  assert.doesNotMatch(JSON.stringify(said), /Robotics/);
 });
 
 test('read-only sources expose only display fields, and are fetched by opt-in', async (t) => {

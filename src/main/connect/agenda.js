@@ -290,6 +290,7 @@ const answers = {
 
   of(e) {
     this.spoken = { at: this.now(), event: e };
+    this.calendars.spoken?.(e);
     return e;
   },
 
@@ -553,8 +554,9 @@ const answers = {
     return { answer: question };
   },
 
-  async approve(account, question, go) {
-    const answer = await this.consent?.(`${label(account)}. ${question}`);
+  async approve(account, question, go, always = false) {
+    if (account.local && !always) return go(); // on this PC nobody is told, and it can be taken back
+    const answer = await this.consent?.(account.local ? question : `${label(account)}. ${question}`);
     if (!answer?.yes) return { answer: 'Okay, I left your calendar alone.' };
     return go();
   },
@@ -619,7 +621,7 @@ const answers = {
       this.spoken = null;
       return { answer: `${title(e.title)} is off your calendar.` };
     };
-    if (this.consent || e.account.cal.pass) return this.approve(e.account, question + ' Undo restores one copy without guests.', go);
+    if (this.consent || e.account.cal.pass) return this.approve(e.account, question + (e.account.local ? '' : ' Undo restores one copy without guests.'), go, true);
     return this.ask(question, go);
   },
 

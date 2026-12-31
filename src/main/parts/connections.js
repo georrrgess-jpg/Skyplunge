@@ -441,8 +441,10 @@ function connections({ app, home, shell, agent, talk, onQuit, parts, electron = 
   });
 
   // --- the ways in ----------------------------------------------------------------
+  // What is asked about a day is asked of every calendar, the one that Bob keeps on this PC included.
+  const whole = parts?.calendar?.whole?.() || calendars, any = () => has('calendar') || !!parts?.calendar?.any?.();
   const skill = new Skill({
-    mail, calendars, hasMail: () => has('mail'), hasCalendar: () => has('calendar'), openPage: () => home.open('connections'),
+    mail, calendars: whole, hasMail: () => has('mail'), hasCalendar: any, openPage: () => home.open('connections'),
     consent: (question) => {
       if (!agent.running) agent.halted = false;
       return agent.consent(question, null, { calendar: true });
@@ -468,7 +470,7 @@ function connections({ app, home, shell, agent, talk, onQuit, parts, electron = 
   });
   talk.use(skill);
   talk.on?.('account-changed', () => signing?.abort());
-  const link = { mail, calendars, tools, has, count, recent: () => Date.now() - skill.last < RECENT_MS };
+  const link = { mail, calendars, whole, any, tools, has, count, recent: () => Date.now() - skill.last < RECENT_MS };
   require('../packs/connections').link = link;
 
   // The tools that fit a request go along with it, each once in a conversation. When a reply never came, the next request brings them again.
@@ -485,9 +487,9 @@ function connections({ app, home, shell, agent, talk, onQuit, parts, electron = 
     for (const id of [...live.keys()]) closeOne(id, true);
   });
   /** The day in a few words, for the morning. */
-  const brief = ({ list = [], more = '' } = {}) => (has('calendar') || has('mail') ? skill.briefing(span('today'), { greet: true, list, more }) : null);
+  const brief = ({ list = [], more = '' } = {}) => (any() || has('mail') ? skill.briefing(span('today'), { greet: true, list, more }) : null);
   /** What is meant by "the dentist", for a reminder. Without words: whether there is a calendar to ask. */
-  const event = (words) => (!has('calendar') ? null : words ? skill.event(words) : true);
+  const event = (words) => (!any() ? null : words ? skill.event(words) : true);
   /** Which mailboxes there are, by name and address only. */
   const mailboxes = () => kinds.mail.flatMap((k) => vault.list(k)).map(({ kind, name, address }) => ({ kind, name, address }));
   return { ...link, vault, view, skill, brief, event, mailboxes, accounts, picker: clients.picker };
