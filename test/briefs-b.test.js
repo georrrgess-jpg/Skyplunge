@@ -8,12 +8,19 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { textTokens } = require('../src/main/sight');
 
-const KEYS = ['slides', 'music', 'audio', 'film', 'cards', 'latex', 'notebook'], tool = Object.fromEntries(KEYS.map((k) => [k, require(`../src/main/craft/tools/${k}`)]));
+const KEYS = ['slides', 'music', 'audio', 'film', 'cards', 'latex', 'notebook', 'motion'], tool = Object.fromEntries(KEYS.map((k) => [k, require(`../src/main/craft/tools/${k}`)]));
 const told = (key, wish) => (tool[key].more || []).filter((m) => m.when.test(wish)).map((m) => m.text);
 const LATER = (first) => `make it better\n${first}`; // a project that goes on: the new words, a line break, the first ones
 
 // What the core may cost, and [wish, one word of each chapter that it needs]. A chapter too many is no mistake, so only those that lack are.
 const CASES = {
+  motion: [1250, [
+    ['an explainer video about how vaccines work', ['STAGE']],
+    ['make an animated bar chart race of world population', ['RACE']],
+    ['make a gif of a bouncing ball', ['STAGE']],
+    ['animate my logo', ['STAGE']],
+    ['make a birthday greeting for grandma', []],
+  ]],
   slides: [2100, [
     ['a presentation about volcanoes', []],
     ['make a deck for our board about the third quarter', []],
