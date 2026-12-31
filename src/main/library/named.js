@@ -21,7 +21,7 @@ const KINDS = [
   [/ (?:photo|picture|image|pic)$/i, /\.(?:jpe?g|png|gif|webp|bmp|heic|tiff?|svg)$/i], [/ text file$/i, /\.(?:txt|md)$/i], [/ video$/i, /\.(?:mp4|mov|mkv|avi|webm)$/i], [/ file$/i, /./],
 ];
 // These are for others: whatever is pointed at, and what is no file at all.
-const NOT_ONE = /^(?:it|this|that|them|these|those|everything|all|both|one|ones|me|us|something|anything|stuff|things?|files?|folders?|documents?|photos?|pictures?|music|here|there)\b|\b(?:and then|selected|window|tab|app|volume|cursor|mouse|widget|timer|alarm|reminder|task|shopping list|grocery list|to-?do list|playlist|song|event|meeting|appointment|e-?mails?|message|chat|row|column|cell|line|paragraph|sentence|word|slide|page|text|playback|monitor|screen)\b(?! (?:document|file|pdf)\b)/i;
+const NOT_ONE = /^(?:it|this|that|them|these|those|everything|all|both|one|ones|me|us|something|anything|stuff|things?|files?|folders?|documents?|photos?|pictures?|music|here|there)\b|\b(?:and then|door|link|rules?|button|selected|window|tab|app|volume|cursor|mouse|widget|timer|alarm|reminder|task|shopping list|grocery list|to-?do list|playlist|song|event|meeting|appointment|e-?mails?|message|chat|row|column|cell|line|paragraph|sentence|word|slide|page|text|playback|monitor|screen)\b(?! (?:document|file|pdf)\b)/i;
 
 const tidy = (text) => text.trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(/^(?:(?:hey|hi|ok|okay|so|um|and|now|then|bob|please|can you|could you|would you|will you|i want you to|go ahead and)[ ,]+)+/i, '').replace(/[ ,]+(?:please|bob|thanks|thank you|for me|now)$/i, '');
 
@@ -86,8 +86,10 @@ function understand(text) {
     return to ? one(what, { do: 'shift', how, to }) : null;
   }
   if ((m = DOUBLE.exec(t))) return one(m[1], { do: 'double' });
-  if ((m = BIN.exec(t))) return one(m[1], { do: 'bin' });
-  if ((m = OPEN.exec(t))) return one(m[1], { do: 'open' });
+  // Where there is more to the name than a name, something in a program is meant: “the row under the total”, “the picture that I pasted”.
+  if ((m = BIN.exec(t))) { const file = one(m[1], { do: 'bin' }); return file && !/ (?:in|on|at|under|above|below|that|which|from) /i.test(` ${file.what.said || ''} `) ? file : null; }
+  // “Show me the …” asks for all kinds of things: a file only with a short name.
+  if ((m = OPEN.exec(t)) && !(/^show/i.test(t) && (/ (?:of|for|in|on|about) /i.test(m[1]) || m[1].split(' ').length > 5))) return one(m[1], { do: 'open' });
   return null;
 }
 

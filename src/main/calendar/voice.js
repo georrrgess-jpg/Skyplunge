@@ -133,6 +133,8 @@ function stated(words, now) {
     return said && (/\b(?:tomorrow|\w+day)\b/i.test(x ? x[2] : y[1]) || /\bat \d/i.test(x ? x[2] : y[1])) && sound(said, now, true) ? { words: said } : undefined;
   }
   m = /^(?:i(?:['’]ve got| have got| have| got)|we(?:['’]ve got| have got| have)|there(?:['’]s| is)|my) (?:(?:an?|my|the|our) )?(.+)$/i.exec(words);
+  // “I have a test on Monday”: in what, and at what time? The model asks, and offers to study.
+  if (m && /^(?:big |final )?(?:test|exam|quiz|midterm|final) (?:on |next |this )?\w+$/i.test(m[1])) return;
   if (m && KIND.test(m[1]) && sound(m[1].replace(/^(.+?) is (?=on |at |tomorrow|today|tonight|next |\w+day)/i, '$1 '), now)) return { words: m[1].replace(/^(.+?) is (?=on |at |tomorrow|today|tonight|next |\w+day)/i, '$1 ') };
   // “I’m seeing the optician on Tuesday at 10”: with a day and an hour, for whom they see may be a film.
   m = /^(?:i(?:['’]m| am)|we(?:['’]re| are)) (seeing|meeting|visiting)( with)? ((?:the |my |our |an? )?)(.+)$/i.exec(words);
