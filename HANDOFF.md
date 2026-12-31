@@ -235,6 +235,12 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
 - Next step:
 ```
 
+### 2026-12-31, taught job verification and creative editors
+
+- Local development on `claude/next-update-6d2f` through `15547da3`, based on 9.0.0. No release or version change.
+- [Checks, examples and limitations](reports/90-goals-and-editors.md) cover the replay results, Blender assemblies, local menu directions and music handoffs.
+- Previously learned incorrect file choices may require a fresh demonstration. Live music editor imports and Windows menu interaction remain to be checked on installed apps.
+
 ### 2026-12-31, Bob 9.0.0 is published
 
 - Branch: the shared one. Sixteen streams worked on branches of their own (`claude/bob90-<name>`), all merged.
