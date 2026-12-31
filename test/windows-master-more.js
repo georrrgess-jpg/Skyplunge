@@ -253,9 +253,11 @@ module.exports = async (ctx) => {
 
     await part('4 overwrite', async () => {
       put('Downloads/scan.pdf', 'the scan');
-      await reach('scan.pdf', await folder(dirs.Downloads, /^Downloads/));
+      const w = await folder(dirs.Downloads, /^Downloads/);
+      await reach('scan.pdf', w);
       const l = await bob.teach('scan title', async () => {
-        await hands.click(named('scan.pdf'), ITEM); await hands.key('f2'); await hands.type('Invoice Miller'); await hands.key('enter');
+        await reach('scan.pdf', w); // once more, now that his sign for watching is there
+        await hands.click(named('scan.pdf'), ITEM); await reach('scan.pdf', w); await hands.key('f2'); await hands.type('Invoice Miller'); await hands.key('enter');
       }, { changes: ['Invoice Miller', 'Invoice Miller.pdf'] });
       told(l);
       if (!fs.existsSync(at('Downloads/Invoice Miller.pdf'))) note(`the file has no other name; in front: “${input.foregroundTitle()}”; ${titles()}`);
