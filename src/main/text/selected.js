@@ -9,6 +9,7 @@ const privateView = require('../private-view');
 const { toMarks, squash, unmarked } = require('./marks');
 
 const COPY_MS = 600; // a program that has something to copy has done so by then
+const LEAST_MS = 240, SEEN = 3; // no shorter, and only for a program that has copied so often: then two and a half times its slowest is enough
 const SURE_MS = 1500; // the same where Windows has said that something is selected
 const LANDED_MS = 700; // so long a program may take to show what was pasted
 const WAKE_MS = 100; // between two looks at what has yet to come up
@@ -44,6 +45,7 @@ class Selected {
   constructor(deps) {
     Object.assign(this, deps);
     this.times = { copy: COPY_MS, sure: SURE_MS, landed: LANDED_MS, back: BACK_MS, wake: WAKE_MS, still: STILL_MS, ...deps.times };
+    this.took = {}; // for each program, how long its copies have taken
     this.pressed = 0; // when the user last pressed something in the program in front
     this.activity = 0; // changes even when two presses fall in the same millisecond
     // What is pressed on his own card or typed to him changes nothing there.
@@ -120,7 +122,7 @@ class Selected {
     if (!s.text.trim() && knows && !at.code) return null;
     if (!seen && at.code) return null; // the cursor may be in its terminal
     if (s.text.trim() && !write) return s;
-    const copied = await this.copy({ html: write, looks: at.app === 'notepad' ? 1 : 2, signal, patience: s.text.trim() ? this.times.sure : this.times.copy });
+    const copied = await this.copy({ html: write, looks: at.app === 'notepad' ? 1 : 2, signal, patience: s.text.trim() ? this.times.sure : this.patience(at), of: at.app });
     if (copied.no) return copied;
     if (this.changed(at.win)) return null;
     const text = plain(copied.text);
@@ -228,11 +230,29 @@ class Selected {
     return WRITES.has(app) ? true : null;
   }
 
-  async copy({ html, looks = 2, signal, patience }) {
+  /**
+   * How long to wait for a copy that may never come, as nothing is selected. Google Docs and others do not say so, and there it was
+   * more than half a second each time. What a program has needed until now tells better; a number for each is kept with the habits.
+   */
+  patience({ app }) {
+    const most = this.times.copy, { goesOn } = this.agent.thrift || {}, mine = app && this.took[app];
+    const slowest = mine?.length >= SEEN ? Math.max(...mine) : app && goesOn?.[`copy ${app}`] * 1000;
+    return slowest > 0 ? Math.min(most, Math.max(LEAST_MS, slowest * 2.5)) : most;
+  }
+
+  learns(app, ms) {
+    if (!app || !(ms >= 0)) return;
+    const mine = (this.took[app] = [...(this.took[app] || []), ms].slice(-6)), { goesOn } = this.agent.thrift || {};
+    if (goesOn && mine.length >= SEEN) goesOn[`copy ${app}`] = Math.max(...mine, 10) / 1000;
+  }
+
+  async copy({ html, looks = 2, signal, patience, of }) {
     const { clip, input } = this;
     try {
+      this.agent.nearly?.(); // if nothing comes, the model is asked next, and what it needs is ready by then
       const text = await clip.take(() => input.combo(['ctrl', 'c']), { patience, signal });
       if (!text) return { text: '' };
+      this.learns(of, clip.took);
       if (await clip.isSecret()) return { no: 'private' };
       let rich = '';
       // The formatting can be a moment behind the words.
