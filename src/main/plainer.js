@@ -160,6 +160,10 @@ const USUAL = [
   [/^(?:make|take|leave|write|add|jot|put)(?: me)?(?: down)? an? (?:quick |little |short |mental |new )*note to (?:myself to |self to )?(?!(?:the|my|a|an|him|her|them|us|everyone|self|myself)\b)(\p{Ll}[\p{L}'-]+ .{2,100})$/iu, (m) => `add ${m[1]} to my to-do list`],
   [/^(?:note\s*:|(?:write|jot|note)(?: (?:this|that|it))? down\s*:|(?:make|take|write|add|jot|put|leave)(?: me)?(?: down)? an? (?:quick |little |short |new )*note\s*[:,–-])\s*(.{2,200})$/i, (m) => `make a sticky note that says ${m[1]}`],
   [/^(?:(?:(?:make|take|write|add|jot)(?: me)?(?: down)? an? (?:quick |little |short |new )*|(?:quick|new) )note|(?:write|jot|note) down)(?: for me)? (?!that\b)(.{2,120})$/i, (m) => (NO_LINE.test(m[1]) ? null : `make a sticky note that says ${m[1]}`)],
+  // "I have to call the dentist tomorrow morning, don't let me forget"
+  [/^(?:i|we) (?:have to|need to|must|should|have got to|got to|ought to|'ve got to) (.{4,120}?)[,.;]?(?: and| so)? (?:don't let me forget|don't forget(?: to remind me)?|remind me(?: (?:of|about) (?:it|that))?)$/i, (m) => `remind me to ${m[1]}`],
+  [/^(?:it's|its|it is) (?:(?:way|far|much|a bit|really|so|too|very) )*(?:bright|dark|dim)(?: in here| here)?[,;]? (?:so )?(?:can you )?(?:turn|make) (?:the |my )?(?:screen|display|it) (up|down|brighter|darker)$/i, (m) => `turn the brightness ${/up|bright/i.test(m[1]) ? 'up' : 'down'}`],
+  [/^((?:my|the) [\p{L}' -]{3,40}?) (?:is|was) what(?: again)?$/iu, (m) => `what is ${m[1]}`],
   // With no list on the screen, "the list" is what they have to do.
   [/^add (.+) to the list$/i, (m) => (/^(?:it|this|that|these|those|them)$/i.test(m[1]) ? null : `add ${m[1]} to my list`)],
   [/^(put|stick|chuck|pop|add|get) (.+) on (?:the |my )?(?:shopping |grocery )?list$/i, (m) => `add ${m[2]} to the list`],

@@ -3,7 +3,7 @@
 require('./own-home');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { swap } = require('../src/main/talk/swap');
+const { swap, instead } = require('../src/main/talk/swap');
 const { someone } = require('./a-turn');
 
 test('like takes the place of like', () => {
@@ -37,4 +37,32 @@ test('a line on a list is changed, and not a second one added', async (t) => {
   await x.turn('add honey to my shopping list');
   await x.turn('no, oat milk');
   assert.deepEqual(x.lists().map((l) => l.slice(1).map((s) => s.toLowerCase())), [['oat milk']]);
+});
+
+test('the words of a reminder, a line on a list and the length of a timer are put right where they stand', async (t) => {
+  for (const said of ['not Lisa, Laura', 'Laura, not Lisa', 'no, Laura', 'no, call Laura']) {
+    const x = await someone(t);
+    await x.turn('remind me tonight at 8 to call Lisa');
+    assert.equal((await x.turn(said)).where, 'here', said);
+    assert.match(x.tasks(), /"Call Laura"/, said);
+    assert.doesNotMatch(x.tasks(), /Lisa/, said);
+  }
+  for (const said of ['not almond milk, oat milk', 'make that oat milk instead', 'no, oat milk']) {
+    const x = await someone(t);
+    await x.turn('add almond milk to my shopping list');
+    await x.turn(said);
+    assert.deepEqual(x.lists(), [['Shopping list', 'Oat milk']], said);
+  }
+  const x = await someone(t);
+  await x.turn('set a timer for 5 hours');
+  await x.turn('I meant minutes, not hours');
+  assert.match(x.tasks(), /"ms":300000/);
+  assert.doesNotMatch(x.tasks(), /"ms":18000000/);
+});
+
+test('what was not said before cannot be put right', () => {
+  assert.equal(instead('remind me to call Lisa', 'not Peter, Laura'), '');
+  assert.equal(instead('call Lisa and then Lisa again', 'not Lisa, Laura'), '', 'twice in it: nobody knows which');
+  assert.equal(instead('set a timer for 5 hours', 'minutes, not hours'), 'set a timer for 5 minutes');
+  assert.equal(instead('buy a carpet', 'not car, bus'), '');
 });

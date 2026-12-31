@@ -2017,7 +2017,7 @@ class Session extends EventEmitter {
     }
     if (hasDeeds(text) || !(chat || isQuestion(text, { after: wasChat })) || plan(text, this.env).steps.length) return false;
     const pending = !wait && this.answers.beside() ? this.answers.ask(text, { turn }) : this.answer(text); // work behind the windows is something larger, too
-    return wait ? pending.then((r) => r || true) : true;
+    return wait ? Promise.resolve(pending).then((r) => r || true) : true;
   }
 
   async sky(text, question, aside, wait) {

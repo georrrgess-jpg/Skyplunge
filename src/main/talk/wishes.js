@@ -43,7 +43,7 @@ function sortOf(t) {
   if (HIS_CLOCK.test(t)) return 'clock';
   if (SOUND.test(t)) return 'sound';
   if (NOW.test(t)) return 'now';
-  if (QUESTION.test(t)) return 'question';
+  if (QUESTION.test(t.replace(/^(?:tell|show|read) me (?=(?:what|how|who|when|where|which)\b)/i, ''))) return 'question';
   return OPENS.test(t) ? 'opens' : 'other';
 }
 
@@ -101,6 +101,14 @@ function verdict(kind, sort, tail, { strong, stop }, own) {
 }
 
 /** "Scratch that, open Notepad" is one wish: the first half only takes back what was said before it. */
+/**
+ * "What's the capital of Peru, and set a timer for 3 minutes": a plain question about the world, which has its own lane. Nothing
+ * that hangs on theirs, and none that names a deed: "what's the shortcut to open Word and close it".
+ */
+const WORLD = /^(?:(?:what|who|when|where)(?:'s| is| are| was| were| did| does)|how (?:old|many|much|far|tall|big|long|high|deep|fast|heavy) (?:is|are|was|were|does|do|did))\b/i;
+const NOT_WORLD = /\b(?:to|if|command|shortcut|keys?|button|way|open|close|press|mute|set|turn|i|i'm|me|my|mine|you|your|we|us|our)\b/i;
+const ofTheWorld = (p) => (WORLD.test(p) && !NOT_WORLD.test(p) && !hangs(p) && p.split(' ').length > 2 && p.split(' ').length < 14 ? p : '');
+
 const TAKES_BACK = /^(?:(?:no|oh|wait|actually|sorry)[\s,]+)*(?:scratch|strike|forget|never ?mind|ignore|leave)(?: (?:that|it|this|about (?:that|it)))?\s*[,.;]/i;
 
 /** The places where a sentence may be cut, with what is said there. */
@@ -134,7 +142,7 @@ function wishes(text, { known }) {
   /** The wishes from here on, or null when a piece of it is nobody's. */
   const from = (start) => {
     for (let i = ends.findIndex((j) => j.from > start); i < ends.length; i++) {
-      const head = t.slice(start, ends[i].from).trim(), it = understood(head);
+      const head = t.slice(start, ends[i].from).trim(), it = understood(head) || (i < ends.length - 1 && ORDER.test(plain(t.slice(ends[i].to))) && ofTheWorld(plain(head)));
       if (!it) continue;
       if (i === ends.length - 1) return [it];
       if (LIST.test(plain(head)) && !/\blists?\b/i.test(head) && ENDS_ON_LIST.test(plain(t.slice(ends[i].to, ends[i + 1].from))) && !LIST.test(plain(t.slice(ends[i].to)))) continue; // "add milk, get-well cards and tape to my list"
@@ -153,7 +161,7 @@ function wishes(text, { known }) {
     }
     return null;
   };
-  const parts = from(0);
+  const found = from(0), parts = found && [...found.filter((p) => !ofTheWorld(p)), ...found.filter(ofTheWorld)]; // the deed at once, and the answer when it is there
   // Music takes a while to begin, and a timer does not wait for that, unless they say "then".
   if (parts?.length > 1) return { parts: PLAYS.test(parts[0]) && !/\bthen\b/i.test(t) ? [...parts.filter((p) => /\btimer\b/i.test(p)), ...parts.filter((p) => !/\btimer\b/i.test(p))] : parts };
   if (parts && asks.length) return { whole: parts[0], ask: asks[0] };

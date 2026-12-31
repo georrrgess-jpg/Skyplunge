@@ -110,3 +110,10 @@ test('and a schedule, a page or a lesson that says two things has not said them 
   assert.equal(seen[0], 'spoken');
   assert.ok(seen.slice(1).every((d) => d === null), JSON.stringify(seen));
 });
+
+test('a question about the world and a wish: the wish at once, and the question has its own lane', async (t) => {
+  const x = await someone(t), r = await x.turn('what’s the capital of Peru, and set a timer for 3 minutes');
+  assert.match(r.said, /3 minutes/);
+  assert.deepEqual(r.handed, ['what\'s the capital of Peru']);
+  for (const s of ['what is the shortcut to mute the sound and open Word', 'who wrote Dune and turn it down', 'what’s the best way to stretch and set a timer for 5 minutes', 'what happens if I open Word and mute the sound']) assert.equal(wishes(s, { known: (p) => (/^(?:open|mute|set|turn)\b/i.test(p) ? p : '') }), null, s);
+});

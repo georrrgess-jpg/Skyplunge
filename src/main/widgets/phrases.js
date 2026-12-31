@@ -241,6 +241,7 @@ function shelf(text, c) {
 function tickOff(text, c) {
   const lists = c.shown.filter((w) => w.kind === 'list');
   if (!lists.length) return null;
+  text = text.replace(/,? (?:already|again|now)$/i, ''); // "I got the milk already", "take the apples off again"
   const from = '(?: (?:off|from|on|in) (?:of )?(?:the|my|that|this) ((?:[\\w\' ]+ )?(?:check ?list|list)))?';
   let m;
   const one = c.recent && lists.find((w) => w.id === c.recent.id) || (lists.length === 1 ? lists[0] : null);

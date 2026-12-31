@@ -58,4 +58,18 @@ function swap(query, to) {
   return words.length < 4 ? '' : null;
 }
 
-module.exports = { swap };
+const PIECE = "(?:the |my )?([\\p{L}\\d][\\p{L}\\d'’-]*(?: [\\p{L}\\d'’-]+){0,3})";
+const NOT_BUT = new RegExp(`^(?:no+[\\s,.]+)?(?:i (?:said|meant)[\\s,]+)?not ${PIECE}[\\s,.]*[,.](?: but| i (?:said|meant)| it'?s)* ${PIECE}$`, 'iu');
+const BUT_NOT = new RegExp(`^(?:no+[\\s,.]+)?(?:i (?:said|meant)[\\s,]+)?${PIECE}[\\s,]*,? (?:and )?not ${PIECE}$`, 'iu');
+
+/** "Not Lisa, Laura", "I meant minutes, not hours": what they had said, with the one in the place of the other. '' when it isn't in there. */
+function instead(before, text) {
+  const t = straight(text).replace(/[.!?…\s]+$/, ''), heard = straight(before).replace(/[.!?…\s]+$/, ''), a = NOT_BUT.exec(t), b = !a && BUT_NOT.exec(t);
+  const [not, but] = a ? [a[1], a[2]] : b ? [b[2], b[1]] : [];
+  if (!not) return '';
+  // Only as a word of its own; "hours" also stands for the "hour" they had said.
+  const one = new RegExp(`(?<![\\p{L}\\d])${not.replace(/s$/i, '')}(?:s|(?<=s))?(?![\\p{L}\\d])`, 'giu'), at = [...heard.matchAll(one)];
+  return at.length === 1 ? `${heard.slice(0, at[0].index)}${but}${heard.slice(at[0].index + at[0][0].length)}` : '';
+}
+
+module.exports = { swap, instead };
