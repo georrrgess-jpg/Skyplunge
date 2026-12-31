@@ -108,4 +108,4 @@ function number(cell) {
   return d && Number.isFinite(n) ? n : null;
 }
 
-module.exports = { parse, runs, plain, proper, number, FIELDS, DECK };
+module.exports = { parse, runs, plain, proper, number, cells, FIELDS, DECK };

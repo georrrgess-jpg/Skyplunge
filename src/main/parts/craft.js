@@ -51,7 +51,7 @@ const short = (s, n) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s)
 
 const UNTRIED = /\b(?:haven’t (?:run|seen the pages|tried)|couldn’t (?:run|try|write))\b/;
 const CAN_MAKE = /^(?:(?:hey|ok(?:ay)?|so|and|bob)[, ]+)*(?:(?:which|what) (?:programs|apps|software|tools) (?:can|do) you (?:use|work (?:with|in)|make things (?:with|in)|control)|what (?:else |kinds? of things |things )?can you (?:make|create|build|produce)(?: for me| here)?)\??$/i;
-const MAKES = { picture: 'pictures and posters', slides: 'slides', shape: 'parts for a 3D printer', blender: '3D models in Blender', circuit: 'circuits', music: 'music', audio: 'cleaner recordings', film: 'cuts of your clips', photo: 'edits of photos in GIMP', program: 'small programs and websites', notebook: 'notebooks', latex: 'papers in LaTeX', cards: 'flash cards' };
+const MAKES = { document: 'letters, CVs, invoices and reports', picture: 'pictures and posters', slides: 'slides', shape: 'parts for a 3D printer', blender: '3D models in Blender', circuit: 'circuits', music: 'music', audio: 'cleaner recordings', film: 'cuts of your clips', photo: 'edits of photos in GIMP', program: 'small programs and websites', notebook: 'notebooks', latex: 'papers in LaTeX', cards: 'flash cards' };
 const OPEN_IT = /^(?:please |now |ok(?:ay)?,? |can you |could you )*(?:open|show(?: me)?|let me see) (?:it|that|them)(?: up| now| to me)?(?:,? please)?[.!?]*$/i;
 
 module.exports = (ctx) => {
