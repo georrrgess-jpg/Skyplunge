@@ -8,6 +8,7 @@ const EventEmitter = require('events');
 const { pageTitle } = require('../guides');
 const { isBrowser } = require('../apps');
 const { tidyName } = require('../outline');
+const { isSecret } = require('../memory/secrets');
 
 const EDIT = 50004, DOCUMENT = 50030;
 const BOXES = new Set([EDIT, 50003, 50016, DOCUMENT]);
@@ -222,12 +223,12 @@ class Recorder extends EventEmitter {
     await this.endRun();
     if (/^(?:ctrl\+v|shift\+insert)$/.test(keys)) {
       const [field, text] = await Promise.all([e.look, inTime(this.readClip())]);
-      const secret = hidden(field);
+      const secret = hidden(field) || isSecret(text || ''); // the name of a box does not always tell
       return this.add({ k: 'paste', field: known(field), secret, text: secret || !text ? '' : text.slice(0, LONGEST) });
     }
     if (/^ctrl\+[cx]$|^ctrl\+insert$/.test(keys)) {
       await sleep(120); // the program puts it there first
-      return this.add({ k: 'copy', cut: e.name === 'x', text: ((await inTime(this.readClip())) || '').slice(0, LONGEST) });
+      return this.add({ k: 'copy', cut: e.name === 'x', text: quiet((await inTime(this.readClip())) || '').slice(0, LONGEST) });
     }
     this.add({ k: 'key', combo });
   }
@@ -289,10 +290,13 @@ class Recorder extends EventEmitter {
     const whole = fits && value !== '' && (run.edited || run.all || !run.before || value !== run.before);
     if (!whole && !keys && !run.edited) return;
     if (!whole && run.edited) return this.add({ k: 'text', field: known(run.field), unsure: true, text: '' });
+    if (isSecret(whole ? value : keys)) return this.add({ k: 'text', field: known(run.field), secret: true, text: '' });
     this.add({ k: 'text', field: known(run.field), text: whole ? value : keys, whole });
   }
 }
 
+/** What was copied, unless it is a key or a card number. */
+const quiet = (text) => (isSecret(text) ? '' : text);
 /** Whether nobody may know what goes in there. Not being told counts as that. */
 const hidden = (field) => !field || !!field.password || SECRET_BOX.test(field.name || '');
 /** Whether what is typed there is nobody's business. The name of a whole page says nothing about it. */

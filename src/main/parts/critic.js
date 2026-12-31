@@ -21,8 +21,7 @@ const { kindOf } = require('../critic/rubrics');
 const { heard: tasteIn } = require('../critic/taste');
 const { manner, wordsOf, measure: ofText } = require('../critic/measures/text');
 const { voice, record } = require('../daily/common');
-const { hide } = require('../code/hidden');
-const { look } = require('../aides/private');
+const { bare } = require('../aides/private');
 
 const FRESH_MS = 20 * 60e3, JUST_MS = 3 * 60e3; // so long “fix the first two” and “too dark” are about the last thing
 const OWN = 120; // words of theirs that show how they write
@@ -178,7 +177,7 @@ module.exports = (ctx) => {
   }
 
   /** Keys and passwords in it are nobody's business, and no judgement hangs on them. */
-  const clean = (text) => look(hide(text || '')).text;
+  const clean = (text) => bare(text || '');
   async function judging(job, thing, wish, signal) {
     const words = clean(thing.words);
     const { kind } = thing, usual = kindOf(kind) === 'any' ? 'any' : kind, request = thing.request || `${thing.title}. ${wish.use ? `It is for ${wish.use}.` : 'What it is for shows in the thing itself.'}`;
