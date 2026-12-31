@@ -16,6 +16,7 @@ import './reach.js';
 import { VoiceGuard, standsStill } from './voice-guard.js';
 import { styleOf } from './appearance.js';
 import { strip } from './deck.js';
+import { carryCard } from './carry-card.js';
 
 const $ = (id) => document.getElementById(id);
 const island = $('island'), line = $('line'), caption = $('caption');
@@ -1267,6 +1268,7 @@ bobApi.on('pages', (names) => {
 });
 let asksAgain; // the bar never takes the keyboard, so for some the words are the only sign that he waits: they come once more
 bobApi.on('approval', (a) => {
+  if (a?.id !== approval?.id) carry.hide(!!a);
   approval = a && { ...a, at: performance.now() };
   clearTimeout(asksAgain);
   if (a) asksAgain = setTimeout(() => approval?.id === a.id && say(`Still waiting for your answer. ${a.question}`, true), 20000);
@@ -1283,6 +1285,8 @@ bobApi.on('approval', (a) => {
   // Who was typing types on, before and after it. The keys never land on an answer by themselves: the next space would press it.
   if (typing && !document.activeElement.offsetParent) text.focus();
 });
+const carry = carryCard($('approval'), { send: bobApi.send, changed: () => render(), keys: (on) => typing !== on && (bobApi.send('island:keys'), true) }); // what goes where, above the two answers
+bobApi.on('carry', (c) => (c ? carry.show(c) : carry.hide()));
 bobApi.on('level', (l) => {
   // Between sentences the room itself is never quite silent. That is not worth a single picture.
   const heard = hearing ? l : Math.max(0, l - 0.16);
@@ -1554,6 +1558,7 @@ const clearTips = startTips();
 // boundary: even hidden answer cards, approval text and recall must go.
 bobApi.on('account-changed', () => {
   account++;
+  carry.hide(true);
   for (const timer of [captionTimer, asksAgain, stepLater, ticking, softened, shutTimer]) clearTimeout(timer);
   clearNotes();
   clearAnnouncements();
