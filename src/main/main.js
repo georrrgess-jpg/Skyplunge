@@ -382,8 +382,8 @@ function wire() {
   });
   // Screen labels are transient. Keep them out of conversation history,
   // the "repeat" command, and the paid speech and live conversation paths.
-  talk.on('local-caption', ({ kind, text, read }) => {
-    send(island, 'caption', { kind, text, voice: '', local: true });
+  talk.on('local-caption', ({ kind, text, read, acts }) => {
+    send(island, 'caption', { kind, text, voice: '', local: true, acts });
     if (read && speaker.mode() !== 'off' && !talk.live?.line) speaker.say(text, { as: 'windows' });
   });
   talk.on('approval', (a) => {

@@ -17,7 +17,9 @@ const WAIT = { link: 500, page: 8000, developer: 4000, folder: 10000, reload: 90
 
 const KINDS = {
   setup: (firefox) => ['link', 'page', ...(firefox ? [] : ['developer']), 'folder', 'connect'],
-  reload: () => ['page', 'reload', 'connect'],
+  // Developer mode comes first: without it Reload stands there as well, but pressing it switches the extension off.
+  // Turning the mode on brings it back. Most have it on already, and then this step is ticked off at once.
+  reload: (firefox) => ['page', ...(firefox ? [] : ['developer']), 'reload', 'connect'],
   remove: () => ['page', 'gone'],
 };
 
@@ -101,9 +103,10 @@ module.exports = ({ host, driver, input, light, copy, test, say, changed, busy =
     return true;
   }
   /** What needs no question, as it only takes up what was allowed before: a reload after an update, or taking Bob out. */
-  function start(kind, browser, mode) {
+  function start(kind, browser, mode, { open = false } = {}) {
     stop();
     state = fresh(kind, browser, 'going');
+    state.open = open; // they want to be shown, but the way to the page is his
     go(state, mode);
   }
 
@@ -117,9 +120,9 @@ module.exports = ({ host, driver, input, light, copy, test, say, changed, busy =
     else if (card && (s.old || s.pressed)) s.reloaded = true;
     if (host.status().configured.includes(browser)) done.add('link');
     if (seen?.page || seen?.picker) done.add('page');
-    if (seen?.developer?.on || seen?.picker) done.add('developer');
+    if (seen?.developer?.on || seen?.picker || (s.kind === 'reload' && seen?.card?.reload)) done.add('developer');
     if (s.loaded && s.kind === 'setup') ['page', 'developer', 'folder'].forEach((n) => done.add(n));
-    if (s.reloaded) ['page', 'reload'].forEach((n) => done.add(n));
+    if (s.reloaded) ['page', 'developer', 'reload'].forEach((n) => done.add(n));
     if (connected(browser) && !info.reload) done.add('connect');
     // A page that is still being drawn has no cards either, so it has to be missing twice.
     const bare = s.kind === 'remove' && seen?.page && (seen.load || seen.developer) && !card && !seen.named;
@@ -161,6 +164,12 @@ module.exports = ({ host, driver, input, light, copy, test, say, changed, busy =
         if (!alive()) return;
         if (!r.ok) return fail(s, r.message);
         s.path = r.path || s.path;
+      }
+      if (s.open) {
+        s.open = false;
+        // Where it doesn't work, the first step says how they get there themselves.
+        if (!(await driver.look(s.browser)).page && alive()) await act.page(s, null, signal).catch(() => {});
+        if (!alive()) return;
       }
       const watch = watcher(s);
       while (alive()) {
@@ -207,6 +216,8 @@ module.exports = ({ host, driver, input, light, copy, test, say, changed, busy =
     page: (s, _seen, signal) => driver.open(s.browser, host.place(s.browser).page, signal),
     async developer(s, seen, signal) {
       const it = seen.developer;
+      // At set-up the question before it names this switch. Whoever has turned it off since then decides that anew.
+      if (it && !it.off && s.kind === 'reload') throw cannot('Developer mode is off, and without it Reload would switch my extension off. I leave that switch to you.');
       if (!it) throw cannot('I can’t find the Developer mode switch.');
       if (it.off) throw cannot('The Developer mode switch is locked. Whoever looks after this PC may have turned it off.');
       await driver.press(seen.page.id, it, 'Turn on Developer mode in ' + choices[s.browser], signal);
