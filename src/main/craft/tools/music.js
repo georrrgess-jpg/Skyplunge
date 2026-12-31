@@ -73,7 +73,7 @@ const ALSO = {
   orchestral: /\bstrings?\b|\bsymphon\w*|\bbattle\b|\bboss\b|\bheroic\b|\bfantasy\b|\bfilm\b|\bwaltz\w*|\bviolins?\b|\bcello\b|\bchoir\b|\bhorror\b|\bdramatic\b|\badventure\b|\bsad\b|\bpiano\b|\bwedding\b|\bvideo ?game|\bgame\b/,
   rock: /\belectric guitars?\b|\bband\b|\bdistort\w*|\briffs?\b|\bcountry\b/, funk: /\bfunk\w*|\bgroov\w*|\bslap\b|\br ?(?:&|and|n) ?b\b/, jazz: /\bbossa\w*|\bswing\w*|\blounge\b|\bsax\w*|\bwalking bass\b|\bbig band\b|\bblues\w*/,
 };
-const chapterOf = (g) => ({ when: new RegExp(`${g.is.source}|${ALSO[g.key].source}`, 'i'), text: `How ${g.key} is made: ${g.tempo[0]} to ${g.tempo[1]} bpm${g.swing ? `, swing ${g.swing}` : ''}; ${g.chords[0]}; ${g.sounds}.` });
+const chapterOf = (g) => ({ genre: g.key, when: new RegExp(`${g.is.source}|${ALSO[g.key].source}`, 'i'), text: `How ${g.key} is made: ${g.tempo[0]} to ${g.tempo[1]} bpm${g.swing ? `, swing ${g.swing}` : ''}; ${g.chords[0]}; ${g.sounds}.` });
 /** The chapters that only some wishes need, see `doing` in ../../parts/craft.js. */
 const more = [
   ...Object.values(GENRES).map(chapterOf),
@@ -126,10 +126,19 @@ async function make({ source, title, options = {}, dir, signal, step }) {
 
 /** Set by ../../parts/producer.js: where a file is that somebody names. */
 const own = { find: async () => '' };
+/**
+ * Whoever writes the sketch comes back to the same key and the same night drive each time, so the lot decides what they left open.
+ * @param random 0 to 1, for the tests
+ */
+function lot(request, random = Math.random) {
+  const from = (list) => list[Math.floor(random() * list.length)], open = !more.some((m) => m.genre && m.when.test(request)), beat = /\bbeats?\b/i.test(request);
+  const root = from(['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B']), style = from(beat ? ['trap', 'boombap', 'drill', 'afrobeats', 'reggaeton', 'dnb', 'funk', 'lofi'] : ['pop', 'funk', 'house', 'afrobeats', 'synthwave', 'rock', 'jazz', 'reggaeton', 'boombap', 'orchestral']);
+  return `Drawn by lot, so that no two songs are alike; it gives way to anything that they said: the key is on ${root}${open ? `, the genre ${style}` : ''}.`;
+}
 /** A recording or a MIDI file of theirs that is spoken of is listened to first, on this PC. */
-async function prepare({ request, signal, step }) {
+async function prepare({ request, project, signal, step }) {
   const name = fileIn(request);
-  if (!name) return {};
+  if (!name) return project ? {} : { given: lot(request) };
   const file = await own.find(name);
   if (!file) throw Object.assign(new Error(`I can’t find “${name}”. Put it on the desktop or tell me where it is.`), { cannot: true });
   step?.(`Listening to ${path.basename(file)}`);
@@ -143,5 +152,5 @@ module.exports = {
   makes: 'beats, songs, melodies, loops as WAV, stems, MIDI, projects for FL, Live, Reaper',
   about: /\b(?:beats?|songs?|melod(?:y|ies)|music|midi|drums?|bass ?lines?|chords?|jingles?|instrumentals?|soundtracks?|ringtones?|remix|stems?|hum(?:ming)?)\b/i,
   side: 768, glance: false, asks: '', wants: wishes.wants, follows: wishes.follows, brief, more, critic: 'music',
-  check: (source) => compile(source).wrong, make, prepare, sure: true,
+  check: (source) => compile(source).wrong, make, prepare, lot, sure: true,
 };
