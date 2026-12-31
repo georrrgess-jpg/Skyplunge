@@ -88,3 +88,10 @@ Changed, because the behaviour is meant to be different:
 
 - `mistakes.test.js`: when he stands by his work, somebody looks once more with just that doubt (it was: nobody looks). A test that the doubt is told was added.
 - `aim.test.js`: one more read of the window, which is the look at the form before "done".
+
+Run on the last state: the 147 test files that load anything changed here. 2579 pass, 3 did not:
+
+- `sooner.test.js`, two about speech ("what can't go wrong is done before the turn is over", "a sentence that goes on after a breath"). They measure a quarter of a second, and eight streams shared four processors. The first fails on the untouched 9.2 at the same load as well (2 of 2) and passes here in one of three; the second passed each time on its own.
+- One about making a video ran into its limit of four minutes; it passed in the run before.
+
+Run all three again when the computer is quiet. The whole suite and the Windows scripts were not run.
