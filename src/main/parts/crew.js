@@ -1488,6 +1488,8 @@ module.exports = (ctx) => {
       const said = read(text), p = madeOf(said?.text || text);
       // One that did not work out is meant by its name before a tool hears a new wish in it.
       if (failed(text)) return onceMore(said);
+      // Three or more that nobody here does by himself: one who hears a day in it would only do his own.
+      if (!p && worthAsking(said?.text || text)) { const { parts, sure } = manyOf(said?.text || text); if (sure && parts.length > 2 && parts.every((x) => ['web', 'think'].includes(x.kind))) return together(text, said); }
       return p?.whole && p.parts.length > 1 && p.parts.some((x) => isCraft(x.kind)) && !allOne(said?.text || text, p) ? together(text, said) : null;
     },
   });

@@ -73,6 +73,16 @@ function listed(text) {
   return all ? all.join(', ') : text;
 }
 
+/** "Write a poem about my cat, a short bio of me as a poet", "find a train to Ottawa, the opening hours of the museum": what stands there without a verb has the same one. */
+const SAME = new RegExp(`(${START}(?:write|draft|compose|find|look up|check|get)(?: me| us)? (?:(?!${VERBS.source.slice(1)})[^,;:.])*? (?:about|for|of|to|on|in|from) [^,;:.]*?)((?:,| and |, and )[^;:.]*)$`, 'i'), GOES = /^(?:an?|the) [^,]*? (?:about|for|of|to|in|at|near) \S/i;
+function same(text) {
+  const m = SAME.exec(text);
+  if (!m) return text;
+  const looks = /(?:find|look up|check|get)(?: me| us)? (?!.*(?:^|[ ,])(?:write|draft|compose) )/i.test(m[1]), one = looks && /\bfind(?: me| us)? /i.test(m[1]) && !/\b(?:with|without|between|like|that|which|has|have)\b/i.test(m[1]);
+  const fits = (p) => GOES.test(p) && (/^an? /i.test(p) && looks ? one : (looks ? LOOKED : WRITTEN).test(p)), verb = (p) => (!looks ? 'write' : /^an? /i.test(p) ? 'find' : 'look up');
+  return m[1] === undefined ? text : text.slice(0, m.index) + m[1] + m[2].replace(/(, and |, | and )(?=(?:an?|the) )([^,]*?)(?=,| and |$)/gi, (all, joint, p) => (fits(p) ? `${joint}${verb(p)} ${p}` : all));
+}
+
 /** "…, and make a cover picture for each", after two or more of the same kind: one for each of them. */
 const EACH = new RegExp(`(,\\s*(?:and\\s+)?(?:then\\s+)?|\\s+and\\s+(?:then\\s+)?)(${MAKING}(?: me| us)? (?:an? )?[^,.;]{2,60}?) (for|of|about|from|on) (?:each|every one|both)(?: (?:one|of (?:them|these|those|the (?:two|three))))?(?: separately)?$`, 'i');
 const MADE = new RegExp(`^(?:please )?${MAKING}(?: me| us)? (?:an?|the|my|one) ((?:(?!${ABOUT}\\b)[\\p{L}\\d'-]+ ){0,3}?(?!${ABOUT}\\b)[\\p{L}\\d'-]+)( ${ABOUT}\\b [^,;]+)$`, 'iu');
@@ -103,7 +113,7 @@ function unfold(text) {
   let t = said.trim().replace(/[.!?\s]+$/, '');
   const was = t;
   t = listed(t.replace(BEGIN, '$1$2write '));
-  t = pairs(elliptic(counted(t)));
+  t = pairs(same(elliptic(counted(t))));
   t = each(t);
   return t === was ? said : t;
 }

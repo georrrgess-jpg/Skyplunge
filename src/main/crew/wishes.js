@@ -145,7 +145,7 @@ const SKY = /\b(?:weather|forecast|(?:will|going to) (?:rain|snow))\b/i;
 const SIDE_BY_SIDE = /^(?:put|show|lay|list|line|set) (?:it|them|both|all|everything|these|those)\b.* (?:in|into|as) (?:an? |one )?(?:[\w-]+ )?(?:table|list|overview)$/i;
 const HANDS = /\b(?:draw|paint|sketch|drag|play (?:a |the )?(?:game|level|chess))\b/i;
 
-const OF_THEIRS = /\b(?:summary of|summari[sz]e|translate|proofread|review|rewrite|shorten|edit|reply to|answer) (?:the|my|our|his|her)\b/i;
+const OF_THEIRS = /\b(?:summary of|summari[sz]e|translate|proofread|review|rewrite|shorten|edit|reply to|answer) (?:my|our|his|her|the(?! (?:words?|phrase|expression|terms?|names?|saying) (?!(?:in|on|from|doc|file|that|here)\b)[\p{L}“"']| (?:latest |newest |main |recent )?(?:news|history|plot|rules|life|weather)\b))\b/iu;
 
 /** "The report" and "my letter" are theirs; "the French Revolution" is a thing that everybody knows. */
 const theirs = (p) => { const m = OF_THEIRS.exec(p); return !!m && !(/ the$/i.test(m[0]) && /^ \p{Lu}/u.test(p.slice(m.index + m[0].length))); };
@@ -158,6 +158,7 @@ function place(p) {
   // Written about something that he would have to read first. Where that is may be said: "the report in my documents folder".
   if (theirs(p)) return /\b(?:in|from|on) (?:my|the) (?:[\w-]+ )?(?:documents|downloads|desktop|pictures)\b(?: folder)?/i.test(p) ? 'pc' : '';
   if (MY_FILE.test(p) || NAMED_FILE.test(p)) return 'pc';
+  if (/^translate the (?:words?|phrase|expression|terms?|saying)\b/i.test(p)) return 'think'; // and not the program of that name
   if ((SKY.test(p) && LOOKUP.test(p)) || TELL_FACT.test(p)) return 'think';
   if (TIMES.test(p)) return 'web';
   if (/^check (?:which|if|whether|what|when|how)\b(?!.*\b(?:my|our|calendar|inbox|mail)\b)/i.test(p)) return 'web';
@@ -178,7 +179,7 @@ function thing(p) {
 // Of a flight from here to there, "there" is where it goes.
 const placeIn = (p) => (/\b(?:in|to|at|near|around) (\p{Lu}[\p{L}'-]+(?: \p{Lu}[\p{L}'-]+)*)/u.exec(p) || /\bfrom (\p{Lu}[\p{L}'-]+(?: \p{Lu}[\p{L}'-]+)*)/u.exec(p))?.[1] || '';
 /** "The opening hours of the Louvre" end with what "near it" is about. */
-const named = (p) => /(?:^|[^\p{L}])((?:the )?\p{Lu}[\p{L}'-]+(?: \p{Lu}[\p{L}'-]+)*)$/u.exec(p)?.[1] || '';
+const named = (p) => /(?:^|[^\p{L}])((?:the )?(?!(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day|January|February|March|April|May$|June|July|August|September|October|November|December|AM$|PM$)\p{Lu}[\p{L}'-]+(?: \p{Lu}[\p{L}'-]+)*)$/u.exec(p)?.[1] || '';
 // Resolve “there” and “it” only in the instruction. The draft itself must keep the user's words.
 function resolveReference(text, pattern, replacement) {
   const match = pattern.exec(unquoted(text));
@@ -230,7 +231,9 @@ function wishes(text, { known = () => false, several = false } = {}) {
     // "The hotel" of a later part is the one of an earlier part.
     const nouns = (s) => (s.toLowerCase().match(/\p{L}{4,}/gu) || []).map((w) => w.replace(/s$/, ''));
     const known1 = new Map(looked.flatMap((x) => [...nouns(x.text), ...(BRINGS[x.text.split(' ')[0].toLowerCase()] || [])].map((w) => [w, x.n])));
-    const instruction = unquoted(p).replace(PLAIN_TIME, 'a').replace(ITSELF, 'a').replace(IT_DESK, 'the desk').replace(WHO_DOES, ' '), told = [...instruction.toLowerCase().matchAll(/\bthe ((?:\p{L}+ ?){1,3})/gu)].flatMap((m) => m[1].trim().split(' ')).filter((w) => ![near, where].some((x) => x && x.toLowerCase().includes(w)));
+    const instruction = unquoted(p).replace(PLAIN_TIME, 'a').replace(ITSELF, 'a').replace(IT_DESK, 'the desk').replace(WHO_DOES, ' '), told = [...instruction.toLowerCase().matchAll(/\bthe ((?:\p{L}+ ?){1,3})/gu)].flatMap((m) => m[1].trim().split(' '))// "The weather in Rome" is no answer to "a hotel in Rome": a name says where, and points at nothing.
+      .filter((w) => !new RegExp(`(?:in|at|near|of|to|from|for|about|around) (?:the )?${w}`, 'i').exec(instruction)?.[0].match(/\p{Lu}\p{Ll}/u))
+      .filter((w) => ![near, where].some((x) => x && x.toLowerCase().includes(w)));
     const again = told.map((w) => known1.get(w.replace(/s$/, ''))).find(Boolean);
     // "The reports" are all of those that are written, and not only the last one.
     const all = told.filter((w) => /s$/.test(w)).map((w) => looked.filter((x) => nouns(x.text).includes(w.slice(0, -1))).map((x) => x.n)).find((l) => l.length > 1);
