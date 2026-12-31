@@ -166,7 +166,7 @@ module.exports = (ctx) => {
     job.data = { table: null, text: got.known || '', files: (got.changed || []).map((f) => path.join(p.dir, f)) };
     return got.detail ? `${got.said}\n\n${got.detail}` : got.said;
   };
-  const start = (text, wish, p, more = {}) => jobs.aside(text, { title: `${DOING[wish.do] || 'Working'} in ${p.name}`, ...more, kind: 'craft', work: work(wish, p) });
+  const start = (text, wish, p, more = {}) => jobs.aside(text, { title: `${DOING[wish.do] || 'Working'} in ${p.name}`, ...more, kind: 'craft', work: work(wish, p), mark: { ...more.mark, answers: true } });
 
   // --- what is said -----------------------------------------------------------------------------------------------------
   const HINT = /\b(?:cron\w*|regex\w*|regular expression|docker\w*|json|workflows?|pipeline|requirements|git\w*|commit\w*|branch\w*|tests?|testing|code\w*|repo\w*|project|push\w*|pull|stash|unstash|unstage|merge|rebase|conflicts?|tag|build|builds|compile|lint\w*|npm|error|exception|trace\w*|crash|fail\w*|switch|check ?out|change[ds]?|changes|edits|work|deleted|restore|recover|where|which file|what file|history|version|went wrong|in|to|from)\b/i;

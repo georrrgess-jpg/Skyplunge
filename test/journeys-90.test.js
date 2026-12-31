@@ -72,6 +72,17 @@ test('an essay, a fox in Blender and a beat at the same time, with a change by v
   assert.ok(b.usd() < 0.04, b.usd());
 });
 
+test('the usual way: the essay is an answer and is told with its question, the fox and the beat end without a word, and he knows of them', { timeout: 90000 }, async (t) => {
+  const b = await journey(t, { fake: { blender: blender(), music: beat() }, settings: { craftOk: ['blender'], ends: 'answers' } });
+  b.answers.push({ tool: 'blender', make: maker(FOX) }, { tool: 'music', make: maker({ title: 'Calm beat', source: 'tempo 80\nkeys', done: 'A calm beat.' }) }, essay('foxes', 300));
+  assert.match(await b.tell('write an essay about foxes, build a low-poly fox in Blender and make a lo-fi beat'), /^All three at once, with Blender/);
+  const before = b.said().length;
+  await b.over();
+  assert.deepEqual(b.said().slice(before), ['The essay about foxes is ready. Should I save it as a Word document?']);
+  assert.ok(b.files().some((f) => /Fox\.blend /.test(f)) && b.files().some((f) => /Beat\.wav /.test(f)), b.files().join());
+  assert.match(b.agent.history.map((m) => m.text).join('\n'), /Not said aloud[^]*Low-poly fox/);
+});
+
 test('a box with a lid, a circuit for it, a taller box, and both into Tinkercad', { timeout: 90000 }, async (t) => {
   const b = await journey(t);
   b.answers.push({ tool: 'shape', re: /taller/i, make: maker({ first: ['h = 30;', 'h = 35;'], source: BOX.replace('wall = 2;', 'wall = 2.4;') }) });

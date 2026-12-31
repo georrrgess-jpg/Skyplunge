@@ -31,7 +31,7 @@ If "backups stay local" and "push so that others can see it" pull in different d
 
 ### Changes in 9.2.0
 
-- **Endings.** `src/main/crew/endings.js` decides whether the end of a background job is worth a word. By default (`ends: 'answers'`) only answers in words, jobs they asked to be told about and troubles that only they can put right are spoken; the rest, failures too, ends quietly and stands in the Workshop. `'all'` is the old way, `'none'` says nothing. Tests of the wording take `ends: 'all'` (`test/crew-rig.js`).
+- **Endings.** `src/main/crew/endings.js` decides whether the end of a background job is worth a word. By default (`ends: 'answers'`) only answers in words, jobs they asked to be told about and troubles that only they can put right are spoken; the rest, failures too, ends quietly and stands in the Workshop. A job with `mark: { answers: true }` (commits, test runs) always tells how it went, and so does one that may have left a step half done. `'all'` is the old way, `'none'` leaves only what needs them. Tests of the wording take `ends: 'all'` (`test/crew-rig.js`, `journeys-rig.js`, `made-world.js`).
 - **The list under the bar** never holds what is over (`OVER` in `src/renderer/island.js`, `joined` in `deck-logic.js`). In the Workshop it lies in a closed fold (`.cw-over`), except for a draft that waits for their last press.
 - **A step beyond the wish.** One line in `COMMON` of `craft/maker.js` for all makers, `packs/beyond.js` for work by hand, and `src/main/finish.js`, which sends Bob back once when a thing made by hand in Blender has no colour. `critic/measures/model.js` calls bare or all-grey models a grave fault, unless they are pale by nature or by wish (`PALE`).
 - **Fruit** is in `craft/blender/bob/fruit.py`; a plain wish for one is made without the model (`workshop.js`). `test/blender-workshop.py` checks it in a real Blender.
@@ -232,7 +232,6 @@ Who works where right now. A request to others, not a lock. Only seen once it is
 
 | Area (paths) | Branch | What for | Since (UTC) | Until (UTC) |
 | --- | --- | --- | --- | --- |
-| `src/renderer/island.js`, `src/main/parts/crew.js`, `src/main/jobs.js`, `src/main/craft`, `src/main/critic` | `claude/dazzling-ritchie-sf1bvx` | A tidy list of background jobs, quiet endings, and work that goes beyond the bare minimum (9.2.0) | 2026-12-31 15:15 | 2026-12-31 23:15 |
 
 ## Handoffs
 

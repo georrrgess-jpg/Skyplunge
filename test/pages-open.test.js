@@ -481,7 +481,11 @@ test('the question of a helper is answered where it stands, and who waits for a 
 
 test('a small result with nothing beside it takes the whole row', async (t) => {
   const p = await open(t, 'crew', { state: { ...CREW, past: [BROUGHT(1, 'words'), BROUGHT(2, 'letter'), BROUGHT(3, 'words'), BROUGHT(4, 'words'), BROUGHT(5, 'words')] } });
-  const cards = p.el.all().filter((e) => /^rs-card /.test(e.className));
+  const cardsOf = () => p.el.all().filter((e) => /^rs-card /.test(e.className)), fold = p.el.all().find((e) => /cw-over/.test(e.className));
+  assert.deepEqual([cardsOf().length, fold.querySelector('summary').textContent], [0, '5 finished jobs'], 'folded away until somebody wants them');
+  fold.open = true;
+  for (const fn of fold.heard.toggle) fn();
+  const cards = cardsOf();
   assert.deepEqual(cards.map((c) => (c.classList.contains('wide') ? 'wide' : c.classList.contains('alone') ? 'alone' : 'half')), ['alone', 'wide', 'half', 'half', 'alone']);
 });
 

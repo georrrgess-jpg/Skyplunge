@@ -112,7 +112,7 @@ test('which sentences are about it', () => {
 });
 
 async function withDeck(t, ways = {}, more = {}) {
-  const b = await bob(t), file = deck(t, 3), entry = { id: 'd1', tool: 'slides', title: 'Foxes', files: [{ path: file, what: 'the deck' }], at: Date.now(), ...more }, list = [entry];
+  const b = await bob(t, { ends: 'all' }), file = deck(t, 3), entry = { id: 'd1', tool: 'slides', title: 'Foxes', files: [{ path: file, what: 'the deck' }], at: Date.now(), ...more }, list = [entry];
   b.ctx.parts.craft = { list: () => list, get: (id) => list.find((p) => p.id === id) };
   const part = (b.ctx.parts.slides = require('../src/main/parts/slides')(b.ctx, { pause: async () => {}, browse: () => {}, open: async () => '', office: () => null, ...ways }));
   return { ...b, list, entry, part, skill: b.talk.daily.slides };

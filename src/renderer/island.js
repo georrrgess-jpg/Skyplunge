@@ -1571,8 +1571,6 @@ bobApi.on('account-changed', () => {
   jobs = [];
   took = [];
   dropped.clear();
-  ends.ids.clear();
-  ends.last = null;
   pressed = owed = false;
   drawnPlan = drawnTimes = drawnStep = null;
   toldOf = under = laid = laidActs = planAt = jobKey = wide = '';

@@ -153,8 +153,9 @@ module.exports = async ({ app, socket, talk, wake, parts, input, eyes, settings,
       backend.moveTo(p.x, p.y);
       await sleep(500);
     };
-    talk.emit('jobs', { items: [{ id: 'pretend-1', title: 'Worksheet', state: 'done', kind: 'hands' }, { id: 'pretend-2', title: 'Laptops', state: 'background', kind: 'web' }] });
+    talk.emit('jobs', { items: [{ id: 'pretend-1', title: 'Worksheet', state: 'waiting', kind: 'hands' }, { id: 'pretend-2', title: 'Laptops', state: 'background', kind: 'web' }, { id: 'pretend-4', title: 'Summary', state: 'done', kind: 'think' }, { id: 'pretend-5', title: 'Paper', state: 'failed', kind: 'web' }] });
     await goBar('#bar');
+    check('only what goes on or waits stands on his bar', await until(async () => (await rowsOf()).join() === 'Laptops,Worksheet'), (await rowsOf()).join());
     await goBar('#jobList li:last-child .title');
     check('he knows which job the mouse is on', await until(() => /Worksheet/.test(parts.own.pointed())), parts.own.pointed());
     await goBar('#jobList li:last-child .icon-btn');
@@ -162,7 +163,7 @@ module.exports = async ({ app, socket, talk, wake, parts, input, eyes, settings,
     const c = backend.cursor(), above = backend.titleOf(backend.windowAt(c.x, c.y));
     check('no card of his lies over his bar', above === 'Bob', above);
     await click();
-    check('its cross takes a finished job off the bar', await until(async () => !(await rowsOf()).includes('Worksheet')), (await rowsOf()).join());
+    check('its cross takes a job off the bar', await until(async () => !(await rowsOf()).includes('Worksheet')), (await rowsOf()).join());
     talk.emit('jobs', { items: [{ id: 'pretend-3', title: 'Laptops', state: 'background', kind: 'web' }] });
     await sleep(300);
     check('...one that goes on stands there', (await rowsOf()).join() === 'Laptops', (await rowsOf()).join());

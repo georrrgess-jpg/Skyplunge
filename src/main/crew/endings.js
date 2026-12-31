@@ -2,6 +2,7 @@
 // Whether the end of a background job is worth a word. What he makes or does behind their windows ends in silence, whether it
 // worked or not: it lies in the Workshop, and he knows about it when he is asked. Three things are still said, as nobody
 // would find them otherwise: what needs them, an answer that they asked for, and what they wanted to be told about.
+// A job marked `answers` is one whose outcome is the answer, like a commit or a run of the tests: that is said either way.
 // The setting `ends` moves that: 'answers' as above, 'all' for a word about each job, 'none' for nothing but what needs them.
 const { kindOf } = require('./telling');
 
@@ -21,7 +22,9 @@ function worthAWord(job, { how = 'answers', finished, waited = false }) {
   const kind = kindOf(job, finished);
   if (how === 'all' || kind === 'yours') return true;
   if (kind === 'bad' && STOPPED.test(`${job.problem || ''} ${job.line || ''}`)) return true;
+  if (kind === 'bad' && job.partial && job.retryBlocked) return true; // a step may be half done, and only they can look
   if (how === 'none') return false;
+  if (job.answers) return true;
   if (waited || asksToBeTold(job.text) || asksToBeTold(job.wish)) return true;
   return (kind === 'done' || kind === 'part') && ANSWERS.has(job.kind) && !job.data?.tool && !job.data?.files?.length;
 }

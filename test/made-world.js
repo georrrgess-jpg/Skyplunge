@@ -100,7 +100,7 @@ function looks(text) {
  */
 async function world(t, { level = 'balanced', tools = Object.keys(PROGRAMS), before = false, plan = '', more = {}, real = {}, says = null } = {}) {
   mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1.75e12 });
-  const after = [], b = await inTime(bob({ after: (f) => after.push(f) }));
+  const after = [], b = await inTime(bob({ after: (f) => after.push(f) }, { ends: 'all' })); // what he tells of a job that ends is looked at here
   const values = { budget: 100, pace: { cheapest: 'saver', balanced: 'smart', best: 'best' }[level], ...more }, { settings } = b.ctx, { get } = settings;
   Object.assign(settings, { get: (k) => (k in values ? values[k] : get(k)), set: (p) => Object.assign(values, p) });
   const server = new Server(), made = [], state = { n: 0, looked: {}, plan }, asked = [], shots = { n: 0 };

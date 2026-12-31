@@ -28,6 +28,9 @@ test('what is worth a word, by the setting', () => {
     assert.equal(says({ card: { ready: true } }, how), true, 'the last step is theirs');
     assert.equal(says({ ...bad, problem: 'You have to sign in first.' }, how), true, 'only they can put that right');
   }
+  const commit = { data: { files: ['a.js'] }, text: 'commit this', answers: true };
+  assert.deepEqual([says(commit), says({ ...commit, ...bad }), says(commit, 'none')], [true, true, false], 'how a commit or a run of the tests went is the answer');
+  assert.equal(says({ kind: 'pc', data: null, ...bad, partial: true, retryBlocked: true }, 'none'), true, 'a step may be half done, and only they can look');
   assert.equal(worthAWord(job({}), { finished, waited: true }), true, 'they had asked how long it takes');
 });
 

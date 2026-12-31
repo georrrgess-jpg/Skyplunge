@@ -48,13 +48,14 @@ function maker({ title, options = '', source, slip, better, done = 'It is ready.
 }
 
 /**
+ * He tells of each job that ends here (`ends: 'all'`), as what he says of them is looked at; his own way is quieter, see test/endings.test.js.
  * @param o { settings, tools: Map to take the place of Bob's own, fake: { key: tool }, folders, ms: how long a reply takes, examiner: what the one who looks at the last version says }
  * `b.answers`: [{ re, make: maker(…) } or { re, reply: text or (body) => text, ms }], tried in turn on what was asked last
  */
 async function journey(t, { settings: set = {}, code = null, examiner = '', fake = {}, finder, ms = 30, ...options } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-journey-')), docs = path.join(dir, 'Documents'), pages = new Map(), log = [], asked = [], answers = [];
   fs.mkdirSync(docs);
-  const b = await everyone(t, { real: true, bare: true, pages, dir, folders: { documents: docs, temp: path.join(dir, 'temp') }, without: ['craft', 'critic', ...(code ? ['projects'] : [])], ...options }), { ctx, talk } = b, values = { approval: 'risky', budget: 100, pace: 'smart', crewDelay: 0, ...set }, { settings } = ctx, { get } = settings, server = new Server();
+  const b = await everyone(t, { real: true, bare: true, pages, dir, folders: { documents: docs, temp: path.join(dir, 'temp') }, without: ['craft', 'critic', ...(code ? ['projects'] : [])], ...options }), { ctx, talk } = b, values = { approval: 'risky', budget: 100, pace: 'smart', crewDelay: 0, ends: 'all', ...set }, { settings } = ctx, { get } = settings, server = new Server();
   const from = Date.now(), note = (who, text, more = {}) => log.push({ at: Date.now() - from, who, text, ...more });
   Object.assign(settings, { get: (k) => (k in values ? values[k] : get.call(settings, k)), set: (p) => (Object.assign(values, p), b.settled.forEach((fn) => fn(p))) });
   Object.assign(ctx.electron, { safeStorage: { isEncryptionAvailable: () => true, encryptString: (x) => Buffer.from(x), decryptString: (x) => x.toString() } });
