@@ -58,7 +58,8 @@ class Running {
     if (!found) throw new Error(`there is no ${cls}`);
   }
   /** Runs a function in the window that people see. */
-  page(fn, ...args) { return this.run((code) => { const w = process.getBuiltinModule('module')._load('electron').BrowserWindow.getAllWindows().find((x) => /home\.html/.test(x.webContents.getURL())); return w && w.webContents.executeJavaScript(code); }, `(${fn})(...${JSON.stringify(args)})`); }
+  page(fn, ...args) { return this.windowOf('home.html', fn, ...args); }
+  windowOf(name, fn, ...args) { return this.run((n, code) => { const w = process.getBuiltinModule('module')._load('electron').BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes(n)); return w && w.isVisible() ? w.webContents.executeJavaScript(code) : null; }, name, `(${fn})(...${JSON.stringify(args)})`); }
   async picture(name) {
     const png = await this.run(async () => { const w = process.getBuiltinModule('module')._load('electron').BrowserWindow.getAllWindows().find((x) => /home\.html/.test(x.webContents.getURL())), p = await w.webContents.capturePage(); return [p.toPNG().toString('base64'), p.resize({ width: 640 }).toJPEG(62).toString('base64')]; }).catch(() => null);
     if (png) fs.writeFileSync(path.join(OUT, `${name}.png`), Buffer.from(png[0], 'base64')), console.log(`look ${name}.png ${png[1]}`);
@@ -99,6 +100,8 @@ const logged = () => { try { return fs.readFileSync(path.join(DATA, 'bob.log'), 
 async function main() {
   fs.mkdirSync(OUT, { recursive: true });
   let before = null;
+  // The step before this one worked with the same folder. Here somebody begins anew.
+  if (!TRY) fs.rmSync(DATA, { recursive: true, force: true, maxRetries: 5 });
   if (!TRY) {
     fs.appendFileSync('C:\\Windows\\System32\\drivers\\etc\\hosts', '\r\n127.0.0.1 api.openai.com\r\n');
     before = await published();
@@ -140,7 +143,9 @@ async function main() {
   check('the window opens', await until(async () => (await text(b))?.length > 100, 20000));
   await until(() => press(b, 'Look around first'), 8000);
   await until(() => press(b, 'Tasks'), 8000);
-  check('the reminder is still there', await until(async () => /call the bank/i.test(await text(b)), 10000), (await text(b))?.replace(/\s+/g, ' ').slice(0, 200));
+  // The list itself, which stands beside the window: the history on the start page has these words as well.
+  const list = () => b.windowOf('tasks.html', () => document.body.innerText);
+  check('the reminder is still in the list of tasks', await until(async () => /call the bank/i.test(await list()), 10000), (await list())?.replace(/\s+/g, ' ').slice(0, 200));
   await b.picture('installed-tasks');
 
   // --- one song, by the installed one himself ---
@@ -162,6 +167,7 @@ async function main() {
   await press(b, 'Workshop');
   await until(() => press(b, 'Studio'), 8000);
   check('the page Studio opens', await until(async () => /Studio/.test(await text(b)) && (await b.page(() => !!document.querySelector('[aria-selected=true], [aria-current=page]'))), 8000));
+  check('and nothing is in it yet', !/Café at night/.test(await text(b)));
   const from = Date.now(), music = path.join(documents, 'Bob');
   await b.run((t) => { it.talk.submit(t); }, song.say);
   const wav = await until(() => under(music).find((f) => /Café at night\.wav$/.test(f.normalize()) && fs.statSync(f).size > 1e6), 150000, 500);
