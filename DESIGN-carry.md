@@ -581,9 +581,11 @@ Section 9 leaves open what some page actions take and give. The page is built ag
 | `restore` | nothing | `view()`: brings back the way that `forget` took away last |
 | `drop` | nothing | `view()`: what waits in the batch is let go of |
 | `lines` | nothing | `[{ text, from }]` (`engine.sent()`) |
+| `skip` | `{ id }` of one that waits | `view()`: it stays out (`engine.leave(id)`). **Not `leave`**, as section 9 has it: `daily/common.page` has a `leave(id)` of its own that ends the visit, and an action of that name would take its place, so that the window stayed hidden from recordings for good |
 
 - Every action answers as soon as it is known what happens next: `begin`, `write` and `goOn` do not wait for the yes or for the end of a batch. What comes later is told with `ctx.home.tell('carry-over', view())`.
 - `view()` may carry `said`, one short sentence without a value ("That is no date that I can read."). The page shows it once, below the head. A `change` or `take` that changed nothing should bring one.
+- `view()` carries `paused` (true while a batch is held) and `asking` (true while the bar has the same question open).
 - `view()` may carry `step`, such as "Reading page 3 of 8", while a source is read. Without it the page says "Reading" after 700 ms.
 - An action that fails throws an `Error` whose message may be shown.
 - `stage: 'done'` with `fresh: false` is shown as "taken back" (`engine.undone()` lets go of `done`).
