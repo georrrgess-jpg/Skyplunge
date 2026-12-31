@@ -11,6 +11,7 @@ const { activeLauncher, launcherInFront, editorField } = require('./active-field
 const { clicksOf } = require('./pace');
 const { menuRoute } = require('./menus/spoken');
 const { open: openOffer } = require('./packs/offer');
+const { answered: toOffer } = require('./crew/offers');
 const { Listener, LISTEN_PER_MINUTE, join, meant, GOES_ON } = require('./listen');
 const { aloud } = require('./spoken');
 const { judge, missing } = require('./over');
@@ -1693,9 +1694,11 @@ class Session extends EventEmitter {
     const offer = !guarded && !this.agent.running && openOffer(this.agent);
     if (!guarded) this.agent.offered = null;
     this.wasOffered = offer || null; // "how long would that take?" is about it, see parts/times.js
+    let agreed = null; // they have said yes to it: what is done now is their own wish, as if they had said it
     if (offer) {
-      const a = classifyAnswer(text);
+      const a = offer.next ? toOffer(text) : classifyAnswer(text);
       if (offer.next) this.agent.offers?.heard(offer, a);
+      if (a === 'later') return this.say(text, { answer: 'Okay, another time.' });
       if (a === 'no') {
         if (/^(?:I heard|Did you mean)/.test(offer.question)) return this.say(text, { answer: 'Okay. What was it, then?' });
         this.agent.declined = (this.agent.declined || 0) + 1;
@@ -1705,7 +1708,7 @@ class Session extends EventEmitter {
       }
       const one = offer.among?.map((x) => ({ x, s: alike(text.replace(/^(?:the |i (?:mean|meant|said) |no,? )+/i, ''), x.to) })).sort((p, q) => q.s - p.s)[0]; // "Word or WordPad?" "Word."
       if (one?.s > 0.75) text = one.x.text;
-      else if (a === 'yes') (text = offer.request), (this.agent.declined = 0);
+      else if (a === 'yes') (text = offer.request), (agreed = !by && offer), (this.agent.declined = 0);
     }
     text = rightAtTheStart(text);
     this.seen = null; // look again
@@ -1755,7 +1758,7 @@ class Session extends EventEmitter {
     if (due?.kind === 'later') text = due.text; // "after that, open Spotify": there is nothing left to wait for
     if (!early.length) {
       const { request } = this;
-      for (const skill of taught || deep ? [] : this.skillsFor(text, { wasAsked, spoken, heard: heard && !by && !submission && !reviewed, direct: text === original ? source : null, onDrawing })) {
+      for (const skill of taught || deep || agreed?.leans ? [] : this.skillsFor(text, { wasAsked, spoken, heard: heard && !by && !submission && !reviewed, direct: text === original || agreed ? source : null, agreed: !!agreed, onDrawing })) {
         const over = this.answers.looking(text), told = await (async () => skill.run())().finally(() => setImmediate(over)).catch((e) => {
           if (submission) throw e;
           console.error('That did not work:', e);
@@ -1807,7 +1810,7 @@ class Session extends EventEmitter {
     }
     const unanswered = this.answering && !this.answering.began ? this.answering.question : '';
     this.answering?.abort();
-    const handled = !early.length && !deep && this.quick(text, { spoken, wasAsked, wasChat, wait: guarded });
+    const handled = !early.length && !deep && !agreed?.leans && this.quick(text, { spoken, wasAsked, wasChat, wait: guarded });
     if (handled) {
       const result = await handled;
       if (result) return unsuccessful(result) ? result : undefined;
@@ -1817,14 +1820,14 @@ class Session extends EventEmitter {
     if (again && (await again)) return;
     if (lost() || !this.active) return interrupted();
 
-    return this.shortcuts(text, { early, spoken, wasAsked, unanswered, taught, guarded, submission, lost, menu: !taught && text === original && menu });
+    return this.shortcuts(text, { early, spoken, wasAsked, unanswered, taught, guarded, submission, lost, menu: !taught && text === original && menu, leans: agreed?.leans });
   }
 
-  async shortcuts(text, { early, spoken, wasAsked, unanswered, taught, guarded, submission, lost, localPlan, menu }) {
+  async shortcuts(text, { early, spoken, wasAsked, unanswered, taught, guarded, submission, lost, localPlan, menu, leans }) {
     if (unanswered) this.agent.note(`Just before this they asked “${unanswered}” and have not had an answer. Answer it as well, even if what follows was not meant for you, unless it replaces the question`);
     this.screen.followCursor();
     if (!early.length) this.emit('caption', { kind: 'clear' });
-    const { steps, complete, hint } = localPlan || (menu ? { steps: [] } : this.understand(text)), previous = localPlan ? null : this.last;
+    const { steps, complete, hint } = localPlan || (menu || leans ? { steps: [] } : this.understand(text)), previous = localPlan ? null : this.last;
     this.last = null;
     // Leave out what was already started mid-sentence.
     const begun = [...early];

@@ -8,7 +8,7 @@ const { forget } = require('../safe-file');
 const { dayKey, MINUTE } = require('../tasks/when');
 const { event, range, reminder, colors, at, modes, preferences, defaults } = require('../calendar/events');
 const { intervals, conflicts, openings } = require('../calendar/planner');
-const { command } = require('../calendar/voice');
+const { command, entry } = require('../calendar/voice');
 const { respond } = require('../calendar/requests');
 const { wish } = require('../sense/wish');
 
@@ -224,6 +224,7 @@ module.exports = (ctx) => {
     const context = recent && recent.expires > Date.now() && edge.active() && home.window()?.isFocused() ? recent : null;
     const request = command(text, { connected, recent: !!context }), seen = generation, before = revision;
     if (!request) return;
+    if (info.agreed && request.words && !entry(request.words, Date.now())) return; // a yes to "add the flight?": the day stands in the talk before it, which the model has
     // The reminder that ends the sentence is read as well, and is no second thing to do.
     const alone = text.replace(/,?(?: and)? remind me (?:an?|\w+|\d+) (?:minutes?|hours?|days?) (?:before|earlier|ahead)(?: it| that)?[.!\s]*$/i, '');
     return { care: 'soon', all: alone !== text && wish(alone).parts.length < 2, run() {
