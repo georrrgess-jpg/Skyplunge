@@ -687,6 +687,7 @@ module.exports = (ctx) => {
     const kin = [...gates.values()].filter((j) => !j.ended), group = kin.length ? kin.find((j) => j.group)?.group || of || ++groups : of;
     for (const j of kin) if (!j.group) (j.group = group), jobs.join(j);
     for (const s of news) jobs.steer(s.job.id, s.text);
+    const changes = [...new Set(news.map((s) => s.job))];
     // A local prerequisite holds only its followers. Its text and result need no saved job or model context.
     for (const p of local) if (parts.some((x) => x.after.includes(p.n))) {
       gates.set(p.n, { id: `local-${jobs.next++}`, title: 'An earlier shortcut', delegated: true });
@@ -704,7 +705,7 @@ module.exports = (ctx) => {
     // A local split must keep “while I work” even when a step falls back to the mouse.
     const list = dispatch(parts.filter((p) => p.kind !== 'now' && p !== without), text, !background, gates, group);
     list.of = list.of || new Map();
-    list.said = [];
+    list.said = changes.length ? [`Okay, I’ll work that into ${both(changes.map(quoted))}.`] : [];
     list.lack = lack;
     for (const p of local) {
       if (epoch !== talk.epoch || !talk.active) break;
@@ -751,7 +752,12 @@ module.exports = (ctx) => {
 
   /** What is in something said during a job, when it is plainly none of that job's business. */
   function besideIt(text, sure = false) {
-    if (!agent.running) return null;
+    if (!agent.running) {
+      // "And think of a good name for the track", while others are at work behind the windows: one more for them, and nothing for the screen.
+      const { how } = marked(text), on = jobs.room && (how || /^(?:and|also|oh and|plus)\b/i.test(text)) && jobs.asides.some((j) => !j.own && !j.ended);
+      const more = on && !atOnce(text) ? manyOf(text) : null, all = on && !more?.parts.length ? apartIn(text, { known: atOnce }) : more;
+      return all?.sure && all.parts.length === 1 && ['web', 'think'].includes(all.parts[0].kind) && !all.parts[0].after.length ? all : null;
+    }
     const job = [agent.wish, jobs.current?.text].filter(Boolean).join(' ');
     // Something that a tool makes needs nothing of what is in front, unless it is about the same thing.
     const made = ctx.parts.craft && jobs.room ? madeIn(marked(text).text, { known: atOnce, others: jobs.asides.filter((j) => !j.own) }) : null;
@@ -788,7 +794,7 @@ module.exports = (ctx) => {
     }
     const craft = list.filter((j) => j.kind === 'craft'), and = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a.at(-1)}` : a[0]), names = [...new Set(craft.map((j) => j.program))];
     if (list.length === 1) return `I’ll make it with ${names[0]}.`;
-    const now = list.filter((j) => j.kind !== 'hands' && !j.after?.some((x) => !x.ended)), rest = list.length - now.length;
+    const now = list.filter((j) => j.kind !== 'hands' && !j.after?.some((x) => !x.ended) && (j.state === 'background' || !list.some((x) => x.state === 'background'))), rest = list.length - now.length;
     const all = now.length === list.length, head = now.length < 2 ? 'One after the other' : all ? (list.length === 2 ? 'Both at once' : `All ${num(list.length)} at once`) : `${num(now.length).replace(/^./, (c) => c.toUpperCase())} at once`;
     const own = list.filter((j) => j.kind === 'hands'), mouse = own.length ? ` ${own.length === 1 ? `“${short(own[0].text, 50)}” needs` : 'Some of it needs'} the mouse, so I’ll do that ${own.some((j) => j.polite) ? 'when you take a break' : 'at the end'}.` : '';
     return `${head}, with ${and(names)}${rest && now.length > 1 ? `, and then the ${rest === 1 ? 'last one' : `other ${num(rest)}`}` : ''}.${mouse || ' I’ll tell you when everything’s there.'}`;
@@ -805,7 +811,7 @@ module.exports = (ctx) => {
     const waiting = hands.filter((j) => j.polite).length;
     const mouse = waiting ? ` ${waiting === 1 ? 'One needs' : `${waiting} need`} the mouse. I’ll wait for a break before using it.`
       : hands.length ? ' I’ll use the mouse for the steps that need it.' : ' Carry on, the mouse is yours.';
-    return `I’ve split that into ${list.length} jobs${now.length > 1 ? `, ${now.length} of them at once` : ''}.${later}${mouse}`;
+    return `I’ve split that into ${list.length} jobs${now.length - queued > 1 ? `, ${now.length - queued} of them at once` : ''}.${later}${mouse}`;
   }
 
   // --- making room for the user -------------------------------------------------------------------

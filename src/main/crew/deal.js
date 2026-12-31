@@ -46,7 +46,7 @@ function deal({ parts: list, doubts = [], jobs = new Map() }, { front = false, a
     if (q.theirs) { delete q.theirs; q.kind = front || !able ? 'front' : 'pc'; dim.delete(q.n); }
     if (q.kind === 'pc' && !able) q.kind = 'hands';
     if (q.kind === 'now' && !spot(q.text)) q.kind = 'hands';
-    if (!q.kind && STEP.test(q.text)) (q.kind = 'hands'), dim.delete(q.n);
+    if ((!q.kind && STEP.test(q.text)) || (q.kind === 'pc' && !q.after.length && OPENS.test(q.text))) (q.kind = 'hands'), dim.delete(q.n);
     if (q.kind === 'front' || (BEHIND.test(q.kind) && !q.after.length && here(q.text))) (q.kind = 'hands'), dim.delete(q.n);
     if (!q.kind) dim.add(q.n);
     return q;

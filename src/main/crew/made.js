@@ -225,7 +225,7 @@ function pieces(text) {
 }
 
 /** What is written about a thing from the wish needs to know what it is, and not that it is there: a story about the fox is begun beside the model of it. */
-const ONLY_NAMED = /\b(?:story|stories|poems?|slogans?|taglines?|rhymes?|announcements?|titles?|names?|headlines?|lyrics|posts?|toasts?|messages?|letters?|invitation texts?|press texts?|hashtags?)\b/i, NEEDS_IT = /\b(?:descriptions?|notes|summar(?:y|ies)|reviews?|manuals?|instructions|documentation|reports?|captions?|subtitles|transcripts?)\b/i;
+const ONLY_NAMED = /\b(?:story|stories|poems?|slogans?|taglines?|rhymes?|announcements?|titles?|names?|headlines?|lyrics|posts?|toasts?|messages?|letters?|invitation texts?|press texts?|hashtags?|(?:menu|flyer|website|ad|promo|press|welcome|marketing) (?:text|copy)|bio)\b/i, NEEDS_IT = /\b(?:descriptions?|notes|summar(?:y|ies)|reviews?|manuals?|instructions|documentation|reports?|captions?|subtitles|transcripts?)\b/i;
 const DOUBT = Symbol('doubt');
 /** Every part after those that it waits for, numbered anew. null when they wait for each other. */
 function sorted(parts) {
