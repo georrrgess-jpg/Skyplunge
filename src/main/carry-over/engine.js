@@ -71,11 +71,15 @@ class Engine extends EventEmitter {
   /** Every way in: one at a time, and what goes wrong becomes an outcome that can be said. */
   async only(work, signal) {
     if (this.closed) return outcome('stopped');
+    // Saying something else closes the card, and the next wish may be here before that has got round.
+    if (this.going) await Promise.race([this.idle, new Promise((r) => setTimeout(r, 50))]);
     if (this.going) return outcome('busy', { name: this.names?.from || '', single: true });
     const own = this.ctl = new AbortController(), stop = () => own.abort();
     signal?.addEventListener('abort', stop, { once: true });
     if (signal?.aborted) own.abort();
     this.going = true;
+    let rest;
+    this.idle = new Promise((r) => (rest = r));
     this.trouble = '';
     try {
       const out = await work(own.signal);
@@ -86,6 +90,7 @@ class Engine extends EventEmitter {
     } finally {
       signal?.removeEventListener('abort', stop);
       this.going = false;
+      rest();
       this.tell();
     }
   }
@@ -218,7 +223,7 @@ class Engine extends EventEmitter {
       signal.addEventListener('abort', over, { once: true });
     }).then(() => new Promise(setImmediate));
     signal.throwIfAborted();
-    agent.halted = false; // an earlier stop is over
+    if (!agent.running) agent.halted = false; // an earlier stop is over
     const card = this.card(), ask = this.question || lazy('./said', 'question') || ((c) => `Shall I put this into ${c.to}?`), each = (text) => this.heard(text);
     const answer = agent.askApproval(ask(card), { items: [{ id: card.id, title: card.title, carry: card }], each }), id = agent.approval?.id;
     this.asking = { id };
@@ -242,7 +247,9 @@ class Engine extends EventEmitter {
   heard(text) {
     const read = this.follow || (this.follow = lazy('./follow', 'read')), change = read?.(text, this.card());
     if (!change) return false;
-    this.change(change);
+    const { data } = this.change(change);
+    // It was meant as a correction, so it is no yes, even where nothing can be done about it.
+    if (!data.changed && !data.said && change.act !== 'show') this.emit('said', outcome('asked', { changed: false, said: 'I can’t change that one.' }));
     return true;
   }
 
@@ -356,8 +363,14 @@ class Engine extends EventEmitter {
       const mode = this.ctx.settings?.get?.('approval');
       let refs = all.slice(0, LIMITS.files);
       if (!like) {
-        const [first, ...rest] = refs, one = await this.first({ ...wish, from: { ...wish.from, ref: first } }, s);
+        let one = null, n = 0;
+        // The first that has something in it becomes the card; what has nothing waits for a look with the others.
+        for (; n < Math.min(refs.length, 5) && (!one || one.out); n++) {
+          try { one = await this.first({ ...wish, from: { ...wish.from, ref: refs[n] } }, s); } catch (e) { if (s.aborted || !['scan-bad', 'no'].includes(e.code) || n + 1 >= refs.length) throw e; one = { out: this.failed(e) }; }
+          if (one.out && !['nothing', 'scan-bad', 'trouble'].includes(one.out.code)) return one.out;
+        }
         if (one.out) return one.out;
+        const rest = refs.filter((r, i) => i !== n - 1);
         const out = await this.agree(s);
         if (!['written', 'partly', 'twin'].includes(out.code)) return out;
         like = this.done || { plan: this.plan, refs: this.refs, want: this.want, only: this.wish.only || [] };
@@ -404,7 +417,7 @@ class Engine extends EventEmitter {
     const batch = this.batch;
     if (!batch || (id && batch.id !== id)) return outcome('nothing', { from: '', to: '' }, true);
     if (batch.running) return outcome('busy', { name: batch.name });
-    const ctl = this.many1 = new AbortController(), stop = () => ctl.abort();
+    const ctl = this.work = new AbortController(), stop = () => ctl.abort();
     signal?.addEventListener('abort', stop, { once: true });
     if (signal?.aborted) ctl.abort();
     this.paused = null;
@@ -436,13 +449,13 @@ class Engine extends EventEmitter {
   /** Stops what is under way. What has been written stays, and one undo takes it out. */
   stop() {
     this.ctl?.abort();
-    this.many1?.abort();
+    this.work?.abort();
     this.pause(false);
     this.later = [];
   }
   drop(id = '') {
     if (!this.batch || (id && this.batch.id !== id)) return false;
-    this.many1?.abort();
+    this.work?.abort();
     this.pause(false);
     const { batch } = this;
     this.batch = null;

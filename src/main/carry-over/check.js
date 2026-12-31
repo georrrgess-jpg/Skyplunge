@@ -8,6 +8,7 @@ const { weekdayBeside, weekdayOf } = require('./dates');
 const { same, plain } = require('./shape');
 const { infoOf } = require('./match');
 const { vendorKey } = require('./labels');
+const { extras } = require('./values');
 
 const OFF = 2, FAR = 13 * 30.5 * 864e5; // hundredths; about 13 months
 const show = (n) => (n / 100).toFixed(2);
@@ -19,7 +20,7 @@ function sums(cells, values, against, notes) {
   const total = read('total'), net = read('net'), tax = values.filter((v) => v.role === 'tax' && v.value).length > 1 && cell('tax')?.by !== 'you' ? values.filter((v) => v.role === 'tax' && v.value).map((v) => cents(v.value)) : read('tax'), rates = values.filter((v) => v.role === 'rate' && v.value).map((v) => Number(v.value));
   const blame = (why, ...roles) => roles.forEach((r) => { const c = cell(r); if (c && c.by !== 'you') against[c.key] = why; });
   if (total.length === 1 && net.length === 1 && tax.length) {
-    const all = tax.reduce((a, b) => a + b, 0), extra = ['shipping', 'tip'].flatMap(read).reduce((a, b) => a + b, 0) - read('discount').reduce((a, b) => a + Math.abs(b), 0), good = [all, ...tax].some((t) => [0, extra].some((e) => Math.abs(net[0] + t + e - total[0]) <= OFF));
+    const all = tax.reduce((a, b) => a + b, 0), sumOf = (r) => read(r).reduce((a, b) => a + b, 0), more = [0, ...extras(sumOf('shipping'), sumOf('tip'), -read('discount').reduce((a, b) => a + Math.abs(b), 0))], good = [all, ...tax].some((t) => more.some((e) => Math.abs(net[0] + t + e - total[0]) <= OFF));
     if (!good) {
       notes.push({ kind: 'sum', text: `Net and tax make ${show(net[0] + all)}, and the total says ${show(total[0])}.` });
       blame('The sums don’t add up.', 'total', 'net', 'tax');

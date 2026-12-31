@@ -18,6 +18,7 @@ const { readAmount } = require('./numbers');
 const { isPrivate } = require('./values');
 const dates = require('./dates');
 const { LIMITS } = require('./types');
+const { shortName } = require('../rules/papers');
 
 const hidden = new WeakMap(); // plan -> { source, found, target, way, now, only, rows: Map(id -> { base, values, how }), changes }
 const inner = (plan) => hidden.get(plan) || null;
@@ -29,8 +30,8 @@ const fieldOf = (p, key) => p.target.fields.find((f) => f.key === key) || NOTHIN
 const judged = (base, against) => base.map((c) => (against[c.key] && c.state === 'sure' && c.by !== 'you' ? { ...c, state: 'doubt', why: against[c.key].slice(0, 90) } : c));
 
 function nameOfRow(cells, values, source) {
-  const pick = (...roles) => { for (const r of roles) { const c = cells.find((x) => x.value && infoOf(x.label).role === r); if (c) return c.show; const v = values.find((x) => x.role === r && x.value); if (v) return v.type === 'amount' ? v.value : v.value; } return ''; };
-  const who = pick('vendor', 'title', 'person', 'customer') || [pick('first'), pick('last')].filter(Boolean).join(' ') || pick('mail', 'item'), what = pick('vendor') ? pick('total') : pick('title') ? cells.find((c) => c.type === 'date' && c.value)?.show || '' : '';
+  const pick = (...roles) => { for (const r of roles) { const c = cells.find((x) => x.value && infoOf(x.label).role === r); if (c) return c.show; const v = values.find((x) => x.role === r && x.value); if (v) return v.value; } return ''; };
+  const who = shortName(pick('vendor')) || pick('title', 'person', 'customer') || [pick('first'), pick('last')].filter(Boolean).join(' ') || pick('mail', 'item'), what = pick('vendor') ? pick('total') : pick('title') ? cells.find((c) => c.type === 'date' && c.value)?.show || '' : '';
   return ([who, what].filter(Boolean).join(', ') || cells.find((c) => c.value)?.show || source.name || '').slice(0, 80);
 }
 

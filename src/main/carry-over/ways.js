@@ -9,6 +9,7 @@ const { labelsOf, isPrivate } = require('./values');
 const { fold, core, vendorKey } = require('./labels');
 const { infoOf } = require('./match');
 const Plan = require('./plan');
+const { shortName } = require('../rules/papers');
 
 const MOST = 100, SHARE = 2 / 3;
 // Kinds that may become a fixed word. A name, a number or a date belongs to one paper.
@@ -43,7 +44,7 @@ class Ways {
   /** Who made the paper out, or which site it is. */
   whoOf(plan) {
     const p = Plan.inner(plan), v = p?.rows.values().next().value?.values.find((x) => x.role === 'vendor' && x.value);
-    return v && !isPrivate(v.value) ? plainly(v.value).slice(0, 60) : '';
+    return v && !isPrivate(v.value) ? shortName(v.value).slice(0, 60) : '';
   }
 
   /** @param who the sender, where it is known; a way of another sender is no way for this one unless the labels are the same */

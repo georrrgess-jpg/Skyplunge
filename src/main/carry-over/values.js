@@ -180,14 +180,21 @@ function behind(line, label, info, rest, { how, near, strict }) {
     else if (/^\d{1,6}(?:[.,]\d{1,3})?$/.test(text)) add('number', '', text, text.replace(',', '.').replace(/^0+(?=\d)/, ''));
     else add(code ? 'code' : 'text', '', text, text);
   } else if (role === 'vendor' || role === 'customer') {
-    const name = papers.shortName(text.split(/,\s|;/)[0]);
-    if (name && /\p{L}/u.test(name)) add('name', role, text.includes(name) ? name : text, name);
+    const name = firmIn(text);
+    if (/\p{L}/u.test(name)) add('name', role, name, name);
   } else if (role === 'address') out.push(...addressIn(line, text, label));
   else add(type, role, text, text);
   for (const v of out) if (!v.proof.length) v.proof.push('one-reading');
   return out;
 }
 
+/** The name of a firm with its legal form, in the letters of the paper, without the address or slogan behind it. */
+function firmIn(text) {
+  const bits = text.split(/(\s*[;\t|·]\s*|\s{2,}|,\s+)/), [first] = bits, short = papers.shortName(first);
+  // "Harbour Print, Ltd": what stands behind the comma still belongs to it when it is a legal form.
+  const whole = /^,/.test(bits[1] || '') && bits[2] && papers.shortName(`${first}, ${bits[2]}`) === short ? `${first}, ${bits[2]}` : first;
+  return flat(whole).replace(/[,;:!-]+$/, '').trim();
+}
 // --- addresses -----------------------------------------------------------------------------------
 const TOWN = "\\p{Lu}[\\p{L}.'’/ -]{1,40}?";
 const PLACES = [
@@ -217,10 +224,13 @@ function addressIn(line, text, label = '', of = '') {
 const COLON = /^([\p{L}(#][^:：]{0,48}?)\s*[:：](?!\/\/)\s*(.*)$/u;
 const ITEMS = new Set(['item', 'quantity', 'unit', 'sum']);
 /** The known words at the end of a longer label: "Harbour Print Invoice no" */
+const OWN_TAX = /^(?:city|tourist|tourism|occupancy|local|road|eco|environmental|property|income|import|excise|fuel|airport|departure|luxury|stay|visitor|hotel|energy|carbon)$/i;
 function lastLabel(label) {
   const all = label.split(/\s+/);
   for (let i = 0; i < all.length && i < 5; i++) {
     const text = all.slice(i).join(' '), info = roleOf(text);
+    // "City tax" and "import tax" are charges of their own and not the tax on the sum.
+    if (i && info.role === 'tax' && OWN_TAX.test(all[i - 1])) return { text: label, info: { role: '', type: 'amount', weak: false } };
     if (info.role && (!i || !info.weak)) return { text, info };
   }
   return { text: label, info: roleOf(label) };
@@ -284,7 +294,7 @@ function pairsIn(lines, how, near) {
           while (info.type === 'amount' && queue.length && /^[^\p{L}]*(?:EUR|USD|GBP|CHF)?[^\p{L}]*$/u.test(queue[0])) rest += `  ${queue.shift()}`;
         }
       } else {
-        const lead = leading(seg);
+        const own = OWN_TAX.test(seg.split(/\s/)[0]) && /^\S+\s+tax(?:es)?(?!\p{L})/iu.exec(seg), lead = own ? { label: own[0], end: own[0].length, role: '', type: 'amount', weak: false } : leading(seg);
         if (!lead) {
           // A label that he does not know, and its value in the next cell: two cells in all, or a table of pairs.
           if (queue.length === 1 && segs.length === 2 && /\p{L}{2}/u.test(seg) && !/\d{3}/.test(seg) && seg.length < 48 && (line.table !== undefined || amountsIn(queue[0], how).length)) out.push(...behind(line, seg, roleOf(seg), queue.shift(), { how, near }));
@@ -327,7 +337,7 @@ function pairsIn(lines, how, near) {
 // --- names ---------------------------------------------------------------------------------------
 const LINKED = "(?:van|von|der|den|de|del|della|di|da|la|le|du|dos|ter|ten|bin|al|zu|y)";
 const NAME = `\\p{Lu}[\\p{L}'’-]+(?: (?:${LINKED}|\\p{Lu}\\.|\\p{Lu}[\\p{L}'’-]+)){1,4}(?![\\p{L}])`;
-const WHOLE = new RegExp(`^(?:(?:mrs?|ms|miss|dr|prof|herrn?|frau|mme|m|sr|sra|sig|dott)\\.? )*${NAME}$`, 'u');
+const WHOLE = new RegExp(`^(?:(?:[Mm]rs?|[Mm]s|[Mm]iss|[Dd]r|[Pp]rof|[Hh]errn?|[Ff]rau|[Mm]me|M|[Ss]r|[Ss]ra|[Ss]ig|[Dd]ott)\\.? )*${NAME}$`, 'u');
 function splitName(name) {
   const s = flat(name).replace(/\s*\(.*\)$/, ''), whole = (why) => ({ first: '', last: '', why });
   if (!s) return whole('');
@@ -353,6 +363,8 @@ const near2 = (a, b) => Math.abs(a - b) <= 2;
 const TWO_TOTALS = 'More than one line could be the total.';
 
 /** Which amount is the total, and what adds up with what. */
+/** What may come on top of net and tax: the discount is often in the net amount already. */
+const extras = (shipping, tip, discount) => new Set([shipping, tip, discount, shipping + tip, shipping + discount, shipping + tip + discount]);
 function settleSums(pairs, items, how) {
   const of = (role) => pairs.filter((v) => v.role === role && v.type === 'amount'), out = pairs.filter((v) => !['total', 'net', 'tax', 'sub'].includes(v.role) || v.type !== 'amount');
   let totals = of('total');
@@ -361,13 +373,13 @@ function settleSums(pairs, items, how) {
   const list = (vs) => [...new Set(vs.flatMap((v) => (v.value ? [v.value] : v.options)))];
   const net = list([...nets, ...subs]), tax = list(taxes.filter((v) => v.value)), single = tax.map(cents), all = single.reduce((a, b) => a + b, 0);
   const taxSums = [...new Set([...single, all])].filter(() => single.length);
-  const adds = extra.reduce((a, v) => a + (v.role === 'discount' ? -abs(v.value) : cents(v.value)), 0), lines = items.reduce((a, x) => a + cents(x.amount.value), 0);
+  const part = (r) => extra.reduce((a, v) => a + (v.role !== r ? 0 : r === 'discount' ? -abs(v.value) : cents(v.value)), 0), adds = [...extras(part('shipping'), part('tip'), part('discount'))], lines = items.reduce((a, x) => a + cents(x.amount.value), 0);
   /** Which net and tax make this total, or null */
   const made = (total) => {
     const t = cents(total), bases = [...net, ...list(totals).filter((v) => v !== total)];
-    for (const n of bases) for (const x of taxSums) for (const e of new Set([0, adds])) if (x && near2(cents(n) + x + e, t)) return { net: n, tax: x };
+    for (const n of bases) for (const x of taxSums) for (const e of [0, ...adds]) if (x && near2(cents(n) + x + e, t)) return { net: n, tax: x };
     // A paper without tax: its articles, or its subtotal and the postage.
-    if (!single.length && extra.length) for (const n of net) if (near2(cents(n) + adds, t)) return { net: n, tax: 0 };
+    if (!single.length && extra.length) for (const n of net) if (adds.some((e) => near2(cents(n) + e, t))) return { net: n, tax: 0 };
     return null;
   };
   let some = list(totals);
@@ -379,7 +391,7 @@ function settleSums(pairs, items, how) {
     const fits = some.filter((v) => made(v));
     if (fits.length === 1) [mine] = fits;
   }
-  if (mine) proof = made(mine) || (items.length && [0, adds].some((e) => near2(lines + e, cents(mine))) ? { net: '', tax: 0 } : null);
+  if (mine) proof = made(mine) || (items.length && [0, ...adds].some((e) => near2(lines + e, cents(mine))) ? { net: '', tax: 0 } : null);
   if (totals.length) {
     const own = mine ? totals.filter((v) => v.value === mine || v.options.includes(mine)) : totals, [best] = [...own].sort((a, b) => (b.value ? 1 : 0) - (a.value ? 1 : 0));
     if (mine) {
@@ -448,11 +460,14 @@ function whatIs(source, text) {
   return source.tables?.length ? 'table' : '';
 }
 
+const PAY_BY = /(?:(?:pay|transfer|payable|payment|settle)\b.{0,40}\b(?:by|before|until)|(?:zahl|[üu]berweis|begleich|betrag)\p{L}*\b.{0,40}\bbis(?: zum| sp[äa]testens(?: zum)?)?|(?:pay|r[ée]gl)\p{L}*\b.{0,40}\bavant le|(?:pag|abon)\p{L}*\b.{0,40}\bantes del?|(?:pag|vers)\p{L}*\b.{0,40}\bentro il|beta\p{L}*\b.{0,40}\bv[óo]{1,2}r)\s*$/iu;
 function one(source, near) {
   const { lines, text } = linesIn(source), how = { dec: decOf(text) }, { pairs, items } = pairsIn(lines, how, near), what = whatIs(source, text);
   // "To: Dana Fox" is the end of something in a calendar, and the customer on an invoice.
   if (what === 'invoice' || what === 'receipt') for (const l of lines) {
     const name = /^\s*to\s*:\s*(\p{Lu}[^\d:]{2,50})$/iu.exec(l.text)?.[1];
+    const under = /^\s*to\s*:?\s*$/i.test(l.text) && lines[lines.indexOf(l) + 1]?.text.trim();
+    if (under && /^\p{Lu}[^\d:]{2,50}$/u.test(under) && !pairs.some((v) => v.role === 'customer')) pairs.push(...behind(lines[lines.indexOf(l) + 1], 'To', { role: 'customer', type: 'name', weak: false }, under, { how, near }));
     if (name && !pairs.some((v) => v.role === 'customer')) pairs.push(...behind(l, 'To', { role: 'customer', type: 'name', weak: false }, name, { how, near }));
   }
   // What the source states itself, such as the boxes of a form. Their names are labels like any other.
@@ -475,9 +490,11 @@ function one(source, near) {
   const read = papers.read(text), free = [];
   const taken = new Set(values.filter((v) => v.type === 'date').map((v) => `${v.n}|${v.raw}`));
   for (const l of lines) for (const d of dates.all(l.text)) if (!taken.has(`${l.n}|${flat(d.raw)}`)) free.push(make(l, 'date', '', '', d.raw, d.value, { options: d.options, proof: d.proof, doubt: d.why }));
+  // "Please transfer it by 5 May": the day to pay by, in a sentence.
+  if (what === 'invoice' && !values.some((v) => v.role === 'due')) for (const v of free) { const l = lines.find((x) => x.n === v.n); if (l && PAY_BY.test(l.text.slice(0, l.text.indexOf(v.raw)))) { v.role = 'due'; values.push(v); break; } }
   const seen = new Set(values.filter((v) => v.type === 'date').map(keyOf)), loose = merged(free).filter((v) => !seen.has(keyOf(v)));
   if (!values.some((v) => v.role === 'date') && loose.length) {
-    const mine = read.date ? loose.find((v) => v.value === read.date) : loose.length === 1 && !values.some((v) => v.type === 'date') ? loose[0] : null;
+    const mine = (read.date && loose.find((v) => v.value === read.date)) || (loose.length === 1 && !values.some((v) => v.type === 'date') ? loose[0] : null);
     if (mine) {
       mine.role = 'date';
       if (loose.length > 1 || values.some((v) => v.type === 'date')) mine.doubt ||= 'The paper has more than one date, and none is marked as its own.';
@@ -490,10 +507,13 @@ function one(source, near) {
   // Who made it out.
   if (!values.some((v) => v.role === 'vendor' && !v.weak) && ['invoice', 'receipt', ''].includes(what)) {
     const paper = what === 'invoice' || what === 'receipt' || values.some((v) => v.role === 'total' && !v.weak), name = paper && (read.vendor || papers.vendorOf(text)), at = name && lines.find((l) => l.text.toLowerCase().includes(name.toLowerCase()));
-    if (name) values.push(make(at || lines[0], 'name', 'vendor', '', at ? at.text.substr(at.text.toLowerCase().indexOf(name.toLowerCase()), name.length) : name, name, { proof: ['paper'] }));
+    if (name) {
+      const full = at ? firmIn(at.text.slice(at.text.toLowerCase().indexOf(name.toLowerCase()))) : name, own = papers.shortName(full).toLowerCase() === name.toLowerCase() ? full : at.text.substr(at.text.toLowerCase().indexOf(name.toLowerCase()), name.length);
+      values.push(make(at || lines[0], 'name', 'vendor', '', own, own, { proof: ['paper'] }));
+    }
     else if (paper) {
       const head = lines.slice(0, 4).find((l) => /^\p{Lu}/u.test(l.text.trim()) && !/\d|[:@]/.test(l.text) && l.text.trim().length < 45 && !leading(l.text) && !/\b(?:invoice|receipt|rechnung|quittung|facture|factura|fattura|factuur|bon|ticket|copy|page|note|gutschrift|avoir|nota|scontrino|ricevuta|re[çc]u|recibo|beleg|thank you|danke|merci)\b/i.test(l.text));
-      if (head) { const n = papers.shortName(head.text); values.push(make(head, 'name', 'vendor', '', head.text.includes(n) ? n : head.text, n, { doubt: 'It stands at the top, but nothing says that it is the sender.' })); }
+      if (head) { const n = firmIn(head.text.trim()); values.push(make(head, 'name', 'vendor', '', n, n, { doubt: 'It stands at the top, but nothing says that it is the sender.' })); }
     }
   }
   values.push(...blocks(lines, values));
@@ -550,8 +570,8 @@ function blocks(lines, values) {
       // The name stands below its label.
       if (role === 'customer' && !named && !(m && m[2]) && /^\p{Lu}/u.test(next) && !/\d|:/.test(next) && next.length < 60) {
         named = true;
-        const name = papers.shortName(next);
-        out.push(make(lines[i + 1], 'name', 'customer', m ? m[1] : t, next.includes(name) ? name : next, name, { proof: ['one-reading'] }));
+        const name = firmIn(next);
+        out.push(make(lines[i + 1], 'name', 'customer', m ? m[1] : t, name, name, { proof: ['one-reading'] }));
       }
       return;
     }
@@ -600,7 +620,16 @@ function people(source) {
   body.forEach((l, i) => {
     if (CLOSING.test(l.text.trim())) closed = true;
     const withMail = peopleIn(l, l.text);
-    if (withMail.length) return closed && rows.length ? null : void rows.push(...withMail);
+    if (withMail.length) {
+      if (closed && rows.length) return;
+      const [first] = withMail, before = rows.at(-1);
+      // The name stands in the line above its address.
+      if (withMail.length === 1 && first[0].role !== 'person' && isName(names[i - 1] || '')) {
+        if (before?.length === 1 && before[0].value === names[i - 1]) rows.pop();
+        first.unshift(make(body[i - 1], 'name', 'person', '', names[i - 1], names[i - 1], { proof: ['one-reading', 'mail'] }));
+      }
+      return void rows.push(...withMail);
+    }
     if (closed || GREETING.test(l.text.trim())) return;
     const bullet = /^\s*(?:[-*•·–]|\d{1,3}[.)])\s/.test(l.text), [head, ...rest] = names[i].split(/\s*(?:\t| {2,}|\s[–-]\s|[,;(])\s*/), alone = isName(names[i]) ? names[i] : bullet && isName(head) ? head : '';
     if (alone && (bullet || isName(names[i - 1] || '') || isName(names[i + 1] || ''))) {
@@ -619,6 +648,8 @@ function people(source) {
   return rows.filter((r) => { const k = (r.find((v) => v.type === 'mail') || r[0]).value.toLowerCase(); return !seen.has(k) && seen.add(k); }).slice(0, LIMITS.rows);
 }
 
+/** The end of a line that goes on with a date in the next one. A line of a list begins with its date. */
+const AWAITS = /(?<!\p{L})(?:on|the|by|until|till|from|and|to|am|den|der|dem|bis|ab|vom|und|le|du|au|et|jusqu['’]au|el|del|al|hasta|y|il|dal|entro|e|op|tot|van|en)$/iu;
 // --- dates with what happens on them ---------------------------------------------------------------
 /** Sentences, also where the lines of a letter break in the middle of them. */
 function sentences(lines) {
@@ -626,7 +657,7 @@ function sentences(lines) {
   let open = null;
   for (const l of lines) {
     if (l.table !== undefined) { out.push(l); continue; }
-    const t = l.text.trim(), goesOn = open && !GREETING.test(open.text) && !/[.!?:;]$/.test(open.text) && (/^[\p{Ll}\d(]/u.test(t) || open.text.length > 55) && !/^(?:[-*•·–]|\d{1,2}[.)])\s/.test(t) && pieces(l.text).length === 1 && open.where === l.where && open.plain;
+    const t = l.text.trim(), goesOn = open && !GREETING.test(open.text) && !/[.!?:;]$/.test(open.text) && (/^[\p{Ll}\d(]/u.test(t) || open.text.length > 55) && (dates.all(t)[0]?.at !== 0 || AWAITS.test(open.text)) && !/^(?:[-*•·–]|\d{1,2}[.)])\s/.test(t) && pieces(l.text).length === 1 && open.where === l.where && open.plain;
     if (goesOn) open.text += ` ${t}`;
     else out.push((open = { text: t, where: l.where, n: l.n, plain: pieces(l.text).length === 1 }));
   }
@@ -677,9 +708,11 @@ function titleOf(line, before, after) {
   let sure = !!title && title.split(' ').length <= 8 && !/[.!?,;]/.test(title);
   if (!title) {
     // "24 June: Summer concert, 18:00" and "24 June, 18:00 – Summer concert"
-    const parts = after.split(/[.;,|]|\s[–-]\s|:\s/).map((x) => flat(x).replace(/^[-–:]\s*/, '')).filter((x) => /\p{L}{3}/u.test(x) && !dates.times(x).length && !(HALL.test(x) && x.split(' ').length < 4));
+    // "14.05.2026 19:30 Uhr Rehearsal": a time in between is none of it.
+    const rest = dates.times(after).reverse().reduce((t, c) => `${t.slice(0, c.at)} | ${t.slice(c.end).replace(/^\s*(?:uhr|h|hrs|o['’]clock|heures?|horas?|ore|uur)(?!\p{L})/iu, '')}`, after);
+    const parts = rest.split(/[.;,|]|\s[–-]\s|:\s/).map((x) => flat(x).replace(/^[-–:]\s*/, '')).filter((x) => /\p{L}{3}/u.test(x) && !(HALL.test(x) && x.split(' ').length < 4));
     title = (parts[0] || '').replace(IN, '').trim().replace(LEAD, '');
-    sure = !!title && title.split(' ').length <= 8 && /^\s*[-–:,|]/.test(after);
+    sure = !!title && title.split(' ').length <= 8 && /^\s*[-–:,|]/.test(rest);
   }
   const text = (title || flat(line.text)).slice(0, 90).trim(), raw = flat(line.text).includes(text) ? text : flat(line.text).slice(0, 90);
   return make(line, 'text', 'title', '', raw, /^\p{Ll}/u.test(text) ? text.charAt(0).toUpperCase() + text.slice(1) : text, { proof: sure ? ['one-reading'] : [], doubt: sure ? '' : 'I made this title out of the sentence.' });
@@ -744,4 +777,4 @@ function labelsOf(source) {
   return labelled.get(source);
 }
 
-module.exports = { find, labelsOf, linesOf, splitName, isPrivate, quoteOf };
+module.exports = { find, extras, labelsOf, linesOf, splitName, isPrivate, quoteOf };
