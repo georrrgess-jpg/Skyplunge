@@ -592,3 +592,28 @@ Section 9 leaves open what some page actions take and give. The page is built ag
 - **Undo of a folder.** `engine.entry` is the entry of the one card only. A folder has one entry in the history for each time it goes on (at first, and after each answer), in `batch.entries`; the action `undo` takes back all of them while the folder is what stands on the page. `batch.lapse()` turns what was taken back, there or by "undo that", into the state `out`; `view().batch` has `out` (how many) and `undo` (whether there is anything to take back; after a restart only the history can).
 - `stage: 'done'` with `fresh: false` is shown as "taken back" (`engine.undone()` lets go of `done`).
 - **On the bar**: `ctx.send(island, 'carry', card)` after the question has been put, whenever the card changes, and `null` when it is over. Back come `island:carry` with a `Change` or one of `card.others` as it is (`{ act: 'twin:add', id }`, `{ act: 'show', at }`), so that `engine.change` can take it. What cannot be read is told by sending the same card again with `said`; the box then opens again with that sentence below it. Without an answer the box opens again after a second and a half.
+
+## 17. Notes of REACH: where the code differs from section 6
+
+**Files beside those of section 3.** `office/lines.js` (the jobs `lines`, `append` and `goto` of an open workbook), `to/common.js`, `to/added.js`, `from/tables.js`, `library/lines.js`; `test/carry-to`, `carry-form`, `carry-places`, `carry-from`, `carry-whole`, `carry-undo` (`.test.js`), `test/carry-over/desk.js`, `page.js`, `reach.js`, `test/windows-carry.js` and its name in `.github/workflows/windows.yml`. A few lines in files of others: `library/{pdf,extract,worker,library}.js`, `undo/back.js`, `office/index.js`.
+
+**Sources**
+- **Lines stay lines.** `library.words(file)` joins lines into paragraphs, so label and amount of a PDF lost each other. `library.words(file, { lines: true })` keeps them, puts the words of a PDF by their place on the page and also returns `tables`. Without `lines` everything is as before.
+- **Tables** come from `rules/sheet.sheetsOf(file)`, not from `daily/list-file.read`: up to five sheets, with where each stands.
+- **Scans.** `ocr/layout` puts the column of labels and that of amounts into separate blocks. `from/scan.printedLines` joins what stands at one height. At most twelve pages. Under twenty words is allowed when they were read clearly: till slips are that short. Otherwise `scan-bad`.
+- **"This".** Nobody knows since when a window is in front. So what is on hand (`parts.hand`) counts only when no window that can be read is in front, and only with a whole path.
+- The target is never its own source, by path when the page handed one over. A form that is to be filled is skipped as well.
+- **Mails.** Several, or none open: a question of up to three. Attachments are not opened; `cut` says so. A mail saved as `.eml` is `what: 'mail'`. The day it was sent has the label "Mail sent", so that it does not pass for the day of the invoice. Outlook's own `.msg` cannot be read, and he says that.
+
+**Targets**
+- `Trouble('changed')` also comes from an open workbook, through the code `changed` of the office helper.
+- **A box may carry `field.doubt`**: "customer number", "policy number", "reference", "tax", "order number" and "PO number" are let through with "Check this number before it goes in.". CORE's `match.js` does not read it yet.
+- **A form gives no row that could be taken out**: after `partly` he has put back what was there.
+- **A document is always filled in a copy.** One that is open and has changes that are not saved is refused with the request to save it first. More kinds of blanks than ‹› are known.
+- **`paste`** takes one row at a time and refuses a batch.
+
+**Undo**
+- One entry for each target of a job. An act of undo may return `{ stays, note }`: some of it is back and some was changed since. Both are told, what was changed stays, and the step can be tried again.
+- The op `added` cannot be redone.
+
+**Not tried by anybody yet**: real Excel, Word and Outlook, real scans, a connected calendar or mailbox, the selection in the Explorer, sheets of many thousand rows. All of these were tried on the pretend desktop only. `test/windows-carry.js` drives Notepad, a closed list and two pages in Chrome; it has not run yet.
