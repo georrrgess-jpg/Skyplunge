@@ -59,7 +59,7 @@ A wish and its follow-up count as two pieces of work. "Before" is the first roun
 ## Music, worked on again (23:30 to 00:20 UTC)
 
 - **A sketch of a few lines is now a whole song** (`craft/music/arrange.js`): genre, mood, length, chords and a motif become intro, verse, build, hook, bridge and end, drums that vary and fill, a bass on the kick, a tune that repeats, answers, climbs and comes home, automation and levels. What is written out is played as written; full scores are as before.
-- **Old against new, side by side**: two blind judges saw only pictures of five pairs (lo-fi, orchestral, trap, techno, boom bap). Both chose the new one all five times: 7.1 and 7.0 against 4.4 and 4.6. The wishes in a pair were alike, not the same.
+- **Old against new, side by side**: two blind judges saw only pictures of five pairs (lo-fi, orchestral, trap, techno, boom bap). Both chose the new one all five times: 7.1 and 6.8 against 4.4 and 4.6. The wishes in a pair were alike, not the same.
 - **The aim of 7 by Bob's own strict judge was not reached.** At first sight it gives 6.0 in the middle to the last 19 songs, hardly more than before; 8 of 39 came to 6.8 or more after a change, the best to 8.2. Its complaints did change, from "one loop" to details: tune too sparse, low end, hats. It contradicts itself about loudness and bass.
 - **Not the same song each time**: of the 45 pairs among ten new songs none shared form, chords or tune; 3 shared the first kick bars (all four to the floor), 2 the hats. But nearly half of the songs were in D minor, and two of three vague wishes became the same night drive. So the key, and the genre when none is named, are now drawn by lot. Four more vague wishes ("make music", "a beat please" and so on) then became rock in E flat, funk in G, lo-fi in E minor and ambient in E, each with 6.3 or 6.4 at first sight.
 - A single added "sections" line once turned a whole song into a 20-second bridge (2.2 points). In a sketch it now changes only that part. That fix is tested, but no blind talk has tried it.
@@ -68,6 +68,6 @@ A wish and its follow-up count as two pieces of work. "Before" is the first roun
 ## For whoever goes on
 
 - 27 answers that taught something lie in `test/blind/<tool>/`; `test/blind.test.js` plays them again without any model. `test/blind/run.js` runs a new talk: it lays each letter in a folder and waits for the answer.
-- The briefs were hardly touched: a few lines in picture and audio. `claude/bob90-picture` had no brief changes when I last looked (23:25 UTC).
-- Tests after merging what had joined by 00:14 UTC: music, critic, craft, film, producer and blind pass, but for one: `craft-notebook` finds a `.png` that it does not expect. I did not touch notebooks; those files are the same as on `claude/bob90-join`.
+- The brief for music is new, a sketch first and hardly longer than before; the others were hardly touched, a few lines in picture and audio. `claude/bob90-picture` had no brief changes when I last looked (23:25 UTC).
+- Tests after merging what had joined by 00:20 UTC: all 397 of music, critic, craft, blind, film, producer and safety pass. The whole suite and the Windows run were not started.
 - Next: play the same wishes with Bob's real model and a real key, listen to the music, then let Bob's judge compare two versions instead of giving points; that told far more.

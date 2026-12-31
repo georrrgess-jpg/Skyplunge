@@ -1,7 +1,7 @@
 # 9.0: attacks on what runs code or programs
 
 Asked: what can somebody do who gets his words into what the model writes (a page, a mail, a file that Bob has read)?
-Each attack that got through was written as a failing test first: `test/safety-90*.test.js`, 10 files. Attacks touched only throw-away folders; no real key, nothing sent to the model's maker.
+Each attack that got through was written as a failing test first: `test/safety-90*.test.js`, 11 files. Attacks touched only throw-away folders; no real key, nothing sent to the model's maker.
 
 ## What got through, and is mended
 
@@ -21,6 +21,7 @@ Each attack that got through was written as a failing test first: `test/safety-9
 | Open | A click on Open started `.js`, `.py`, `.ps1`, `.cmd` … that Bob had made | Shown in its folder, with a word about it |
 | Windows only | Asking whether `\\server\share\x` is there signs in at that server, and Python's watch hears nothing of it: both Python guards and finished pages (`file://server`) let it through | Refused before it is looked at |
 | Shared core | Keys and passwords in the surroundings reached programs (`DATABASE_URL`, `*_PASS`, `*_PAT` …); an answer made for it froze Bob for up to 30 s; results named outside the folder; disk filled; children lived on | All shut; 8 GB for one try; on Windows a job object ends all that a program has started, also when the program or Bob has gone |
+| Came in later | With three taught jobs or fewer, **what was filled in last time (a customer, a sum) went to the model with every wish**, also “what is the capital of France”; a window's title could leave its quotes in a note to the model; a sketch of music froze Bob for 88 s | Only for a wish that has to do with that job; quoted; measured first |
 
 ## Tried, and it held
 
@@ -28,16 +29,17 @@ Page and design trials (network, files, workers), Blender's list (about 20 trick
 
 ## What remains
 
-1. **The guards for Python are no sandbox of Windows.** Guard and script share one process with the user's rights; a new detour is possible. Only a restricted process or container would be a real wall. The question for a trial now says “I keep it away from” in place of “it can't get at”.
-2. After a coding helper's job Bob runs the project's tests, which the helper may have written. The question says so; nothing confines them.
-3. Between the start of a program and the job object lie a few milliseconds; what is started in them is only ended while its parent is still there.
-4. A picture that a page names by its whole path may be opened for editing (as “find my picture, then edit it” needs it). R and MATLAB files are checked against a list of what is forbidden, and the user runs them.
-5. A page that Bob made can still put an address together while it runs (`'/' + '/server/x'`); the check only reads its text. In a trial it reaches nothing. Jobs behind the windows and results of a skill keep the rules they had before 9.0.
-6. Bob goes by labels and keys at Send buttons of other AIs; a click on bare coordinates is not known as one.
+**Three points for the owner to know:**
+
+1. **The guards for Python are no sandbox of Windows.** Guard and script share one process with the user's rights; a new detour is possible. Only a restricted process or container would be a real wall.
+2. **After a coding helper's job Bob runs the project's tests**, which the helper may have written. The question says so; nothing confines them.
+3. **A page that Bob made can put an address together while it runs** (`'/' + '/server/x'`); the check only reads its text. In a trial it reaches nothing, opened by the user it can.
+
+Smaller: a few milliseconds between the start of a program and the job object. A picture that a page names by its whole path may be opened for editing. R and MATLAB files are checked against a list of what is forbidden, and the user runs them. Jobs behind the windows and results of a skill keep the rules they had before 9.0. A click on bare coordinates is not known as a Send button of another AI. Jobs that were stopped are remembered until Bob is closed, never on the disk, so that “go on” works.
 
 ## On a real Windows
 
-`test/programs/safety-90.js` (workflow “Real programs”, `only=safety-90`) runs all of these tests with git, the Python that GitHub puts on its Windows machines (not checked: an installer from python.org) and its libraries. 112 tests, 110 passed, 0 failed, 2 left out (no Octave; a file name that Windows cannot have). New there: 14 ways to name a file outside (share, `\\?\`, short name, stream, other letters …), 11 of them first shown to lead there when nobody is on guard; junctions; device names. The Python of the Microsoft Store is never used by Bob.
+`test/programs/safety-90.js` (workflow “Real programs”, `only=safety-90`) runs all of these tests with git, the Python that GitHub puts on its Windows machines (not checked: an installer from python.org) and its libraries. 112 tests, 110 passed, 0 failed, 2 left out (no Octave; a file name that Windows cannot have). New there: 14 ways to name a file outside (share, `\\?\`, short name, stream, other letters …), 11 of them first shown to lead there when nobody is on guard; junctions; device names. (That run was before the last join.) The Python of the Microsoft Store is never used by Bob.
 
 ## Not tested
 

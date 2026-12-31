@@ -245,6 +245,6 @@ function picked(text, items) {
 }
 
 /** Whether a sentence names another one of theirs: "turn the essay into a poem" is not about the photo that was made last. */
-const names = (text, list, one) => phrases(tidy(text)).some((ph) => { const all = who(ph, list).filter((x) => ph.split(' ').slice(1).some((w) => `${x.title} ${x.text}`.toLowerCase().includes(w.toLowerCase()))); return all.length > 0 && !all.some((x) => x.title === one && !(all.length > 1 && / into /i.test(one))); }); // “essay into slides” is no longer the essay, when that is there as well
+const names = (text, list, one) => String(text).length < 400 && phrases(tidy(text)).some((ph) => { const all = who(ph, list).filter((x) => ph.split(' ').slice(1).some((w) => `${x.title} ${x.text}`.toLowerCase().includes(w.toLowerCase()))); return all.length > 0 && !all.some((x) => x.title === one && !(all.length > 1 && / into /i.test(one))); }); // “essay into slides” is no longer the essay, when that is there as well
 
 module.exports = { aware, takesBack, names, goesOn, kept, WHAT_OF, who, picked };

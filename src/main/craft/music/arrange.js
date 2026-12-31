@@ -114,6 +114,10 @@ function evened(text, grid) {
 
 /** @param s the sketch @param o { line, progression } of ./score.js, which reads the same words @returns a score as if it had been written out */
 function arrange(s, { line, progression, title = '' }) {
+  // All of it is worked out before the score is measured, so what is endless is sent back here.
+  const size = (x) => (typeof x === 'string' ? x : JSON.stringify(x) || '').length;
+  for (const [k, most] of [['motif', 3000], ['chords', 6000], ['form', 1500], ['parts', 20000], ['sections', 20000], ['sounds', 4000], ['mood', 500], ['seed', 500], ['without', 1000], ['only', 1000], ['meter', 8]]) if (s[k] !== undefined && size(s[k]) > most) throw no(`“${k}” is far too long; a few words or bars are enough.`);
+  if (s.meter && !/^(?:[2-9]|1[0-2])\/(?:4|8)$/.test(String(s.meter).trim())) throw no(`The meter “${s.meter}” is not possible; use 4/4, 3/4 or 6/8.`);
   if (someParts(s)) {
     const { sections, ...rest } = s, named = sections.filter((x) => isMap(x) && x.name);
     s = { ...rest, parts: { ...Object.fromEntries(named.map(({ name, bars, ...x }) => [name, x])), ...(isMap(s.parts) ? s.parts : {}) }, ...(!s.form && named.length > 2 ? { form: named.map((x) => `${String(x.name).replace(/\s*\d+$/, '')} ${x.bars || ''}`).join(', ') } : {}) };
@@ -166,6 +170,7 @@ function arrange(s, { line, progression, title = '' }) {
     form = pick('form', forms.filter((f) => Math.abs(sum(f) - near4) <= (near4 >= 32 ? Math.max(4, least) : least))).map((x) => ({ ...x }));
     evenOut(near4);
   }
+  if (form.length > 60 || form.reduce((n, f) => n + f.bars, 0) > 400) throw no('The form is too long: at most 400 bars and 60 parts.');
 
   // Who plays
   const players = PLAYERS[genre.key] || PLAYERS.pop, given2 = Array.isArray(s.tracks) ? Object.fromEntries(s.tracks.map((t, i) => [t?.name || `track ${i + 1}`, t])) : { ...(s.tracks || {}) }, tracks = {}, used = new Set(), ROLES = ['bass', 'lead', 'chords', 'pad', 'answer', 'arp', 'texture'];

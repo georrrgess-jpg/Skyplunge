@@ -6,9 +6,14 @@
 |---|---|---|
 | `windows.yml`, `windows-craft` | from the source, none of the programs installed | 68 of 68 |
 | `programs.yml`, `only=craft` | out of `win-unpacked\resources\app.asar`, with the real Blender, GIMP, ffmpeg, MiKTeX and Jupyter | 80 of 80 |
-| `windows.yml`, installer job, new step | the same archive before it is published, without the programs | **not run on GitHub yet**: that job does not start for a single script |
+| `windows.yml`, installer job, new step | the same archive before it is published, without the programs | see below, last run under way |
+| the same job, `test/installed.js` | the published 8.3.0 installed, used, this one over it, used, removed | 16 of 16; a stricter second run is under way |
 
-If that new step fails, the installer is held back. The stock Electron loads the archive, since the packed Bob refuses the test switch. So the archive was tried, but not `Bob.exe` itself nor an installed Bob.
+`only=["installer"]` starts that job alone. A failing step holds the installer back. A PC that is merely slow (270 s) and a download that is refused count as left out, with a warning.
+
+**The installed Bob:** 8.3.0 gets seven settings and a reminder; after the new one is put over it, all are still there, and the window and the Studio open. `Bob.exe` makes a song with all its files, his log holds no error, and removing him leaves Documents\Bob alone. His own notes stay in AppData, as before. The packed Bob knows no test switch: the script attaches from outside (`--inspect`) and plays the model before there is a key.
+
+**Size:** the installer has 141.7 MB, 8.3.0 had 139.5 MB: 1.5 % more. No library was added. His own files grew by 6.5 MB unpacked, 3.4 of them the 13 tools (Blender 0.5, LaTeX 0.5, Arduino 0.3, music 0.3).
 
 Both on 9a51aa3d, my merge of the join a94ffbc1. The mends for several recordings and for notebooks came after it; one more packed run with them (ce65db56) is 80 of 80 too.
 
