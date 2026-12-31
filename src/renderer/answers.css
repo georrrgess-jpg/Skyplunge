@@ -26,7 +26,7 @@
 
 /* News: a line each, under what is being read */
 .notes { list-style: none; padding: 0; display: grid; gap: 6px; }
-.notes li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto 32px; align-items: center; column-gap: 10px; min-height: 44px; padding: 6px 6px 6px 12px; font-size: var(--t-2); line-height: 1.4; animation: rise var(--d-move) var(--out); }
+.notes li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto 32px; align-items: center; column-gap: 10px; min-height: 44px; padding: 6px 6px 6px 12px; font-size: var(--t-2); line-height: 1.4; }
 .notes li > svg, .last svg { width: calc(18px * var(--sign)); height: calc(18px * var(--sign)); fill: none; stroke: var(--dust); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .notes span { overflow-wrap: anywhere; }
 .notes .icon-btn { grid-column: 4; border-radius: 50%; }
@@ -49,13 +49,13 @@
 #watch { display: inline-flex; gap: 3px; align-items: center; flex: none; }
 #jobsBrief { display: none; }
 #jobTrack { display: flex; flex: none; gap: 4px; margin: 2px 8px 8px; }
-#jobTrack i { height: 3px; flex: 1; background: var(--fill-3); border-radius: 2px; }
-#jobTrack .running { background: var(--bob); }
-#jobTrack .background { background: var(--c-web); }
-#jobTrack .done { background: var(--mint); }
-#jobTrack .failed { background: var(--coral); }
-#jobTrack :is(.attention, .resume) { background: var(--amber); }
-#jobTrack .paused { background: repeating-linear-gradient(120deg, var(--line-2) 0 3px, transparent 3px 6px); }
+#jobTrack i { height: 3px; flex: 1; --ground-shade: none; --ground: var(--fill-3); border-radius: 2px; }
+#jobTrack .running { --ground: var(--bob); }
+#jobTrack .background { --ground: var(--c-web); }
+#jobTrack .done { --ground: var(--mint); }
+#jobTrack .failed { --ground: var(--coral); }
+#jobTrack :is(.attention, .resume) { --ground: var(--amber); }
+#jobTrack .paused { --ground: repeating-linear-gradient(120deg, var(--line-2) 0 3px, transparent 3px 6px); }
 .jobs ul { list-style: none; margin: 0; padding: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .jobs li { position: relative; display: grid; grid-template-columns: calc(30px * var(--sign)) minmax(0, 1fr) auto auto; align-items: center; column-gap: 9px; min-height: 40px; padding: 5px 9px 5px 6px; border-radius: var(--r-1); transition: background var(--d-quick); }
 .jobs li:is(:hover, :focus-within) { background: var(--fill-2); }

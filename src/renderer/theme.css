@@ -2,7 +2,8 @@
    lit from above: a fine edge that catches the light (--rim), a trace of his colour near him, and deep, soft shadow. His colour means Bob himself: where he is, how far he is, what is chosen.
    Red stops or destroys, green is done, amber needs you. In his window each page has a light of its own besides (--area in home/kit.css).
    Everything goes in steps, and only in these: words --t-1 to --t-6, weights --w to --w-3, corners --r-1 to --r-4, room --gap-1 to
-   --gap-6, time --d-press to --d-scene. Nothing moves for longer than 0.3 s, and what comes also goes. */
+   --gap-6, time --d-press to --d-scene. Whatever moves has 90 % of its way behind it within 0.2 s and nothing waits for it; what comes also goes.
+   How things move is in motion.js, which has the same times and curves (test/ui-motion.test.js holds them together). */
 @font-face {
   font-family: 'Onest';
   src: url('/assets/onest.woff2') format('woff2');
@@ -54,7 +55,7 @@
   --r-1: 8px; --r-2: 12px; --r-3: 16px; --r-4: 24px; /* keys and tags, buttons and fields, cards, sheets */
   --hit: 32px; /* the least height of what can be pressed */
   --sign: clamp(1, var(--text), 1.5); /* signs grow with the words, up to what a key holds */
-  --d-press: 90ms; --d-quick: 140ms; --d-move: 220ms; --d-scene: 300ms; /* motion.js has the same */
+  --d-press: 90ms; --d-quick: 140ms; --d-move: 340ms; --d-scene: 420ms; /* a key goes down, words fade, rows and marks move, something opens */
 
   /* the three colours of the chosen theme, set by themes.js */
   --bob: #ffb020;
@@ -98,9 +99,9 @@
   --glow: 0 0 18px -2px color-mix(in srgb, var(--bob) 55%, transparent); /* round Bob himself and how far he has come, nothing else */
 
   --round: 'Nunito', 'Segoe UI', sans-serif;
-  /* springy, and over in under a third of a second */
-  --spring: linear(0, 0.013 1.2%, 0.052 2.6%, 0.21 5.7%, 0.65 13.2%, 0.843 17.4%, 0.975 21.7%, 1.045 26.4%, 1.063 29.2%, 1.066 32.4%, 1.05 38.4%, 1.013 48.5%, 0.999 55.4%, 0.996 63.5%, 1);
-  --glide: cubic-bezier(0.22, 1, 0.36, 1);
+  /* springs: the first goes a little too far and is for ticks, knobs and coins only; the other is for all that moves */
+  --spring: linear(0, 0.0731, 0.2396, 0.4379, 0.6281, 0.788, 0.9091, 0.9914, 1.0402, 1.0631, 1.0679, 1.0616, 1.0497, 1.0361, 1.0235, 1.013, 1.0051, 0.9999, 0.9969, 0.9956, 0.9954, 0.9959, 0.9968, 0.9977, 1);
+  --glide: linear(0, 0.0402, 0.1332, 0.2492, 0.3696, 0.4837, 0.5859, 0.6738, 0.7473, 0.8072, 0.8552, 0.8928, 0.9218, 0.944, 0.9605, 0.9728, 0.9817, 0.988, 0.9925, 0.9955, 0.9976, 0.9989, 0.9998, 1.0002, 1);
   --out: var(--glide); /* for what arrives */
   --in: cubic-bezier(0.55, 0, 0.9, 0.45); /* for what leaves */
 }
@@ -198,6 +199,15 @@ button { border: 0; background: none; cursor: pointer; }
 :focus-visible { outline: 2px solid var(--tint); outline-offset: 2px; }
 /* What only takes the keyboard so that reading goes on there (a title, a page, a result) is no control and gets no box. */
 :is(h1, h2, h3, h4, p, main, section, article, div)[tabindex='-1']:not([role='option'], [role='tab'], [role^='menuitem'], [role='row'], [role='gridcell'], [role='treeitem'], [role='listitem'], [role='button']):focus-visible { outline: none; }
+
+/* A box that changes its size with what is in it: its ground can be stretched on its own while the words stand still, see motion.js. */
+.ground { position: relative; isolation: isolate; background: none; box-shadow: none; }
+.ground::before { content: ''; position: absolute; z-index: -1; inset: 0; border-radius: inherit; background: var(--ground, var(--tile)); box-shadow: var(--ground-shade, var(--tile-light)); transform-origin: 0 0; pointer-events: none; }
+/* What is on its way out: copies in a layer of their own that nobody can press and no reader hears. */
+.parting { position: fixed; inset: 0; z-index: 5; pointer-events: none; }
+.parting [data-shell]::before, .parting [data-shell]::after { display: none !important; }
+.parting *, .parting *::before, .parting *::after { animation: none !important; transition: none !important; }
+::highlight(rolls) { color: transparent; } /* a figure in the page, while its double rolls over it */
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
