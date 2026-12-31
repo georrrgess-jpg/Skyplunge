@@ -617,8 +617,9 @@ export function flows(root, { rows, key = (el) => el, hangs = () => 0, frame = (
     }
   };
 
-  /** @param o.still only remembers where things are  @param o.opens what is new comes as a scene, one after the other  @param o.by the spring */
-  function go({ still = false, opens = false, by = MOVE } = {}) {
+  /** @param o.still only remembers where things are  @param o.opens what is new comes as a scene, one after the other  @param o.by the spring
+   *  @param o.later only reads the page, and returns what sets it all going: two places can be read before either is written */
+  function go({ still = false, opens = false, by = MOVE, later = false } = {}) {
     if (!works) return;
     hold();
     const at = caught, old = was, rooms = scrolls, now = measure(), less = calm();
@@ -648,37 +649,40 @@ export function flows(root, { rows, key = (el) => el, hangs = () => 0, frame = (
     free();
     const calmed = !less && (moves.length || fresh.length) ? roomy() : [];
     // Everything has been read. From here on it is only written, so that the page is laid out once.
-    together(at.size > 0, () => {
-      for (const [n, base] of moves) {
-        const still = cross && row(n.el);
-        if (!less && !still) travel(n.el, n.off, { v: speedOf(n.on), by, base });
-        if (n.on?.o < 0.99 && !fades.has(n.el)) fade(n.el, n.on.o, null, { time: 130 });
-        else if (!less && still) fade(n.el, 0.3, null, { time: 130 });
+    const write = () => {
+      together(at.size > 0, () => {
+        for (const [n, base] of moves) {
+          const still = cross && row(n.el);
+          if (!less && !still) travel(n.el, n.off, { v: speedOf(n.on), by, base });
+          if (n.on?.o < 0.99 && !fades.has(n.el)) fade(n.el, n.on.o, null, { time: 130 });
+          else if (!less && still) fade(n.el, 0.3, null, { time: 130 });
+        }
+        for (const n of now.values()) {
+          const o = n.ground && old.get(n.id), box = o && at.get(o.el)?.box;
+          if (o && inView(n, 200)) stretch(n.el, n, { x: 0, y: 0, w: o.w - n.w + (box?.w || 0), h: o.h - n.h + (box?.h || 0) }, box, { pseudo: '::before', by });
+        }
+      });
+      const pushed = moves.filter(([n]) => n.off.y < -4 && !less && !(cross && row(n.el))).map(([n]) => n);
+      fresh.forEach((n, i) => {
+        if (!inView(n, 200)) return;
+        const next = pushed.filter((m) => m.up === n.up && m.y >= n.y + n.h - 1 && m.x < n.x + n.w && m.x + m.w > n.x).sort((a, b) => a.y - b.y)[0];
+        if (next) opened(n.el, n.y + n.h - next.y, next, by); // it is seen as far as the gap is open
+        const on = at.get(n.el)?.on, still = less || (cross && row(n.el)), delay = still || on ? 0 : opens ? 40 + Math.min(120, i * 25) : 40;
+        if (!still) travel(n.el, { x: 0, y: opens ? 8 : -6, s: 0 }, { delay, base: newBase.get(n) });
+        fade(n.el, on?.o ?? 0, null, { time: still ? 130 : 160, delay });
+      });
+      for (const g of leaving) away(g, { time: 120 });
+      // Words that were changed a moment ago fade where they were: on something that moves they go along with it.
+      if (!less) for (const g of shown) {
+        const n = [...now.values()].filter((n) => old.has(n.id) && g.lay.has(n.el)).at(-1); // the row it lay on, which may have been moved before the words were
+        if (!n || leaving.some((l) => l?.node === g.node)) continue;
+        const lay = g.lay.get(n.el), was = seen(n.id), hung = hangs(n.el), wide = hung * old.get(n.id).w;
+        const from = { x: was.x + wide - lay.x - hung * lay.w, y: was.y - lay.y, s: 0 }, to = { x: n.x - lay.x + hung * (n.w - lay.w), y: n.y - lay.y, s: 0 };
+        if (['x', 'y'].some((k) => !small(from[k]) || !small(to[k]))) travel(g.node, from, { to: { ...to, y: to.y + g.y }, by });
       }
-      for (const n of now.values()) {
-        const o = n.ground && old.get(n.id), box = o && at.get(o.el)?.box;
-        if (o && inView(n, 200)) stretch(n.el, n, { x: 0, y: 0, w: o.w - n.w + (box?.w || 0), h: o.h - n.h + (box?.h || 0) }, box, { pseudo: '::before', by });
-      }
-    });
-    const pushed = moves.filter(([n]) => n.off.y < -4 && !less && !(cross && row(n.el))).map(([n]) => n);
-    fresh.forEach((n, i) => {
-      if (!inView(n, 200)) return;
-      const next = pushed.filter((m) => m.up === n.up && m.y >= n.y + n.h - 1 && m.x < n.x + n.w && m.x + m.w > n.x).sort((a, b) => a.y - b.y)[0];
-      if (next) opened(n.el, n.y + n.h - next.y, next, by); // it is seen as far as the gap is open
-      const on = at.get(n.el)?.on, still = less || (cross && row(n.el)), delay = still || on ? 0 : opens ? 40 + Math.min(120, i * 25) : 40;
-      if (!still) travel(n.el, { x: 0, y: opens ? 8 : -6, s: 0 }, { delay, base: newBase.get(n) });
-      fade(n.el, on?.o ?? 0, null, { time: still ? 130 : 160, delay });
-    });
-    for (const g of leaving) away(g, { time: 120 });
-    // Words that were changed a moment ago fade where they were: on something that moves they go along with it.
-    if (!less) for (const g of shown) {
-      const n = [...now.values()].filter((n) => old.has(n.id) && g.lay.has(n.el)).at(-1); // the row it lay on, which may have been moved before the words were
-      if (!n || leaving.some((l) => l?.node === g.node)) continue;
-      const lay = g.lay.get(n.el), was = seen(n.id), hung = hangs(n.el), wide = hung * old.get(n.id).w;
-      const from = { x: was.x + wide - lay.x - hung * lay.w, y: was.y - lay.y, s: 0 }, to = { x: n.x - lay.x + hung * (n.w - lay.w), y: n.y - lay.y, s: 0 };
-      if (['x', 'y'].some((k) => !small(from[k]) || !small(to[k]))) travel(g.node, from, { to: { ...to, y: to.y + g.y }, by });
-    }
-    quieten(calmed, by.time);
+      quieten(calmed, by.time);
+    };
+    return later ? write : write();
   }
   return {
     hold, go,

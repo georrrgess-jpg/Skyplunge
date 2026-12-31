@@ -13,24 +13,25 @@ export function bar({ glass, steady = [], drawer, status, moved = [], layer = ()
   const works = typeof glass.animate === 'function';
   let was = null, now = null, shutting = null, coming = null; // where the glass and the drawer were seen, where they stand now; how the drawer goes, and comes back
   return {
-    /** Before anything is changed: where the glass is seen, and how fast it goes. Nothing of it is on its way until go(). */
-    look() {
+    /** Before anything is changed: where the glass is seen, and how fast it goes. Nothing of it is on its way until go().
+     *  @param o.again the window has another size, so where it stood the last time is no longer true */
+    look({ again = false } = {}) {
       if (!works) return;
       const on = stretched(glass);
       unstretch(glass);
       shutting?.place?.cancel();
-      const r = rectOf(glass);
-      was = { on, corners: on?.corners || cornersOf(glass), glass: { x: r.x + (on?.x || 0), y: r.y + (on?.y || 0), w: r.w + (on?.w || 0), h: r.h + (on?.h || 0) }, seen: Number(getComputedStyle(drawer).opacity), drawer: shutting?.rect || rectOf(drawer) };
+      const stood = !again && now, r = stood ? stood.glass : rectOf(glass); // not asked again: that would lay the page out once more for every word
+      was = { on, corners: on?.corners || stood?.corners || cornersOf(glass), glass: { x: r.x + (on?.x || 0), y: r.y + (on?.y || 0), w: r.w + (on?.w || 0), h: r.h + (on?.h || 0) }, seen: shutting || coming ? Number(getComputedStyle(drawer).opacity) : 1, drawer: shutting?.rect || stood?.drawer || rectOf(drawer) };
     },
     /** After it, and before anything else is set going. @returns whether the glass was on its way already */
     measure() {
-      if (works) now = { glass: rectOf(glass), drawer: rectOf(drawer), status: rectOf(status), moved: moved.map((el) => [el, rectOf(el)]) };
+      if (works) now = { glass: rectOf(glass), corners: cornersOf(glass), drawer: rectOf(drawer), status: rectOf(status), moved: moved.map((el) => [el, rectOf(el)]) };
       return !!was?.on;
     },
     /** @param o.open whether there is a drawer  @param o.opened whether there was one  @param o.by the spring that everything else goes on */
     go({ open, opened, by }) {
       if (!works || !was) return;
-      const { on, corners, glass: old, seen } = was, { glass: at } = now, radius = parseFloat(getComputedStyle(glass).borderBottomLeftRadius) || 0;
+      const { on, corners, glass: old, seen } = was, { glass: at } = now, radius = now.corners?.[3] || 0;
       const cut = (el, rect, only) => within(el, rect, glass, at, { radius, only });
       if (!calm()) stretch(glass, at, Object.fromEntries(['x', 'y', 'w', 'h'].map((k) => [k, old[k] - at[k]])), on, { by, steady, corners });
       if (open) {

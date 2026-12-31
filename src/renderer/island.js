@@ -676,12 +676,12 @@ const inDrawer = flows($('drawer'), {
 });
 inDrawer.forget();
 const planMark = marker($('plan'), () => [...$('plan').children].find((li) => li.how === 'now'), { pseudo: '::after' });
-let shutTimer, planFresh = true, resized = false;
+let shutTimer, planFresh = true, resized = false, filled = 0; // how high all that is in the drawer was
 function render() {
   const now = performance.now(), opened = island.classList.contains('open');
-  glass.look(); // from here to the end of it nothing is on its way, so that everything can be measured where it belongs
-  onBar.hold();
+  onBar.hold(); // from here to the end of it nothing is on its way, so that everything can be measured where it belongs
   inDrawer.hold();
+  glass.look({ again: resized });
   const drawing = isDrawing(state, detail), busy = BUSY.has(state) || !!approval, quiet = !canHear({ voice, muted }) || dozing();
   const listening = hearing && canHearNow() && state !== 'off';
   setTip($('mic'), muted || !voice ? 'Unmute' : dozing() ? 'Listen again' : 'Mute');
@@ -856,7 +856,8 @@ function render() {
     island.style.setProperty('--dw', `${w}px`);
     $('drawerIn').style.width = `${w}px`;
   }
-  size = { w, bar, h: open ? Math.max(0, Math.min($('drawerIn').offsetHeight, innerHeight - bar - margin)) : 0 };
+  filled = open ? $('drawerIn').offsetHeight : 0;
+  size = { w, bar, h: open ? Math.max(0, Math.min(filled, innerHeight - bar - margin)) : 0 };
   island.style.setProperty('--h', `${size.h}px`);
   if (open) island.style.setProperty('--dh', `${size.h}px`);
   showStep(open);
@@ -872,9 +873,9 @@ function render() {
   const by = open && !opened ? SCENE : MOVE, still = resized;
   resized = false;
   together(glass.measure(), () => {
-    onBar.go({ by, still });
-    if (open) inDrawer.go({ by, still, opens: !opened });
-    else inDrawer.close();
+    const moves = [onBar.go({ by, still, later: true }), open && inDrawer.go({ by, still, opens: !opened, later: true })]; // all is read before anything is set going, so that it is laid out once
+    for (const move of moves) if (move) move();
+    if (!open) inDrawer.close();
     glass.go({ open, opened, by });
   });
   if (!over.length) $('over').replaceChildren();
@@ -968,7 +969,12 @@ function showCaption({ kind, text: words, card, mood: feeling, acts: can, code, 
   }
   const now = performance.now(), streamed = caption.classList.contains('streaming');
   if (kind === 'stream') {
+    const goesOn = streamed && shown && reply?.kind === kind && words;
     swapText(caption, words, { still: streamed });
+    if (goesOn && island.classList.contains('open') && $('drawerIn').offsetHeight === filled) { // one more word on the same line: nothing else in the bar has to be asked
+      caption.scrollTop = caption.scrollHeight;
+      return fade(caption);
+    }
     caption.classList.remove('error');
     caption.classList.add('streaming');
     acts = [];
