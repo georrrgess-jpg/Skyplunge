@@ -19,10 +19,11 @@ class Qualms {
   /**
    * @param about what is wrong, in the words it was told with  @param at how many things had been done by then
    * @param sure it goes by what was typed and not by anybody's judgement, so that once is enough
+   * @param always also when he owns up to something, which may be something else
    */
-  raise(about, at, { says = '', sure = false, before = '' } = {}) {
+  raise(about, at, { says = '', sure = false, before = '', always = false } = {}) {
     const old = this.list.find((x) => alike(x.about, about));
-    this.list = [...this.list.filter((x) => x !== old), { about, at, says, sure, before, times: (old?.times || 0) + 1 }].slice(-6);
+    this.list = [...this.list.filter((x) => x !== old), { about, at, says, sure, before, always, times: (old?.times || 0) + 1 }].slice(-6);
   }
 
   /** What a second look has found and nobody has gone into yet. */
@@ -42,8 +43,8 @@ class Qualms {
 
   /** The words for the end. */
   honest(text, at) {
-    const left = this.list.filter((x) => x.at === at && (x.sure || x.times > 1));
-    if (!left.length || !text || ownsUp(text)) return text;
+    const left = this.list.filter((x) => x.at === at && (x.sure || x.times > 1)).filter((x) => x.always || !ownsUp(text));
+    if (!left.length || !text) return text;
     return `${text.replace(/\s+$/, '')} ${left.slice(0, 2).map((x) => x.says || `I could not confirm one thing: ${short(x.about.replace(/[.\s]+$/, ''), 160)}.`).join(' ')}`;
   }
 }

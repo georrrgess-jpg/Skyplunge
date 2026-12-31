@@ -17,6 +17,17 @@ async function look(front, wish, text, { seen = text, words = 'It is ready.', be
   return { out: (await f.open(bob, words, wish)).join('; '), again: (await f.open(bob, words, wish)).join('; ') };
 }
 
+test('what is still there when he says it once more is told to them', async () => {
+  const f = new Fit(), raised = [], bob = { front: () => WORD, uia: { text: async () => 'I would love to work at [Company Name].' }, input: { foreground: () => 1 }, doneSoFar: 3, qualms: { raise: (...a) => raised.push(a) } };
+  f.did({ op: 'write', text: 'I would love to work at [Company Name].' });
+  assert.equal((await f.open(bob, 'It is ready.', 'write a cover letter')).length, 1);
+  assert.equal(raised.length, 0);
+  assert.deepEqual(await f.open(bob, 'It is ready.', 'write a cover letter'), []);
+  assert.match(raised[0][2].says, /“\[Company Name\]” is still in it/);
+  await f.open(bob, 'It is ready; only the [Company Name] is yours to fill in.', 'write a cover letter');
+  assert.equal(raised.length, 1);
+});
+
 test('a gap in brackets, a broken cell, an empty box and a missing total are found, and told once', async () => {
   const letter = await look(WORD, 'write a cover letter for the barista job', 'Dear Hiring Manager,\nI would love to work at [Company Name]. I have [X] years of experience.\n[Your Name]');
   assert.match(letter.out, /“\[Company Name\]”, “\[X\]”, “\[Your Name\]”/);

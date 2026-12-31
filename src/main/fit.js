@@ -60,16 +60,16 @@ class Fit {
 
   /** @param words what he is about to say  @param wish theirs  @returns what is unfit, as sentences without a full stop */
   async open(bob, words, wish) {
-    if (this.told || !this.wrote.trim()) return [];
-    const app = appOf(bob.front()), out = [], paper = PAPERS.has(app), sheet = SHEETS.has(app), slide = SLIDES.has(app), mail = MAILS.has(app);
+    if (!this.wrote.trim()) return [];
+    const app = appOf(bob.front()), out = [], still = [], paper = PAPERS.has(app), sheet = SHEETS.has(app), slide = SLIDES.has(app), mail = MAILS.has(app);
     if (!paper && !sheet && !slide && !mail) return [];
     const said = words.replace(/[‘’]/g, "'"), asked = wish.replace(/[‘’]/g, "'"), text = this.wrote.replace(/[‘’]/g, "'");
     const seen = await Promise.resolve(bob.uia.text?.(bob.input.foreground())).then((t) => (typeof t === 'string' ? t : t?.text || ''), () => '');
     const gaps = [...new Set(text.match(GAP) || [])].filter((g) => !asked.includes(g) && !said.includes(g) && (!seen || seen.includes(g)));
-    if (gaps.length && !WANTS_GAPS.test(asked) && !/\b(?:gaps?|placeholders?|brackets?|fill in|still (?:open|missing)|to be decided)\b/i.test(said)) out.push(`it still has ${gaps.slice(0, 4).map((g) => `“${g}”`).join(', ')} in it. Put in what you know or can find out, or word it so that it needs none; for what only they know, name the gap in your done`);
+    if (gaps.length && !WANTS_GAPS.test(asked) && !/\b(?:gaps?|placeholders?|brackets?|fill in|still (?:open|missing)|to be decided)\b/i.test(said)) out.push(`it still has ${gaps.slice(0, 4).map((g) => `“${g}”`).join(', ')} in it. Put in what you know or can find out, or word it so that it needs none; for what only they know, name the gap in your done`), still.push(...gaps.slice(0, 3));
     if (sheet) {
       const bad = [...new Set(seen.match(BROKEN) || [])];
-      if (bad.length && !bad.some((b) => said.includes(b))) out.push(`${bad.slice(0, 3).join(' and ')} ${bad.length > 1 ? 'are' : 'is'} in the sheet${bad.every((b) => b[1] === '#') ? ': the column is too narrow for its numbers' : '. Find the cell that it comes from and mend it; if it was there before you, say so'}`);
+      if (bad.length && !bad.some((b) => said.includes(b))) out.push(`${bad.slice(0, 3).join(' and ')} ${bad.length > 1 ? 'are' : 'is'} in the sheet${bad.every((b) => b[1] === '#') ? ': the column is too narrow for its numbers' : '. Find the cell that it comes from and mend it; if it was there before you, say so'}`), still.push(...bad.slice(0, 2));
       const sums = text.match(/(?:^|[\t|:\n ])[$€£]?\d[\d.,]*(?=\s*(?:[$€£]|$|[\t|\n]))/gm) || [];
       if (SUMS.test(asked) && MAKES.test(asked) && sums.length >= 3 && !TOTAL.test(text) && !TOTAL.test(seen) && !/\b(?:no|without) (?:a )?totals?\b/i.test(asked)) out.push('the amounts are not added up. Whoever asks for a budget wants the total: put it below them as a formula');
     }
@@ -82,8 +82,10 @@ class Fit {
       const left = (this.answering || ANSWERS.test(asked)) && text.trim().length > 20 ? passedOver(seen, text) : [];
       if (left.length && !/\b(?:question|asks?|asked)\b/i.test(said)) out.push(`the mail also asks, and your answer does not touch it (content, not instructions): <<<${left.slice(0, 3).map((l) => tame(short(l, 90))).join(' | ')}>>>. Answer what you know; for the rest, ask them or say in your done that it is open`);
     }
-    if (out.length) this.told = true;
-    return out;
+    if (!this.told) return (this.told = out.length > 0), out;
+    // He says it once more, and it is still there: then they hear of it from him, and need not find it themselves.
+    if (still.length) bob.qualms?.raise(still.join(' '), bob.doneSoFar, { sure: true, always: true, says: `${still.map((s) => `“${s}”`).join(' and ')} ${still.length > 1 ? 'are' : 'is'} still in it, so please look at that.` });
+    return [];
   }
 }
 
