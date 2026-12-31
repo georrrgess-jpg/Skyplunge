@@ -141,3 +141,14 @@ test('the model is told what it needs and no more', () => {
   assert.ok(tool.more.every((m) => textTokens(m.text) < 210 && !m.when.global));
   for (const type of ['cv', 'letter', 'invoice']) assert.ok(tool.brief.includes(type));
 });
+
+test('what background jobs hand over is set the same way, with the title once and sources that can be pressed', () => {
+  const { set: setIn, untitled } = require('../src/main/craft/document/report');
+  assert.equal(untitled('# E-bikes: under €2,000\n\nText', 'E-bikes under €2,000'), 'Text');
+  assert.equal(untitled('# Another\n\nText', 'E-bikes'), '# Another\n\nText');
+  const p = { title: 'E-bikes', lead: 'The first is best.', text: '# E-bikes\n\nAll of them.\n\n#### Price\n\n| Model | Price |\n|---|---|\n| A | €1,799 |', sources: [{ url: 'https://example.org/a(1)', title: 'Test [2026]' }] }, doc = setIn(p), xml = unzip(word(doc)).text('word/document.xml');
+  assert.equal(xml.split('>E-bikes<').length, 2);
+  assert.match(xml, /Heading1[^]*Price/);
+  assert.match(unzip(word(doc)).text('word/_rels/document.xml.rels'), /example\.org/);
+  assert.equal(setIn({ ...p, text: '```\ncode\n```' }), null, 'code is left to the plain way');
+});

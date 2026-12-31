@@ -59,7 +59,7 @@ function docx({ title, lead = '', text = '', sources = [], at = Date.now(), note
     return `<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders>${edge('top')}${edge('bottom')}${edge('insideH')}</w:tblBorders><w:tblCellMar><w:left w:w="90" w:type="dxa"/><w:right w:w="90" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${widths.map((w) => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>${rows.map(row).join('')}</w:tbl>${para('', '', '<w:spacing w:after="60"/>')}`;
   }
   // The highest heading of the text becomes the first level, whatever it was written with.
-  const blocks = toBlocks(text), top = Math.min(...blocks.filter((b) => b.kind === 'h').map((b) => b.level), 6);
+  const read = toBlocks(text), same = (s) => String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ''), blocks = !bare && read[0]?.kind === 'h' && same(read[0].text) === same(title) ? read.slice(1) : read, top = Math.min(...blocks.filter((b) => b.kind === 'h').map((b) => b.level), 6);
   const one = (b) => {
     if (b.kind === 'table') return table(b);
     if (b.kind === 'h') return para(runs(b.text, b.marks), `Heading${Math.min(3, b.level - top + 1)}`);
