@@ -63,6 +63,7 @@ function measure({ request = '', made, ready = {} }) {
       if (/_/.test(`${a.x}${a.y}${a.title}`)) add(`${which} has the raw name of a column on it (${cut([a.x, a.y, a.title].find((s) => /_/.test(s)), 30)})`, 'Write it as a person would, with the unit');
       if (a.bars > 1 && a.low > 0 && !a.log) add(`The bars in ${which.toLowerCase()} do not begin at zero`, 'Let the axis begin at 0, or use points', true);
       if (a.overlap > 1) add(`Names on the axis of ${which.toLowerCase()} lie on each other`, 'Turn it into a horizontal chart, or show fewer', true);
+      if (a.hidden > 4) add(`The legend of ${which.toLowerCase()} covers ${a.hidden}% of the data`, 'Write the names at the ends of the lines, or put it beside: ax.legend(loc="upper left", bbox_to_anchor=(1.01, 1))');
       if (a.clash?.length) add(`Words in ${which.toLowerCase()} lie on something: ${cut(a.clash.join(', '), 80)}`, 'Move them (ha, va, xytext), name fewer points, or leave more room with ax.margins', true);
       if (a.three) add(`${which} is in 3-D`, 'Show it flat');
       if (a.legend > 10) add(`${which} has ${a.legend} entries in its legend`, 'Show fewer, or grey with one in colour');

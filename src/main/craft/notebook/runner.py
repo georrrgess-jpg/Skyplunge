@@ -297,12 +297,24 @@ def about(fig):
         boxes = [b for b in boxes if b.width > 0 and ax.bbox.x0 - 2 <= (b.x0 + b.x1) / 2 <= ax.bbox.x1 + 2]
         turned = any(t.get_rotation() % 180 for t in ax.get_xticklabels())
         over = 0 if turned else sum(1 for a, b in zip(boxes, boxes[1:]) if a.x1 > b.x0 + 1 and a.y0 < b.y1 and b.y0 < a.y1)
+        # Turned names lie on each other when they are closer than a line is high, and so do the names on the other axis.
+        if turned: over = sum(1 for a, b in zip(boxes, boxes[1:]) if abs((a.x1 if a.width > a.height else a.x0) - (b.x1 if b.width > b.height else b.x0)) < ax.xaxis.get_ticklabels()[0].get_size() * fig.dpi / 72 * 0.8)
+        rises = sorted((b.y0, b.y1) for b in (t.get_window_extent(r) for t in ax.get_yticklabels() if t.get_text() and t.get_visible()) if ax.bbox.y0 - 2 <= (b.y0 + b.y1) / 2 <= ax.bbox.y1 + 2)
+        over = max(over, sum(1 for a, b in zip(rises, rises[1:]) if a[1] > b[0] + 2))
         leg = ax.get_legend()
+        hidden = 0  # how much of the data the legend covers, in parts of a hundred
+        if leg:
+            q, spots = leg.get_window_extent(r), []
+            for l in ax.lines: spots += [tuple(p) for p in l.get_transform().transform(l.get_xydata())]
+            for c in ax.collections:
+                if type(c).__name__ == 'PathCollection': spots += [tuple(p) for p in c.get_offset_transform().transform(c.get_offsets())]
+            if spots: hidden = round(100 * sum(1 for x, y in spots if q.x0 < x < q.x1 and q.y0 < y < q.y1) / len(spots))
         # Words written into the chart: do they lie on each other, or across its frame?
         words = [(t.get_text().strip(), t.get_window_extent(r)) for t in ax.texts if t.get_visible() and t.get_text().strip()]
         clash = [f'{a} / {b}' for i, (a, p) in enumerate(words) for b, q in words[i + 1:] if min(p.x1, q.x1) - max(p.x0, q.x0) > 2 and min(p.y1, q.y1) - max(p.y0, q.y0) > 3]
-        clash += [f'{a} / the frame' for a, p in words if p.y0 < ax.bbox.y1 - 1 < p.y1 - 2 or p.x0 < ax.bbox.x1 - 1 < p.x1 - 2]
-        rows.append({'title': ax.get_title() or ax.get_title('left') or ax.get_title('right'), 'x': ax.get_xlabel(), 'y': ax.get_ylabel(), 'bars': sum(len(c) for c in bars) if not hist else 0, 'hist': hist, 'low': float(min(low, high)), 'high': float(max(low, high)), 'log': ax.get_yscale() == 'log', 'pie': sum(type(p).__name__ == 'Wedge' for p in ax.patches), 'lines': len(ax.lines), 'points': sum(len(c.get_offsets()) for c in ax.collections if type(c).__name__ == 'PathCollection'), 'images': len(ax.images), 'legend': len(leg.get_texts()) if leg else 0, 'overlap': over, 'clash': clash[:4], 'three': ax.name == '3d', 'empty': not ax.has_data(), 'xticks': [t.get_text() for t in ax.get_xticklabels() if t.get_text()][:12], 'errorbars': any(type(c).__name__ == 'ErrorbarContainer' for c in ax.containers), 'shared': bool(ax.get_shared_x_axes().get_siblings(ax)[1:] or ax.get_shared_y_axes().get_siblings(ax)[1:])})
+        drawn = lambda side: side not in ax.spines or ax.spines[side].get_visible()  # where no line is, a name at the end of a curve may stand across it
+        clash += [f'{a} / the frame' for a, p in words if p.y0 < ax.bbox.y1 - 1 < p.y1 - 2 and drawn('top') or p.x0 < ax.bbox.x1 - 1 < p.x1 - 2 and drawn('right')]
+        rows.append({'title': ax.get_title() or ax.get_title('left') or ax.get_title('right'), 'x': ax.get_xlabel(), 'y': ax.get_ylabel(), 'bars': sum(len(c) for c in bars) if not hist else 0, 'hist': hist, 'low': float(min(low, high)), 'high': float(max(low, high)), 'log': ax.get_yscale() == 'log', 'pie': sum(type(p).__name__ == 'Wedge' for p in ax.patches), 'lines': len(ax.lines), 'points': sum(len(c.get_offsets()) for c in ax.collections if type(c).__name__ == 'PathCollection'), 'images': len(ax.images), 'legend': len(leg.get_texts()) if leg else 0, 'overlap': over, 'hidden': hidden, 'clash': clash[:4], 'three': ax.name == '3d', 'empty': not ax.has_data(), 'xticks': [t.get_text() for t in ax.get_xticklabels() if t.get_text()][:12], 'errorbars': any(type(c).__name__ == 'ErrorbarContainer' for c in ax.containers), 'shared': bool(ax.get_shared_x_axes().get_siblings(ax)[1:] or ax.get_shared_y_axes().get_siblings(ax)[1:])})
     return {'axes': rows, 'title': fig._suptitle.get_text() if getattr(fig, '_suptitle', None) else ''}
 
 
@@ -310,7 +322,7 @@ def show(fig):
     try: facts = about(fig)
     except Exception as e: facts = {'axes': [], 'title': '', 'error': str(e)}
     buf = io.BytesIO()
-    fig.savefig(buf, format='png', dpi=max(110, min(200, fig.dpi)), bbox_inches='tight', facecolor='white')
+    fig.savefig(buf, format='png', dpi=max(140, min(200, fig.dpi)), bbox_inches='tight', facecolor='white')
     b = buf.getvalue()
     figures.append({'cell': code_no, 'png': base64.b64encode(b).decode(), **facts})
     outputs.append({'type': 'display', 'data': {'image/png': figures[-1]['png'], 'text/plain': '<Figure>'}})

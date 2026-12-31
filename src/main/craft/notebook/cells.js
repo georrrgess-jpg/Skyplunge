@@ -23,9 +23,39 @@ function split(source) {
   return out.map(({ kind, shows, lines }) => ({ kind, shows, text: trim((kind === 'text' ? lines.map((l) => l.replace(/^#(?: |$)/, '')) : lines).join('\n')) })).filter((c) => c.text).map((c, i) => ({ n: i + 1, ...c }));
 }
 
+/**
+ * The look of the charts, as the first cell of code. It stands in the notebook itself, so that the charts look the same when the user runs it:
+ * no box around them, the title on the left, a light grid behind, quiet outliers, and colours that the colour-blind can tell apart.
+ */
+const LOOK = `# The look of all charts in this notebook
+import matplotlib.pyplot as plt
+ink, soft, line = '#1f2733', '#566072', '#c9d0da'
+plt.rcParams.update({
+    'figure.figsize': (7, 4.2), 'figure.dpi': 160, 'figure.facecolor': 'white', 'savefig.dpi': 200, 'savefig.bbox': 'tight',
+    'font.sans-serif': ['Segoe UI', 'Helvetica Neue', 'Arial', 'DejaVu Sans'], 'font.size': 10.5, 'text.color': ink,
+    'axes.spines.top': False, 'axes.spines.right': False, 'axes.spines.left': False, 'axes.edgecolor': line, 'axes.axisbelow': True,
+    'axes.grid': True, 'axes.grid.axis': 'y', 'grid.color': '#e8ebf0', 'grid.linewidth': 1,
+    'axes.titlelocation': 'left', 'axes.titlesize': 13.5, 'axes.titleweight': 'bold', 'axes.titlepad': 14, 'axes.titlecolor': ink,
+    'axes.labelcolor': soft, 'axes.labelpad': 8, 'xtick.color': soft, 'ytick.color': soft, 'xtick.major.size': 0, 'ytick.major.size': 0, 'xtick.major.pad': 6,
+    'axes.prop_cycle': plt.cycler(color=['#0072B2', '#D55E00', '#009E73', '#CC79A7', '#E69F00', '#56B4E9']), 'image.cmap': 'viridis',
+    'lines.linewidth': 2.4, 'lines.markersize': 6.5, 'lines.solid_capstyle': 'round', 'scatter.edgecolors': 'white', 'patch.edgecolor': 'white', 'patch.force_edgecolor': True, 'patch.linewidth': 0.8, 'hist.bins': 'auto',
+    'legend.frameon': False, 'legend.labelcolor': soft, 'errorbar.capsize': 3,
+    'boxplot.patchartist': True, 'boxplot.boxprops.color': '#0072B2', 'boxplot.whiskerprops.color': '#8a93a3', 'boxplot.capprops.color': '#8a93a3', 'boxplot.medianprops.color': 'white',
+    'boxplot.medianprops.linewidth': 2, 'boxplot.flierprops.marker': '.', 'boxplot.flierprops.markersize': 3, 'boxplot.flierprops.markeredgecolor': '#aab2bf',
+})`;
+/** The cells with that look in front of the first code, unless there are no charts or the notebook has a look of its own. Its number is 0, so that the others keep theirs. */
+function styled(cells) {
+  const code = codeOf(cells), at = cells.findIndex((c) => c.kind === 'code');
+  if (at < 0 || !/\b(?:matplotlib|seaborn|plotnine)\b|\.(?:plot|hist|boxplot)\s*[.(]/.test(code) || /\brcParams\b|\bstyle\.(?:use|context)\b|\bset_(?:theme|style|context|palette)\b/.test(code)) return cells;
+  return [...cells.slice(0, at), { n: 0, kind: 'code', shows: 'the look of the charts', text: LOOK }, ...cells.slice(at)];
+}
+
 const lines = (s) => s.split(/(?<=\n)/);
 const id = (n) => `bob-${String(n).padStart(4, '0')}`;
 /** @param ran what ./runner.py wrote down, or null when nothing was run */
+/** A chart has more points than the screen shows it with, so that it is sharp; Jupyter has to be told how large it is meant. */
+const sized = (png) => { const w = png ? Buffer.from(png.slice(0, 40), 'base64').readUInt32BE(16) : 0; return w > 800 ? { 'image/png': { width: Math.round(w / 1.6) } } : {}; };
+
 function ipynb(cells, ran = null, { title = '' } = {}) {
   const by = new Map((ran?.cells || []).map((c) => [c.n, c.outputs]));
   let count = 0;
@@ -36,7 +66,7 @@ function ipynb(cells, ran = null, { title = '' } = {}) {
     return {
       cell_type: 'code', execution_count: did ? count : null, id: id(c.n), metadata: {}, source: lines(c.text),
       outputs: (did || []).map((o) => (o.type === 'stream' ? { output_type: 'stream', name: o.name, text: lines(o.text) }
-        : { output_type: o.type === 'result' ? 'execute_result' : 'display_data', ...(o.type === 'result' ? { execution_count: count } : {}), metadata: {}, data: Object.fromEntries(Object.entries(o.data).map(([k, v]) => [k, k === 'image/png' ? v : lines(v)])) })),
+        : { output_type: o.type === 'result' ? 'execute_result' : 'display_data', ...(o.type === 'result' ? { execution_count: count } : {}), metadata: sized(o.data?.['image/png']), data: Object.fromEntries(Object.entries(o.data).map(([k, v]) => [k, k === 'image/png' ? v : lines(v)])) })),
     };
   });
   return `${JSON.stringify({ cells: out, metadata: { kernelspec: { display_name: 'Python 3 (ipykernel)', language: 'python', name: 'python3' }, language_info: { name: 'python', ...(ran?.python ? { version: ran.python } : {}) }, ...(title ? { title } : {}) }, nbformat: 4, nbformat_minor: 5 }, null, 1)}\n`;
@@ -117,4 +147,4 @@ function told(ran, most = 9000) {
   return each.map((c) => `[cell ${c.n}]\n${bare(c.text.length > share ? `${c.text.slice(0, share * 0.7)}\n…\n${c.text.slice(-share * 0.3)}` : c.text)}`).join('\n');
 }
 
-module.exports = { split, ipynb, rmd, plainR, html, markdown, told, codeOf, wordsOf, esc };
+module.exports = { split, styled, ipynb, rmd, plainR, html, markdown, told, codeOf, wordsOf, esc };
