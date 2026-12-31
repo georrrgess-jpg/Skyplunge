@@ -248,6 +248,14 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
 - Next step:
 ```
 
+### 2026-12-31, Bob 9.2.0 is ready, not published
+
+- Branch and last commit: the shared one. The code is that of `ea262107`; what came after changes one interface test and these notes.
+- Done: what “Changes in 9.2.0” above lists.
+- Tested: Windows run 52995194310 on `ea262107`, 66 of 66. `windows-share` passed only when repeated: on the first machine a “System Properties” window of Windows stood open, which may have taken the focus. Real Blender 5.3 on Windows: run 52992896635 on `71b4f3cb`, with the fruit; after it one line of the brief changed. The logic and interface tests ran in a container; there the files of Number Detective and two of `proof-*` need a newer SQLite and fail in 9.1.0 too (seen for `detective-ui`).
+- Not checked: anything with a real key, so also whether the model really goes a step beyond in music, slides and films. The live Blender window on a user's PC.
+- Next step: ask the owner. After a yes: “Release” with run 52995194310, then compare the download.
+
 ### 2026-12-31, Bob 9.1.0 is published
 
 - [Windows run 52900145532](https://github.com/georrrgess-jpg/Skyplunge/actions/runs/52900145532) passed on `c82c5c0d`. Chrome startup, the Workshop preview and timing checks, and the quicker.json test passed on retry without changes.
