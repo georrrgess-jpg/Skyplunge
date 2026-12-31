@@ -38,11 +38,26 @@ const host = (line) => /^open https?:\/\/([^/?#]+)/i.exec(line)?.[1]?.toLowerCas
 
 /** Slips that the first pass can't see: a box filled in twice, a window that was only visited to copy something. */
 function prune(steps) {
-  const out = [...steps], left = [];
+  const out = steps.map((s) => (s.parts ? { ...s, parts: s.parts.map((x) => ({ ...x })) } : s)), left = [], mended = [];
   for (let i = 0; i < out.length; i++) {
     const op = opOf(out[i].line);
     // What stood in a cell first was written over: going there and leaving it again is all that is left of it.
     if (op === 'cell' && /^key (?:enter|tab)$/.test(out[i + 1]?.line || '') && out[i + 2]?.line === out[i].line) { out.splice(i--, 2); continue; }
+    // A cell of the row that was just typed, written over: the row had a slip in it, and now it has not.
+    const cell = op === 'cell' && /^cell ([A-Z])(\d+)$/i.exec(out[i].line), then = cell && out[i + 1], over = then && opOf(then.line) === 'type' && then.parts?.length === 1 && then;
+    if (over) {
+      const at = out.findLastIndex((s, k) => k < i && (() => { const from = /^cell ([A-Z])(\d+)$/i.exec(s.line), n = from && cell[1].toUpperCase().charCodeAt(0) - from[1].toUpperCase().charCodeAt(0); return from && from[2] === cell[2] && n >= 0 && n < (out[k + 1]?.parts?.length || 0); })());
+      const row = at >= 0 && out[at + 1], part = row && row.parts[cell[1].toUpperCase().charCodeAt(0) - /^cell ([A-Z])/i.exec(out[at].line)[1].toUpperCase().charCodeAt(0)], was = part?.text, now = over.parts[0].text;
+      if (part && was && opOf(row.line) === 'type' && row.line.split(was).length === 2) {
+        row.line = row.line.replace(was, () => now);
+        if (row.text) row.text = row.text.replace(was, () => now);
+        part.text = now;
+        left.push(`You typed ${q(was)} into ${cell[1].toUpperCase()}${cell[2]} first and then changed it`);
+        mended.push({ was, now });
+        out.splice(i--, 2);
+        continue;
+      }
+    }
     // What was typed into a cell and given up with Escape was never there.
     if (op === 'type' && out[i + 1]?.line === 'key esc' && /^(?:type|key)\b/.test(out[i + 2]?.line || '') && /^(?:excel|scalc|soffice)/i.test(out[i].exe || '')) { left.push(`You typed ${q(out[i].text || '')} and took it back`); out.splice(i--, 2); continue; }
     if (op === 'set' && out[i].text !== undefined) {
@@ -72,7 +87,7 @@ function prune(steps) {
       i = Math.max(-1, i - 2);
     }
   }
-  return { steps: out, left };
+  return { steps: out, left, mended };
 }
 
 /** What was done and then taken back, in words. @param raw all that was seen  @param kept what the first pass has left */
@@ -183,7 +198,11 @@ async function study(found, raw, { places, name = '' }) {
   const { acts } = found, own = [...found.steps];
   renaming(own, raw, found.gaps);
   await clearer(own, acts, places);
-  const { steps, left: slips } = prune(own);
+  const { steps, left: slips, mended } = prune(own);
+  for (const m of mended) { // the right one takes the place of the wrong one, with its name
+    const right = found.gaps.find((g) => g.value === m.now), wrong = found.gaps.find((g) => g.value === m.was);
+    if (right && wrong) { Object.assign(right, { label: wrong.label, score: Math.max(right.score, wrong.score) }); found.gaps[found.gaps.indexOf(wrong)] = right; found.gaps.splice(found.gaps.lastIndexOf(right), 1); }
+  }
   // Files that came of an act go with the step that it belongs to.
   // What was written on a page, looked for, or typed as a row is what a job like this is about, so it is another one next time.
   let hole = '', holes = false;
@@ -334,6 +353,12 @@ async function study(found, raw, { places, name = '' }) {
   const outs = stages.flatMap((x) => x.files).filter((e) => e.what === 'made').map((e) => path.basename(e.to)), named = (t) => { const b = path.basename(t, path.extname(t)).toLowerCase(); return outs.some((o) => o.toLowerCase().includes(b)); };
   const opened = new Set(steps.filter((s) => opOf(s.line) === 'file' && !s.fixed && (!outs.length || (named(s.text) && !holes))).map((s) => s.text)); // one with holes to be filled is a template, whatever it is called
   if (holes) for (const g of gaps) if (g.kind === 'file' && !g.made && steps.some((s) => opOf(s.line) === 'file' && s.text === g.value)) Object.assign(g, { source: false, stays: true, score: 0 });
+  // What he made himself a moment ago and then takes up again is no file that has to be there before.
+  const fresh = new Set(byStep.flat().filter((e) => e.what === 'made' && !places.short(e.to)?.startsWith('Downloads/')).map((e) => path.basename(e.to)));
+  for (const g of gaps.filter((x) => x.kind === 'file' && !x.made && fresh.has(x.value) && !opened.has(x.value) && gaps.some((y) => y !== x && y.value === path.basename(x.value, path.extname(x.value))))) {
+    Object.assign(g, { source: false, kind: 'text', label: 'New file', score: 3 });
+    gaps.push(...gaps.splice(gaps.indexOf(g), 1)); // it follows from its name
+  }
   for (const g of gaps) if (g.kind === 'file' && !g.made && (opened.has(g.value) || g.source || stages.some((s) => s.source?.endsWith(`/${g.value}`)))) Object.assign(g, { source: true, score: 9, label: 'File' });
   for (const s of stages) for (const x of s.steps) if (x.kind === 'file' && x.text && opOf(x.line) === 'set' && /^(?:open|öffnen|ouvrir|abrir)/i.test(presses(s.steps[s.steps.indexOf(x) + 1]?.line || '')[0] || '')) { const g = gaps.find((y) => y.value === x.text); if (g) Object.assign(g, { source: true, score: 9, label: 'File' }); }
   // The job is about one file. A second one, such as a leaflet that goes along each time, stays the same unless they say otherwise.
