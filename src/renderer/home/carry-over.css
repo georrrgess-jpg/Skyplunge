@@ -1,0 +1,158 @@
+/* "Carry over": from what into what, the card with every value and its place in the source, and those that wait for a look.
+   What a value itself looks like stands in ../carry-card.css. */
+[data-page='carry-over'], [data-area='carry-over'] { --area: #96baff; --s1: #87e1fd; --s2: #5882ee; --s3: #6048ba; }
+:root[data-look='light'] :is([data-page='carry-over'], [data-area='carry-over']) { --area: #2256a9; }
+.cv-now, .cv-below { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap-5); min-width: 0; container-type: inline-size; }
+.cv-below > * { margin: 0; }
+.cv-below:not(:empty) { margin-top: 32px; }
+.cv-line:not(:empty) { margin-bottom: var(--gap-4); }
+.cv svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* --- from what, into what --- */
+.cv-pair { display: grid; grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr); gap: 14px; }
+.cv-side h2 { margin: 0 0 10px; font-size: var(--t-4); font-weight: var(--w-2); line-height: 1.3; letter-spacing: 0; text-transform: none; color: var(--cream); }
+.cv-to { display: grid; place-items: center; align-self: center; color: var(--area); }
+.cv-to svg { width: 28px; height: 28px; }
+.cv-picks, .cv-options { display: grid; gap: 6px; }
+.cv-pick { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px; padding: 8px 14px 8px 10px; border-radius: var(--r-2); background: var(--fill); color: var(--cream); text-align: left; transition: background var(--d-quick); }
+.cv-pick:hover { background: var(--fill-2); }
+.cv-pick .mark { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: var(--r-1); color: var(--dust); }
+.cv-pick .mark svg { width: 20px; height: 20px; }
+.cv-pick .grow { flex: 1; min-width: 0; }
+.cv-pick b { display: block; font-size: var(--t-3); font-weight: var(--w-2); line-height: 1.35; overflow-wrap: anywhere; }
+.cv-pick small { display: block; font-size: var(--t-1); line-height: 1.4; color: var(--dust); }
+.cv-pick[aria-pressed='true'] { background: var(--pick); box-shadow: inset 0 0 0 1.5px var(--area); }
+.cv-pick[aria-pressed='true'] .mark { color: var(--area); }
+.cv-dot, .cv-go { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: transparent; }
+.cv-dot svg, .cv-go svg { width: 13px; height: 13px; stroke-width: 3; }
+.cv-pick[aria-pressed='true'] .cv-dot { background: var(--area); color: var(--ink); }
+.cv-go { color: var(--dust); }
+.cv-say { display: grid; gap: 6px; }
+.cv-say .input { width: 100%; max-width: none; }
+.cv-wrong { display: flex; align-items: flex-start; gap: 7px; margin: 10px 0 0; font-size: var(--t-2); line-height: 1.4; color: var(--coral); }
+.cv-wrong[hidden] { display: none; }
+.cv-wrong svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.cv-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; }
+.cv-foot .note { flex: 1 1 240px; margin: 0; }
+
+/* --- the card --- */
+.cv-title h2, .cv-name { margin: 0; font-size: var(--t-5); font-weight: var(--w-2); line-height: 1.25; letter-spacing: -0.012em; text-transform: none; color: var(--cream); overflow-wrap: anywhere; }
+.cv-title h2:focus { outline: none; }
+.cv-title p { margin: 5px 0 0; font-size: var(--t-2); line-height: 1.45; color: var(--dust); font-variant-numeric: tabular-nums; }
+.cv-title .cc-link { min-height: 24px; color: var(--area); }
+.cv .acts > .sure.away { margin-left: -14px; }
+.cv-table tr:is([data-state='none'], [data-state='done'], [data-state='goes']) .cc-why { color: var(--dust); font-weight: var(--w); }
+.cv .cc-notes[hidden], .cv [hidden] { display: none !important; }
+.cv .cc-notes { display: grid; gap: 6px; }
+.cv-table { margin-inline: -8px; overflow-x: auto; }
+.cv-table table { width: 100%; border-collapse: separate; border-spacing: 0; line-height: 1.45; }
+.cv-table :is(th, td) { padding: 8px; border-top: 1px solid var(--line); text-align: left; vertical-align: top; }
+.cv-table thead th { border-top: 0; padding-block: 0 8px; font-size: var(--t-1); font-weight: var(--w); color: var(--dust); white-space: nowrap; }
+.cv-table tbody th { font-size: var(--t-2); font-weight: var(--w); color: var(--dust); padding-top: 11px; overflow-wrap: anywhere; }
+.cv-sheet[data-kind='one'] .cv-table table { table-layout: fixed; }
+.cv-sheet[data-kind='one'] thead th:nth-child(1) { width: 27%; }
+.cv-sheet[data-kind='one'] thead th:nth-child(2) { width: 38%; }
+.cv-mark { display: inline-grid; place-items: center; width: 18px; height: 18px; margin-right: 8px; vertical-align: -0.28em; contain: layout; } /* so that it stands on its edge, whatever is in it */
+.cv-mark svg { width: 16px; height: 16px; stroke-width: 2.2; }
+.cv-mark[data-how='sure']::before, .cv-mark[data-how='goes']::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--mint); }
+.cv-mark[data-how='goes']::before { background: none; box-shadow: 0 0 0 1.5px var(--dust); }
+.cv-mark[data-how='done'] { color: var(--mint); }
+.cv-mark[data-how='doubt'] { color: var(--amber); }
+.cv-source { font-size: var(--t-2); color: var(--dust); padding-top: 11px !important; }
+.cv-source q { display: block; color: var(--cream-2, var(--cream)); overflow-wrap: anywhere; }
+.cv-source q::before { content: '“'; }
+.cv-source q::after { content: '”'; }
+.cv-source small { display: block; font-size: var(--t-1); }
+.cv-table tr[data-state='doubt'] > * { background: color-mix(in srgb, var(--amber) 8%, transparent); }
+.cv-table tr[data-state='doubt'] > :first-child { box-shadow: inset 2.5px 0 0 var(--amber); border-radius: var(--r-1) 0 0 var(--r-1); color: var(--cream); }
+.cv-table tr[data-state='doubt'] > :last-child { border-radius: 0 var(--r-1) var(--r-1) 0; }
+.cv-table tr[data-state='doubt'] > *, .cv-table tr[data-state='doubt'] + tr > * { border-top-color: transparent; }
+.cv-table .cc-input { max-width: 340px; }
+.cv-table[data-busy] .cc-value { color: var(--dust); }
+.cv span.cc-value { margin-left: -8px; cursor: auto; user-select: text; }
+.cv span.cc-value:hover { background: none; }
+.cv-rest { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: var(--t-2); line-height: 1.45; color: var(--dust); }
+.cv-rest b { font-weight: var(--w-2); color: var(--cream); }
+.cv-sent { padding: 12px 16px; border-radius: var(--r-2); background: var(--fill); font-size: var(--t-2); line-height: 1.5; color: var(--dust); }
+.cv-sent p { margin: 0 0 6px; }
+.cv-sent ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; color: var(--cream); overflow-wrap: anywhere; }
+.cv-acts { display: grid; gap: var(--gap-4); }
+
+/* Several rows: the sheet itself, as it will stand there. */
+.cv-sheet[data-kind='many'] .cv-table { overscroll-behavior-x: contain; }
+.cv-sheet[data-kind='many'] .cc-show { overflow-wrap: break-word; }
+.cv-sheet[data-kind='many'] td { min-width: 104px; font-variant-numeric: tabular-nums; }
+.cv-sheet[data-kind='many'] .cv-tick { width: 34px; min-width: 34px; padding-right: 0; }
+.cv-tick label { display: grid; place-items: center; width: 28px; min-height: 28px; cursor: pointer; }
+.cv-tick .cv-mark { margin: 0; }
+.cv-tick input { width: 19px; height: 19px; margin: 0; accent-color: var(--area); }
+.cv-rownote { display: block; font-size: var(--t-1); line-height: 1.4; color: var(--dust); }
+.cv-rownote:empty { display: none; }
+.cv-sheet[data-kind='many'] td[data-state='doubt'] { border-radius: var(--r-1); background: color-mix(in srgb, var(--amber) 9%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--amber) 40%, transparent); }
+.cv-table tr[data-off] .cc-value { color: var(--dust); font-weight: var(--w); }
+
+/* --- many papers --- */
+.cv-count { font-variant-numeric: tabular-nums; }
+.cv-batch .fill { height: 5px; }
+.cv-batch[data-held] .fill i { background: var(--dust); }
+.cv-last { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.cv-last li { display: flex; align-items: center; min-height: 30px; font-size: var(--t-2); color: var(--cream); }
+.cv-last li span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cv-last li small { flex: none; margin-left: auto; padding-left: 14px; font-size: var(--t-2); color: var(--dust); }
+.cv-last [data-state='in'] .cv-mark { color: var(--mint); }
+.cv-last [data-state='there'] .cv-mark { color: var(--dust); }
+.cv-last :is([data-state='look'], [data-state='failed']) .cv-mark { color: var(--amber); }
+.cv-needs, .cv-groups { display: grid; gap: var(--gap-4); min-width: 0; }
+.cv-groups { gap: var(--gap-5); }
+.cv-group > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 8px; }
+.cv-group h3 { margin: 0; font-size: var(--t-3); font-weight: var(--w-2); line-height: 1.35; color: var(--cream); font-variant-numeric: tabular-nums; }
+.cv-group .row { flex-wrap: wrap; }
+.cv-inner { flex: 1 0 100%; display: grid; gap: var(--gap-4); margin-top: 4px; padding: var(--gap-4) 0 6px; border-top: 1px solid var(--line); cursor: auto; }
+.cv-inner .cv-name { font-size: var(--t-4); }
+.cv-inner .acts { width: 100%; max-width: none; }
+
+/* --- the ways --- */
+.cv-way { flex-wrap: wrap; }
+.cv-way > .grow { flex: 1 1 200px; }
+.cv-wayname + .input, .cv-way .title .input { width: 100%; max-width: 420px; }
+.cv-unfold svg { transition: rotate var(--d-move) var(--out); }
+.cv-unfold[aria-expanded='true'] svg { rotate: 90deg; }
+.cv-pairs { flex: 1 0 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 4px 24px; margin: 2px 0 6px; padding: 12px 16px; border-radius: var(--r-2); background: var(--fill); font-size: var(--t-2); line-height: 1.5; }
+.cv-pairs div { display: grid; grid-template-columns: minmax(0, 1fr) 14px minmax(0, 1fr); gap: 8px; align-items: center; }
+.cv-pairs dt { color: var(--dust); overflow-wrap: anywhere; }
+.cv-pairs dd { margin: 0; overflow-wrap: anywhere; }
+.cv-pairs span { display: grid; color: var(--dust); }
+.cv-pairs span svg { width: 12px; height: 12px; }
+.cv-pairs p { grid-column: 1 / -1; margin: 4px 0 0; color: var(--dust); }
+
+/* --- narrow: field and value on top of each other, and the source below the value --- */
+@container (width < 600px) {
+  .cv-pair { grid-template-columns: minmax(0, 1fr); }
+  .cv-to { rotate: 90deg; justify-self: center; }
+  .cv-sheet[data-kind='one'] thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .cv-sheet[data-kind='one'] :is(table, tbody) { display: block; }
+  .cv-sheet[data-kind='one'] tbody tr { display: grid; grid-template-columns: minmax(0, 1fr); padding: 8px 0 9px; border-top: 1px solid var(--line); }
+  .cv-sheet[data-kind='one'] tbody tr > * { padding: 0 8px !important; border: 0; background: none; box-shadow: none !important; }
+  .cv-sheet[data-kind='one'] tbody tr > td { padding-left: 34px !important; }
+  .cv-sheet[data-kind='one'] tbody tr[data-state='doubt'] { border-color: transparent; border-radius: var(--r-1); background: color-mix(in srgb, var(--amber) 8%, transparent); box-shadow: inset 2.5px 0 0 var(--amber); }
+  .cv-sheet[data-kind='one'] tbody tr[data-state='doubt'] > * { background: none; }
+  .cv-sheet[data-kind='one'] tbody tr[data-state='doubt'] + tr { border-color: transparent; }
+  .cv-source q, .cv-source small { display: inline; }
+  .cv-source q:not([hidden]) + small { margin-left: 6px; }
+  .cv-sheet[data-kind='many'] thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .cv-sheet[data-kind='many'] :is(table, tbody) { display: block; }
+  .cv-sheet[data-kind='many'] tbody tr { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 0 6px; padding: 8px 0; border-top: 1px solid var(--line); }
+  .cv-sheet[data-kind='many'] tbody td { grid-column: 2; display: grid; grid-template-columns: 7em minmax(0, 1fr); align-items: baseline; min-width: 0; padding: 2px 8px; border: 0; }
+  .cv-sheet[data-kind='many'] tbody td::before { content: attr(data-name); font-size: var(--t-1); color: var(--dust); overflow-wrap: anywhere; }
+  .cv-sheet[data-kind='many'] tbody .cv-tick { grid-column: 1; grid-row: 1 / span 40; display: block; width: auto; min-width: 0; padding: 0 0 0 8px; }
+  .cv-sheet[data-kind='many'] tbody .cv-tick::before { content: none; }
+  .cv-rownote { grid-column: 2; }
+}
+:root[data-contrast='high'] :is(.cv-pick, .cv-pairs, .cv-sent) { box-shadow: inset 0 0 0 1px var(--edge); }
+:root[data-contrast='high'] .cv-pick[aria-pressed='true'] { box-shadow: inset 0 0 0 2.5px var(--area); }
+@media (forced-colors: active) {
+  .cv-pick { border: 1px solid CanvasText; }
+  .cv-pick[aria-pressed='true'] { border: 3px solid Highlight; }
+  .cv-table tr[data-state='doubt'] > :first-child { border-left: 3px solid Highlight; }
+  .cv-mark::before { background: CanvasText !important; }
+}

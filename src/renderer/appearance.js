@@ -15,6 +15,7 @@ export const TOOLS = {
   doctor: ['Check a spreadsheet', 'Find slips in formulas and sums, and repair a copy'],
   pdf: ['Work on a PDF', 'Sign it, black something out, change a word'],
   paperwork: ['Fill in a form', 'With the details you gave me, on paper or online'],
+  'carry-over': ['Carry over', 'What a paper or window says goes into your sheet, form or calendar'],
   study: ['Study', 'Learn anything by heart with cards'],
   guides: ['Study guides', 'Your notes, short and in order'],
   video: ['Videos', 'Ask about a video, or have me do what it shows'],

@@ -56,12 +56,12 @@ export function origin(cell, { quote = true } = {}) {
  * @param row the id of its row
  * @param host { send(change) => a promise for what is wrong with it, or '' once the new card is there;
  *               opens(box), closes(box)   while a box is open nothing on the card may move;
- *               changed()   it has another size }
+ *               changed()   it has another size;  still()   it can only be read just now, as while it is written }
  * @returns { el, set(cell), edit(), keep(), cell, editing }
  */
 export function valueBox(cell, row, host) {
   const el = h('div', { class: 'cc-val' }), box = { el, cell, editing: false };
-  let input = null, wrong = '', told = '', busy = false;
+  let input = null, wrong = '', told = '', busy = false, still = false;
   const looks = (c) => JSON.stringify([c.state, c.options.map((o) => o.show), c.why, c.was, !!c.show, c.label]);
   const said = (c) => `${c.label}: ${c.show || 'nothing yet'}${c.state === 'sure' ? ', sure' : c.why ? `, to look at. ${c.why}` : ''}`;
   const why = (text, id) => h('small', { class: 'cc-why', id }, sign('warn'), h('span', {}, text));
@@ -71,7 +71,8 @@ export function valueBox(cell, row, host) {
     if (c.state === 'yours') return [h('span', { class: 'cc-fixed' }, sign('shield'), 'Yours to fill in')];
     if (fixed(c)) return [h('span', { class: 'cc-fixed' }, c.why)];
     const out = [];
-    if (c.options.length) {
+    if (still) out.push(h('span', { class: `cc-value${c.show ? '' : ' cc-none'}` }, h('span', { class: 'cc-show', dir: 'auto' }, c.show || 'Empty')));
+    else if (c.options.length) {
       out.push(h('div', { class: 'cc-options', role: 'group', 'aria-label': `${c.label}: which one is right?` },
         ...c.options.map((o) => h('button', { type: 'button', class: 'cc-option', onclick: () => send({ act: 'pick', key: c.key, n: o.n }, o.show) }, o.show)),
         h('button', { type: 'button', class: 'cc-option cc-other', 'aria-label': `${c.label}: something else`, title: 'Something else', onclick: () => box.edit() }, sign('writing'))));
@@ -85,6 +86,7 @@ export function valueBox(cell, row, host) {
   }
   function draw() {
     const c = box.cell, had = el.contains(document.activeElement);
+    still = !!host.still?.();
     el.dataset.state = c.state;
     el.replaceChildren(...parts());
     if (had) el.querySelector('button')?.focus({ preventScroll: true });
@@ -95,9 +97,10 @@ export function valueBox(cell, row, host) {
     if (box.editing) return;
     const shown = el.querySelector('.cc-show'), press = el.querySelector('.cc-value');
     if (JSON.stringify(old) !== JSON.stringify(next)) told = '', busy = false;
-    if (looks(old) !== looks(next)) return void (el.isConnected ? move.morph(el, draw) : draw());
+    if (looks(old) !== looks(next) || still !== !!host.still?.()) return void (el.isConnected ? move.morph(el, draw) : draw());
     if (!shown || busy) return;
     if (shown.textContent !== (next.show || 'Empty')) move.swapText(shown, next.show || 'Empty');
+    if (still) return;
     press.removeAttribute('aria-busy');
     press.setAttribute('aria-label', `${said(next)}. Change it`);
   };
@@ -120,7 +123,7 @@ export function valueBox(cell, row, host) {
   }
 
   box.edit = ({ text = box.cell.show, no = '' } = {}) => {
-    if (box.editing || fixed(box.cell) || busy) return;
+    if (box.editing || fixed(box.cell) || busy || still) return;
     const c = box.cell, id = `cc-${row}-${c.key}-no`.replace(/[^\w-]/g, '');
     if (!host.opens(box)) return;
     box.editing = true;
