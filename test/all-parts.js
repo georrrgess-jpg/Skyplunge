@@ -116,6 +116,7 @@ async function everyone(t, options) {
   add('buildplan');
   add('lab');
   add('learn');
+  add('just-now');
   add('learned');
   add('lens');
   add('here');

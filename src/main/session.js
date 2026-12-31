@@ -1789,6 +1789,7 @@ class Session extends EventEmitter {
           if (by && !guarded && told?.spent?.picture && told.spent.by === by) return;
           return interrupted();
         }
+        if (told?.past) return this.answer(text, told); // about what he has just said or found, see parts/just-now.js
         if (told?.given) return beside ? void this.answers.ask(text, { given: told.given, sources: told.sources, turn }) : this.answer(text, told);
         if (told?.local || unsuccessful(told)) {
           if (!told.local && told.answer) this.say(text, told, { aside: this.agent.running });
@@ -2010,8 +2011,9 @@ class Session extends EventEmitter {
   /**
    * A question for the model's knowledge. It is spoken sentence by sentence as it is written.
    * @param given passages from the user's documents that it is about
+   * @param past what was said or made before, when that is known better than by the last lines of the talk; `on` is that thing
    */
-  async answer(text, { given = '' } = {}) {
+  async answer(text, { given = '', past, on = null } = {}) {
     this.answering?.abort();
     const ctl = (this.answering = Object.assign(new AbortController(), { hushed: false, began: false, question: text }));
     const { signal } = ctl, by = this.by || null, submission = this.jobs.submitting();
@@ -2029,7 +2031,7 @@ class Session extends EventEmitter {
     try {
       if (!(await this.agent.withinBudget())) return interrupted('The spending limit prevented an answer.');
       if (stale()) return interrupted();
-      const { outcome, text: reply, next: step } = await this.chat.ask(text, {
+      const { outcome, text: reply, next: step, sources } = await this.chat.ask(text, {
         signal, offers: free(),
         authorize: () => !stale() && (this.agent.spent < this.agent.limit || this.agent.withinBudget()),
         beforeSend: () => this.agent.checkBudget(),
@@ -2046,7 +2048,7 @@ class Session extends EventEmitter {
           if (!ctl.hushed) this.emit('speak', { text: t, more: !first });
         },
         onCost: (usd, kind) => this.addCost(usd, true, by, kind, session),
-        given,
+        given, past,
       });
       if (stale()) return interrupted();
       if (outcome === 'screen' && given) this.agent.note('The first passages found in their documents did not answer this. Try `docs` with other words, or look where else it may be');
@@ -2061,6 +2063,7 @@ class Session extends EventEmitter {
         this.told(text, offer ? `${reply} ${offer.question}` : reply);
         this.lastTalk = Date.now();
         this.chatted = true;
+        if (!by && !given) this.emit('answered', { text, answer: reply, sources, on });
         this.wrong.after({ how: 'chat', text });
         const rest = more.join(' '), left = rest.length > LITTLE && !ctl.hushed && this.voice?.mode?.() !== 'off';
         if (left) {
