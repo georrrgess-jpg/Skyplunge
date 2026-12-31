@@ -4,6 +4,7 @@
 const fs = require('fs');
 const { pointsOf, ask } = require('./rubrics');
 const { nameOf } = require('./card');
+const { fenced } = require('./fenced');
 
 const FEED = 14000; // letters of a text that the judge reads: about 2,300 words
 const LABELS = 'points|wrong|strongest|than before|lost|score|title|options';
@@ -48,8 +49,8 @@ function honest(score, local) {
 
 /** Some put the whole answer into a fenced block or write JSON, however it was asked for. What stands in other blocks is a source. */
 function plain(reply) {
-  const text = String(reply || '').replace(/\r\n/g, '\n').replace(/^([ \t]*)(`{3,})[^\n]*\n([^]*?)^[ \t]*\2[ \t]*$/gm, (_, __, ___, body) => (/^\s*(?:[>*# -]*(?:points|score)\b[*_ ]*:|\{\s*"(?:points|score)")/i.test(body) ? body : ''));
-  const json = /\{[^]*"(?:points|score)"[^]*\}/.exec(text)?.[0];
+  const text = fenced(String(reply || '').replace(/\r\n/g, '\n'), (_, body) => (/^\s*(?:[>*# -]*(?:points|score)\b[*_ ]*:|\{\s*"(?:points|score)")/i.test(body) ? body : ''));
+  const inner = text.includes('{') ? text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1) : '', json = /"(?:points|score)"/.test(inner) && inner;
   if (json) try {
     const x = JSON.parse(json), one = (v) => (v && typeof v === 'object' ? Object.values(v).map(one).join(' ') : String(v ?? '')), pair = ([k, v]) => (v && typeof v === 'object' ? `${v.name || v.key || k} ${v.score ?? v.n ?? ''}${v.why || v.reason ? ` (${v.why || v.reason})` : ''}` : `${k} ${v}`);
     const wrong = (Array.isArray(x.wrong) ? x.wrong : [x.wrong ?? 'nothing']).map((f) => (f && typeof f === 'object' ? `${f.place ? `${f.place}: ` : ''}${f.what || f.problem || ''}${f.fix ? ` > ${f.fix}` : ''}` : f)).join(' | ');
