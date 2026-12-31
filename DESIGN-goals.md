@@ -481,6 +481,7 @@ VOICE, as it is built. The heads of `says.js`, `ask.js`, `making.js` and `parts/
 - The question of the day goes with the kind: "Which day do you leave?", "Which day do you move?", "When is the party?".
 - "The poster for the project" is made by the tool that "a poster" would get; what is only written (an invitation, a speech) needs none.
 - `api` has `change(name, text)` and `offerOf(wish)` for the pack, and `inside.plans`. `change` throws when no goal has that name. It does not take the only one that is open instead.
+- "Just do it" right after "Shall I begin?" is a yes and begins it. "No plan, just do it" drops the plan, and so does "just do it" once that question is no longer open.
 - `self/pages.js`: "show me the goals", said without his window open, is for the match and not for his page.
 
 FACE, as it is built.
