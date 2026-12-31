@@ -42,16 +42,29 @@ test('the parts are not asked the same thing again after he has waited', async (
 test('for somebody who talks straight on, the model is asked while he still waits, and with exactly what it is asked then', async (t) => {
   t.mock.method(console, 'error', () => {});
   for (const text of [...SAY.question, ...SAY.work]) {
-    const b = await everyone(t, { budget: 100, real: true }), { talk } = b;
-    talk.stops.often = 0;
-    talk.weigh(() => (talk.knownAs(text), talk.personal(text)));
-    talk.foresee(text);
-    talk.lastTalk = Date.now();
-    talk.speechStart();
-    talk.sounded({ quiet: 0, held: 0, bends: 0, sinks: 0 });
-    talk.speechEnd(true);
-    talk.onFinal(text);
-    for (let i = 0; i < 400 && (talk.held || !(b.requests.length + b.asides.length)); i++) await sleep(5);
+    let b, held = null;
+    // On a busy PC the short wait can be over before he has got to it. Then there is nothing to see, and it is said again.
+    for (let i = 0; i < 4 && !held; i++) {
+      b?.talk.end();
+      b = await everyone(t, { budget: 100, real: true });
+      const { talk } = b, { waitForMore } = talk;
+      talk.waitForMore = function (what) { held = what; return waitForMore.call(this, what, 60e3); }; // until it is seen below what he has begun
+      talk.stops.often = 0;
+      talk.weigh(() => (talk.knownAs(text), talk.personal(text)));
+      talk.foresee(text);
+      talk.lastTalk = Date.now();
+      talk.speechStart();
+      talk.sounded({ quiet: 0, held: 0, bends: 0, sinks: 0 });
+      talk.speechEnd(true);
+      talk.onFinal(text);
+    }
+    const { talk } = b, sent = () => b.requests.length + b.asides.length;
+    assert.ok(held, text);
+    for (let i = 0; i < 1000 && !sent(); i++) await sleep(5);
+    assert.equal(sent(), 1, text);
+    assert.ok(talk.held, 'he still waits');
+    talk.noMore(held);
+    for (let i = 0; i < 1000 && !talk.head.told.used; i++) await sleep(5);
     await sleep(40);
     assert.deepEqual(talk.head.told, { early: 1, used: 1, vain: 0 }, text);
     talk.end();
