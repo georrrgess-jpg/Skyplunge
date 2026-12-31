@@ -133,11 +133,11 @@ Windows run **52883732194** on `11167328`: 66 of 66 green, the installer among t
 
 | Script | What failed the first time | Repeats |
 | --- | --- | --- |
-| `windows-master` | “Notepad: another text and name”. While he was shown the job, Bob could not tell in time whether the box was one for passwords, so he left the typing to the user. That is meant so, but it makes the lesson useless on such a PC | 3 of 3 |
+| `windows-master` | “Notepad: another text and name”. While he was shown the job, Bob could not tell in time whether the box was one for passwords, so he left the typing to the user. That is meant so, but it makes the lesson useless on such a PC | 3 of 4. The fourth failed at another place: after “cut” and “paste” Windows had copied the file, so Bob learned to copy it. Why is not known; Bob only reads the clipboard there |
 | `windows-reading` | something else waited 4.2 s while a page was read | 1 of 1, and 4 of 4 on an earlier commit |
 | `windows-web` | one stroke with the mouse in a drawing page | 1 of 1 |
 | `windows-widgets` | a widget that is made larger did not stay round its middle | 1 of 1 |
 
 In the full runs shortly before, `windows-talk`, `windows-film`, `windows-video`, `windows-close`, `windows-sense`, `windows-ui`, “why does this test fail” (`projects-part.test.js`) and “one key takes a correction” in `windows-write` each failed now and then and passed when repeated. The last one did so before 9.0 as well.
 
-Mended because of these runs: the browser's address was asked for only once, so that a drop-down was not learned; a new file on a slow disk was waited for twice; the warm-up after the start held up the marks while somebody typed. No bar was lowered. Two tests were corrected: one looked at the settings before their values were there, and two sets of jobs did not allow for the line ends of Windows.
+Mended because of these runs: the browser's address was asked for only once, so that a drop-down was not learned; a new file on a slow disk was waited for twice; the warm-up after the start held up the marks while somebody typed. `windows-master` is therefore the shakiest script: 2 of 5 runs on this commit were red, each for another reason, and none of 3 full runs before. Look there first after the next change. No bar was lowered. Two tests were corrected: one looked at the settings before their values were there, and two sets of jobs did not allow for the line ends of Windows.
