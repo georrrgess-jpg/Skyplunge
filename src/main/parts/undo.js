@@ -404,6 +404,8 @@ module.exports = (ctx) => {
     busy = true;
     try {
       await settling;
+      // "Put it back" while the files are still on their way: half of them would go back, and the rest go on.
+      for (let i = 0; i < 200 && target.how === 'instant' && !target.end && Date.now() - target.at < 10 * 60e3; i++) await sleep(50);
       const got = await back.run(target, { redo });
       changed();
       return got;
