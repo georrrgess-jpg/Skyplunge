@@ -72,6 +72,9 @@ One idea; works in one colour and at 16 px; no gradients, no tagline smaller tha
   { when: /\b(?:thumb ?nails?|you ?tube|video|twitch|stream\w*|vlog|episode|channel|let'?s play|podcast)\b/i,
     text: `# Thumbnail
 2 to 4 words, enormous, nothing under 5cqmin, one subject, strong contrast. The lower right corner stays free, as the time stands there.` },
+  { when: /\b(?:calendars?|planners?|month(?:s|ly)?|january|february|march|april|june|july|august|september|october|november|december)\b/i,
+    text: `# Calendar
+<month of="2027-03" marks="14,25"> is a whole month, its days worked out by the PC; never write them yourself. font-size sets its size, start="monday" or "sunday" its first day, class="boxes" gives each day a box to write in (it fills the height that you give it). A year is twelve of them in a grid, 3 or 4 across.` },
   { when: /\bcards?\b/i,
     text: `# Business card
 Name, what they do, two ways to reach them; the back side calm.` },

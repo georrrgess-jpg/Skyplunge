@@ -10,12 +10,12 @@ const { sizeOf, DPI } = require('./sizes');
 const { late } = require('../../late');
 const { drawn, scene, list } = late(() => require('../pictures'));
 
-const HTML = new Set('page div section article header footer main aside figure figcaption h1 h2 h3 h4 h5 h6 p span strong em b i u s small sup sub br hr ul ol li dl dt dd blockquote img table thead tbody tr th td time mark shape qr draw photo'.split(' '));
+const HTML = new Set('page div section article header footer main aside figure figcaption h1 h2 h3 h4 h5 h6 p span strong em b i u s small sup sub br hr ul ol li dl dt dd blockquote img table thead tbody tr th td time mark shape qr draw photo month'.split(' '));
 const SVG = new Set('svg g path circle ellipse rect line polyline polygon text tspan textpath defs lineargradient radialgradient stop clippath mask pattern use symbol marker title desc filter fegaussianblur feoffset feblend fecolormatrix fecomposite feflood femerge femergenode feturbulence fedisplacementmap femorphology fedropshadow fecomponenttransfer fefuncr fefuncg fefuncb fefunca'.split(' '));
-const VOID = new Set(['br', 'hr', 'img', 'draw', 'photo']);
+const VOID = new Set(['br', 'hr', 'img', 'draw', 'photo', 'month']);
 const COMMON = /^(?:class|id|style|lang|dir|title|role|alt|name|data-[\w-]+|aria-[\w-]+)$/;
 const OWN = {
-  page: /^(?:size|palette|fonts|ground|ink|accent|second|quiet|on-accent)$/, img: /^(?:src|width|height)$/, td: /^(?:colspan|rowspan)$/, th: /^(?:colspan|rowspan|scope)$/, shape: /^(?:name|fill)$/, qr: /^(?:text|ink)$/, ol: /^(?:start|type)$/, draw: /^(?:of|look)$/, photo: /^of$/, time: /^datetime$/,
+  page: /^(?:size|palette|fonts|ground|ink|accent|second|quiet|on-accent)$/, img: /^(?:src|width|height)$/, td: /^(?:colspan|rowspan)$/, th: /^(?:colspan|rowspan|scope)$/, shape: /^(?:name|fill)$/, qr: /^(?:text|ink)$/, ol: /^(?:start|type)$/, draw: /^(?:of|look)$/, photo: /^of$/, month: /^(?:of|start|marks)$/, time: /^datetime$/,
   use: /^(?:href|xlink:href)$/, textpath: /^(?:href|xlink:href|startoffset|side|spacing|method)$/,
 };
 const DRAWN = /^(?:x|y|x1|y1|x2|y2|cx|cy|r|rx|ry|fx|fy|fr|d|dx|dy|width|height|points|viewbox|preserveaspectratio|transform|opacity|rotate|offset|pathlength|textlength|lengthadjust|gradientunits|gradienttransform|spreadmethod|patternunits|patterncontentunits|patterntransform|clippathunits|maskunits|maskcontentunits|markerwidth|markerheight|markerunits|orient|refx|refy|filterunits|primitiveunits|xmlns|version|in|in2|result|mode|values|type|operator|stddeviation|basefrequency|numoctaves|seed|stitchtiles|scale|xchannelselector|ychannelselector|radius|k1|k2|k3|k4|tablevalues|slope|intercept|amplitude|exponent|edgemode|flood-color|flood-opacity|fill(?:-opacity|-rule)?|stroke(?:-width|-linecap|-linejoin|-miterlimit|-dasharray|-dashoffset|-opacity)?|color|clip-path|clip-rule|mask|filter|marker-(?:start|mid|end)|stop-color|stop-opacity|font-(?:family|size|weight|style|stretch|variant)|letter-spacing|word-spacing|text-anchor|dominant-baseline|alignment-baseline|baseline-shift|vector-effect|paint-order|shape-rendering|text-rendering|mix-blend-mode)$/;
@@ -47,6 +47,22 @@ function cssFaults(css, where) {
   return out;
 }
 const tidyCss = (css) => css.replace(PIECES, (p) => (p.startsWith('/*') ? ' ' : p)).replace(/</g, '');
+
+/**
+ * A month as a grid. The days are worked out here, as a model gets the weekday wrong now and then.
+ * @param of "2027-03"  @param start "monday" | "sunday", otherwise as usual on this PC  @param marks days that matter: "14, 25"
+ */
+function month({ of = '', start = '', marks = '' }, lang = 'en') {
+  const m = /^(\d{4})-(\d{1,2})$/.exec(of.trim()), y = Number(m?.[1]), n = Number(m?.[2]) - 1;
+  if (!m || n < 0 || n > 11 || y < 1900 || y > 2200) return '';
+  const usual = () => { try { const l = new Intl.Locale(new Intl.DateTimeFormat().resolvedOptions().locale); return (l.getWeekInfo?.() || l.weekInfo).firstDay; } catch { return 1; } };
+  const first = /^su/i.test(start) ? 0 : /^mo/i.test(start) ? 1 : usual() % 7, day = (d) => new Date(Date.UTC(y, n, d)), name = (d, how) => { const o = { timeZone: 'UTC', ...how }; try { return d.toLocaleDateString(lang, o); } catch { return d.toLocaleDateString('en', o); } };
+  const lead = (day(1).getUTCDay() - first + 7) % 7, last = day(0).getTime() && new Date(Date.UTC(y, n + 1, 0)).getUTCDate(), on = new Set(marks.split(/\D+/).map(Number));
+  const week = Array.from({ length: 7 }, (_, i) => `<span class="wd">${esc(name(new Date(Date.UTC(2024, 0, 7 + first + i)), { weekday: 'short' }).replace(/\.$/, '').slice(0, 3)).replace(/^(.)(.*)$/u, '$1<i>$2</i>')}</span>`).join(''); // one letter, in a grid with boxes three. 7 January 2024 was a Sunday
+  const blank = (k) => (k ? `<span class="day" style="grid-column:span ${k}"></span>` : '');
+  const days = Array.from({ length: last }, (_, i) => `<span class="day${(lead + i + first) % 7 % 6 ? '' : ' off'}${on.has(i + 1) ? ' on' : ''}"><b>${i + 1}</b></span>`).join('');
+  return `<h3>${esc(name(day(1), { month: 'long' }))}<em> ${y}</em></h3><div class="days">${week}${blank(lead)}${days}${blank((49 - lead - last) % 7)}</div>`;
+}
 
 /** @returns { css, pages: [{ attrs, html }], wrong, images: [paths], wants: [what a free photograph is to show], texts } */
 function read(source) {
@@ -108,12 +124,15 @@ function read(source) {
       if (!wants.includes(attrs.of)) wants.push(attrs.of);
       attrs.class = `photo ${attrs.class || ''}`.trim();
     }
+    const days = name === 'month' ? month(attrs, attrs.lang || page.attrs.lang || 'en') : '';
+    if (name === 'month' && !days) { say('<month> needs of="YEAR-MONTH", such as of="2027-03"'); continue; }
     const art = name === 'draw' ? (/[|]/.test(attrs.of || '') ? scene(attrs.of, { style: attrs.look }) : drawn(attrs.of || '', { style: attrs.look })) : null;
     if (name === 'draw' && !art) { say(`there is no drawing of “${attrs.of || ''}”. There are: ${list()}. For others <photo of="…">, or draw it as <svg>`); continue; }
     if (art) attrs.style = `aspect-ratio:${Math.round(art.w)}/${Math.round(art.h)};${attrs.style || ''}`;
     if ((art || name === 'photo') && !attrs['data-layer']) attrs['data-layer'] = name === 'photo' ? 'Photo' : `Drawing ${art.name}`;
-    const kept = Object.entries(attrs).filter(([k]) => !(name === 'shape' && k === 'name') && !(name === 'img' && k === 'src') && !(name === 'qr' && k === 'text') && !(/^(?:draw|photo)$/.test(name) && /^(?:of|look)$/.test(k)));
+    const kept = Object.entries(attrs).filter(([k]) => !(name === 'shape' && k === 'name') && !(name === 'img' && k === 'src') && !(name === 'qr' && k === 'text') && !(/^(?:draw|photo)$/.test(name) && /^(?:of|look)$/.test(k)) && !(name === 'month' && /^(?:of|start|marks)$/.test(k)));
     add(`<${name === 'photo' ? 'img' : name}${kept.map(([k, v]) => ` ${k}="${esc(v)}"`).join('')}${name === 'img' ? ` src="photo:${images.length - 1}"` : name === 'photo' ? ` src="found:${wants.indexOf(attrs.of)}"` : ''}>`);
+    if (days) { add(`${days}</month>`); continue; }
     // Where its face is, so that nothing is put there, see `keeps` in ./eye.js.
     if (art) { add(`${art.svg}${art.main ? `<i data-keep="${esc(art.name)}" style="position:absolute;left:${art.main[0] * 100}%;top:${art.main[1] * 100}%;width:${art.main[2] * 100}%;height:${art.main[3] * 100}%"></i>` : ''}</draw>`); continue; }
     if (name === 'shape') add(`<svg viewBox="0 0 100 100">${kit.SHAPES[attrs.name]}</svg>`);

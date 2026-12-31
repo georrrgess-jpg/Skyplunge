@@ -26,6 +26,7 @@ const NEEDS = {
     'a thumbnail for my video about sharks': ['# Thumbnail'],
     'make business cards for Dr Miller': ['# On paper', '# Business card'],
     'a menu for my pizzeria': ['# Menu', '# On paper'],
+    'a wall calendar for 2027': ['# Calendar'],
     'make an instagram post out of my photo': ['# With a photo'],
     'a product picture of my candles for etsy': ['# Product'],
   },

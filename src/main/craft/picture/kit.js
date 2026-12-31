@@ -98,6 +98,12 @@ shape{display:block;width:1em;height:1em;flex:none}shape svg{width:100%;height:1
 draw{display:block;position:relative;width:46cqmin;flex:none}draw svg{width:100%;height:100%}
 .badge{position:absolute;width:25cqmin;aspect-ratio:1;border-radius:50%;background:var(--accent);color:var(--on-accent);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;line-height:1.05;padding:2cqmin;transform:rotate(-7deg);z-index:3}
 .credits{position:absolute;left:1.2cqmin;bottom:1cqmin;max-width:80cqw;padding:.25em .7em;border-radius:9em;background:rgb(0 0 0/.45);color:#fff;font:500 max(1.2cqmin,6.4px)/1.3 var(--text);z-index:4}
+month{display:block;container-type:inline-size;width:100%}month h3{font-size:min(1.5em,11cqi);line-height:1.1;margin-bottom:.5em;white-space:nowrap}month h3 em{font-style:normal;font-weight:400;opacity:.75}page:has(month~month~month) month em{display:none}
+.days{display:grid;grid-template-columns:repeat(7,1fr);font-size:min(1em,7.2cqi);font-variant-numeric:tabular-nums lining-nums}.days span{display:flex;align-items:center;justify-content:center;min-height:1.8em}.days b{font-weight:500}
+.wd{opacity:.92;font-weight:600}.off b{color:color-mix(in srgb,var(--accent) 72%,var(--ink));font-weight:700}.on b{display:grid;place-items:center;width:1.75em;height:1.75em;border-radius:50%;background:var(--accent);color:var(--on-accent)}
+.wd i{font-style:normal;display:none}.boxes .wd i{display:inline}
+.boxes{--edge:max(1px,.05em) solid color-mix(in srgb,currentColor 32%,transparent)}month.boxes{height:100%;display:flex;flex-direction:column}.boxes .days{flex:1;grid-template-rows:auto;grid-auto-rows:1fr;border-left:var(--edge)}
+.boxes .day{align-items:flex-start;justify-content:flex-start;padding:.4em .5em;border-right:var(--edge);border-bottom:var(--edge)}.boxes .wd{border-bottom:var(--edge);justify-content:flex-start;padding:0 .6em;font-size:.85em}
 qr{display:block;width:16cqmin;height:16cqmin;background:#fff;flex:none}qr svg{width:100%;height:100%}
 .grain,.paper,.halftone,.dots,.stripes,.squares,.rays,.mesh,.vignette,.scan{position:absolute;inset:0;pointer-events:none}
 .grain{background:${noise(0.8, 2, GREY)};background-size:400px;opacity:.3;mix-blend-mode:soft-light}

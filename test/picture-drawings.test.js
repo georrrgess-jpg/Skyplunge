@@ -34,6 +34,22 @@ test('drawings and photographs in a source', () => {
   assert.match(read(page('<draw of="dog" onload="x()"/>')).wrong.join(), /onload/);
 });
 
+test('the days of a month stand under their weekdays, whichever day begins the week', () => {
+  const grid = (attrs) => {
+    const html = read(`<page>${`<month ${attrs}/>`}</page>`).pages[0].html, cells = [];
+    for (const m of html.matchAll(/<span class="(wd|day[^"]*)"(?: style="grid-column:span (\d)")?>(?:<b>(\d+)<\/b>)?/g)) for (let i = 0; i < Number(m[2] || 1); i++) cells.push(m[1] === 'wd' ? 'wd' : Number(m[3] || 0));
+    return cells.slice(7);
+  };
+  for (const [of, days] of [['2027-02', 28], ['2028-02', 29], ['2027-03', 31], ['2026-11', 30], ['2100-02', 28]]) for (const [start, first] of [['monday', 1], ['sunday', 0]]) {
+    const cells = grid(`of="${of}" start="${start}"`), [y, m] = of.split('-').map(Number);
+    assert.equal(cells.length % 7, 0, of);
+    assert.equal(Math.max(...cells), days, of);
+    cells.forEach((d, i) => { if (d) assert.equal((i + first) % 7, new Date(Date.UTC(y, m - 1, d)).getUTCDay(), `${of} ${d}`); });
+  }
+  assert.match(read('<page lang="de"><month of="2027-03" marks="14, 25"/></page>').pages[0].html, /März.*Mo|März[^]*day off on/);
+  assert.match(read('<page><month of="March"/></page>').wrong.join(), /YEAR-MONTH/);
+});
+
 test('something over a face is found, and so is a letter over a dark spot; a badge finds its own place', { skip }, async (t) => {
   const dir = folder(t), dog = '.dog{position:absolute;right:-4cqmin;bottom:-2cqmin;width:80cqmin}.price{position:absolute;right:28cqmin;top:52cqh;width:30cqmin;height:30cqmin;border-radius:50%;background:var(--second);color:#fff}';
   const make = (inner) => tool.make({ source: page(inner, dog), title: 'Dog', options: {}, dir, step() {} });

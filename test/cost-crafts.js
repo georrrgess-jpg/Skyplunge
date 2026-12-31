@@ -28,6 +28,7 @@ const JOBS = {
   circuit: [['make a circuit with an arduino that blinks an led', 'wire up a temperature sensor with an lcd on an arduino'], 350, [[1500, 1000], [1400, 900]]],
   program: [['make me a website for my dog walking business', 'write a snake game'], 3500, [[1280, 1000]], 900],
   slides: [['make a presentation about volcanoes for school', 'make slides about our sales in march'], 1500, [[1400, 1100]], 3500],
+  document: [['write my cv', 'make a two page report about cycling in our town'], 1100, [[1240, 1754], [1240, 1754]], 1800],
   music: [['make me a lo-fi beat', 'compose a calm piano piece'], 900, [[1400, 800]]],
   audio: [['clean up my recording interview.wav', 'cut the pauses out of podcast.mp3'], 260, [[1400, 700]], 0, 700],
   film: [['cut my holiday clips to a one minute film', 'make a short trailer out of my clips'], 900, [[1400, 1000]], 0, 1500],
