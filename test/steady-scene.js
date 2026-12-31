@@ -11,9 +11,10 @@ const { PACES } = require('../src/main/settings');
  * @param task { ask, start, screens, … } as for steady-world.js
  * @param replies what the model writes, one after the other: texts, or functions of what it was told and of the desktop
  * @param at what happens at which moment: { ms: (d, talk) => … }
+ * @param later so many ms after a question the person answers it
  * @returns { told: what each request said, pictures: of each, d, seconds, captions, agent, asked: questions to the person }
  */
-async function scene(task, replies, { settings = {}, at = {}, say = true } = {}) {
+async function scene(task, replies, { settings = {}, at = {}, say = true, later = 500 } = {}) {
   const time = clock();
   try {
     time.clean();
@@ -37,7 +38,7 @@ async function scene(task, replies, { settings = {}, at = {}, say = true } = {})
         for (const line of text.split('\n')) onDelta('tool', `${line}\n`);
         return { id: `r${n}`, usage, output: [{ type: 'custom_tool_call', call_id: `c${n}` }] };
       };
-      r.talk.on('approval', (a) => a && (asked.push(a.question), setTimeout(() => agent.answer(say), 500)));
+      r.talk.on('approval', (a) => a && (asked.push(a.question), setTimeout(() => agent.answer(say), later)));
       r.talk.on('caption', (c) => c.text && c.kind !== 'stream' && captions.push(c.text));
       agent.on('state', (name, detail) => states.push([name, detail]));
       agent.on('error', (e) => errors.push(e.message));

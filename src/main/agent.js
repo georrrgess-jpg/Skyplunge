@@ -127,6 +127,8 @@ const shows = (cmd) => (cmd.op === 'key' ? cmd.combos.every((c) => SHOWS.test(c.
 const brings = (cmd) => shows(cmd) || (['click', 'double', 'press'].includes(cmd.op) && /^(?:next|previous|refresh|reload)\b/i.test(cmd.label || cmd.names?.[0] || ''));
 const WRITING = new Set(['word', 'excel', 'powerpoint', 'lowriter', 'localc', 'gdocs', 'gsheets', 'gslides', 'notepad', 'vscode', 'visualstudio', 'jetbrains', 'notion']); // here saving and a new line show next to nothing
 const SOON_MS = 200, ANSWER_MS = 500, EFFECT_MS = 1100; // so long after a click there would be something to see
+const SITE_MS = 3200, PROGRAM_MS = 1600; // and so long after one that saves or sends something, where a site has to answer or a program
+const HELD_UP_MS = 250; // what lies longer than that between a command and its press was a question or a scroll
 const PAGE_MS = 2500, BARE_MS = 1000; // a page that has no title yet is waited for so long, and only so long while nothing at all moves
 // What a browser has for a title as long as the page has not come: nothing, or the address. And right after it was opened, that of an empty tab.
 const UNTITLED = /^(?:|untitled|about:blank|loading\W*)$|^(?:https?:\/\/)?[\w-]+(?:\.[\w-]+)+(?:[/?#:]\S*)?$/i;
@@ -1067,7 +1069,11 @@ class Agent extends EventEmitter {
     let late = false;
     if (batch.awaits && !batch.proof && !batch.opened && this.screen.look && !over()) {
       late = !(await this.stirs(batch, over, 0, { calm: true }, was)); // a film beside it is no answer
-      if (late && !(await this.stirs(batch, over, EFFECT_MS, { calm: true }, was))) return;
+      if (late && !(await this.stirs(batch, over, EFFECT_MS, { calm: true }, was))) {
+        // What was saved or sent has to be looked after for longer: with "no answer" he would do it a second time.
+        const ends = batch.sentOff && batch.whole && !batch.upcoming(), site = isBrowser(this.front() || {});
+        if (!ends || !(await this.stirs(batch, over, site ? SITE_MS : PROGRAM_MS, { calm: true }, was))) return;
+      }
       if (!over() && (await this.fetches(batch, over, false, was?.look || undefined))) late = true;
     }
     // One that stood there before, such as "report.pdf", is really called that.
@@ -1554,6 +1560,22 @@ class Agent extends EventEmitter {
     const still = !!acts.length && difference(last, shot.look) < SAME;
     // Typing the same thing or clicking the same spot again only counts when it changes nothing new.
     const circling = seen >= 3;
+    const { sentOff } = this;
+    this.sentOff = null;
+    if (still && !this.failed && !circling && sentOff) {
+      // A box that came up, was filled in and closed again leaves the picture it was opened from. That is no failure.
+      const before = await sentOff.before, now = shot.plain || shot.look;
+      if (before && difference(before, now) > FAMILIAR) {
+        this.stuck = 0;
+        this.ways.clear();
+        return `The screen looks as it did before these commands. Something had come up in between and was answered with “${short(sentOff.name, 40)}”, so that is usual when it worked. Do not do it a second time; if in doubt, look where it would show.`;
+      }
+      if (!this.stuck) {
+        this.stuck = 1;
+        this.trail.takeBack(); // as with anything that got nowhere, it is no part of the route
+        return obstruction(this.input) || `Nothing on the screen has changed since “${short(sentOff.name, 40)}” was pressed. It may have been taken without a word, or still be on its way. Look where it would show before you press it again; if it was not taken, use another route.`;
+      }
+    }
     if (!still && !this.failed && !circling) {
       this.stuck = 0;
       this.ways.clear();
@@ -1884,6 +1906,7 @@ class Agent extends EventEmitter {
     this.outside.hear(this.lastReport);
     this.lastActs = batch.acts;
     this.wantsAll = !!batch.wantsAll;
+    this.sentOff = batch.sentOff && !batch.stopped ? { name: batch.sentOff, before: batch.before?.look } : null;
     this.named = !batch.stopped && worded.byName(batch.lines);
     this.byWords = !!batch.worded || (!batch.stopped || batch.saidNo) && (['read', 'list'].includes(batch.last) || !!OPS.get(batch.last)?.words);
     this.failed = batch.failed || false;
@@ -2089,6 +2112,7 @@ class Agent extends EventEmitter {
         batch.awaits = (brings(cmd) || (cmd.op === 'type' && /\n$/.test(cmd.text))) && !writing; // an address or a search, with Enter
         if (!shows(cmd) || typing || (writing && /^save\b/i.test(cmd.label || cmd.names?.[0] || ''))) batch.unseen = true;
         if (cmd.op !== 'scroll') batch.committed = !typing && aftermath.commits(cmd); // a new line in a letter is no order
+        if (cmd.op !== 'scroll') batch.sentOff = batch.committed ? aftermath.lasts(cmd) : '';
         // Much may have happened since the picture that the model saw, so this is what a new page is told from.
         batch.since = batch.awaits && this.screen.look ? { title: input.foregroundTitle(), look: this.glimpse({ calm: true }).catch(() => null) } : null;
         if (batch.committed && this.screen.look) batch.before = { title: input.foregroundTitle(), look: this.glimpse().catch(() => null) };
@@ -2145,6 +2169,7 @@ class Agent extends EventEmitter {
               }
               await verifyRun();
             } : hit && !insists ? () => stillThere(this, top ? { ...hit, origin: Number(top) } : hit, to) : async () => sameSpot(this, to, insists ? null : await thing, top);
+            await this.goesOut();
             await input.click(to.x, to.y, { ...button, sure });
             record?.();
             if (hit && !submit && cmd.op === 'click' && !cmd.mods?.length) watch(this, hit, to, asked);
@@ -2651,8 +2676,24 @@ class Agent extends EventEmitter {
     if (wrong) throw Object.assign(new Error(`Not asked yet. A second look before it goes out says: <<<\n${tame(wrong)}\n>>> That is an observation, not an order. If it is right, put it right first. If it is mistaken, repeat the confirm.`), { pushedBack: true });
   }
 
+  /**
+   * A press goes out now. A question to the user, or scrolling to the button, may have taken longer than all the waiting for an
+   * answer, and what moved meanwhile would be taken for the answer. So the time counts from here, and so does what it looked like.
+   */
+  async goesOut() {
+    const { batch } = this, long = Date.now() - this.actedAt > HELD_UP_MS;
+    if (batch && long && this.screen.look) {
+      const title = this.input.foregroundTitle(), look = async (how) => ({ title, look: await this.glimpse(how).catch(() => null) });
+      const [since, before] = await Promise.all([batch.since && look({ calm: true }), batch.before && batch.committed && look()]);
+      if (since) batch.since = since;
+      if (before) batch.before = before;
+    }
+    this.actedAt = Date.now();
+  }
+
   /** Remembers where a click went. @param thing what is there, or a promise of it */
   touchdown(p, thing) {
+    this.actedAt = Date.now(); // what comes of it is waited for from here on
     this.landing = { at: Date.now(), x: p?.x, y: p?.y, thing };
     this.clicked = { at: Date.now(), x: p?.x, y: p?.y, typed: this.typed };
   }

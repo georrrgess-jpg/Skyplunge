@@ -9,6 +9,9 @@ const { isBrowser } = require('./apps');
 // What only these begin can fail in a way that has to be read. "The blue button" goes without.
 const COMMITS = /\b(?:save|submit|send|sign|register|pay|buy|book|reserve|order|apply|confirm|continue|next|finish|done|ok|yes|publish|post|add|create|upload|download|export|import|update|install|join|check ?out|rename|delete|remove|move|copy to|print|log ?in|place|request|transfer|share|reply|speichern|senden|absenden|weiter|anmelden|bestellen|enregistrer|envoyer|continuer|valider|guardar|enviar|continuar|salva|invia|avanti|opslaan|verzenden|verder|salvar)\b/i;
 
+// Of these the ones that save, send or make something: done a second time, there are two. "Next" and "OK" only lead on.
+const LASTS = /\b(?:save|submit|send|register|pay|buy|book|reserve|order|apply|confirm|publish|post|add|create|upload|export|import|update|delete|remove|print|place|request|transfer|share|speichern|senden|bestellen|enregistrer|envoyer|guardar|enviar|salva|invia|opslaan|verzenden|salvar)\b/i;
+
 const FAILED = new RegExp([
   "something (?:went|has gone) wrong", "(?:an?|this|unexpected|unknown|server|network) error (?:has )?(?:occurred|happened)", "^error\\b", "(?:could ?n[o']t|could not|cannot|can't|unable to|failed to|was(?: not|n't)|were(?: not|n't)|has(?: not|n't) been) (?:be )?(?:sav|sen[dt]|submit|upload|download|process|complet|creat|connect|load|open|deliver|add|print|cop|mov|renam|delet|install|updat|export|publish|post)\\w*",
   "(?:upload|payment|download|sign.?in|log.?in|sending|saving|printing|request|installation|update|export|transaction) (?:has )?failed", "failed to \\w+", "(?:please )?try again(?: later)?[.!]?$", "(?:session|page|link) (?:has )?(?:expired|timed out)", "access denied|permission denied", "not enough (?:space|storage)|out of stock|sold out",
@@ -26,6 +29,12 @@ function commits(cmd) {
   if (cmd.op === 'key') return cmd.combos.some((c) => /^(?:ctrl\+)?enter$|^alt\+s$/.test(c.join('+')));
   if (cmd.op === 'type') return /\n$/.test(cmd.text);
   return ['click', 'double', 'press', 'menu'].includes(cmd.op) && COMMITS.test(cmd.label || cmd.names?.join(' ') || '');
+}
+
+/** What it is called when it saves or sends something, or ''. */
+function lasts(cmd) {
+  const name = ['click', 'double', 'press'].includes(cmd.op) ? cmd.label || cmd.names?.[0] || '' : '';
+  return LASTS.test(name) ? name : '';
 }
 
 /** The first line in which a page or program says that it did not work, or ''. @param own what was typed there, which is no message */
@@ -58,4 +67,4 @@ async function look(agent, words, { was = '' } = {}) {
   return line && `the window says “${line}”`;
 }
 
-module.exports = { look, complaint, asking, commits };
+module.exports = { lasts, look, complaint, asking, commits };
