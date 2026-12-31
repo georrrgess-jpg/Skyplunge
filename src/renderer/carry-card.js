@@ -193,7 +193,7 @@ export function titled(card) {
  */
 export function carryCard(root, { send, changed = () => {}, keys = () => {} }) {
   const boxes = new Map(), lines = new Map(); // by row and field; by row
-  let answers, yes, no, box = null, list, title, sub, notes, more, rest, others, yesWord, noWord, plainNo = '', looked = '';
+  let answers, yes, no, box = null, list, title, sub, notes, more, rest, tip, others, yesWord, noWord, plainNo = '', looked = '';
   let now = null, held = null, open = null, opened = new Set(), mine = false, since = 0, elsewhere = false, waits = [], leaving = 0, giving = 0;
 
   const host = {
@@ -254,7 +254,7 @@ export function carryCard(root, { send, changed = () => {}, keys = () => {} }) {
     list.addEventListener('keydown', walk);
     box = h('section', { class: 'cc', 'aria-label': 'What goes where' },
       h('header', { class: 'cc-head' }, h('span', { class: 'cc-sign' }, sign('carry')), h('div', {}, (title = h('h2', { class: 'cc-title' })), (sub = h('small', {})))),
-      (notes = h('div', { class: 'cc-notes' })), list, (more = h('div', { class: 'cc-more' })), (rest = h('p', { class: 'cc-rest' })), (others = h('div', { class: 'cc-others', role: 'group', 'aria-label': 'Other ways' })));
+      (notes = h('div', { class: 'cc-notes' })), list, (more = h('div', { class: 'cc-more' })), (rest = h('p', { class: 'cc-rest' })), (tip = h('p', { class: 'cc-tip' })), (others = h('div', { class: 'cc-others', role: 'group', 'aria-label': 'Other ways' })));
     box.addEventListener('scroll', fades, { passive: true });
     yesWord = h('span', { class: 'cc-yes' });
     yes.append(yesWord);
@@ -353,7 +353,10 @@ export function carryCard(root, { send, changed = () => {}, keys = () => {} }) {
     if (others.dataset.sig !== keysOf) (others.dataset.sig = keysOf), place(others, card.others.map((o) => h('button', { type: 'button', class: 'cc-act', onclick: () => host.send({ act: o.act, ...(o.id && { id: o.id }), ...(o.at !== undefined && { at: o.at }) }) }, o.text)));
     // What may be done about an entry that is there already belongs beside the note that says so, and not below all values.
     if (single && row.twin ? notes.nextSibling !== others : box.lastChild !== others) single && row.twin ? notes.after(others) : box.append(others);
-    for (const el of [notes, more, rest, others]) el.hidden = !el.childNodes.length;
+    // That a value can be pressed or said again is seen on no card by itself. The example is a field of this one.
+    const sum = single && row.cells.findLast((c) => c.type === 'amount' && c.show && !fixed(c)), words_ = single ? `Something wrong? Press it, or say ${sum ? `“the ${sum.label.toLowerCase()} is 230”` : 'what it should be'}.` : '';
+    if (tip.textContent !== words_) tip.textContent = words_;
+    for (const el of [notes, more, rest, tip, others]) el.hidden = !el.childNodes.length;
     sub.hidden = !words;
     word();
   }

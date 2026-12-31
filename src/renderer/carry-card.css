@@ -79,6 +79,7 @@
 .cc-line input:focus-visible { outline: 2px solid var(--tint); outline-offset: 2px; }
 .cc-more { margin-top: -3px; font-size: var(--t-2); }
 .approval p.cc-rest { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; margin: 0; font-size: var(--t-2); font-weight: var(--w); letter-spacing: 0; line-height: 1.4; color: var(--dust); }
+.approval p.cc-tip { margin: 0; font-size: var(--t-1); font-weight: var(--w); letter-spacing: 0; line-height: 1.4; color: var(--dust); }
 .cc-rest b { font-weight: var(--w-2); color: var(--cream); }
 .cc-sent { margin-left: auto; color: var(--dust); font-weight: var(--w); }
 .cc-others { display: flex; flex-wrap: wrap; gap: 6px; }

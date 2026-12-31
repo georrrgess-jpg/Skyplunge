@@ -16,7 +16,7 @@ const AGAIN_MS = 5 * 60e3; // and so long "it's open now" is about what he could
 const NEAR_MS = 3 * 60e3;  // so long a card without an open question is what "put them in" and "the date is the fifth" are about
 const SOON_MS = 400;       // the page waits this long for what comes next; what takes longer is told to it
 const START_MS = process.env.BOB_TEST ? 50 : 5000;
-const ACTS = ['set', 'pick', 'order', 'clear', 'swap', 'row', 'twin', 'over', 'why', 'show'];
+const ACTS = ['set', 'pick', 'order', 'clear', 'swap', 'row', 'twin', 'sign', 'over', 'why', 'show'], HOWS = { twin: ['add', 'update', 'leave'], sign: ['plus', 'minus'] };
 const SHEETS = ['xlsx', 'xlsm', 'csv', 'tsv'], PAPERS = ['pdf', 'docx', ...SHEETS, 'txt', 'md', 'eml', 'png', 'jpg', 'jpeg', 'tif', 'tiff', 'webp'];
 const oops = (text) => Object.assign(Error(text), { short: true });
 const delay = (ms) => new Promise((r) => { setTimeout(r, ms); });
@@ -26,7 +26,7 @@ const word = (v, n = 80) => (typeof v === 'string' ? v.slice(0, n) : '');
 function pressed(c) {
   if (!c || typeof c !== 'object' || typeof c.act !== 'string') return null;
   const [act, how = ''] = c.act.split(':');
-  if (!ACTS.includes(act) || (how && !['add', 'update', 'leave'].includes(how))) return null;
+  if (!ACTS.includes(act) || (how && !HOWS[act]?.includes(how))) return null;
   const out = { act: c.act };
   for (const k of ['key', 'id', 'a', 'b', 'order', 'how']) if (typeof c[k] === 'string') out[k] = c[k].slice(0, 80);
   if (typeof c.text === 'string') out.text = c.text.slice(0, 500);

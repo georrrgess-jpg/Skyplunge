@@ -325,3 +325,103 @@ test('presses in the first moment count, and leaving ends the visit', { skip }, 
   await r.p.waitForFunction(() => !document.querySelector('.cv'));
   assert.deepEqual(r.calls.at(-1), ['leave', 'visit-1']);
 });
+
+/** A real list: many people with what stands about them, one of them hard to read. */
+const PEOPLE = ['First name', 'Last name', 'Mail address', 'Phone', 'Street', 'Town', 'Member since'];
+const NAMES = [['Anneliese', 'Hoffmann-Berger', 'anneliese.hoffmann@example.org', '+49 170 0000000', 'Lindenstrasse 14', 'Hamburg', '01.01.2020'], ['Jonathan', 'Whitfield', 'jonathan.whitfield@example.org', '+44 7700 900123', 'Mill Lane 3', 'Northwick', '12.05.2019']];
+const people = (n, more = {}) => ({ id: `people-${n}`, stage: 'ready', title: 'New members → Members', from: 'New members.pdf', to: 'Members', place: 'below row 88', note: '', asked: { lines: 0 }, yes: 'Put them in', others: [], counts: { sure: n * 7 - 1, doubt: 1, empty: 0, yours: 0 },
+  rows: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: NAMES[i % 2][0], on: true, how: 'add', at: '', twin: null, notes: [], cells: PEOPLE.map((label, k) => ({ key: `c${k}`, label, show: NAMES[i % 2][k], state: 'sure', why: '', where: `row ${i + 2}`, quote: NAMES[i % 2][k], by: 'pc', was: '', type: 'text', options: [], ...(i === n - 4 && k === 3 && { state: 'doubt', why: 'The picture is hard to read here.' }) })) })), ...more });
+const table = (p) => p.evaluate(() => {
+  const box = document.querySelector('.cv-table'), seen = box.getBoundingClientRect(), rows = (el) => { const g = document.createRange(); g.selectNodeContents(el); return new Set([...g.getClientRects()].map((r) => Math.round(r.top))).size; }, all = [...document.querySelectorAll('.cc-show')].slice(0, 14);
+  const yes = document.querySelector('.cv-yes').getBoundingClientRect();
+  return { broken: all.filter((e) => rows(e) > 1).map((e) => e.textContent), cut: all.filter((e) => e.getBoundingClientRect().right > seen.right + 1).length, more: box.hasAttribute('data-after'), before: box.hasAttribute('data-before'), yes: yes.top >= 0 && yes.bottom <= innerHeight };
+});
+
+test('a long list can be read: no value is broken, its answers stay in sight, and what is to be looked at is one press away', { skip }, async (t) => {
+  for (const [look, wide] of [[LOOKS.light, true], [LOOKS.narrow, false]]) {
+    const r = await open(t, { view: () => view({ stage: 'ready', card: people(24) }) }, look), { p } = r;
+    await p.locator('.cv-yes').waitFor();
+    const now = await table(p);
+    assert.deepEqual(now.broken, wide ? [] : ['anneliese.hoffmann@example.org', 'jonathan.whitfield@example.org'], 'only a long address, and only where there is no room for it');
+    assert.equal(now.yes, true, 'both answers are in sight');
+    if (wide) {
+      assert.equal(now.more, true, 'that there are more columns can be seen');
+      await p.locator('.cv-table').evaluate((e) => { e.scrollLeft = e.scrollWidth; });
+      await p.waitForFunction(() => { const e = document.querySelector('.cv-table'); return e.hasAttribute('data-before') && !e.hasAttribute('data-after'); });
+    } else assert.equal(now.cut, 0, 'nothing stands beside the window');
+    await r.press('1 to look at');
+    const here = await p.evaluate(() => { const td = document.activeElement.closest('td'), box = td.getBoundingClientRect(), foot = document.querySelector('.cv-acts').getBoundingClientRect(); return { state: td.dataset.state, seen: box.top > 0 && box.bottom < foot.top }; });
+    assert.deepEqual(here, { state: 'doubt', seen: true });
+    await clean(r, wide ? 'long list' : 'long list, narrow');
+    r.fine();
+  }
+});
+
+test('what could not be taken out again is shown and can be undone; no second try, and no “nothing was written”', { skip }, async (t) => {
+  const card = structuredClone(c.sure);
+  Object.assign(card, { stage: 'trouble', place: 'row 13' });
+  card.rows[0].at = 13;
+  const r = await open(t, { view: () => view({ stage: 'trouble', trouble: 'Total didn’t arrive as it should, and I couldn’t take that out again.', stuck: { at: 13 }, card }), show: () => view(), undo: () => view() }), { p } = r;
+  await p.getByRole('button', { name: 'Show row 13', exact: true }).waitFor();
+  assert.equal(await p.getByRole('button', { name: 'Try again', exact: true }).count(), 0);
+  assert.equal(await p.getByText('Nothing was written').count(), 0);
+  assert.equal(await p.locator('.cv-mark[data-how="sure"], .cv-mark[data-how="done"]').count(), 0, 'nothing on it is called sure or in');
+  await r.press('Undo');
+  assert.deepEqual(r.calls, [['undo', {}]]);
+  r.fine();
+});
+
+test('once it is taken back, nothing on the card looks as if it were in', { skip }, async (t) => {
+  const gone = { stage: 'done', gone: true, counts: { sure: 0, doubt: 0, empty: 0, yours: 0 } };
+  const r = await open(t, { view: () => view({ stage: 'done', fresh: false, card: { ...c.sure, ...gone, place: 'Not in Expenses any more' } }) }), { p } = r, colours = () => p.evaluate(() => { const dust = document.createElement('i'); dust.style.color = 'var(--dust)'; document.body.append(dust); const want = getComputedStyle(dust).color; dust.remove(); return [...document.querySelectorAll('.cc-value')].every((e) => getComputedStyle(e).color === want); });
+  await p.getByText('Not in Expenses any more').waitFor();
+  assert.equal(await p.locator('.cv-table .cv-mark svg').count(), 0);
+  assert.equal(await colours(), true);
+  await r.tell(view({ stage: 'done', fresh: false, card: people(3, { ...gone, place: 'Not in Members any more' }) }));
+  await p.getByText('Not in Members any more').waitFor();
+  assert.equal(await p.locator('.cv-table .cv-mark svg').count(), 0);
+  r.fine();
+});
+
+test('papers whose sums don’t add up are opened first; taking them as printed is the quiet way', { skip }, async (t) => {
+  const why = 'Net and tax make 190.40, and the total says 214.20.', items = papers(2, 4).map((i) => ({ ...i, why, open: true }));
+  const r = await open(t, { view: () => view({ stage: 'batch', batch: batchOf({ done: 23, in: 21, wait: 2, waiting: [{ why: 'sum|t|', kind: 'sum', text: '2 papers whose sums don’t add up', items }] }) }), putAll: () => view() }), { p } = r;
+  await p.getByText(why).first().waitFor();
+  assert.match(await p.getByRole('button', { name: /^Open/ }).first().getAttribute('class'), /\bmain\b/);
+  assert.match(await p.getByRole('button', { name: 'Put in 2 as printed' }).getAttribute('class'), /\bquiet\b/);
+  assert.equal(await p.locator('.cv-group > header .main').count(), 0);
+  r.fine();
+});
+
+test('the card keeps its height while it is written, and a line that was settled keeps its place', { skip }, async (t) => {
+  const r = await live(t, { 'Harbour Print.pdf': invoice(1044, { date: '03/04/2026' }) }, { setup: (w) => { const { write } = w.to; w.to.write = async (...a) => { await new Promise((z) => setTimeout(z, 500)); return write(...a); }; } }), { p } = r;
+  await begin(r);
+  await p.locator('.cv-yes').waitFor();
+  await r.row('Total').locator('.cc-value').click();
+  await p.locator('.cc-input').fill('227.10');
+  await p.locator('.cc-input').press('Enter');
+  await p.waitForFunction(() => /227\.10/.test(document.querySelector('.cv-table').innerText));
+  assert.equal(await p.locator('.cv-table tbody tr').first().locator('th').innerText(), 'Date');
+  await r.row('Date').locator('.cc-option').first().click();
+  await p.waitForFunction(() => !document.querySelector('.cc-option'));
+  assert.equal(await p.locator('.cv-table tbody tr').first().locator('th').innerText(), 'Date', 'it does not slide away under the eyes');
+  await p.waitForTimeout(700);
+  await p.evaluate(() => { window.tall = []; const f = () => { tall.push([document.querySelector('.cv-sheet').offsetHeight, /Putting it in/.test(document.querySelector('.cv-title').innerText)]); requestAnimationFrame(f); }; f(); });
+  await p.locator('.cv-yes').click();
+  await r.sees(/I read it back/);
+  const tall = await p.evaluate(() => tall), before = tall[0][0], during = tall.filter((x) => x[1]).map((x) => x[0]);
+  assert.ok(during.length > 5);
+  assert.ok(during.every((x) => x === before), `${before} -> ${[...new Set(during)]}`);
+  r.fine();
+});
+
+test('a credit note: the minus is taken away with one press', { skip }, async (t) => {
+  const r = await live(t, { 'Credit note.txt': 'Harbour Print GmbH\nCredit note\nNumber: C-77\nDate: 14.03.2026\nNet: 100.00\nVAT 20%: 20.00\nTotal: 120.00' }), { p } = r, sum = () => r.row('Total').locator('.cc-show').textContent();
+  await begin(r);
+  await p.locator('.cv-yes').waitFor();
+  assert.match(await sum(), /^-120\.00/);
+  await r.press('Without the minus');
+  await p.getByRole('button', { name: 'With a minus', exact: true }).waitFor();
+  assert.match(await sum(), /^120\.00/);
+  r.fine();
+});

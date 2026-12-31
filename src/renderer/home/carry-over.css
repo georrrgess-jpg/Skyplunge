@@ -66,7 +66,8 @@
 .cv-table tr[data-state='doubt'] > :last-child { border-radius: 0 var(--r-1) var(--r-1) 0; }
 .cv-table tr[data-state='doubt'] > *, .cv-table tr[data-state='doubt'] + tr > * { border-top-color: transparent; }
 .cv-table .cc-input { max-width: 340px; }
-.cv-table[data-busy] .cc-value { color: var(--dust); }
+.cv-sheet[data-kind='many'] .cc-input { min-width: calc(150px * var(--text)); }
+.cv-table[data-busy] .cc-value, [data-gone] .cv-table :is(.cc-value, .cv-source q) { color: var(--dust); }
 .cv span.cc-value { margin-left: -8px; cursor: auto; user-select: text; }
 .cv span.cc-value:hover { background: none; }
 .cv-rest { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: var(--t-2); line-height: 1.45; color: var(--dust); }
@@ -78,8 +79,21 @@
 
 /* Several rows: the sheet itself, as it will stand there. */
 .cv-sheet[data-kind='many'] .cv-table { overscroll-behavior-x: contain; }
-.cv-sheet[data-kind='many'] .cc-show { overflow-wrap: break-word; }
-.cv-sheet[data-kind='many'] td { min-width: 104px; font-variant-numeric: tabular-nums; }
+/* A column is as wide as its values: a number or an address is never broken, and what does not fit is reached sideways. */
+.cv-sheet[data-kind='many'] .cc-show { white-space: nowrap; overflow-wrap: normal; }
+.cv-sheet[data-kind='many'] td { font-variant-numeric: tabular-nums; }
+.cv-sheet[data-kind='many'] td[data-long] { min-width: calc(230px * var(--text)); }
+.cv-sheet[data-kind='many'] td[data-long] .cc-show { white-space: normal; overflow-wrap: break-word; }
+.cv-sheet[data-kind='many'] .cc-value { position: relative; }
+.cv-sheet[data-kind='many'] .cc-value svg { position: absolute; right: -9px; opacity: 0; }
+.cv-sheet[data-kind='many'] .cc-value:is(:hover, :focus-visible) svg { opacity: 1; }
+.cv-sheet[data-kind='many'] .cv-table { --before: 0px; --after: 0px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--before), #000 calc(100% - var(--after)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--before), #000 calc(100% - var(--after)), transparent); }
+.cv-table[data-before] { --before: 36px !important; }
+.cv-table[data-after] { --after: 36px !important; }
+.cv-look { color: var(--amber) !important; }
+/* However long the list is, its two answers are in sight. */
+.cv-sheet[data-kind='many']:not(.cv-inner) > .cv-acts { position: sticky; bottom: -28px; z-index: 2; margin: 18px -20px -20px; padding: 12px 20px 16px; border-radius: 0 0 var(--r-3) var(--r-3); background: var(--sheet, var(--ink-2)); background: var(--tile), var(--sheet, var(--ink-2)); box-shadow: 0 -1px 0 var(--line); }
+:root[data-contrast='high'] .cv-sheet[data-kind='many']:not(.cv-inner) > .cv-acts { background: var(--sheet, var(--ink-2)); } /* the tile is a plain colour there */
 .cv-sheet[data-kind='many'] .cv-tick { width: 34px; min-width: 34px; padding-right: 0; }
 .cv-tick label { display: grid; place-items: center; width: 28px; min-height: 28px; cursor: pointer; }
 .cv-tick .cv-mark { margin: 0; }
@@ -140,12 +154,18 @@
   .cv-sheet[data-kind='many'] thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .cv-sheet[data-kind='many'] :is(table, tbody) { display: block; }
   .cv-sheet[data-kind='many'] tbody tr { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 0 6px; padding: 8px 0; border-top: 1px solid var(--line); }
-  .cv-sheet[data-kind='many'] tbody td { grid-column: 2; display: grid; grid-template-columns: 7em minmax(0, 1fr); align-items: baseline; min-width: 0; padding: 2px 8px; border: 0; }
+  .cv-sheet[data-kind='many'] tbody td { grid-column: 2; display: grid; grid-template-columns: 6.4em minmax(0, 1fr); align-items: baseline; min-width: 0; padding: 2px 8px; border: 0; }
   .cv-sheet[data-kind='many'] tbody td::before { content: attr(data-name); font-size: var(--t-1); color: var(--dust); overflow-wrap: anywhere; }
   .cv-sheet[data-kind='many'] tbody .cv-tick { grid-column: 1; grid-row: 1 / span 40; display: block; width: auto; min-width: 0; padding: 0 0 0 8px; }
   .cv-sheet[data-kind='many'] tbody .cv-tick::before { content: none; }
   .cv-rownote { grid-column: 2; }
+  .cv-sheet[data-kind='many'] tbody td[data-long] { min-width: 0; }
+  .cv-sheet[data-kind='many'] .cc-val { grid-template-columns: minmax(0, 1fr); }
+  .cv-sheet[data-kind='many'] .cc-value { padding-right: 0; }
+  .cv-sheet[data-kind='many'] .cc-show, .cv-sheet[data-kind='many'] td[data-long] .cc-show { white-space: normal; overflow-wrap: anywhere; }
+  .cv-sheet[data-kind='many'] .cc-input { min-width: 0; }
 }
+@media (max-width: 860px) { .cv-sheet[data-kind='many']:not(.cv-inner) > .cv-acts { bottom: -20px; } } /* the page has less of an edge there */
 :root[data-contrast='high'] :is(.cv-pick, .cv-pairs, .cv-sent) { box-shadow: inset 0 0 0 1px var(--edge); }
 :root[data-contrast='high'] .cv-pick[aria-pressed='true'] { box-shadow: inset 0 0 0 2.5px var(--area); }
 @media (forced-colors: active) {

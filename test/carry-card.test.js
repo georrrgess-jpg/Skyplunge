@@ -240,3 +240,11 @@ test('with all motion: a press counts in the first frame, and nothing moves once
   assert.deepEqual(await p.evaluate(() => document.querySelector('.cc').getAnimations({ subtree: true }).length), 0);
   assert.deepEqual((await words(p, '.cc-label')).slice(0, 3), ['Date', 'Supplier', 'Invoice no.'], 'in the order of the target, once nothing is open');
 });
+
+test('the card says that a value can be pressed or said again, with a field of its own', async (t) => {
+  const p = await open(t, {}), tip = () => p.evaluate(() => { const e = document.querySelector('.cc-tip'); return e.hidden ? '' : e.textContent; });
+  await ask(p, cards().sure, QUESTION.sure);
+  assert.match(await tip(), /^Something wrong\? Press it, or say “the (net|total) is 230”\.$/);
+  await ask(p, cards().dates, QUESTION.dates || QUESTION.sure);
+  assert.equal(await tip(), '', 'a list has a line for each, and its values are on the page');
+});

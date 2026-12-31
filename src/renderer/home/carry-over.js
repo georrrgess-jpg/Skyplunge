@@ -7,6 +7,7 @@ import { fixed, listed, many, move, notesOf, place, titled, valueBox } from '../
 import { arrive } from '../motion.js';
 
 const LATE_MS = 700; // what is there sooner needs no word about waiting
+const LONG = 32; // letters: a value up to that stands on one line in a table, a longer one is broken between its words
 const SEEN = 6, TICKS = 10; // so many quotes go to their boxes, and so many ticks come one after the other
 const MARKS = { in: ['check', 'is in'], there: ['copy', 'was there already'], look: ['clock', 'waits for you'], failed: ['warn', 'could not be read'] };
 const text = (el, words) => { if (el.textContent !== words) el.textContent = words; };
@@ -42,8 +43,8 @@ export async function mount(el, { call, on, ui }) {
 
   // --- from what, into what ------------------------------------------------------------------------------------------------
   const picked = { from: { kind: 'front' }, into: { kind: '' } };
-  const FROM = [['front', 'window', 'What’s in front', 'The window behind this one'], ['file', 'page', 'A file', 'PDF, scan, photo, mail, Word or Excel'], ['say', 'writing', 'Something else', 'Say or type what it is', 'the invoice from Harbour Print']];
-  const INTO = [['front', 'window', 'What’s in front', 'A form or a sheet that is open'], ['calendar', 'calendar', 'My calendar', 'As new appointments'], ['file', 'table', 'A file', 'An Excel sheet or a Word table'], ['say', 'writing', 'By its name', 'A sheet, a list or a task list', 'expenses']];
+  const FROM = [['front', 'window', 'The window I had open', 'The last one before this'], ['file', 'page', 'A file', 'PDF, scan, photo, mail, Word or Excel'], ['say', 'writing', 'Something else', 'Say or type what it is', 'the invoice from Harbour Print']];
+  const INTO = [['front', 'window', 'The window I had open', 'A form or a sheet in it'], ['calendar', 'calendar', 'My calendar', 'As new appointments'], ['file', 'table', 'A file', 'An Excel or CSV sheet, or a Word document with blanks'], ['say', 'writing', 'By its name', 'A sheet, a list or a task list', 'expenses']];
   function side(key, title, choices) {
     const what = key === 'from' ? 'source' : 'target', rows = h('div', { class: 'cv-picks', role: 'group', 'aria-label': title }), wrong = h('p', { class: 'cv-wrong', hidden: true });
     const box = h('section', { class: 'cv-side' }, h('h2', {}, title), rows, wrong);
@@ -98,8 +99,10 @@ export async function mount(el, { call, on, ui }) {
   /** @param to { change(change) => what is wrong or '', foot(card) => the buttons below it }  @returns { el, set(card, view) } */
   function sheet(to, { small = false } = {}) {
     const title = h('h2', { tabindex: '-1', class: 'cv-name' }), sub = h('p', {}), told = h('div', { class: 'cc-notes' }), body = h('tbody', { role: 'rowgroup' }), head = h('thead', { role: 'rowgroup' }), table = h('table', { role: 'table' }, head, body), wide = h('div', { class: 'cv-table' }, table), rest = h('p', { class: 'cv-rest' }), foot = h('div', { class: 'cv-acts' });
-    const lines = h('div', { class: 'cv-lines' }), box = h('section', { class: small ? 'cv-sheet cv-inner' : 'card k-free cv-sheet' }, h('header', { class: 'cv-title' }, title, sub), told, wide, rest, lines, foot), kept = new Map(), marks = new Map();
-    let card = null, kind = '';
+    // Between two halves of a list that can be long: what is to be looked at is found with one press, one after the other.
+    const jump = h('button', { class: 'cc-link cv-look', type: 'button', title: 'Go there', onclick: () => next_() });
+    const lines = h('div', { class: 'cv-lines' }), box = h('section', { class: small ? 'cv-sheet cv-inner' : 'card k-free cv-sheet' }, h('header', { class: 'cv-title' }, title, sub), told, wide, rest, lines, foot), kept = new Map(), marks = new Map(), above = new Set();
+    let card = null, kind = '', at = -1;
     const host = {
       changed: () => { rove(); footing(); },
       still: () => card.stage !== 'ready', // what is in is put right in the sheet itself, or with Undo
@@ -146,7 +149,7 @@ export async function mount(el, { call, on, ui }) {
     }
     const astray = (cell) => /did not arrive/.test(cell.why); // what they have agreed to is no doubt any more once it is in
     /** How a value stands: a dot when it is sure, a sign when it is to be looked at, a tick once it was read back. */
-    const state_ = (cell, row) => (!row.on ? 'none' : cell.state === 'doubt' && (card.stage !== 'done' || astray(cell)) ? 'doubt' : !cell.show ? 'none' : card.stage === 'done' ? 'done' : card.stage === 'writing' ? 'goes' : 'sure');
+    const state_ = (cell, row) => (!row.on || card.gone ? 'none' : cell.state === 'doubt' && (!['done', 'trouble'].includes(card.stage) || astray(cell)) ? 'doubt' : !cell.show || card.stage === 'trouble' ? 'none' : card.stage === 'done' ? 'done' : card.stage === 'writing' ? 'goes' : 'sure');
     function mark(m, how, ticks) {
       if (m.dataset.how === how) return;
       const was = m.dataset.how;
@@ -177,7 +180,7 @@ export async function mount(el, { call, on, ui }) {
         text(k.told, why(how));
         return k.tr;
       };
-      const cells = row.cells.filter((c) => !fixed(c)), doubts = cells.filter((c) => row.on && c.state === 'doubt'), filled = cells.filter((c) => !doubts.includes(c) && (c.show || c.options.length)), empty = cells.filter((c) => !doubts.includes(c) && !filled.includes(c));
+      const cells = row.cells.filter((c) => !fixed(c)), doubts = cells.filter((c) => above.has(c.key) || (row.on && c.state === 'doubt' && above.add(c.key))), filled = cells.filter((c) => !doubts.includes(c) && (c.show || c.options.length)), empty = cells.filter((c) => !doubts.includes(c) && !filled.includes(c));
       const yours = row.cells.filter((c) => c.state === 'yours').map((c) => c.label), own = row.cells.filter((c) => fixed(c) && c.state !== 'yours').map((c) => c.label);
       place(rest, [yours.length && h('span', {}, h('b', {}, 'Yours to fill in: '), `${listed(yours)}.`), own.length && h('span', {}, h('b', {}, `Left to ${card.to}: `), `${listed(own)}.`)].filter(Boolean));
       return [...doubts, ...filled, ...empty].map(lineOf);
@@ -192,7 +195,7 @@ export async function mount(el, { call, on, ui }) {
           const tick = h('input', { type: 'checkbox', onchange: async () => { const no = await host.send({ act: 'row', id: row.id, on: tick.checked }); const r = card_().rows.find((x) => x.id === row.id); if (r) tick.checked = r.on; if (no) say(no); } });
           marks.set(row.id, { tick, mark: h('i', { class: 'cv-mark', 'aria-hidden': 'true' }), told: h('small', { class: 'cv-rownote' }), tr: h('tr', { role: 'row' }) });
         }
-        const m = marks.get(row.id), ended = ['done', 'writing'].includes(card.stage), how = ended && row.on ? (card.stage === 'done' ? 'done' : 'goes') : '';
+        const m = marks.get(row.id), ended = ['done', 'writing'].includes(card.stage), how = ended && row.on && !card.gone ? (card.stage === 'done' ? 'done' : 'goes') : '';
         m.tick.checked = row.on;
         m.tick.setAttribute('aria-label', `${row.name}${how === 'done' ? ', is in' : ''}`);
         m.tick.hidden = ended;
@@ -204,6 +207,7 @@ export async function mount(el, { call, on, ui }) {
           const cell = row.cells.find((c) => c.key === key);
           m[key] ||= h('td', { role: 'cell' });
           if (m[key].dataset.name !== names.get(key)) m[key].dataset.name = names.get(key);
+          m[key].toggleAttribute('data-long', (cell?.show.length || 0) > LONG || !!cell?.options.length || !!cell?.why);
           if (cell) { const k = valueOf(row, cell); m[key].dataset.state = state_(cell, row); m[key].title = [cell.where, cell.quote && `“${cell.quote}”`].filter(Boolean).join(', '); if (k.val.el.parentElement !== m[key]) m[key].append(k.val.el); }
           return m[key];
         });
@@ -214,6 +218,16 @@ export async function mount(el, { call, on, ui }) {
       });
     }
     const card_ = () => card;
+    function next_() {
+      const all = [...body.querySelectorAll('td[data-state="doubt"], tr[data-state="doubt"]')], here = all[(at = (at + 1) % (all.length || 1))];
+      if (!here) return;
+      here.scrollIntoView({ block: 'center', inline: 'nearest' });
+      here.querySelector('.cc-val button')?.focus({ preventScroll: true });
+    }
+    /** Which side has more columns than can be seen. */
+    const sides = () => { wide.toggleAttribute('data-before', wide.scrollLeft > 2); wide.toggleAttribute('data-after', wide.scrollWidth - wide.clientWidth - wide.scrollLeft > 2); };
+    wide.addEventListener('scroll', sides, { passive: true });
+    new ResizeObserver(sides).observe(wide);
 
     async function shown(press) {
       if (lines.childElementCount) return place(lines, []), press.setAttribute('aria-expanded', 'false');
@@ -226,24 +240,30 @@ export async function mount(el, { call, on, ui }) {
     function set(next, view = {}) {
       const fresh = card?.id !== next.id, ticks = { n: 0 };
       card = next;
-      if (fresh) kept.clear(), marks.clear(), place(lines, []);
+      if (fresh) kept.clear(), marks.clear(), above.clear(), at = -1, place(lines, []);
+      box.toggleAttribute('data-gone', !!next.gone);
       const now = next.rows.length > 1 ? 'many' : 'one';
       if (kind !== now) kind = now, box.dataset.kind = now, (now === 'one' && (delete head.dataset.cols, head.replaceChildren(h('tr', { role: 'row' }, ...[['Field'], ['Goes in'], ['Found here']].map(([n]) => h('th', { scope: 'col', role: 'columnheader' }, n))))));
       if (title.dataset.of !== next.title) title.dataset.of = next.title, title.replaceChildren(...titled(next));
-      const { sure, doubt } = next.counts, sum = view.step || (next.stage === 'reading' ? 'Reading' : next.stage === 'writing' ? 'Putting it in' : next.stage === 'done' ? '' : [sure > 0 && `${sure} sure`, doubt > 0 && `${doubt} to look at`].filter(Boolean).join(', '));
+      const { sure, doubt } = next.counts, open_ = next.stage === 'ready', sum = view.step || (next.stage === 'reading' ? 'Reading' : next.stage === 'writing' ? 'Putting it in' : open_ && sure > 0 ? `${sure} sure` : '');
       const link = next.asked.lines > 0 && (sub.querySelector('.cc-link') || h('button', { class: 'cc-link', type: 'button', 'aria-expanded': 'false', onclick: (e) => shown(e.currentTarget) }));
       if (link) text(link, `${many(next.asked.lines, 'line')} went to OpenAI`);
-      const words = [next.place, sum, next.note].filter(Boolean).map((w, i) => (i ? w : w[0].toUpperCase() + w.slice(1)));
-      if (sub.dataset.of !== JSON.stringify([words, !!link])) sub.dataset.of = JSON.stringify([words, !!link]), place(sub, [...words.flatMap((w, i) => [...(i ? [' · '] : []), w]).map((w) => document.createTextNode(w)), ...(link ? [document.createTextNode(words.length ? ' · ' : ''), link] : [])]);
+      const look = open_ && doubt > 0 && `${doubt} to look at`, far = look && now === 'many', words = [next.place, far ? sum : [sum, look].filter(Boolean).join(', '), next.short, next.note].filter(Boolean).map((w, i) => (i ? w : w[0].toUpperCase() + w.slice(1)));
+      if (far) text(jump, look);
+      const line_ = [...words, far && jump, link].filter(Boolean), of = JSON.stringify([words, !!far, !!link]);
+      if (sub.dataset.of !== of) sub.dataset.of = of, place(sub, line_.flatMap((w, i) => [...(i ? [' · '] : []), w]).map((w) => (typeof w === 'string' ? document.createTextNode(w) : w)));
       const says = now === 'one' ? next.rows[0].notes : [];
       if (told.dataset.of !== JSON.stringify(says)) told.dataset.of = JSON.stringify(says), place(told, notesOf(says));
       const rows = () => place(body, now === 'one' ? single(next.rows[0], ticks) : several(next, ticks));
       fresh || !box.isConnected ? rows() : move.flow(body, rows);
       wide.toggleAttribute('data-busy', ['reading', 'writing'].includes(next.stage));
-      const buttons = to.foot(next, view), sig = JSON.stringify([next.stage, next.yes, next.others, next.rows.map((r) => [r.at, r.on, r.cells.filter((c) => c.state === 'doubt').length]), view.fresh, back, view.asking, view.trouble]);
+      // While it is written there is less to press. The card keeps its height, so that nothing below it moves twice.
+      foot.style.minHeight = next.stage === 'writing' && foot.offsetHeight ? foot.style.minHeight || `${foot.offsetHeight}px` : '';
+      const buttons = to.foot(next, view), sig = JSON.stringify([next.stage, next.yes, next.others, next.rows.map((r) => [r.at, r.on, r.cells.filter((c) => c.state === 'doubt').length]), view.fresh, back, view.asking, view.trouble, view.stuck]);
       if (foot.dataset.of !== sig) foot.dataset.of = sig, keepFocus(foot, () => foot.replaceChildren(...[buttons].flat().filter(Boolean)), title);
       for (const x of [sub, told, rest, lines, foot]) x.hidden = !x.childNodes.length;
       rove();
+      sides();
       if (fresh && next.stage === 'ready') pending = fly;
     }
     let pending = null;
@@ -267,17 +287,20 @@ export async function mount(el, { call, on, ui }) {
     change: async (change) => { const next = await ask('change', { change }); take({ ...next, said: '' }); return next.said || ''; }, // said below the box itself
     foot(card, view) {
       if (card.stage === 'reading') return ui.acts({ away: button('Stop', () => work('stop'), 'quiet') });
-      if (card.stage === 'writing') return null;
+      if (card.stage === 'writing') return note(`I’m putting it into ${card.to} and reading it back.`, 'wait');
       if (card.stage === 'ready') {
         const yes = button(card.yes, () => work('write', {}, yes), 'flow cv-yes');
         yes.dataset.yes = card.yes;
         return [view.asking && note('I’m asking you beside the dot as well. One answer is enough.', 'wait'), ui.acts({ away: button('Put it away', () => work('close'), 'quiet'), other: others(card, (change, press) => work('change', { change }, press)), main: yes })];
       }
       const away = button('Close', () => work('close'), 'quiet');
+      const showAt = (at, kind) => { const b = button(`Show ${/^row /.test(rowOf(at)) ? rowOf(at) : 'it'}`, () => work('show', { at }, b), kind); return b; }, undoIt = () => { const b = button('Undo', () => work('undo', {}, b)); return b; };
+      // Something wrong stands there, and he could not take it out again: a second try would only add another one.
+      if (view.stuck) return [note(view.trouble, 'bad'), ui.acts({ away, other: [undoIt()], main: showAt(view.stuck.at, 'main') })];
       if (card.stage === 'trouble') return [note(`${view.trouble || 'It did not go in.'} ${/written/i.test(view.trouble) ? '' : 'Nothing was written.'}`.trim(), 'bad'), ui.acts({ away, main: again() })];
       if (!view.fresh) return [note(back || `Taken back. ${card.to} is as it was.`, 'good'), ui.acts({ away, main: again('Show it once more') })];
       const inside = card.rows.filter((r) => r.on), [one] = inside, at = one && inside.length === 1 && one.at !== '' ? rowOf(one.at) : '', wrong = card.rows.flatMap((r) => r.cells).filter((c) => c.state === 'doubt' && /did not arrive/.test(c.why)).map((c) => c.label);
-      const undo = button('Undo', () => work('undo', {}, undo)), show = one && one.at !== '' && button(`Show ${/^row /.test(rowOf(one.at)) ? rowOf(one.at) : 'it'}`, () => work('show', { at: one.at }, show), wrong.length ? 'main' : ''), more = button('Do it for more', () => ui.menu(more, [
+      const undo = undoIt(), show = one && one.at !== '' && showAt(one.at, wrong.length ? 'main' : ''), more = button('Do it for more', () => ui.menu(more, [
         { icon: sign('folder'), text: 'All papers in the same folder', run: () => work('many', {}, more) },
         { icon: sign('page'), text: 'Papers in another folder…', run: async () => { const got = await ask('choose', { what: 'folder' }).catch((e) => void say(e.message, 'bad')); if (got && !left) await work('many', { ref: got.ref }, more); } },
       ]), wrong.length && show ? '' : 'flow');
@@ -294,7 +317,7 @@ export async function mount(el, { call, on, ui }) {
     text(step, waiting ? state.step || 'Reading' : '');
     return reading;
   }
-  const named = ({ kind, name, words }) => ({ front: 'What’s in front', calendar: 'My calendar' })[kind] || name || words || '';
+  const named = ({ kind, name, words }) => ({ front: 'The window I had open', calendar: 'My calendar' })[kind] || name || words || '';
 
   // --- something went wrong, and there is no card ------------------------------------------------------------------------------------
   const failed = () => h('section', { class: 'card k-free cv-trouble', 'aria-label': 'It did not work' }, heading('That didn’t work', state.batch?.in ? `${many(state.batch.in, 'paper')} went in before. What is in stays in.` : 'Nothing was written.'), note(state.trouble || 'Something went wrong on my side.', 'bad'), ui.acts({ away: button('Close', () => work('close'), 'quiet'), main: again() }));
@@ -328,7 +351,7 @@ export async function mount(el, { call, on, ui }) {
     const sig = JSON.stringify([b.running, state.paused, over, b.left, b.ready, b.undo, b.in === 1]);
     if (foot.dataset.of !== sig) foot.dataset.of = sig, keepFocus(foot, () => foot.replaceChildren(b.running
       ? ui.acts({ away: button('Stop', (e) => work('stop', {}, e.currentTarget), 'quiet danger'), main: button(state.paused ? 'Go on' : 'Pause', (e) => work('pause', {}, e.currentTarget), state.paused ? 'main' : '') })
-      : ui.acts({ away: over ? button('Close', () => work('drop'), 'quiet') : ui.sure('Let them go', 'What is in stays. The others are forgotten here; their files stay where they are.', 'Let them go', () => work('drop'), { kind: 'quiet', no: 'Keep them' }),
+      : ui.acts({ away: over ? button('Close', () => work('drop'), 'quiet') : ui.sure('Forget the rest', 'What is in stays. The others are forgotten here; their files stay where they are.', 'Forget the rest', () => work('drop'), { kind: 'quiet', no: 'Keep them' }),
         other: b.undo && button(b.in === 1 ? 'Undo' : 'Undo all', (e) => work('undo', {}, e.currentTarget)), main: b.left > 0 && button(b.ready === b.left ? `Put in ${b.ready}` : 'Go on', (e) => work('goOn', {}, e.currentTarget), 'flow') })));
     return batch;
   }
@@ -372,14 +395,14 @@ export async function mount(el, { call, on, ui }) {
   }
   /** Those with one reason: one answer for all of them where there can be one. */
   function groupOf(g) {
-    const n = g.items.length, one = g.items[0].id, put = !['order', 'nothing', 'twin', 'arrive'].includes(g.kind);
+    const n = g.items.length, one = g.items[0].id, put = !['order', 'nothing', 'twin', 'arrive', 'sum'].includes(g.kind);
     let box = groups.get(g.why);
     if (!box) groups.set(g.why, (box = { title: h('h3', {}), acts: h('div', { class: 'acts' }), list: h('div', { class: 'card' }) })), (box.el = h('section', { class: 'cv-group' }, h('header', {}, box.title, box.acts), box.list));
     if (box.title.textContent !== g.text) box.title.textContent ? move.swapText(box.title, g.text) : (box.title.textContent = g.text);
     const sig = JSON.stringify([n, one, g.kind]), press = (words, fn, kind = '') => button(words, (e) => fn(e.currentTarget), kind);
     if (box.sig !== sig) box.sig = sig, keepFocus(box.acts, () => box.acts.replaceChildren(...(g.kind === 'order' ? [press('Day first', (b) => work('take', { id: one, change: { act: 'order', order: 'dmy' } }, b)), press('Month first', (b) => work('take', { id: one, change: { act: 'order', order: 'mdy' } }, b))]
-      : put ? [press(n === 1 ? 'Put it in' : `Put in ${n}`, (b) => work('putAll', { why: g.why }, b), 'main')] : g.kind === 'arrive' ? [press('Try again', (b) => each('retry', g.items, b))] : [press(n === 1 ? 'Leave it out' : `Leave out ${n}`, (b) => each('skip', g.items, b))])));
-    waits(box.list, g.items, (item, row) => { const b = button('Open', () => look(item, row(), b)); b.setAttribute('aria-expanded', String(opened === item.id)); return g.kind === 'nothing' ? [press('Leave it out', (x) => work('skip', { id: item.id }, x), 'quiet')] : [b]; });
+      : put ? [press(n === 1 ? 'Put it in' : `Put in ${n}`, (b) => work('putAll', { why: g.why }, b), 'main')] : g.kind === 'sum' ? [press(n === 1 ? 'Put it in as printed' : `Put in ${n} as printed`, (b) => work('putAll', { why: g.why }, b), 'quiet')] : g.kind === 'arrive' ? [press('Try again', (b) => each('retry', g.items, b))] : [press(n === 1 ? 'Leave it out' : `Leave out ${n}`, (b) => each('skip', g.items, b))])));
+    waits(box.list, g.items, (item, row) => { const b = button('Open', () => look(item, row(), b), g.kind === 'sum' ? 'main' : ''); b.setAttribute('aria-expanded', String(opened === item.id)); return g.kind === 'nothing' ? [press('Leave it out', (x) => work('skip', { id: item.id }, x), 'quiet')] : [b]; });
     return box.el;
   }
   const each = (name_, list, press) => ui.busy(press, async () => { for (const i of list) await work(name_, { id: i.id }); });
