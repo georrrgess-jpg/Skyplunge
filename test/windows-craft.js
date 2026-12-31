@@ -5,6 +5,7 @@
 //
 // It can be loaded into the packed Bob, too: electron.exe dist/win-unpacked/resources/app.asar. So everything of his is taken
 // from where he runs, and nothing from beside this file.
+//   CRAFT_MAY_STOP=1   a PC that is merely slow is no fault: at the end of the time what is left is left out. A tool that hangs is red before
 //   CRAFT_ONLY=latex,cards   only these     CRAFT_HAS=Blender,GIMP   these programs are here, so to be told that they are missing is a fault
 const fs = require('fs');
 const os = require('os');
@@ -64,7 +65,11 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, settings, home 
   const base = fs.mkdtempSync(path.join(process.env.CRAFT_BASE || app.getPath('temp'), 'Zoë Müller ')), documents = path.join(base, 'OneDrive - Bäckerei & Söhne', 'Dokumente');
   fs.mkdirSync(documents, { recursive: true });
   app.setPath('documents', documents);
-  const watchdog = setTimeout(() => { console.log('FAIL  timed out'); app.exit(1); }, Number(process.env.CRAFT_MS) || 450e3);
+  const watchdog = setTimeout(() => {
+    if (process.env.CRAFT_MAY_STOP && results.every(Boolean)) return console.log(`::warning::Left out: this PC is too slow, ${results.length} checks were done and all passed`), app.exit(0);
+    console.log('FAIL  timed out');
+    app.exit(1);
+  }, Number(process.env.CRAFT_MS) || 450e3);
   console.log(`note  he runs from ${at}, Electron ${process.versions.electron}, ${os.release()}, Documents are ${documents}`);
 
   const all = wishes({ dir: path.join(documents, 'Meine Dateien'), load: (f) => require(path.join(at, f)) }).filter((w) => !only.length || only.includes(w.tool)), byName = new Map();

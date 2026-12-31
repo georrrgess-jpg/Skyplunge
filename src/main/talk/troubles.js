@@ -6,6 +6,7 @@ const WHY = {
   network: ['I can’t reach OpenAI', 'I tried several times.', 'Check your internet connection, then say “try again”.'],
   rate: ['OpenAI is limiting how much I may ask at the moment', 'I waited and tried several times.', 'Give it a minute, then say “try again”.'],
   busy: ['OpenAI has trouble of its own at the moment', 'I tried several times.', 'Give it a minute, then say “try again”.'],
+  nokey: ['I have no OpenAI key yet', '', 'Add one in Settings, then ask me again. It takes about three minutes.'],
   auth: ['OpenAI didn’t accept your key', '', 'Check the key in Settings, then ask me again.'],
   quota: ['Your OpenAI account is out of credit', '', 'Add some, then say “try again”.'],
   incomplete: ['The answer from OpenAI kept breaking off', 'I tried several times.', 'Say “try again”, or ask for a smaller part of it.'],
@@ -17,7 +18,7 @@ const SHOWN = 160; // letters of what OpenAI wrote
 const quoted = (s) => `“${s.length > SHOWN ? `${s.slice(0, SHOWN).replace(/\s+\S*$/, '')}…` : s}”`;
 /** An error that no server sent: something in him, or in Windows. */
 const own = (e) => e.name !== 'ApiError' && (!e.code || /^(?:E[A-Z]{3,}|ERR_\w+)$/.test(e.code));
-const codeOf = (e) => (e.status >= 500 || /^(?:5\d\d|server_error|overloaded\w*|internal\w*error)$/.test(e.code) ? 'busy' : e.code);
+const codeOf = (e) => (e.code === 'auth' && /^I need your OpenAI key/.test(e.message || '') ? 'nokey' : e.status >= 500 || /^(?:5\d\d|server_error|overloaded\w*|internal\w*error)$/.test(e.code) ? 'busy' : e.code);
 const OURS = /[’“]|^(?:That|OpenAI|Your|The|I|Can't)\b.*\.$/; // written for them, not by a server
 
 /**

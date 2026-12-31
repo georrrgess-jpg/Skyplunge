@@ -110,9 +110,9 @@ module.exports = (ctx) => {
     find: (name) => store.named(name),
     names: () => store.items.map((s) => s.name).join(', ').slice(0, 400),
     lines(skill, values) {
-      const got = ready(skill, given(skill, values), about());
+      const got = ready(skill, follows(skill.params, given(skill, values)), about()); // “Certificate {Name}” is called after the new name here too
       if (got.missing) throw new Error(`the skill needs “${got.missing.label}”${got.wrong ? `, and "${got.wrong}" is none` : ''}: skill ${skill.name} | ${skill.params.map((p) => p.label).join(' | ')}. If you don't know it, ask`);
-      return linesOf(skill, follows(skill.params, got.values)); // “Certificate {Name}” is called after the new name here too
+      return linesOf(skill, got.values);
     },
     ran: (skill) => store.ran(skill.id, { ok: true }),
     within: async (skill, values, batch) => (master.takes(skill) ? master.within(skill, given(skill, values), batch, about()) : false),

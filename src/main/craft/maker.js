@@ -180,7 +180,7 @@ async function make({ tool, request, given = '', ready = null, project = null, d
       if (signal?.aborted) throw new Error('stopped');
       if (e.mend && FULL.test(e.message)) e = Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC', syscall: 'write' });
       if (!e.mend) { if (enough(e)) break; throw e; }
-      if (++mends > MENDS) { if (versions.length) break; throw new Error(e.inner ? 'I couldn’t get it to work. I tried it several ways.' : `I couldn’t get it to work: ${e.message.split('\n')[0].slice(0, 160)}`); }
+      if (++mends > MENDS) { if (versions.length) break; throw new Error(e.inner ? 'I couldn’t get it to work, though I tried it several ways. Ask for a simpler one first, and we build on that.' : `I couldn’t get it to work: ${e.message.split('\n')[0].slice(0, 160)}`); }
       fault = e.message;
       news = [said(`That did not work. Put it right.\n${brief(fault)}`)];
     }
@@ -207,7 +207,7 @@ async function make({ tool, request, given = '', ready = null, project = null, d
       pick.tells = [...(pick.tells || []), 'I couldn’t write all of its files, only those you find there.'];
     }
   }
-  // Typesetting that nobody has seen gets no number, whatever its maker thinks of the words.
+  // Pages that nobody has seen and a notebook that never ran get no number, whatever their maker thinks of the words.
   if (pick.unseen) for (const v of [pick, ...versions]) Object.assign(v, { score: null, points: [] });
   return { ...pick, title: title || project?.title || tool.name, rounds: versions.length, versions, said: pick === last ? told : '',
     findings: [...new Set([...pick.local.findings.filter((f) => f.grave).map((f) => f.what), ...pick.findings])], // what is measured is no matter of taste, so it is told first
