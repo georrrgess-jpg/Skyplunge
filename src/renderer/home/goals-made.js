@@ -71,7 +71,7 @@ export function made(ui, call) {
     const then = m.old && ui.fold('What was there before', m.old.line && h('p', { class: 'gl-lead' }, m.old.line), ...whole(m.old, true));
     ui.dialog({ title: m.title, wide: true, first: 'heading',
       body: h('div', { class: 'gl-read' }, m.line && h('p', { class: 'gl-lead', dir: 'auto' }, m.line),
-        m.missing && ui.note(`Not all there: ${m.missing}.`, 'wait'), !m.missing && m.state === 'stale' && ui.note('Something has changed since I made this.', 'wait'), m.checked === false && !m.missing && ui.note('I couldn’t check this. Look it over before you rely on it.', 'tip'), ...whole(m), then),
+        m.missing && ui.note(m.missing, 'wait'), !m.missing && m.state === 'stale' && ui.note('Something has changed since I made this.', 'wait'), m.checked === false && !m.missing && ui.note('I couldn’t check this. Look it over before you rely on it.', 'tip'), ...whole(m), then),
       acts: (close) => ui.acts({ away: [save('pdf', 'Save as PDF', 'quiet')], other: [save(m.table && !m.text ? 'xlsx' : 'docx', m.table && !m.text ? 'Open in Excel' : 'Open in Word'), m.table && m.text && save('xlsx', 'Open in Excel')], main: button('Close', () => close(), 'main') }) });
   }
   return { tile, read };

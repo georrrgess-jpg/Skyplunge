@@ -298,6 +298,10 @@ test('a result in full: its table, where it is from, what was there before, and 
   assert.match(await p.locator('.dialog').innerText(), /about 15 degrees/);
   await p.keyboard.press('Escape');
   await p.locator('.dialog').waitFor({ state: 'detached' });
+  await r.k('made/s9').click();
+  await p.locator('.dialog').getByText('The times of the tile museum are missing.', { exact: true }).waitFor(); // one sentence, with one full stop
+  await p.keyboard.press('Escape');
+  await p.locator('.dialog').waitFor({ state: 'detached' });
   await r.k('back').click();
   await p.getByText('Done (1)').click();
   await p.locator('.gl-card', { hasText: 'Birthday' }).click();
@@ -379,7 +383,7 @@ test('what could not be done is said, and what was typed stays', { skip }, async
   r.state.fail = 'I’m offline, so I can’t read that just now.';
   await r.k('say').fill('make it cheaper');
   await p.keyboard.press('Enter');
-  await p.getByText(r.state.fail).waitFor();
+  await p.getByText(r.state.fail).first().waitFor(); // it is also told to a screen reader, whose line has the same words
   assert.equal(await r.k('say').inputValue(), 'make it cheaper');
   r.fine();
 });
