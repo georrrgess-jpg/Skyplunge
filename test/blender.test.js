@@ -165,3 +165,9 @@ test('with a real Blender: the whole things of the kit stand right, and what han
   assert.match(off.notes.join(' '), /did not touch/);
   assert.deepEqual(off.facts.floating, []);
 });
+
+test('with a real Blender: a campfire that is moved takes its flames and its light along', real, async (t) => {
+  const file = dressed(process.env.BOB_BPY, folder(t));
+  const r = await direct(file, { source: "import bob\nf = bob.campfire(1)\nbob.move(f, to=(5, 0))\nb = bob.bounds(f)\nif b.centre.x < 4.5 or b.size.x > 2:\n  raise ValueError('something stayed behind')\nbob.studio()", samples: 1, film: false, sheet: false }, folder(t));
+  assert.equal(r.error, undefined);
+});

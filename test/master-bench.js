@@ -371,7 +371,7 @@ async function child(demo) {
       if (opt('others')) for (const o of JSON.parse(fs.readFileSync(opt('others'), 'utf8')).demos) if (o.skill && o.name !== demo.name) m.part.store.items.push(o.skill);
       m.agent.on?.('did', (e) => say(`  ${run.id} did`, e.line));
       if (run.id === 'm') require('./blind/master/letters').shut(m);
-      const answers = demo.ask(v), begun = Date.now();
+      const answers = demo.ask(v).map(([re, say]) => [re, say.replace(/\n/g, ', ')]), begun = Date.now();
       let over = 0, idle = 0;
       const said = asked?.say || `do my ${demo.name} ${demo.say(v)}`.trim();
       say(`${run.id} “${said}”`);
@@ -395,7 +395,7 @@ async function child(demo) {
         // The model asks something of its own: they say it once more, plainly.
         if (opt('letters') && m.heard.at(-1)?.kind === 'ask' && !pending && (row.again || 0) < 2) {
           row.again = (row.again || 0) + 1;
-          const reply = `yes, ${asked ? Object.entries(asked.values).map(([was, now]) => `${now} instead of ${was}`).join(', ') : demo.say(v)}`;
+          const reply = `yes, ${asked ? Object.entries(asked.values).map(([was, now]) => `${now} instead of ${was}`).concat(answers.slice(0, -1).filter(([re]) => re.test(last)).map(([, a]) => a)).join(', ') : demo.say(v)}`;
           say(`  ${run.id} the model asks`, last, '->', reply);
           Promise.resolve(m.talk.submit(reply)).catch((e) => problems.push(e.stack));
           await sleep(300);

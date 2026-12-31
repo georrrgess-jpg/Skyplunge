@@ -104,3 +104,16 @@ test('somebody who takes nothing while it is only practice is held to the whole 
   assert.equal(heard(half, say, {}, half.match(say)), false);
   assert.equal(heard(half, 'add a Redis to this file', {}, half.match('add a Redis to this file')), true);
 });
+
+test('before “done” he looks once more only when a part has left no trace, not because “both” was said', () => {
+  const { Goal } = require('../src/main/goal'), unseen = (say, did) => new Goal(say).unseen({ text: () => did });
+  const gym = 'press New appointment\nset Appointment: Gym\nset Day: Thursday\nset Time: 18:00\npress Save appointment';
+  assert.deepEqual(unseen('new appointment, gym, Thursday at six, and the same on Saturday but at ten', gym), ['the same on Saturday']);
+  assert.deepEqual(unseen('new appointment, gym, Thursday at six, and the same on Saturday but at ten', `${gym}\npress New appointment\nset Day: Saturday`), []);
+  for (const say of ['refresh both of the panels', 'refresh it four times over', 'close all of the tabs']) assert.deepEqual(unseen(say, 'key f5\nkey f6'), [], say);
+  // An answer, or something said on the way, is for ./goal.js's own look at what is open.
+  const answered = new Goal('book the gym on Monday and then the same for Lisa');
+  assert.deepEqual(answered.unseen({ text: () => 'press Book\nset Class: gym\nset Day: Monday' }), ['the same for Lisa']);
+  answered.hear('my work account', 'answer');
+  assert.deepEqual(answered.unseen({ text: () => 'press Book\nset Class: gym\nset Day: Monday' }), []);
+});

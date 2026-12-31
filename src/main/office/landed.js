@@ -207,7 +207,9 @@ async function before(bob, data, signal) {
   await b.asking;
   const [now, mode] = await Promise.all([placeNow(bob), app === 'gdocs' ? Promise.resolve(bob.uia.find?.(hwnd, MODES, { exact: true })).catch(() => null) : null]);
   if (signal?.aborted) throw new Aborted();
-  const wrong = !b.open && b.place && other(b.place, now);
+  // Another tab comes to the front by somebody's hand. Where nobody has touched anything since he wrote, the page has only changed its title.
+  const renamed = b.place && now && !b.place.doc && !now.doc && b.place.hwnd === now.hwnd && b.place.app === now.app && !!b.wroteAt && Date.now() - bob.input.userIdleFor() < b.wroteAt;
+  const wrong = !b.open && b.place && !renamed && other(b.place, now);
   if (wrong) {
     b.told = true;
     throw Object.assign(new Error(`${wrong} is in front now and not “${short(b.place.title)}”, which this was for, so nothing was written. Bring that back first; if it is meant for this one after all, click into it and write`), { missing: true, waited: true });
@@ -397,6 +399,7 @@ function cellsWrong(want, got) {
 
 async function fillSure(bob, data, place, paste, signal) {
   const steady = bob.steady(signal), here = () => stands(bob, place);
+  bookOf(bob).wroteAt = Date.now();
   await paste(data, here);
   // What was pasted is selected, so that one copy tells what has arrived.
   const got = here() ? await bob.clip.take(async () => { steady(); await bob.input.combo(['ctrl', 'c'], signal); }, { patience: 1200, signal }) : '';

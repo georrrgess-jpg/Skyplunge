@@ -136,7 +136,7 @@ module.exports = async (ctx) => {
       }, { changes: [was.customer, was.size, was.note] });
       told(l);
       check('1 web form: shown once', same(web.got, [was]) && l.skill.master && free(l), { ...l, want: `${JSON.stringify(was)} once, and a skill that is understood`, saw: { got: web.got, acts: l.acts.slice(0, 900) } });
-      check('1 web form: he knows what was chosen in the drop-down', JSON.stringify([l.skill.lines, l.skill.params]).includes(was.size), { want: `${was.size} in a step or as a value`, saw: { lines: l.skill.lines, params: l.skill.params.map((p) => p.value) } });
+      check('1 web form: he knows what was chosen in the drop-down', JSON.stringify([l.skill.lines, l.skill.params]).includes(was.size), { want: `${was.size} in a step or as a value`, saw: { lines: l.skill.lines, params: l.skill.params.map((p) => p.value), seen: l.acts.match(/\{"name":"[^"]*","type":50003[^}]*\}|"k":"[a-z]+","[a-z]+":"?[^",]*/g)?.slice(0, 40) } });
       for (const [look, what, frame, customer, size, text] of [
         ['', 'other values in a smaller window', { x: 260, y: 90, w: 720, h: 600 }, 'Baker', 'Large', 'The door is late'],
         ['dialog', 'a “Not now” dialog in the page', undefined, 'Carter', 'Large', 'The wall is dry'],
@@ -253,9 +253,11 @@ module.exports = async (ctx) => {
 
     await part('4 overwrite', async () => {
       put('Downloads/scan.pdf', 'the scan');
-      await reach('scan.pdf', await folder(dirs.Downloads, /^Downloads/));
+      const w = await folder(dirs.Downloads, /^Downloads/);
+      await reach('scan.pdf', w);
       const l = await bob.teach('scan title', async () => {
-        await hands.click(named('scan.pdf'), ITEM); await hands.key('f2'); await hands.type('Invoice Miller'); await hands.key('enter');
+        await reach('scan.pdf', w); // once more, now that his sign for watching is there
+        await hands.click(named('scan.pdf'), ITEM); await reach('scan.pdf', w); await hands.key('f2'); await hands.type('Invoice Miller'); await hands.key('enter');
       }, { changes: ['Invoice Miller', 'Invoice Miller.pdf'] });
       told(l);
       if (!fs.existsSync(at('Downloads/Invoice Miller.pdf'))) note(`the file has no other name; in front: “${input.foregroundTitle()}”; ${titles()}`);

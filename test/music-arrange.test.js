@@ -35,6 +35,7 @@ test('the same sketch is the same song, another seed another one', () => {
 test('length, form, only, without and parts do what they say', () => {
   for (const [length, least, most] of [[15, 9, 20], ['0:30', 24, 37], [60, 52, 69], ['2:30', 135, 165], ['3 min', 160, 200]]) for (const genre of ['pop', 'techno', 'lofi']) { const s = made({ genre, length }).seconds; assert.ok(s >= least && s <= most, `${genre} ${length}: ${s}`); }
   assert.deepEqual(names(made({ genre: 'pop', form: 'hook 8, verse 8, hook 8' })), ['Hook', 'Verse', 'Hook']);
+  assert.deepEqual(names(made({ genre: 'jazz', form: 'intro 4, head 8, wandering 8, head 8, coda 4' })), ['Intro', 'Theme', 'Solo', 'Theme', 'Outro']);
   assert.equal(made({ genre: 'lofi', form: 'loop' }).sections.length, 1);
   const piano = made({ genre: 'orchestral', only: 'piano' });
   assert.ok(piano.tracks.filter((t) => t.group !== 'fx').every((t) => t.sound === 'piano'), piano.tracks.map((t) => t.sound).join());
@@ -69,4 +70,13 @@ test('the example in the instructions is a song, and nonsense is named', () => {
   assert.equal(of(p, 'lead').sound, 'vocal chop');
   assert.match(compile({ genre: 'pop', key: 'H sharp', mood: 'x' }).wrong.join(), /no key/);
   assert.match(compile({ genre: 'pop', sounds: { lead: 'kazoo orchestra' }, mood: 'x' }).wrong.join(), /kazoo/);
+});
+
+test('what they leave open is drawn by lot, and only for a new song', async () => {
+  const tool = require('../src/main/craft/tools/music');
+  assert.match(tool.lot('make me a song', () => 0), /key is on C, the genre pop/);
+  assert.match(tool.lot('a beat', () => 0.99), /key is on B, the genre lofi/);
+  assert.doesNotMatch(tool.lot('a dark techno loop', () => 0), /genre/);
+  assert.match((await tool.prepare({ request: 'make music' })).given, /by lot/);
+  assert.deepEqual(await tool.prepare({ request: 'a bit faster', project: { source: '{}', title: 'x' } }), {});
 });

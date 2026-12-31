@@ -174,6 +174,7 @@ test('somebody new without Blender and LaTeX hears what is missing, and what the
   assert.equal(await b.tell('build a low-poly fox in Blender'), 'Blender isn’t on this PC. It’s free at blender.org; once it’s there I can make that.');
   assert.deepEqual([b.asked.length, b.requests.length], [0, 0], 'and that costs nothing');
   for (const s of ['which programs can you use?', 'what can you make?']) assert.match(await b.tell(s), /^I can make .*With Blender.* on this PC I could make more/, s);
+  assert.match(await b.tell('what programs do you work with?'), /^I can make .*With Blender.* on this PC I could make more/);
   assert.equal(b.asked.length + b.requests.length, 0);
   await b.tell('write a lab report in LaTeX about free fall');
   await b.over();

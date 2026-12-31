@@ -9,10 +9,16 @@ const FULL = 3, SHORT = 12;
 const LINKS = /\s(?:with|in|on|at|from|to|and|for|about|by|this|next)\s+\S/i;
 const words = (s) => keyOf(s).split(' ').filter((w) => w.length > 2);
 const told = (p) => !p.made;
+// These stand in every sentence and say nothing of what it is about.
+const FILLER = /^(?:the|and|for|you|your|our|with|this|that|these|those|what|when|where|which|who|how|are|was|were|has|have|had|can|could|would|will|should|please|from|into|out|off|all|any|not|but|then|them|they|she|her|his|him|its|get|got|make|made|open|write|send|put|new|one|two|just|now|some|there|here|about|does|did|goes|want|need|like|show|tell|give|let|job|jobs|print|file|name|date|text|line)$/;
+const AGAIN = /\b(?:same|again|another|also|too|next|instead|once more|one more)\b/i;
 
 /** Whether one of the values has swallowed what belongs to others: "a board meeting on January 28th, in the blue room" as the purpose. */
 function crowded(skill, values) {
   const open = skill.params.filter((p) => told(p) && values[p.key] === undefined);
+  // "low priority" as the subject, and another thing as the priority: they were said in another order.
+  const named = (p, o) => o !== p && !['date', 'file'].includes(o.kind) && o.label.length > 3 && ` ${keyOf(values[p.key])} `.includes(` ${keyOf(o.label)} `) && !` ${keyOf(p.value || '')} `.includes(` ${keyOf(o.label)} `);
+  if (skill.params.some((p) => p.kind !== 'file' && typeof values[p.key] === 'string' && values[p.key].length < 60 && skill.params.some((o) => told(o) && named(p, o)))) return true;
   if (!open.length) return false;
   const must = open.some((p) => p.ask);
   return skill.params.some((p) => {
@@ -31,6 +37,14 @@ function crowded(skill, values) {
  * @returns the whole sentence with it, or what was said when it does not go into the shown one
  */
 function fitted(shown, said) {
+  // "milk, bread and tea" for a list that stood one below the other
+  // "opening at 9:00" where "8:30" was: the time is meant, and not the words around it.
+  const form = (w) => w.replace(/\d+/g, '0');
+  if (/^\d[\d:.,/-]*$/.test(shown.trim()) && /\s/.test(said.trim())) { const like = said.trim().split(/\s+/).filter((w) => form(w) === form(shown.trim())); if (like.length === 1) return like[0]; }
+  // The same words without their line breaks are the shown text, passed on by somebody who saw it on one line.
+  if (/\n/.test(shown) && !/\n/.test(said) && shown.trim().split(/\s+/).join(' ') === said.trim().split(/\s+/).join(' ')) return shown;
+  const lines = shown.split('\n').filter((l) => l.trim());
+  if (lines.length > 1 && lines.every((l) => l.length < 40 && !/[.!?,]$/.test(l.trim())) && !/\n/.test(said) && /,/.test(said)) return said.split(/\s*,\s*(?:and\s+)?|\s+and\s+/).filter(Boolean).map((x) => (/^\p{Lu}/u.test(lines[0]) ? x.charAt(0).toUpperCase() + x.slice(1) : x)).join('\n');
   const a = shown.trim().split(/\s+/), b = said.trim().split(/\s+/), bare = (w) => w.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
   if (b.length < 3 || b.length >= a.length || /\n/.test(shown)) return said;
   let best = -1, most = 0;
@@ -55,12 +69,13 @@ const line = (s) => {
 /** What the model is told of the taught jobs that a wish may be about, or ''. */
 function offer(text, skills, { latest = null } = {}) {
   if (!skills.length) return '';
-  const said = new Set(words(text)), near = (s) => {
+  const said = new Set(words(text).filter((w) => !FILLER.test(w))), near = (s) => {
     const name = new Set([s.name, ...s.wordings].flatMap(words)), more = new Set([s.about || '', ...s.params.flatMap((p) => [p.label, p.value || '']), ...(s.master?.stages || []).map((x) => x.name)].flatMap(words));
-    return [...said].reduce((n, w) => n + ([...name].some((x) => x === w || (w.length > 3 && x.length > 3 && (x.startsWith(w.slice(0, 5)) || w.startsWith(x.slice(0, 5))))) ? 3 : more.has(w) ? 1 : 0), s.id === latest?.id ? 1 : 0);
+    return [...said].reduce((n, w) => n + ([...name].some((x) => x === w || (w.length > 3 && x.length > 3 && (x.startsWith(w.slice(0, 5)) || w.startsWith(x.slice(0, 5))))) ? 3 : more.has(w) ? 1 : 0), s.id === latest?.id && AGAIN.test(text) ? 1 : 0);
   };
   const all = skills.map((s) => ({ s, n: near(s) })).sort((a, b) => b.n - a.n || (b.s.last || 0) - (a.s.last || 0));
-  const full = all.filter((x, i) => i < FULL && (x.n > 0 || skills.length <= FULL)).map((x) => x.s), rest = all.map((x) => x.s).filter((s) => !full.includes(s)).slice(0, SHORT);
+  // What was filled in last time may be a customer or a sum: it leaves this PC only for a wish that has to do with that job.
+  const full = all.filter((x, i) => i < FULL && x.n > 0).map((x) => x.s), rest = all.map((x) => x.s).filter((s) => !full.includes(s)).slice(0, SHORT);
   const lined = full.some((s) => s.params.some((p) => /^Line \d$/.test(p.label)));
   return [
     'Jobs that the user taught Bob, with the values of last time. If they want one of these done, also when they call it something else, answer with that one `skill` line and `done`, and nothing else: he does all of it himself and checks it, from whatever is on the screen.',

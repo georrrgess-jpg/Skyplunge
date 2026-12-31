@@ -110,7 +110,9 @@ const ELSEWHERE = /^(?:documents?|programs?|learn(?:ing)?|every ?day|automation|
 
 /** @param how { here: his window is in front, so that a plain name means his  } @returns { place, name, page } where in his window it is, or null when no page is named or it may not be his */
 function pageFor(s, { here = false } = {}) {
-  if (/^what (?:else |things )?can you (?:make|build|create)(?: for me)?\??$/.test(s)) return pageFor('open your studio', { here }); // the page shows it better than two sentences do
+  if (/^what(?:'s| is) new(?: (?:in|with|about) (?:you|bob|(?:bob )?\d(?:\.\d)?))?\??$/.test(s)) return { place: 'news', page: 'news', name: 'What’s new' }; // a model knows nothing of his newest version; “in this version” is for ../parts/updates.js, which tells it
+  if (/^(?:which|what) programs can you (?:use|work (?:in|with)|make things (?:in|with))\??$/.test(s)) return { ...pageFor('open your studio', { here }), makes: true };
+  if (/^what (?:else |things )?can you (?:make|build|create)(?: for me)?\??$/.test(s)) return { ...pageFor('open your studio', { here }), makes: true }; // the page shows it, and what is here and what is missing is said, see ../parts/craft.js
   const m = GO.exec(s), { pages, parts } = all();
   let words = (m ? m[1] : s).replace(/,/g, '').trim();
   // What has an answer of its own, and not only a page: what he did just now, what he has learned, the guides one has made.

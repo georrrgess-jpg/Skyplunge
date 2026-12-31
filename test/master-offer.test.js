@@ -22,12 +22,18 @@ test('a value that has swallowed the others goes to the model, a plain one does 
   const list = skill('packing list', [p('name', 'Name', 'Ottawa', { ask: true }), p('line_4', 'Line 4', 'Umbrella')]);
   assert.equal(crowded(list, { name: 'Halifax' }), false);
   assert.equal(crowded(list, { name: 'Halifax with a scarf' }), true);
+  const ticket = skill('repair ticket', [p('subject', 'Subject', 'Printer jammed', { ask: true }), p('priority', 'Priority', 'High', { kind: 'choice' })]);
+  assert.equal(crowded(ticket, { subject: 'low priority', priority: 'door stuck' }), true);
+  assert.equal(crowded(ticket, { subject: 'Door stuck', priority: 'Low' }), false);
 });
 
 test('a part of a sentence goes into the sentence that was shown', () => {
   assert.equal(fitted('Please send 20 boxes of paper.', '6 boxes of envelopes'), 'Please send 6 boxes of envelopes.');
   assert.equal(fitted('Please send 20 boxes of paper.', 'We need nothing this month'), 'We need nothing this month');
   assert.equal(fitted('Ottawa', 'Halifax'), 'Halifax');
+  assert.equal(fitted('Milk\nBread\nApples', 'rice, soap and tea'), 'Rice\nSoap\nTea');
+  assert.equal(fitted('8:30', 'opening at 9:00'), '9:00');
+  assert.equal(fitted('Milk\nBread\nApples', 'Milk Bread Apples'), 'Milk\nBread\nApples');
 });
 
 test('the model is told the jobs with their last values, the lines in order, and to ask which line is meant', () => {
@@ -78,4 +84,15 @@ test('what was chosen in the list of a web page is seen in its box afterwards', 
   // Opened and left as it was: nothing was chosen.
   const same = distil(acts.map((a) => (a.was ? { ...a, ...at } : a))).steps.map((s) => s.line);
   assert.ok(!same.some((l) => /Medium|Small/.test(l)), same.join(' / '));
+});
+
+test('a cell of the row that is written over again is part of the row', () => {
+  const { prune } = require('../src/main/master/understand');
+  const { steps, left, mended } = prune([
+    { line: 'cell A3', exe: 'excel' }, { line: 'type 12/30/2026\\t41025\\t518.7\\n', exe: 'excel', parts: [{ text: '12/30/2026' }, { text: '41025' }, { text: '518.7' }] },
+    { line: 'cell B3', exe: 'excel' }, { line: 'type 41052\\n', exe: 'excel', text: '41052', parts: [{ text: '41052' }] }, { line: 'key ctrl+s', exe: 'excel' },
+  ]);
+  assert.deepEqual(steps.map((s) => s.line), ['cell A3', 'type 12/30/2026\\t41052\\t518.7\\n', 'key ctrl+s']);
+  assert.deepEqual(mended, [{ was: '41025', now: '41052' }]);
+  assert.match(left.join(), /41025/);
 });
