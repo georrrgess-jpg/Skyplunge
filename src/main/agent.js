@@ -1620,6 +1620,8 @@ class Agent extends EventEmitter {
   /** Keep the original object with its exact frame, including after a reconnect. */
   async modelShot(signal) {
     if (this.assistPrivate?.()) throw new Error('Administrator windows cannot be captured.');
+    const had = await this.early?.(signal); // from the moment before they were certainly done, see talk/head-start.js
+    if (had) return had;
     const front = this.inFrontNow(), at = Date.now();
     try {
       const shot = await this.screen.grab({ defer: true, signal });

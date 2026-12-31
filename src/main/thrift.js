@@ -86,6 +86,8 @@ class Thrift {
 
   /** The first words of the first reply have come, after so long. Only where it is his to choose the speed, and nothing else slowed them down. */
   heard({ asked, tier, ms, lane = 'talk' }) {
+    if (this.led?.asked === asked) ms += this.led.ms; // it was asked a moment before that, see talk/head-start.js
+    this.led = null;
     if (asked && this.settings.pace().adapts && !demanding(asked)) this.habits.took(lane, tier, ms);
   }
 
