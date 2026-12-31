@@ -28,7 +28,7 @@ async function warm(talk, { said = SAID, pause = (ms = 4) => new Promise((r) => 
     } catch {} // what goes wrong here goes wrong again when it counts, and is told then
     if (performance.now() - from > SLICE_MS) (await pause(), (from = performance.now()));
   };
-  talk.rehearse(); // what he listens and answers with; it takes its own small steps
+  await look(() => talk.rehearse()); // what he listens and answers with; it takes its own small steps
   for (const text of said) {
     for (const skill of [...talk.skills]) await look(() => skill.match(text, { running: false, wasAsked: false, beside: () => null }));
     for (const find of [() => talk.understand(text), () => judge(text, { bob: 'awake' }), () => talk.personal(text), () => talk.knownAs(text)]) await look(find);
