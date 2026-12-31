@@ -14,8 +14,8 @@ const LISTBOX = `function listbox(id, on, options){const b=document.getElementBy
 const TASKS = [
   { name: 'contact form', kind: 'form', html: '<h1>Write to us</h1><form id="f" action="/x"><label>Your name <input id="a"></label><label>E-mail address <input id="b" type="email"></label><label>Message <textarea id="c"></textarea></label><button>Send message</button></form><p id="o"></p>',
     js: 'f.onsubmit=(e)=>{e.preventDefault();o.textContent="Thank you, your message is on its way";window.done=[a.value,b.value,c.value].join("|")}',
-    wish: 'write to them as Sam Reed, sam@reed.org: is the hall free on Friday, and send it',
-    steps: [{ set: 'Your name', to: 'Sam Reed' }, { set: 'E-mail address', to: 'sam@reed.org' }, { set: 'Message', to: 'Is the hall free on Friday?' }, { press: 'Send message' }], ok: () => window.done === 'Sam Reed|sam@reed.org|Is the hall free on Friday?' },
+    wish: 'write to them as Sam Reed, sam@example.org: is the hall free on Friday, and send it',
+    steps: [{ set: 'Your name', to: 'Sam Reed' }, { set: 'E-mail address', to: 'sam@example.org' }, { set: 'Message', to: 'Is the hall free on Friday?' }, { press: 'Send message' }], ok: () => window.done === 'Sam Reed|sam@example.org|Is the hall free on Friday?' },
   { name: 'drop-down lists', kind: 'form', html: '<h1>Join the library</h1><label>Country <select id="a"><option value="">Choose<option value="ca">Canada<option value="cl">Chile<option value="cn">China</select></label><label>Month <select id="b"><option>January<option>February<option>March</select></label>',
     js: '', wish: 'set the country to Canada and the month to March', steps: [{ set: 'Country', to: 'Canada' }, { set: 'Month', to: 'March' }], ok: () => a.value === 'ca' && b.value === 'March' },
   { name: 'drop-down, said a little differently', kind: 'form', html: '<h1>Where</h1><label>Country <select id="a"><option value="">Choose<option value="us">United States of America<option value="uk">United Kingdom</select></label>',
