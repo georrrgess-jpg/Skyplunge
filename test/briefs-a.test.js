@@ -52,6 +52,8 @@ const NEEDS = {
     'reduce the faces of my ship.blend': ['A FILE OF THEIRS'],
     'make a donut in 3D': ['WHOLE THINGS'],
     'a 3D model of a guitar': ['WHOLE THINGS'],
+    'make a teal film camera in Blender': ['Editable assemblies'],
+    'a grand piano next to a telescope': ['Editable assemblies'],
   },
   shape: {
     'create a pair of gears that fit together': ['GEARS'],

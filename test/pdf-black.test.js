@@ -47,7 +47,9 @@ const page = async (fn, turn = 0) => {
   return doc.save({ useObjectStreams: false });
 };
 
-test('an address and account numbers are found on each page, in headers and footers, and nowhere in the copy', async () => {
+test('an address and account numbers are found on each page, in headers and footers, and nowhere in the copy', async (t) => {
+  // At 04:11:19 UTC the PDF timestamps themselves contain 04111. Keep the full byte search.
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 11, 31, 12, 30) });
   const known = { fullName: 'Rowan Ellery', street: '48 Juniper Lane', city: 'Portsend', region: 'ME', postalCode: '04111' };
   const got = await black(await made.letter(), { said: 'my address and all account numbers', known });
   assert.deepEqual(got.found.places.map((p) => [p.page, p.kind]), [[1, 'address'], [1, 'address'], [1, 'account'], [1, 'account'], [1, 'account'], [1, 'account'], [2, 'address'], [2, 'address'], [2, 'account']]);
