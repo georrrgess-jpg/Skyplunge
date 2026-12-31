@@ -104,7 +104,10 @@ async function make({ tool, request, given = '', ready = null, project = null, d
     step(!source ? 'Thinking it through' : fault ? 'Putting something right' : last ? 'Making it better' : 'Changing it');
     let answer;
     try {
-      answer = await think(input, { stuck: Math.max(0, mends - 1), first: !turn });
+      // A fully specified local first draft still goes through the guard,
+      // measurements, critique and repair loop, just like a generated one.
+      const draft = !turn && !project && !given && !ready.given && !ready.file && !ready.pictures?.length && !taste && tool.starter?.(request);
+      answer = draft || await think(input, { stuck: Math.max(0, mends - 1), first: !turn });
     } catch (e) {
       if (enough(e)) break;
       throw e;

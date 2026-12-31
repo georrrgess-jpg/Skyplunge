@@ -238,13 +238,38 @@ def close_gaps():
 def _twins(lumps, R):
   """Two flat faces in the same place, which flicker in the picture."""
   out = []
-  tops = [(x['name'], x['b'], len(x['polys'])) for x in lumps if x['flat'] and len(x['polys']) < 400 and not x['name'].startswith('Window frame')]
+  # Rotated rows of keys, boards and slats overlap in their axis-aligned
+  # bounds. Only flag faces whose actual top footprints can intersect.
+  from mathutils.geometry import convex_hull_2d
+  hulls = {}
+
+  def top(index):
+    if index not in hulls:
+      _, b, verts = tops[index]
+      points = [v.to_2d() for v in verts if b.top - v.z < R * 1e-6]
+      hulls[index] = [points[k] for k in convex_hull_2d(points)] if len(points) >= 3 else []
+    return hulls[index]
+
+  def separate(left, right):
+    for k, end in enumerate(left):
+      axis = (end - left[k - 1]).orthogonal().normalized()
+      if axis.length_squared:
+        a = [axis.dot(v) for v in left]
+        b = [axis.dot(v) for v in right]
+        if min(max(a), max(b)) - max(min(a), min(b)) <= R * 1e-6:
+          return True
+    return False
+
+  tops = [(x['name'], x['b'], x['verts']) for x in lumps if x['flat'] and len(x['polys']) < 400 and not x['name'].startswith('Window frame')]
   for i, (a, p, _) in enumerate(tops):
-    for c, q, _ in tops[i + 1:]:
+    for j, (c, q, _) in enumerate(tops[i + 1:], i + 1):
       if a != c and abs(p.top - q.top) < R * 1e-6 and p.size.z > R * 1e-5 and q.size.z > R * 1e-5:
         w, d = min(p.right, q.right) - max(p.left, q.left), min(p.back, q.back) - max(p.front, q.front)
         small = min(p.size.x * p.size.y, q.size.x * q.size.y)
         if w > 0 and d > 0 and small > 0 and w * d > small * 0.6:
+          u, v = top(i), top(j)
+          if len(u) < 3 or len(v) < 3 or separate(u, v) or separate(v, u):
+            continue
           out.append([a, c])
           if len(out) > 4:
             return out

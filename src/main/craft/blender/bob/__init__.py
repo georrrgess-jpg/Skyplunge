@@ -14,6 +14,7 @@ from .solids import box, capsule, circle, cone, cushion, cylinder, gear, lathe, 
 from .stage import camera, exposure, floor, fly, ground, interior, light, outdoor, room, studio, turntable
 from .things import books, curtain, flame, lamp, plant, sofa, steam, wheel
 from .vehicles import bike, car
+from .workshop import birdhouse, espresso_machine, grand_piano, lighthouse, photo_camera, submarine, telescope, wishing_well
 
 
 def mat(kind='plastic', color=None, **k):
@@ -84,6 +85,7 @@ tree pine palm bush rock terrain island grass flower mushroom cloud water
 person animal robot monster wear anchor pose act rig
 car bike wheel plant books sofa lamp curtain steam flame
 balloon boat building burger campfire desk donut finger_ring fries guitar house ice_cream rain shoe skateboard sneakers snowman spaceship street_lamp sword tent treehouse
+birdhouse espresso_machine grand_piano lighthouse photo_camera submarine telescope wishing_well
 studio outdoor interior camera turntable fly light exposure ground floor room
 animate spin travel hover fall settle grow glow_pulse'''.split()
 
@@ -114,7 +116,7 @@ def _kindly(make):
   return one
 
 
-READY = 'tree pine palm bush terrain island flower mushroom cloud water person animal robot monster car bike wheel plant books sofa lamp curtain steam flame balloon boat building burger campfire desk donut finger_ring fries guitar house ice_cream shoe skateboard sneakers snowman spaceship street_lamp sword tent treehouse'.split()
+READY = 'tree pine palm bush terrain island flower mushroom cloud water person animal robot monster car bike wheel plant books sofa lamp curtain steam flame balloon boat building burger campfire desk donut finger_ring fries guitar house ice_cream shoe skateboard sneakers snowman spaceship street_lamp sword tent treehouse birdhouse espresso_machine grand_piano lighthouse photo_camera submarine telescope wishing_well'.split()
 
 # Other words for the same thing, as those who know Blender itself or another kit write them.
 SAME = {'radius': 'r', 'height': 'h', 'depth': 'h', 'width': 'w', 'thickness': 'thick', 'color': 'mat', 'colour': 'color', 'material': 'mat', 'location': 'at', 'loc': 'at', 'position': 'at', 'pos': 'at', 'center': 'at',

@@ -53,6 +53,18 @@ async function blender({ program, run, dir, step }, job, { ms = BUILD_MS, name =
   if (!r) throw Object.assign(new Error(`Blender ended without a result (${ended.code}). ${`${ended.err}\n${ended.out}`.split('\n').filter((l) => /error|exception|cannot|failed|memory|OpenGL|Vulkan/i.test(l)).slice(-3).join(' ').slice(0, 400)}`), { crashed: true });
   if (r.old) throw Object.assign(new Error(`Your Blender is version ${r.old}. I need 4.0 or newer. The newest one is free at blender.org.`), { cannot: true });
   if (r.error) throw r.mend ? mend(r.error) : Object.assign(new Error(r.error), { trace: r.trace });
+  // The maker handles a completely empty draft. Also catch a partial
+  // scene, and check the final pass before it replaces a working draft.
+  if (!job.mode && (r.files?.length || !job.sheet)) {
+    const files = (r.files || []).filter((f) => {
+      try { const s = fs.statSync(f.path); return s.isFile() && s.size > 0; } catch { return false; }
+    });
+    const has = (ext) => files.some((f) => f.path.toLowerCase().endsWith('.' + ext));
+    if (!has('blend') || !has('png')) throw mend('The scene or its picture is missing. Check the scene and render again.');
+    const missing = (job.formats || []).filter((ext) => !has(ext === 'usd' ? 'usdc' : ext));
+    if (missing.length) r.notes.push('Missing exports: ' + missing.join(', ') + '. The Blender scene is available.');
+    r.files = files;
+  }
   return { ...r, said: notes };
 }
 
@@ -144,13 +156,19 @@ async function finish(o) {
     r = await carefully({ ...o, dir: into }, { ...job, ...FINE, size: w.size || FINE.size, samples: moves ? 64 : FINE.samples }, { ms: BUILD_MS * 1.5 });
   } catch (e) {
     if (o.signal?.aborted) throw e;
-    return { ...old, notes: [...old.notes, 'The finer picture did not work, so this is the first one.'] };
+    const warning = 'I kept the preview because the final render failed.' + (w.formats.length ? ' Check the file list for missing exports.' : '');
+    return { ...old, notes: [...old.notes, warning], tells: [warning] };
   }
   const out = { files: listed(r.files), pictures: listed(r.files.filter((f) => /\.png$/i.test(f.path) && f.what === 'the picture')).map((f) => f.path), facts: told({ ...all, ...r.facts }), notes: [...old.notes, ...r.notes] };
+  out.tells = r.notes.filter((s) => s.startsWith('Missing exports:'));
   if (moves) {
     const film = await filmed({ ...o, dir: into }, { name, source, file: file?.copy, size: [1280, 720], film_size: filmSize(w.size) });
     if (film) out.files.splice(1, 0, film.file), out.notes.push(...film.notes);
-    else out.notes.push('The film could not be made; the movement is in the .blend file.');
+    else {
+      const warning = 'I couldn’t export the film. The movement is in the .blend file.';
+      out.notes.push(warning);
+      out.tells.push(warning);
+    }
   }
   return out;
 }
@@ -195,6 +213,7 @@ module.exports = {
   ],
   asks: 'May I start Blender out of sight to make 3D things? Your own files stay as they are.',
   wants: wish.wants, follows: wish.follows,
+  starter: require('../blender/workshop').starter,
   brief, more, check, make, prepare, finish, critic: 'model',
   open: (made) => made.files.find((f) => /\.blend$/i.test(f.path))?.path || made.files[0]?.path,
   sure: true, // follows() is strict enough by itself
