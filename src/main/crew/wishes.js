@@ -200,7 +200,7 @@ function wishes(text, { known = () => false, several = false } = {}) {
     let p = said;
     const looked = parts.filter((x) => ['web', 'think', 'pc'].includes(x.kind) || x.theirs), before = looked.at(-1);
     // "Also find a hotel there": where the one before was about.
-    const talked = looked.findLast((x) => x.kind !== 'pc') || before, where = before && /\b(?:over )?there\b/i.test(p) && placeIn(talked.text);
+    const talked = looked.findLast((x) => x.kind !== 'pc') || before, where = before && /\b(?:over )?there\b/i.test(p) && (placeIn(talked.text) || /\bfor (\p{Lu}[\p{L}'-]+(?: \p{Lu}[\p{L}'-]+)*)$/u.exec(talked.text)?.[1]);
     if (where) p = resolveReference(p, /\b(?:over )?there\b/i, `in ${where}`);
     const near = before && /\b(?:near|close to|next to|around) it\b/i.test(p) && named(before.text);
     if (near) p = resolveReference(p, /\bit\b/i, near);

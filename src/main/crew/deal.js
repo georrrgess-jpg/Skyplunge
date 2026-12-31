@@ -13,6 +13,7 @@ const STEP = /^(?:open|launch|go (?:to|back)|switch to|click|press|type|scroll|s
 const OPENS = /^(?:open|launch|start|go to|switch to|bring up)(?: up)? (.+)$/i;
 const BROWSES = /\b(?:chrome|edge|firefox|browser|brave|opera|vivaldi|new tab|google|youtube|amazon|ebay|gmail|website|\w+\.(?:com|org|net|io|ca|uk|de))\b/i, WRITES = /\b(?:word|notepad|docs?|onenote|outlook|gmail|mail|notion|document|excel|sheets?|power ?point|slides)\b/i;
 const LOOKS = /^(?:find|look|search|check|compare|get|show|read|watch|buy|book|order|see)\b/i, WRITTEN = /^(?:write|draft|compose|type|note|add|put|make|create|send|reply|insert)\b/i;
+const FILES = /\b(?:my|the) (?:[\w-]+ )?(?:downloads|desktop|documents|pictures|music|videos)\b(?: folder)?|\b(?:in|from) (?:my|the) [\w-]+ folder\b/i;
 const low = (s) => s.replace(/^\p{Lu}(?=\p{Ll}|\s)/u, (c) => c.toLowerCase());
 
 /** Whether this goes on in what has just been opened: looking something up in a browser, writing in Word. In another program nobody knows. */
@@ -72,7 +73,8 @@ function deal({ parts: list, doubts = [], jobs = new Map() }, { front = false, a
   const byN = new Map(all.map((p) => [p.n, p])), needs = (p) => p.after.some((n) => (byN.has(n) ? byN.get(n).kind !== 'now' : jobs.has(n)));
   const clear = all.filter((p) => !ask.has(p.n) && BEHIND.test(p.kind)), free = clear.filter((p) => !needs(p));
   // "Find a flight and book it": whoever has found it has it before them.
-  if (all.length === 2 && needs(all[1]) && ['pc', 'hands', ''].includes(all[1].kind)) return null;
+  // With files in a folder nobody has to look on.
+  if (all.length === 2 && needs(all[1]) && ['pc', 'hands', ''].includes(all[1].kind) && !(all.every((p) => p.kind === 'pc') && FILES.test(all[0].text) && !front)) return null;
   if (!free.length && !(ask.size > 1 && all.filter((p) => BEHIND.test(p.kind)).length > 1)) return null;
   // One small thing beside a step that nobody knows is not worth a question.
   if (ask.size && all.length === 2 && !clear.length) return null;

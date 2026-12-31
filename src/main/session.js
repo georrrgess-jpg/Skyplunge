@@ -1694,7 +1694,7 @@ class Session extends EventEmitter {
     if (!guarded) this.agent.offered = null;
     this.wasOffered = offer || null; // "how long would that take?" is about it, see parts/times.js
     if (offer) {
-      const a = classifyAnswer(text);
+      const a = this.aimed?.(text) ? '' : classifyAnswer(text); // "no, skip the poem" is no answer to it, see parts/crew.js
       if (offer.next) this.agent.offers?.heard(offer, a);
       if (a === 'no') {
         if (/^(?:I heard|Did you mean)/.test(offer.question)) return this.say(text, { answer: 'Okay. What was it, then?' });
