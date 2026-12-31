@@ -22,7 +22,8 @@ function more(said) {
 const small = (s) => (/^(?:\p{Lu}{2}|I\b)/u.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1));
 
 /**
- * @param c { hand, now, running, asked: a question of his own is open }
+ * @param c { hand, now, running, asked: a question of his own is open,
+ * justNow(e): whether nothing else was said since, so that "delete that" can only be about it }
  * @returns null or { first: whether it goes before the other skills, run: () => what he says or null, many: { question, options, then } }
  */
 function follow(text, c) {
@@ -255,8 +256,9 @@ function follow(text, c) {
     const unit = e?.kind === 'timer' && c.now() - e.at < 2 * 60e3 && /^(?:i (?:meant?|said) )?(second|minute|hour)s?,? not (second|minute|hour)s?$/i.exec(s);
     if (unit) return { first: true, run: () => e.can.unit(unit[2].toLowerCase(), unit[1].toLowerCase()) };
     if (!e || c.now() - e.at > 3 * 60e3 || !e.can.rename || !['reminder', 'todo', 'job', 'timer', 'event', 'file'].includes(e.kind)) return null;
-    const call = /^(?:call|name|rename) (?:it|that|this|the timer|the reminder)(?: to)? (.+)$/i.exec(s);
-    if (call) return { run: () => e.can.rename(call[1]) };
+    const call = /^(?:call|name|rename) (?:it|that|this|the timer|the reminder)( to)? (.+)$/i.exec(s);
+    if (call && !call[1] && (/^rename/i.test(s) || / to /i.test(call[2]))) return null; // "rename this column to Price"
+    if (call) return { run: () => e.can.rename(call[2]) };
     // "It's Emma I have to pick up", "I meant Emma": one name in the place of the only one that is there
     const who = /^(?:it's|it is|it was|that's|i meant?|i mean|make (?:it|that)) (\p{Lu}[\p{L}'-]+)(?: (?:that )?(?:[Ii]|we) (?:have|need|want|wanted) to .+)?$/u.exec(s), names = who && e.name.split(' ').filter((w, k) => k && /^\p{Lu}\p{Ll}/u.test(w) && !/^(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day/.test(w));
     if (names?.length === 1 && names[0] !== who[1]) return { run: () => e.can.rename(e.name.replace(names[0], who[1])) };
@@ -282,7 +284,7 @@ function follow(text, c) {
     if (!e) return null;
     const fresh = c.now() - e.at < 3 * 60e3;
     if (/^(?:when|what time) (?:was|is|were) (?:that|it)(?: again| for| set for)*$|^(?:when|what time) (?:did i say|did you say|again|did (?:you|i) (?:put|set|make|have) (?:that|it) (?:for|at|to)|(?:is|was) (?:that|it) (?:set|down) for)$|^how long (?:until|till|before) (?:that|it|then)(?: goes off| rings)?$/i.test(s) && e.can.ask && [...CLOCKED, 'event', 'countdown'].includes(e.kind)) return { run: () => e.can.ask() };
-    if (/^(?:i (?:don't|do not) (?:need|want) (?:that|it|this)(?: (?:any ?more|after all|now|one))?|(?:you can )?(?:forget|drop|scrap|cancel|delete|remove|lose) (?:about )?(?:that|it|this)(?: (?:again|one|then))*|don't(?: do (?:that|it))?|please don't|(?:no,? )?on second thought,? (?:no|don't|leave it))$/i.test(s) && fresh && e.can.remove && e.made) return { run: () => e.can.remove() };
+    if (/^(?:i (?:don't|do not) (?:need|want) (?:that|it|this)(?: (?:any ?more|after all|now|one))?|(?:you can )?(?:forget|drop|scrap|cancel|delete|remove|lose) (?:about )?(?:that|it|this)(?: (?:again|one|then))*|don't(?: do (?:that|it))?|please don't|(?:no,? )?on second thought,? (?:no|don't|leave it))$/i.test(s) && fresh && (!c.justNow || c.justNow(e)) && e.can.remove && e.made) return { run: () => e.can.remove() };
     // "Hmm, better 6:15", "let's say Monday", "quarter past would be nicer"
     if (fresh && e.can.set && (CLOCKED.includes(e.kind))) {
       const early = t.replace(/^(?:no[, ]+)?(?:(?:that's|it's|that is) )?(?:(?:a bit|way|much|far|still) )?too (?:early|late|soon|long|short)[,;. ]+(?:make (?:it|that) )?(?=\S)/i, 'better ');

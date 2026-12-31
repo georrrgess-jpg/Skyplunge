@@ -237,7 +237,7 @@ module.exports = (ctx) => {
   };
   /** Before the parts, which each only know their own: for what was the newest thing of all. */
   talk.use({
-    order: 4.4, brief: true, heeds: 'all',
+    order: 4.42, brief: true, heeds: 'all',
     match(text, about) {
       hook(), watchMemory();
       const want = known(text, about), d = want && decide(want, last, state());

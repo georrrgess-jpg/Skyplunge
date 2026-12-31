@@ -82,7 +82,11 @@ module.exports = (ctx) => {
   };
 
   const pick = new ChoiceSkill({ own });
+  // When each sentence of theirs came. The one that is being answered now is among them, while it is only listened to it is not.
+  const asked = [];
+  talk.on('asked', () => (asked.push(Date.now()), asked.splice(0, asked.length - 5)));
   const skill = new HandSkill({
+    justNow: (e, real) => !(e.at < (asked.at(real ? -2 : -1) || 0)),
     hand, own, ask: (q) => pick.ask(q),
     named: (words) => talk.named?.(words),
     told: () => {

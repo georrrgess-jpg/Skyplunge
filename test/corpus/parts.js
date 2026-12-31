@@ -11,17 +11,31 @@ exports.SAID = {
     'turn off my 7 am alarm', 'delete all my alarms', 'can you uh remind me in twenty minutes to take the bread out', 'remind me to turn off the bluetooth tonight',
     'remind me about the dentist on Friday', 'remind me to write a rule about the invoices', 'remind me to compress the PDFs at 4', 'remind me to undo the last change tomorrow',
     'remind me to study for biology tomorrow at 5', 'remind me to quiz Leo on his spelling tomorrow', 'remind me two days before Christmas to buy a tree',
-    'remind me when I\'m back to call mum', 'what are my reminders', 'whats left on my to-do list', 'mark milk as done', 'I bought the milk',
+    'remind me when I\'m back to call mum', 'what are my reminders', 'whats left on my to-do list', 'mark milk as done',
     'every friday at 4 remind me to submit my timesheet', 'move my milk task to tomorrow', 'put call the plumber on my to do list', 'okay so add wash the car to my to-do list please',
     'remind me to charge my headphones when I\'m back', 'remind me to mute the microphone before the call at 3', 'every morning at 8 open my email', 'set an alarm for 7, no, 7:30',
     '[busy] remind me to call Sam at 3', '[busy] what\'s on my to-do list', '[busy] set an alarm for 7', '[quiz] remind me to call Sam at 3', '[rings] snooze', '[rings] okay thanks',
     '[rings] five more minutes', 'wake me up tomorrow at 6 and remind me to pack', 'tonight at 8 remind me to put the bins out', 'don\'t let me forget to call the vet',
     'set a reminder for 5 pm to leave', 'I need to remember to buy stamps',
-    '[after: remind me to call Sam at 3] delete the last reminder', '[after: set an alarm for 7] move the alarm to 8', '[after: remind me to call Sam at 3] undo that reminder',
+    '[after: remind me to call Sam at 3] delete the last reminder', '[after: remind me to call Sam at 3] undo that reminder',
     '[after: remind me to call Sam at 3] make it 4', 'put the meeting on my task list', 'show me my timers',
     'when is my alarm',
     '[after: set a timer for ten minutes] never mind the timer', '[after: remind me to call Sam at 3] never mind that reminder', 'never mind the timer', 'is the timer still running',
     'I need you to remind me about the dentist at 3', 'add milk to my list and show me my tasks',
+  ],
+  // Since 10.0: "undo that" has one order for all that he did, and what is there already is changed by its name.
+  last: [
+    '[moved] undo that',
+    '[moved] [quiz] undo what you just did',
+    '[after: make a packing list with socks and a charger] undo that',
+    '[after: mute the microphone] undo that',
+    '[after: remember that my locker is 42] undo that',
+  ],
+  'hand|tasks|sense|widgets': [
+    'I bought the milk',
+    '[after: set an alarm for 7] move the alarm to 8',
+    '[after: set a timer for ten minutes] how long have I got left',
+    '[after: set a timer for ten minutes] turn off the timer',
   ],
   'tasks|agent': [
     '[selected] remind me to read this tonight', '[files] remind me to send these tomorrow', 'delete the reminder about the bins',
@@ -30,7 +44,7 @@ exports.SAID = {
     'set a timer for ten minutes', 'timers for 5 and 8 minutes', 'set a 25 minute timer', 'start a timer for 5 minutes for the eggs', '[busy] set a timer for ten minutes',
     '[quiz] set a timer for ten minutes', 'um timer ten minutes please', 'give me 10 minutes on the clock', 'cancel the timer', 'how long left on my timer',
     '[after: set a timer for ten minutes] make it 15', '[after: set a timer for ten minutes] pause', '[after: set a timer for ten minutes] add 5 minutes',
-    '[after: set a timer for ten minutes] how much is left', '[after: set a timer for ten minutes] how long have I got left',
+    '[after: set a timer for ten minutes] how much is left',
     'put 5 minutes on the clock',
     'um so I was wondering could you set a timer for like ten minutes', 'set a timer for ten no wait fifteen minutes',
     'never mind, set a timer for 5 minutes', 'I just need a timer for 5 minutes',
@@ -44,7 +58,7 @@ exports.SAID = {
     'make me a checklist for the move with boxes, tape and keys', '[after: make a packing list with socks and a charger] add sunscreen',
     '[after: make a packing list with socks and a charger] tick off socks', '[after: make a packing list with socks and a charger] what\'s left?',
     '[after: make a packing list with socks and a charger] change the font to handwriting', '[after: make a packing list with socks and a charger] bigger',
-    '[after: make a packing list with socks and a charger] make it blue', '[after: make a packing list with socks and a charger] undo that', '[after: start a stopwatch] lap',
+    '[after: make a packing list with socks and a charger] make it blue', '[after: start a stopwatch] lap',
     '[after: Start a meeting for 30 minutes] Wrap up the meeting', '[busy] flip a coin', '[busy] make a shopping list with milk and eggs', 'close all my widgets', 'show my widgets',
     'yeah can you add eggs to my shopping list',
   ],
@@ -269,7 +283,6 @@ exports.SAID = {
   ],
   rules: [
     'What rules do I have', 'pause all my rules', 'show my rules', '[busy] what rules do I have',
-   
     'undo what the rule did', '[busy] show me my rules',
   ],
   // [photos]: photo search is on. [wall]: photos that he has found hang on the page.
@@ -308,9 +321,9 @@ exports.SAID = {
   ],
   undo: [
     'undo everything you just did', 'undo everything since two o\'clock', 'what can you undo?', 'what did you just do', 'show me what you did', 'um undo all of that please',
-    'show me your history', '[moved] put it back', '[moved] undo that', '[moved] what did you just move', '[moved] move them back', '[busy] what have you done so far',
-    '[moved] [quiz] undo what you just did', 'undo what you did to my files',
-    '[after: mute the microphone] undo that', '[after: turn on dark mode] undo that', 'undo it all',
+    'show me your history', '[moved] put it back', '[moved] what did you just move', '[moved] move them back', '[busy] what have you done so far',
+    'undo what you did to my files',
+    '[after: turn on dark mode] undo that', 'undo it all',
   ],
   'here|undo': [
     'undo the last three things',
@@ -326,7 +339,7 @@ exports.SAID = {
     'whats my sisters name', 'um remember that I park on level 3', '[busy] remember that my flight is at 9', '[quiz] remember that my teacher is Mr Bell',
     'forget that I drink my coffee black', 'whats my managers name again', 'remember I\'m allergic to nuts', 'my wifi password is on the fridge, remember that',
     'show me what you know about me', 'do you remember who Dana is', 'call me George',
-    '[after: remember that my locker is 42] undo that', '[after: remember that my locker is 42] forget that', '[busy] remember that my locker is 42',
+    '[after: remember that my locker is 42] forget that', '[busy] remember that my locker is 42',
   ],
   'memory|agent': [
     'forget the spare key',
@@ -334,7 +347,6 @@ exports.SAID = {
   skills: [
     'let me teach you my weekly invoice', 'do my weekly invoice for Miller', 'run my morning routine', 'what have I taught you', 'show my skills', 'I want to teach you something',
     'um do the morning routine', 'watch me do this and learn it', '[busy] what skills do you have',
-   
     'learn this', 'learn how I do my invoices', 'let me show you how I file my invoices',
   ],
   'skills|agent': [
@@ -363,7 +375,6 @@ exports.SAID = {
     '[quiz] no idea', '[quiz] stop the quiz', '[quiz] that\'s enough for today', '[quiz] can you repeat that', '[quiz] give me a hint', '[quiz] what was the answer', '[quiz] mitochondria',
     '[quiz] is it the nucleus', '[quiz] harder ones please', '[quiz] give me a clue',
     '[quiz] was that the right one',
-   
     'make flashcards about photosynthesis', 'make me some flashcards on the French Revolution, high school',
     '[quiz] B', '[quiz] the second one', '[quiz] true', '[quiz] why', '[quiz] multiple choice please', '[quiz] show me on the board',
     '[selected] quiz me on this', '[selected] make flashcards from this', 'go over my notes with me', 'quiz me on what I copied',
@@ -379,7 +390,6 @@ exports.SAID = {
   tutorials: [
     'make a tutorial of this', 'record a tutorial', 'write down the steps while I do this', 'make a how-to guide of what I do', 'film me saving a report', 'show my tutorials',
     'um record the steps I take', 'what tutorials do I have', 'I want to record a tutorial for my mum', 'make a guide while I do this',
-   
     'make a tutorial on how to export a PDF',
   ],
   video: [
@@ -561,10 +571,9 @@ exports.SAID = {
   ],
   approval: [
     '[approval] yes', '[approval] no', '[approval] yeah go ahead', '[approval] nope', '[approval] stop', '[approval] do it', '[approval] sure', '[approval] no wait',
-   
   ],
   'widgets|sense|tasks': [
-    '[after: set a timer for ten minutes] rename the timer to pasta', '[after: set a timer for ten minutes] turn off the timer', '[busy] put a clock on my screen',
+    '[after: set a timer for ten minutes] rename the timer to pasta', '[busy] put a clock on my screen',
     '[after: put a clock on my screen] remove it',
   ],
   templates: [

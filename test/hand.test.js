@@ -322,3 +322,15 @@ test('too early, another hall, no ham, and a no that is about something else', a
   await run('set a timer for 10 minutes for the tea', 'I took the tea off already');
   assert.equal(timers().length, 0);
 });
+
+test('"delete that" after something else, and another thing with a name, are not about the newest thing', async (t) => {
+  const { b, say, fresh } = await ready(t), { memory } = b.parts.memory;
+  fresh();
+  await say('remember that my dentist is Omar Reyes');
+  const n = memory.items.length;
+  await say('tell me a joke');
+  await say('delete that');
+  assert.equal(memory.items.length, n);
+  await say('remind me at 5 to call Ana');
+  assert.equal(await say('rename this column to Price'), 'MODEL');
+});
