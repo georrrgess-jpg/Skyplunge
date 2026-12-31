@@ -10,7 +10,7 @@ const { classifyAnswer } = require('./risk');
 const { activeLauncher, launcherInFront, editorField } = require('./active-field');
 const { clicksOf } = require('./pace');
 const { menuRoute } = require('./menus/spoken');
-const { open: openOffer } = require('./packs/offer');
+const { open: openOffer, asQuestion } = require('./packs/offer');
 const { answered: toOffer } = require('./crew/offers');
 const { Listener, LISTEN_PER_MINUTE, join, meant, GOES_ON } = require('./listen');
 const { aloud } = require('./spoken');
@@ -35,6 +35,7 @@ const { placeOf, openings } = require('./routines');
 const { Meant, doubtful } = require('./meant');
 const { Ahead, rest } = require('./ahead');
 const { SENTENCE } = require('./chat');
+const { weighs } = require('./sense/advice');
 const { readings, pieces, onward, switched, refused, pardon } = require('./plainer');
 const dialect = require('./dialect');
 const { mended } = require('./talk/changed');
@@ -75,7 +76,8 @@ const THANKS = /^(?:(?:ok(?:ay)?|alright|all right|got it|thanks|thank you|bob)\
 const OFFHAND_MS = 10000; // this soon after Bob spoke up by himself, "okay" may be for that
 const REMEMBER_MS = 120000; // for this long, "the same in Edge" is about what he did last
 const ABOUT = 'A person giving short spoken commands to Bob, an assistant that controls their Windows computer.';
-const ALOUD = 260, LITTLE = 90; // letters of an answer that are read out, about 18 seconds, and a rest too short to be left out
+const GO_ON = /^(?:(?:yes|ok(?:ay)?|please|and)[, ]+)*(?:go on|continue|carry on|keep going)[ ,.!]*(?:please|reading)?[.! ]*$/i; // while there is something left to read
+const ALOUD = 260, LITTLE = 90, ADVICE = 400; // letters of an answer that are read out, about 18 seconds, a rest too short to be left out, and what advice with its reason takes
 const ALL_OF_IT = /\b(?:story|tale|poem|joke|song|sing|rhyme|prayer|recite|read|aloud|out loud|in detail|everything|full|whole)\b/i; // that is for listening to
 const READ_ON_MS = 180000; // for this long he can go on with it
 const INKED_MS = 90e3, UNDRAW = /^(?:(?:please|no|ok(?:ay)?|bob)[\s,]+)*(?:undo|erase|remove|delete|clear|take back|take away) (?:that|it|this|those|them)(?:[\s,]+(?:please|bob|again))*[.!]*$/i;
@@ -1691,7 +1693,7 @@ class Session extends EventEmitter {
       }
     }
     // "Should I add it to your calendar?" A yes to that is the request itself.
-    const offer = !guarded && !this.agent.running && openOffer(this.agent);
+    const offer = !guarded && !this.agent.running && !(this.unread && GO_ON.test(text)) && openOffer(this.agent);
     if (!guarded) this.agent.offered = null;
     this.wasOffered = offer || null; // "how long would that take?" is about it, see parts/times.js
     let agreed = null; // they have said yes to it: what is done now is their own wish, as if they had said it
@@ -2020,13 +2022,15 @@ class Session extends EventEmitter {
     this.emit('caption', { kind: 'clear' });
     this.setState('thinking', 'Thinking');
     let next = null, heard = 0;
-    const whole = this.settings.get('readAll') || ALL_OF_IT.test(text), more = [];
+    const whole = this.settings.get('readAll') || ALL_OF_IT.test(text), more = [], most = weighs(text) ? ADVICE : ALOUD;
+    // A step may be offered after advice, as after a job. Not while something else goes on, and not where nobody is there to answer.
+    const free = () => !by && !given && !this.agent.running && !this.agent.approval && !this.agent.offered && !this.asked && !this.answers.beside() && !!this.agent.offers?.may('');
     if (!this.agent.running) this.agent.halted = false; // an earlier stop is over
     try {
       if (!(await this.agent.withinBudget())) return interrupted('The spending limit prevented an answer.');
       if (stale()) return interrupted();
-      const { outcome, text: reply } = await this.chat.ask(text, {
-        signal,
+      const { outcome, text: reply, next: step } = await this.chat.ask(text, {
+        signal, offers: free(),
         authorize: () => !stale() && (this.agent.spent < this.agent.limit || this.agent.withinBudget()),
         beforeSend: () => this.agent.checkBudget(),
         onText: (t) => {
@@ -2037,7 +2041,7 @@ class Session extends EventEmitter {
         onSentence: (t, first) => {
           if (stale()) return;
           // He begins, and the rest is there to be read. "Go on" has him read it.
-          if (!whole && !first && (more.length || heard + t.length > ALOUD)) return void more.push(t);
+          if (!whole && !first && (more.length || heard + t.length > most)) return void more.push(t);
           heard += t.length;
           if (!ctl.hushed) this.emit('speak', { text: t, more: !first });
         },
@@ -2052,7 +2056,9 @@ class Session extends EventEmitter {
           this.emit('caption', { kind: 'error', text: failure.reason, by });
           return failure;
         }
-        this.told(text, reply);
+        const offer = step && free() && this.agent.offers.may(step) ? { ...asQuestion(step), next: true, at: Date.now() } : null;
+        if (offer) (this.agent.offered = offer), this.agent.offers.made();
+        this.told(text, offer ? `${reply} ${offer.question}` : reply);
         this.lastTalk = Date.now();
         this.chatted = true;
         this.wrong.after({ how: 'chat', text });
@@ -2061,7 +2067,8 @@ class Session extends EventEmitter {
           this.emit('speak', { text: 'The rest is on your screen.', more: true, stock: true });
           this.unread = { text: rest, at: Date.now() };
         } else if (rest && !ctl.hushed) this.emit('speak', { text: rest, more: true });
-        this.emit('caption', { kind: 'done', text: reply, voice: '', by, ...(left ? { acts: [{ label: 'Read me the rest', send: 'island:readon' }] } : {}) });
+        if (offer && !ctl.hushed) this.emit('speak', { text: offer.question, more: true });
+        this.emit('caption', { kind: 'done', text: offer ? `${reply} ${offer.question}` : reply, voice: '', by, ...(left ? { acts: [{ label: 'Read me the rest', send: 'island:readon' }] } : {}) });
       } else if (outcome === 'screen') next = text;
       else {
         this.emit('caption', { kind: 'clear' });
