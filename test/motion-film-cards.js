@@ -43,11 +43,14 @@ const spot = (n, x, y, label, more = {}) => draw({ op: 'spot', n, total: 4, act:
 const board = (id, title, size, more = {}) => `tell('canvas:look', { dark: true }); tell('canvas:show', ${json({ id, kind: 'picture', title, room: {}, actions: [], seat: null, waiting: { title: `Painting ${title}`, size }, ...more })});`;
 const SVG = (w, h, colour) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="${colour}"/></svg>`;
 const picture = (id, title, w, h, colour, more = {}) => board(id, title, [w, h], { waiting: null, svg: SVG(w, h, colour), ...more });
+const { render } = require('../src/main/drawing');
+const told = (id, i, title, text, scene, more = {}) => `tell('canvas:show', ${json({ id, kind: 'diagram', talks: true, title: 'How a kettle works', scene, room: {}, actions: [], seat: null })}); tell('canvas:talk', ${json({ id, title: 'How a kettle works', i, n: 3, titles: ['Water', 'Heat', 'Steam'], text, marks: [], ms: 9000, at: 0, playing: false, over: false, path: ['How a kettle works'], terms: [], speed: 1, level: 3, ...more })});`;
+const [WATER, HEAT] = [render('flow The water', ['Tap > Kettle', 'Kettle > Element'], {}).scene, render('flow The heat', ['Element > Water', 'Water > Bubbles', 'Bubbles > Steam', 'Steam > Switch'], {}).scene];
 const card = (kind, more) => `tell('signs:card', ${json({ id: kind, kind, ...more })});`;
 
 const PAGES = {
   tasks: { size: [420, 640], over: 'section#panel' }, widgets: { size: [900, 460] }, teach: { size: [420, 520], over: 'section#panel' }, video: { size: [420, 560], over: 'section#panel' },
-  overlay: { size: [900, 520], ignore: '#veil, .veil, .glint, .wave' }, canvas: { size: [1200, 760], ignore: '.aurora, .aurora *' }, 'writing-card': { size: [420, 380] },
+  overlay: { size: [900, 520], ignore: '#veil, .veil, .glint, .wave' }, canvas: { size: [1200, 760], ignore: '.aurora, .aurora *, #dry, #wet' }, 'writing-card': { size: [420, 380] },
 };
 /** name: [page, before, change, { again: [picture, change] }] */
 const CASES = {
@@ -109,7 +112,8 @@ const CASES = {
   'board-ready': ['canvas', board('p1', 'A teapot', [960, 640]), picture('p1', 'A teapot', 960, 640, '#3f7f6a', { actions: [{ id: 'x', label: 'Another one' }, { id: 'y', label: 'Make it larger' }] })],
   'board-turn': ['canvas', picture('p1', 'A teapot', 960, 640, '#3f7f6a'), picture('p2', 'A tall tower', 600, 900, '#7a4f9a'), { again: [6, picture('p3', 'A wide river', 1200, 500, '#446a9a')] }],
   'board-bigger': ['canvas', picture('p1', 'A teapot', 600, 400, '#3f7f6a'), "tell('canvas:view', { how: 'bigger' });"],
-  'board-shelf': ['canvas', picture('p1', 'A teapot', 960, 640, '#3f7f6a'), "tell('canvas:shelf', { items: [] });"],
+  'board-shelf': ['canvas', picture('p1', 'A teapot', 960, 640, '#3f7f6a'), "tell('canvas:shelf', { list: [], font: '' });"],
+  'board-tells': ['canvas', told('k', 0, 'Water', 'You fill the kettle with cold water.', WATER), told('k', 1, 'Heat', 'The element under it gets hot and passes that heat on to the water, which begins to move and to make small bubbles.', HEAT, { terms: [{ of: 'Element', text: 'A wire that gets hot when current runs through it' }] })],
   'board-close': ['canvas', picture('p1', 'A teapot', 960, 640, '#3f7f6a'), "tell('canvas:close');"],
   'offer-comes': ['writing-card', '', card('offer', { title: 'Put this in a table?', words: 'Four names with a number each.', yes: 'Do it', no: 'Not now' })],
   'offer-goes': ['writing-card', card('offer', { title: 'Put this in a table?', words: 'Four names with a number each.', yes: 'Do it', no: 'Not now' }), "tell('signs:card', null);"],

@@ -195,6 +195,13 @@ export async function leave(el, gone, { x = 0, y = 6, scale = 1, time = TIME.qui
 /** Calls back what is on its way out. Follow it with arrive(), which goes on from where it is. */
 export const recall = (el) => (el.leaving = null);
 
+/** For what has to be gone at once, because one can press what lies under it: a copy that nobody can press fades. @param hide takes it away */
+export function vanish(el, hide, { y = 4 } = {}) {
+  const seen = can(el) && visible(el) ? copyOf(el) : null;
+  hide();
+  away(seen, { y });
+}
+
 /** One content takes the place of another, as one piece. @param change puts the new one in  @param from where it comes from: { x, y } */
 export function swap(el, change, from = { y: 4 }) {
   const old = can(el) && el.childNodes?.length && visible(el) ? copyOf(el, { bare: true }) : null;
@@ -261,7 +268,7 @@ function copyOf(el, { rect = rectOf(el), bare = false, up = el.parentElement, di
   if (bare) node.classList.remove('ground');
   const cut = [y0 - rect.y, rect.x + rect.w - x1, rect.y + rect.h - y1, x0 - rect.x].map((n) => px(Math.max(0, n)));
   node.style.cssText += `;position:absolute;inset:auto;margin:0;box-sizing:border-box;width:${px(rect.w)};height:${px(rect.h)};min-width:0;min-height:0;max-width:none;max-height:none;translate:none;transform:none;visibility:visible;pointer-events:none;${bare ? 'background:none;box-shadow:none;border-color:transparent;' : ''}${cut.some((n) => n !== '0px') ? `clip-path:inset(${cut.join(' ')});` : ''}`;
-  const lay = new Map([[el, rect], ...chain.map((e) => [e, at(e)])]); // what it lay on, and where that was at this moment
+  const lay = new Map([[el, rect], ...[...chain, host].map((e) => [e, at(e)])]); // what it lay on, and where that was at this moment
   const shells = chain.map((e) => e.cloneNode(false)); // as they are now: what it stands in may look otherwise by the time it is shown
   return { node, el, rect, host, chain, shells, lay, opacity, scrolled: old.map((e, i) => (e.scrollTop ? [all[i], e.scrollTop] : null)).filter(Boolean) };
 }
@@ -349,6 +356,7 @@ function roll(el, before, rolling) {
   }
   const host = hostOf(el), layer = layerOf(host), base = rectOf(layer), lay = new Map();
   for (let e = el; e && e !== host; e = e.parentElement) lay.set(e, rectOf(e));
+  lay.set(host, rectOf(host));
   rolls.set(el, new Map());
   for (const [node, i, was, place] of found.slice(0, 6)) {
     const range = document.createRange();
@@ -412,6 +420,11 @@ export function stretched(el, pseudo = '') {
   for (const k of SIDES) [on[k], on[`v${k}`]] = r.by.left(r.from[k], r.v[k], spent(r) / 1000);
   on.corners = r.corners(r.by.at(spent(r)));
   return on;
+}
+/** The way its ground takes from now on, for what has to keep to its edges: { time, at(ms): how much of it is done, off(ms): { x, y, w, h } from its place }. null at rest */
+export function boxOn(el, pseudo = '') {
+  const r = boxes.get(el)?.[pseudo];
+  return over(r) ? null : { time: r.by.time, at: r.by.at, off: (ms) => Object.fromEntries(SIDES.map((k) => [k, r.by.left(r.from[k], r.v[k], ms / 1000)[0]])) };
 }
 /** Takes it off its way. */
 export function unstretch(el, pseudo = '') {

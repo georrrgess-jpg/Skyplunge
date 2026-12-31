@@ -12,13 +12,13 @@
 <link rel="stylesheet" href="canvas-studio.css">
 </head>
 <body>
-  <section id="board" class="panel rim" hidden>
+  <section id="board" class="panel" hidden>
     <header id="head" class="panel-head">
       <i class="grip" aria-hidden="true"></i>
       <span id="name"></span>
       <div id="levels" role="group" aria-label="How deep" hidden><button data-level="1" title="All of it in a sentence (1)">In a sentence</button><button data-level="2" title="Only what carries the idea (2)">The idea</button><button data-level="3" title="Step by step (3)">How it works</button><button data-level="4" title="One level further in (4)">The details</button></div>
       <nav>
-        <div class="tools">
+        <div class="tools ground">
         <button class="icon-btn" data-do="out" title="Smaller" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
         <button id="percent" data-do="fit" title="Fit to the board">100%</button>
         <button class="icon-btn" data-do="in" title="Closer" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button>
@@ -28,14 +28,14 @@
         <button class="icon-btn" data-act="look" title="Light or dark paper" aria-label="Light or dark paper"><svg viewBox="0 0 24 24"><path d="M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7Z"/></svg></button>
         <button class="icon-btn" id="save" data-do="ways" title="Save to Pictures" aria-label="Save to Pictures"><svg viewBox="0 0 24 24"><path d="M12 4.5v10M8 11l4 4 4-4M5 19.5h14"/></svg></button>
         <i class="gap"></i>
-        <button id="copy" data-act="copy" title="Copy as a picture"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15A1.5 1.5 0 0 1 4 13.5v-8A1.5 1.5 0 0 1 5.5 4h8A1.5 1.5 0 0 1 15 5.5"/></svg><span>Copy</span></button>
+        <button id="copy" class="ground" data-act="copy" title="Copy as a picture"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15A1.5 1.5 0 0 1 4 13.5v-8A1.5 1.5 0 0 1 5.5 4h8A1.5 1.5 0 0 1 15 5.5"/></svg><span>Copy</span></button>
         </div>
         <button class="icon-btn" data-act="close" title="Close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></svg></button>
       </nav>
     </header>
     <div id="stage">
       <div id="view"><div id="layers"></div><canvas id="dry"></canvas><canvas id="wet"></canvas></div>
-      <div id="wait" hidden><div class="aurora"><i></i><i></i><i></i></div><p id="waiting"></p></div>
+      <div id="wait" hidden><div class="aurora"><i></i><i></i><i></i></div><p id="waiting" class="ground"><span></span></p></div>
       <div id="tip" hidden></div>
       <div id="part" class="rim" role="dialog" hidden><b></b><p></p><dl></dl><div class="does"><button data-ask="what">What is this?</button><button data-ask="deeper">Go inside</button><button data-ask="without">Take it away</button><button data-ask="own">Ask about it</button></div></div>
     </div>

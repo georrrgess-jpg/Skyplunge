@@ -34,11 +34,14 @@ function clockAndEyes() {
   const SIGN = /^(?:BUTTON|INPUT|TEXTAREA|SELECT|IMG|CANVAS|KBD)$/;
   const own = (el) => [...el.childNodes].filter((c) => c.nodeType === 3).map((c) => c.nodeValue).join('').trim(); // its own words, without those of what is in it
   const leaf = (el) => SIGN.test(el.tagName) || el.tagName === 'svg' || !!own(el);
-  const drawn = (el) => { const s = getComputedStyle(el); return +(/[,/] ?([\d.]+)\)$/.exec(/^rgb\(/.test(s.backgroundColor) ? '' : s.backgroundColor)?.[1] ?? 1) > 0.2 || s.backgroundImage !== 'none' || s.boxShadow !== 'none' || s.borderTopWidth !== '0px'; };
+  const drawn = (el) => { const s = getComputedStyle(el); return +(/[,/] ?([\d.]+)\)$/.exec(/^rgb\(/.test(s.backgroundColor) ? '' : s.backgroundColor)?.[1] ?? 1) > 0.2 || s.backgroundImage !== 'none' || s.boxShadow !== 'none' || (s.borderTopWidth !== '0px' && !/, 0\)$/.test(s.borderTopColor)); };
   /** The place of what is seen: for words the words, and not the empty room their element takes. */
   const boxOf = (el, box) => {
     if (!box && el.tagName !== 'svg' && (!SIGN.test(el.tagName) || (el.tagName === 'BUTTON' && !drawn(el)))) { const g = document.createRange(); g.selectNodeContents(el); const r = g.getBoundingClientRect(); if (r.width) return r; }
-    return el.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    if (el.tagName !== 'IMG' || !el.naturalWidth || getComputedStyle(el).objectFit !== 'contain') return r;
+    const k = Math.min(r.width / el.naturalWidth, r.height / el.naturalHeight), w = el.naturalWidth * k, h = el.naturalHeight * k; // the picture, and not the room around it
+    return new DOMRect(r.x + (r.width - w) / 2, r.y + (r.height - h) / 2, w, h);
   };
   const visible = (el, box) => {
     const r = boxOf(el, box);
@@ -85,9 +88,9 @@ function clockAndEyes() {
     look(ignore) {
       const seen = {}, copies = [];
       for (const el of document.body.querySelectorAll('*')) {
-        if (!(el instanceof HTMLElement || el.tagName === 'svg') || el.closest('svg') !== (el.tagName === 'svg' ? el : null) || el.closest('.only-read') || (ignore && el.matches(ignore))) continue;
+        if (!(el instanceof HTMLElement || el.tagName === 'svg') || el.closest('svg') !== (el.tagName === 'svg' ? el : null) || el.closest('.only-read') || el.dataset.shell !== undefined || (ignore && el.matches(ignore))) continue;
         const box = !leaf(el);
-        if ((box || (el.tagName === 'BUTTON' && !el.textContent.trim())) && !drawn(el)) continue;
+        if ((box || (el.tagName === 'BUTTON' && (!el.innerText.trim() || el.matches('.ground')))) && !drawn(el)) continue;
         const v = visible(el, box);
         if (!v || v.all < 40 || v.o < 0.03) continue; // what is only covered is known all the same: to be uncovered is no pop
         if (!ids.has(el)) ids.set(el, ++count);

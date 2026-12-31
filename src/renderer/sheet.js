@@ -20,7 +20,8 @@ function resting(panel, fn) {
  *   but for what is o.free
  */
 export function sheet(panel, { scroll = null, moves = false, free = () => false, ...how }) {
-  const works = typeof panel.animate === 'function', glass = document.createElement('i');
+  if (typeof panel.animate !== 'function') return { show() {}, hide() {}, begin() {}, hold() {}, go() {}, soft: (change) => change() };
+  const glass = document.createElement('i');
   glass.className = 'sheet-glass rim';
   glass.setAttribute('aria-hidden', 'true');
   panel.prepend(glass);
@@ -33,7 +34,7 @@ export function sheet(panel, { scroll = null, moves = false, free = () => false,
     show() {
       if (up) return;
       up = true;
-      if (works) resting(panel, () => (measure(), (round = cornersOf(glass)), inside.go({ still: true })));
+      resting(panel, () => (measure(), (round = cornersOf(glass)), inside.go({ still: true })));
     },
     /** It has gone, and what happens to it is not seen. */
     hide() {
@@ -43,10 +44,10 @@ export function sheet(panel, { scroll = null, moves = false, free = () => false,
       was = null;
     },
     /** Something was moved by hand: from where it is seen now, it goes on. */
-    begin() { if (works && up) resting(panel, () => (inside.begin(), moves && (unstretch(glass), measure()))); },
+    begin() { if (up) resting(panel, () => (inside.begin(), moves && (unstretch(glass), measure()))); },
     /** @param o as for go() in motion.js  @returns what `change` returns */
     soft(change, { by = MOVE, ...o } = {}) {
-      if (!works || !up || deep) return change(); // what is changed within a change is one with it
+      if (!up || deep) return change(); // what is changed within a change is one with it
       deep++;
       try {
         return resting(panel, () => {
@@ -59,12 +60,12 @@ export function sheet(panel, { scroll = null, moves = false, free = () => false,
     },
     /** The two halves of soft(), for several panels at once. */
     hold() {
-      if (!works || !up) return;
+      if (!up) return;
       resting(panel, () => inside.hold());
       fitted = fits();
     },
     go({ by = MOVE, ...o } = {}) {
-      if (!works || !up) return;
+      if (!up) return;
       resting(panel, () => {
         if (scroll) {
           const loose = fitted && fits();

@@ -38,9 +38,9 @@ const LEVELS = ['In a sentence', 'The idea', 'How it works', 'The details'];
 const REST = [['another', 'Another way'], ['analogy', 'Compare it with something'], ['why', 'Why is it so?'], ['steps', 'Step by step']];
 
 export class Player {
-  /** @param root an empty element  @param act(name, i) a button was pressed  @param light(ids) shows what is spoken of  @param reach(letter) the words have come so far  @param seek(letter, cues) the picture as it is at that letter, also backwards  @param calm() no motion wanted */
-  constructor({ root, act, light, reach = () => {}, seek = () => {}, calm = () => false }) {
-    Object.assign(this, { root, act, light, reach, seek, calm });
+  /** @param root an empty element  @param act(name, i) a button was pressed  @param light(ids) shows what is spoken of  @param reach(letter) the words have come so far  @param seek(letter, cues) the picture as it is at that letter, also backwards  @param words(el, nodes) puts other words into something (a saved page has no motion.js)  @param calm() no motion wanted */
+  constructor({ root, act, light, reach = () => {}, seek = () => {}, words = (el, nodes) => el.replaceChildren(...nodes), calm = () => false }) {
+    Object.assign(this, { root, act, light, reach, seek, put: words, calm });
     this.now = null;
     this.said = make('p', { className: 'said' });
     this.said.setAttribute('aria-live', 'off'); // it is spoken already
@@ -128,7 +128,7 @@ export class Player {
         at += w.length;
         return span;
       });
-      this.said.replaceChildren(...this.words);
+      this.put(this.said, this.words);
       this.said.scrollTop = 0;
     }
     const g = s.guessed, list = (q) => String([...(q?.terms || []).map((t) => t.of), q?.guessed?.said]);
@@ -151,13 +151,13 @@ export class Player {
       else b.removeAttribute?.('aria-current');
     });
     const title = s.titles?.[s.i] || '';
-    this.where.children[1].textContent = s.over ? 'All steps' : s.level === 1 ? 'The whole' : s.way ? `${s.way.indexOf(s.i) + 1} of ${s.way.length}` : `${s.i + 1} of ${s.n}${s.more ? '…' : ''}`;
+    this.put(this.where.children[1], [s.over ? 'All steps' : s.level === 1 ? 'The whole' : s.way ? `${s.way.indexOf(s.i) + 1} of ${s.way.length}` : `${s.i + 1} of ${s.n}${s.more ? '…' : ''}`]);
     this.where.title = s.over ? 'All steps' : `Step ${s.i + 1} of ${s.n}${title ? `: ${title}` : ''}`;
     this.where.setAttribute('aria-label', `${this.where.title}. Show all steps`);
     const name = s.over ? 'again' : s.playing ? 'pause' : 'play', label = { again: 'Once more', pause: 'Pause', play: s.rested ? `Go on with: ${LEVELS[s.level]}` : 'Go on' }[name];
     if (this.toggle.name !== name || this.toggle.title !== label) {
       this.toggle.name = name;
-      this.toggle.replaceChildren(sign(name));
+      this.put(this.toggle, [sign(name)]);
       this.toggle.className = `key ${name} main`;
       this.toggle.title = label;
       this.toggle.setAttribute('aria-label', label);

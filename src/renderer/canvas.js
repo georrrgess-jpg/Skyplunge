@@ -10,6 +10,9 @@ import { openShelf } from './canvas-shelf.js';
 import { Seat, clamp } from './seat.js';
 import { hand } from './hand.js';
 import { openSpread } from './canvas-spread.js';
+import { Turn, cross } from './canvas-turn.js';
+import { morph, renew, swapText, vanish } from './motion.js';
+import { sheet } from './sheet.js';
 
 const $ = (id) => document.getElementById(id);
 const board = $('board'), stage = $('stage'), view = $('view'), layers = $('layers'), wait = $('wait');
@@ -24,19 +27,35 @@ let room = {}; // { top, left, right }: what else is on the screen and must not 
 let floor = { w: 0, h: 0 }; // the largest it has been while this diagram was being drawn
 
 // -------------------------------------------------------------- the panel ---
-let going = null;
+const head = $('head'), tools = head.querySelector('.tools');
+const card = sheet(board, { moves: true, typed: false, free: (el) => el === stage, rows: () => [...head.children].flatMap((el) => (el.tagName === 'NAV' ? [...el.children].flatMap((k) => (k === tools ? [k, ...k.children, ...$('copy').children] : [k])) : [el])).concat($('actions'), ...$('actions').children, $('talk'), ...$('talk').children, ...$('talk').querySelectorAll('.told > *'), board.querySelector('.edge.se')), frame: (el) => el === $('talk') || el.className === 'told' || el === $('actions') || el === tools || el === $('copy') });
+const turned = new Turn({
+  panel: board, glass: board.querySelector(':scope > .sheet-glass'), stage, view,
+  pictures: () => [...layers.children].filter((el) => el.tagName === 'IMG' || el.tagName === 'svg'),
+  corners: () => [[$('waiting'), 'left bottom'], [part, 'left top'], ...[...stage.querySelectorAll('.mapped')].map((el) => [el, 'right top'])],
+});
+let deep = 0, stale = false; // stale: it was moved by hand since
+/** Whatever changes on it: it goes there from how it is seen now. @returns what `change` returns */
+function soft(change) {
+  if (deep) return change();
+  const seen = geo && board.animate && !board.hidden && !board.classList.contains('away');
+  deep++;
+  try {
+    if (!seen) return change();
+    if (stale) card.begin(), (stale = false);
+    turned.hold();
+    return card.soft(change);
+  } finally {
+    deep--;
+    if (seen) turned.go({ pictures: !camera.plan && !stage.classList.contains('moving') });
+  }
+}
 /** It has its new size at once, and only its picture grows there from where it was. */
 function put(next, { still = false } = {}) {
-  const held = still || calm(), was = geo && !held && board.getBoundingClientRect();
-  going?.cancel();
-  going = null;
   geo = next;
-  board.classList.toggle('held', held);
+  board.classList.toggle('held', still || calm());
+  if (still && !deep) turned.stop(), (stale = true);
   Object.assign(board.style, { left: `${geo.x}px`, top: `${geo.y}px`, width: `${geo.w}px`, height: `${geo.h}px` });
-  if (was?.width && Math.abs(was.x - geo.x) + Math.abs(was.y - geo.y) + Math.abs(was.width - geo.w) + Math.abs(was.height - geo.h) > 2) {
-    const at = { transformOrigin: '0 0', transform: `translate(${was.x - geo.x}px, ${was.y - geo.y}px) scale(${was.width / geo.w}, ${was.height / geo.h})` };
-    going = board.animate?.([at, { transformOrigin: '0 0', transform: 'none' }], { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
-  }
   if (board.classList.contains('narrow') !== geo.w < 520) board.classList.toggle('narrow'), talkHeight();
   lay();
   bobApi.send('canvas:rect', geo);
@@ -100,6 +119,7 @@ function byItself() {
 
 /** Sizes the panel to what it shows. */
 function fit({ still = false } = {}) {
+  if (!still && !deep) return soft(() => fit());
   // In another width the words need another height, so it is reckoned once more with that.
   talkHeight();
   for (let i = 0; i < 2; i++) {
@@ -123,7 +143,7 @@ function lay() {
 }
 function entitle() {
   const { words, kind } = headOf(shown || {}), s = player.now, own = board.classList.contains('small') && s?.titles?.[s.i];
-  $('name').textContent = own ? `${s.n > 1 ? `${s.i + 1}. ` : ''}${own}` : words;
+  swapText($('name'), own ? `${s.n > 1 ? `${s.i + 1}. ` : ''}${own}` : words, { still: !deep });
   $('name').classList.toggle('kind', kind && !own);
   tight();
 }
@@ -178,10 +198,10 @@ function setZoom(k, at = { x: stage.clientWidth / 2, y: stage.clientHeight / 2 }
   const { clientWidth: w, clientHeight: h } = stage;
   const x = at.x - ((at.x - zoom.x) / zoom.k) * k, y = at.y - ((at.y - zoom.y) / zoom.k) * k;
   zoom = { k, x: clamp(x, w - w * k, 0), y: clamp(y, h - h * k, 0) };
-  view.style.transition = smooth && !calm() ? 'transform 0.25s cubic-bezier(0.22, 1, 0.36, 1)' : 'none';
+  view.style.transition = smooth && !calm() ? 'transform var(--d-move) var(--glide)' : 'none';
   view.style.transform = k === 1 ? '' : `translate(${zoom.x}px, ${zoom.y}px) scale(${k})`;
   stage.classList.toggle('zoomed', k > 1);
-  $('percent').textContent = `${Math.round(k * 100)}%`;
+  swapText($('percent'), `${Math.round(k * 100)}%`, { still: !smooth });
 }
 stage.addEventListener('wheel', (e) => {
   const r = stage.getBoundingClientRect();
@@ -239,7 +259,7 @@ stage.addEventListener('pointerdown', (e) => {
 // ------------------------------------------------------- what is that part? ---
 const part = $('part');
 let names = new Map(); // by the id of an item
-const hidePart = () => (part.hidden = true);
+const hidePart = () => part.hidden || vanish(part, () => (part.hidden = true));
 const known = new Map(); // by name: what the explanation says of it
 function nameParts(list) {
   names = new Map((list || []).flatMap((p) => p.ids.map((id) => [id, p.name])));
@@ -343,13 +363,16 @@ part.addEventListener('click', (e) => {
 const motion = new Motion();
 const player = new Player({
   root: $('talk'), calm: () => calm(),
+  words: (el, nodes) => (nodes[0].nodeType === 1 && nodes[0].tagName !== 'SPAN' ? renew(el, nodes) : swapText(el, nodes)),
   act: (name, i) => (name === 'ways' ? setTimeout(() => ($('ways').hidden = false)) : bobApi.send('canvas:play', { id: shown?.id, name, i })),
   light: (ids) => part.hidden && drawn?.view.light(ids, calm()),
   reach: (letter) => drawn?.view.reach(letter),
   seek: (letter, cues) => (motion.stop(), drawn?.view.seek(letter, cues)),
 });
 bobApi.on('canvas:talk', (s) => {
-  if (!s || s.id !== shown?.id) return;
+  if (s && s.id === shown?.id) soft(() => talked(s));
+});
+function talked(s) {
   const was = $('talk').hidden ? 0 : talk, ended = !!player.now?.end;
   $('talk').hidden = false;
   $('talk').classList.remove('soon');
@@ -359,7 +382,7 @@ bobApi.on('canvas:talk', (s) => {
   if (geo) entitle();
   if (geo && !s.end && Math.abs(talkHeight() - was) > 3) fit();
   if (geo && !!s.end !== ended) s.end ? ending() : fit();
-});
+}
 /** How deep it is told: in the head, where it takes no room from the picture. */
 function depth(s) {
   const el = $('levels');
@@ -386,7 +409,7 @@ function ending() {
   const words = headHeight() + talkEl.offsetHeight - el.clientHeight + el.firstElementChild.offsetHeight + 40;
   const { h, alone } = endOf({ h: geo.h, lack: el.scrollHeight - el.clientHeight, picture: stage.clientHeight, most: innerHeight - top - 12, words });
   board.classList.toggle('worded', alone);
-  if (Math.abs(h - geo.h) > 4) put({ ...geo, h, y: clamp(seat.at?.v === 'bottom' ? geo.y + geo.h - h : geo.y, seat.at ? Math.min(geo.y, top) : top, innerHeight - h - 12) });
+  if (Math.abs(h - geo.h) > 4) soft(() => put({ ...geo, h, y: clamp(seat.at?.v === 'bottom' ? geo.y + geo.h - h : geo.y, seat.at ? Math.min(geo.y, top) : top, innerHeight - h - 12) }));
 }
 addEventListener('keydown', (e) => shown && !$('talk').hidden && $('shelf').hidden && player.keys(e) && e.preventDefault());
 /** Lights travel along the lines once the drawing stands there. */
@@ -397,13 +420,15 @@ function run(scene, { again = false } = {}) {
 }
 
 // ----------------------------------------------------------------- buttons ---
-const DO = { move: () => run(shown?.scene, { again: true }), ways: () => ($('ways').hidden = !$('ways').hidden), in: () => setZoom(zoom.k * 1.35, undefined, true), out: () => setZoom(zoom.k / 1.35, undefined, true), fit: () => setZoom(1, undefined, true) };
+/** Closes what lies over the board: at once for whoever presses there, softly for the eye. */
+function shut(...ids) { for (const id of ids) if (!$(id).hidden) vanish($(id), () => ($(id).hidden = true)); }
+const DO = { move: () => run(shown?.scene, { again: true }), ways: () => ($('ways').hidden ? ($('ways').hidden = false) : shut('ways')), in: () => setZoom(zoom.k * 1.35, undefined, true), out: () => setZoom(zoom.k / 1.35, undefined, true), fit: () => setZoom(1, undefined, true) };
 board.addEventListener('click', (e) => {
   const b = e.target.closest('button');
-  if (!e.target.closest('#ways, #save')) $('ways').hidden = true;
+  if (!e.target.closest('#ways, #save')) shut('ways');
   if (!b || b.closest('#shelf, #talk, #part, #spread, #levels')) return;
-  if (b.dataset.act && b.closest('#ways')) $('ways').hidden = true;
-  if (b.dataset.act === 'shelf' && !$('shelf').hidden) return void ($('shelf').hidden = true);
+  if (b.dataset.act && b.closest('#ways')) shut('ways');
+  if (b.dataset.act === 'shelf' && !$('shelf').hidden) return shut('shelf');
   if (b.dataset.do) DO[b.dataset.do]();
   else if (b.dataset.act) bobApi.send('canvas:act', { name: b.dataset.act });
   else if (b.dataset.id) bobApi.send('canvas:act', { name: 'action', id: b.dataset.id });
@@ -412,10 +437,10 @@ bobApi.on('canvas:done', ({ name, ok }) => {
   const b = /^save|svg$/.test(name) ? $('save') : board.querySelector(`[data-act="${name}"]`), words = b.querySelector('span');
   clearTimeout(b.timer);
   b.classList.add(ok ? 'ok' : 'bad');
-  if (words) words.textContent = ok ? 'Copied' : 'Sorry';
+  if (words) soft(() => swapText(words, ok ? 'Copied' : 'Sorry'));
   b.timer = setTimeout(() => {
     b.classList.remove('ok', 'bad');
-    if (words) words.textContent = 'Copy';
+    if (words) soft(() => swapText(words, 'Copy'));
   }, 1500);
 });
 
@@ -436,23 +461,16 @@ const forget = (el) => {
 
 /** Whole and undistorted, but without a hairline of paper where the sizes differ by a pixel. */
 function sit(img) {
+  if (img.dataset.goes !== undefined) return void (img.style.objectFit = 'contain'); // the size is that of the next one already
   const ratio = ((geo.w - EDGE * 2 - 2) / (geo.h - headHeight() - EDGE - 2 - footHeight()) || 1) / (size.w / size.h);
   img.style.objectFit = Math.abs(ratio - 1) < 0.02 ? 'cover' : 'contain';
 }
 
-/** Fades the new layer in over the old one. Under a painting that covers everything it is simply there: two half clear ones would let the board shine through. */
-function cross(el, covered = false) {
-  const old = [...layers.children];
-  if (!covered) el.classList.add('in');
-  layers.append(el);
-  el.offsetWidth;
-  el.classList.remove('in');
-  setTimeout(() => old.forEach(forget), 460);
-  old.forEach((o) => (o.style.opacity = 0));
-}
-
 /** A drawing brings its own paper, which goes on to the edge of the board. */
 const paperOf = (colour) => stage.style.setProperty('--paper', /^#[0-9a-f]{6}$/i.test(colour || '') ? colour : '');
+
+/** Whether there is a picture that is not on its way out. */
+const lies = () => [...layers.children].some((n) => n.dataset.goes === undefined);
 
 let turn = 0;
 let drawn = null; // { id, view } the diagram that is there, so that it can move into its next shape
@@ -465,9 +483,9 @@ async function draw(spec) {
     if (drawn?.id !== spec.id || !drawn.view.svg.isConnected) {
       const old = drawn?.view.svg.isConnected ? drawn : null;
       drawn = { id: spec.id, view: new BoardView() };
-      if (!layers.children.length) camera.clear(), layers.append(drawn.view.svg);
+      if (!lies()) camera.clear(), layers.append(drawn.view.svg);
       else if (camera.go(old, drawn, spec.way)) [...layers.children].forEach((n) => n === old.view.svg || forget(n)), layers.append(drawn.view.svg);
-      else cross(drawn.view.svg);
+      else cross(layers, drawn.view.svg, { gone: forget });
     }
     const side = camera.aside(spec.id);
     size = side ? { w: paper.w + side, h: paper.h } : paper;
@@ -486,18 +504,29 @@ async function draw(spec) {
   paperOf('');
   const img = await picture(spec).catch(() => null);
   if (mine !== turn || !img) return;
-  size = { w: img.naturalWidth || 960, h: img.naturalHeight || 600 };
-  cross(img, covers);
-  if (!painting) ($('dry').style.opacity = 0), (covers = false);
-  fit();
+  soft(() => {
+    size = { w: img.naturalWidth || 960, h: img.naturalHeight || 600 };
+    cross(layers, img, { covered: covers || !wait.hidden, gone: forget }); // under a painting or the waiting it is simply there: two half clear ones would let the board shine through
+    if (!painting) ($('dry').style.opacity = 0), (covers = false);
+    fit();
+  });
 }
 
+let clear = null;
 function waitFor(w) {
-  wait.hidden = !w;
-  wait.classList.remove('over');
+  clearTimeout(clear);
   stage.classList.toggle('waits', !!w);
-  if (!w) return void wait.querySelector('img')?.remove();
-  $('waiting').textContent = String(w.title || 'Working on it');
+  if (!w) { // it fades over the picture that is there already
+    if (wait.hidden) return;
+    wait.classList.add('over');
+    clear = setTimeout(() => ((wait.hidden = true), wait.classList.remove('over'), wait.querySelector('img')?.remove()), calm() ? 0 : 320);
+    return;
+  }
+  const seen = !wait.hidden && !wait.classList.contains('over');
+  wait.hidden = false;
+  wait.classList.remove('over');
+  const words = String(w.title || 'Working on it'), name = () => (($('waiting').firstChild || $('waiting')).textContent = words);
+  seen && $('waiting').textContent !== words ? morph($('waiting'), name, { words: true }) : name();
   wait.classList.toggle('sketch', !!w.preview);
   if (!w.preview) return void wait.querySelector('img')?.remove();
   picture(/^\s*<svg/.test(w.preview) ? { svg: w.preview } : { image: w.preview }).then((img) => {
@@ -513,16 +542,21 @@ bobApi.on('canvas:show', async (spec) => {
   const first = board.hidden || board.classList.contains('away');
   shown = spec;
   room = spec.room || {};
+  const drawing = first || spec.live ? change() : soft(change);
+  function change() {
   if (!spec.live) hidePart(), motion.stop(), (tip.hidden = true);
-  $('shelf').hidden = $('ways').hidden = true;
-  if (fresh) $('spread').hidden = true;
+  shut('shelf', 'ways');
+  if (fresh) shut('spread');
   $('talk').hidden = !spec.talks;
   if (!spec.talks) $('levels').hidden = true;
   if (fresh) $('talk').classList.toggle('soon', !!spec.growing); // its buttons have nothing to do yet
   if (!spec.talks) player.hide(), board.classList.remove('worded');
   board.querySelector('[data-do="move"]').hidden = !spec.scene?.motion?.length || !!spec.scene.loop || !!spec.growing;
-  $('actions').replaceChildren(...(spec.actions || []).map((a) => Object.assign(document.createElement('button'), { textContent: a.label })));
-  [...$('actions').children].forEach((b, i) => (b.dataset.id = spec.actions[i].id));
+  renew($('actions'), (spec.actions || []).map((a) => {
+    const b = Object.assign(document.createElement('button'), { textContent: a.label });
+    b.dataset.id = a.id;
+    return b;
+  }));
   $('actions').hidden = !spec.actions?.length && !spec.waiting?.size; // room for the buttons to come, so that nothing moves when they do
   for (const b of $('ways').children) b.hidden = !spec.hasSvg && b.dataset.act !== 'save';
   board.querySelector('[data-act="look"]').hidden = spec.kind !== 'diagram';
@@ -533,7 +567,9 @@ bobApi.on('canvas:show', async (spec) => {
     floor = { w: 0, h: 0 };
     // The one before must not stand under the new title, nor shine through while the new one is painted.
     if (spec.waiting) {
-      [...layers.children].forEach(forget);
+      const old = [...layers.children]; // the waiting comes up over them
+      old.forEach((o) => (o.dataset.goes = ''));
+      setTimeout(() => old.forEach(forget), calm() ? 0 : 420);
       drawn = null;
       $('dry').width = $('wet').width = 0;
       wait.querySelector('img')?.remove();
@@ -554,11 +590,14 @@ bobApi.on('canvas:show', async (spec) => {
   }
   else if (fresh && sized) (size = sized), fit();
   if (spec.waiting) waitFor(spec.waiting);
-  await draw(spec);
+  return draw(spec);
+  }
+  await drawing;
   if (shown !== spec) return;
   if (!spec.waiting) waitFor(null);
   if (first) {
     fit({ still: true });
+    card.hide(), card.show();
     board.offsetWidth;
     board.classList.remove('away', 'held');
     setTimeout(() => board.classList.remove('first'), 450);
@@ -583,7 +622,12 @@ bobApi.on('canvas:close', () => {
   setTimeout(() => {
     if (shown) return;
     board.hidden = true;
-    waitFor(null);
+    card.hide();
+    clearTimeout(clear);
+    wait.hidden = true;
+    wait.classList.remove('over');
+    stage.classList.remove('waits');
+    wait.querySelector('img')?.remove();
     $('shelf').hidden = $('ways').hidden = $('talk').hidden = $('spread').hidden = part.hidden = true;
     [...layers.children].forEach(forget);
     drawn = null;
@@ -639,14 +683,14 @@ function paint(m) {
     painting = null;
     layers.style.transition = covers ? 'none' : '';
     layers.classList.remove('hush');
-    if (layers.children.length) (dry.style.opacity = 0), (covers = false); // the picture takes over
+    if (lies()) (dry.style.opacity = 0), (covers = false); // the picture takes over
     bobApi.send('canvas:made', { job: m.job });
   });
 }
 bobApi.on('canvas:strokes', (m) => {
   if (shown?.id !== m.id) return bobApi.send('canvas:made', { job: m.job });
   // A smaller copy of the same picture is no reason for the panel to shrink.
-  if (!layers.children.length && geo && !alike(size, { w: m.width, h: m.height })) {
+  if (!lies() && geo && !alike(size, { w: m.width, h: m.height })) {
     size = { w: m.width, h: m.height };
     fit({ still: true });
   }
