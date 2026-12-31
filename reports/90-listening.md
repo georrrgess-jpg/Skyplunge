@@ -59,7 +59,7 @@ Half a sentence and nothing follows (fresh): he asked for the rest 0 of 8 → 6 
 - How loud programs are and who has the microphone was only asked on a Windows PC without a sound card, never answered there. Try once with a video and a call.
 - No real key: what the big model makes of a sentence.
 - Windows run of `windows-pc`, `windows-talk`, `windows-wake` is green on the final code (run 52866786972).
-- Whole suite (8537 tests, without `detective` and `proof-live`, which cannot run here): what this branch broke is mended and those files were run again. What still fails also fails on `claude/bob90-join`: `briefs-a` (2), `during` (“what they ask for right after a stop”), `quiet` (Google Docs), `together-parts` (Blender), `proof-worker-lifetime` (3, cancelled, not compared there). `over`, `conversation`, `video-part` and one more in `during` failed once under load and passed alone.
+- Whole suite (8537 tests, without `detective` and `proof-live`, which cannot run here): what this branch broke is mended and those files were run again. What still fails also fails on `claude/bob90-join`: `briefs-a` (2), `during` (“what they ask for right after a stop”), `quiet` (Google Docs), `together-parts` (Blender), `proof-worker-lifetime` (3). `over`, `conversation`, `video-part` and one more in `during` failed once under load and passed alone.
 
 ## Open
 - Weakest: talking to oneself and to somebody beside him right after a talk with Bob; children’s requests are mostly shown, not done.
