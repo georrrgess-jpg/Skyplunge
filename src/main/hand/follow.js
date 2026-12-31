@@ -72,7 +72,7 @@ function follow(text, c) {
     m = /^(?:give|allow|grant) (.+)$/i.exec(s);
     if (m && /\b(?:more|extra|another|longer)\b/i.test(m[1])) for (const [who, what] of splits(m[1])) if ((ms = more(what)) && (f = which(who, CLOCKED))) return on(f, does('add', ms));
     m = /^(?:add|put|tack(?: on)?|stick) (.+?) (?:more |extra )?(?:to|on|onto) (.+?)$/i.exec(s);
-    if (m && (ms = more(m[1])) && (f = which(m[2], CLOCKED))) return on(f, does('add', ms));
+    if (m && (ms = more(m[1])) && (f = which(m[2], CLOCKED))) return on(f, does('add', ms), { first: true });
     m = /^(?:take|knock|cut|shave|subtract|remove) (.+?) (?:off|from|off of) (.+?)$/i.exec(s);
     if (m && (ms = more(m[1])) && (f = which(m[2], CLOCKED))) return on(f, does('add', -ms));
     m = /^(extend|lengthen|prolong|shorten|reduce|cut|increase|decrease) (.+?) by (.+)$/i.exec(s);
@@ -175,8 +175,9 @@ function follow(text, c) {
     const all = hand.all('list'), now = hand.latest('list'), shopping = (only) => all.find((e) => /shop|grocer/i.test(e.name) && (!only || e.items.length));
     // "What do I need to buy", "what's on the packing list", "read the whole thing"
     if (/^what (?:do|else do) (?:i|we)(?: still)? (?:need|have) to (?:buy|get)(?: from the (?:shop|store|supermarket))?$|^what do (?:i|we)(?: still)? need (?:from|at) the (?:shop|shops|store|supermarket)$|^what(?:'s| is) (?:there )?to (?:buy|get)$/i.test(s) && shopping(true)) return { first: true, run: () => shopping(true).can.ask() };
-    m = /^(?:what(?:'s| is| do i have| have i got| did i put)|read(?: me| out)?|tell me what(?:'s| is)) (?:left |still |written )?(?:on )?(.+?)(?: (?:again|now|so far|out|out loud|to me|back))*$/i.exec(s);
+    m = /^(?:what(?: else)?(?:'s| is| do i have| have i got| did i put)|read(?: me| out)?|tell me what(?:'s| is)) (?:left |still |written )?(?:on )?(.+?)(?: (?:again|now|so far|out|out loud|to me|back))*$/i.exec(s);
     if (m && /\blist\b/i.test(m[1]) && !/\b(?:to[- ]?dos?|tasks?|today)\b/i.test(m[1]) && (f = which(m[1], ['list']))) return on(f, does('ask'));
+    if (now && c.now() - now.at < 3 * 60e3 && hand.latest()?.id === now.id && /^what(?: else)?(?:'s| is) (?:on (?:it|there)|there)(?: (?:now|so far|already|again))*$/i.test(s)) return { run: () => now.can.ask() };
     if (now && /^read (?:me )?(?:(?:it|that|them|the (?:whole )?(?:list|thing|lot))(?: all)?|all of (?:it|them))(?: (?:out|out loud|to me|back|again))*$/i.test(s)) return { run: () => now.can.ask() };
     // "Did I put basil on it", "is there a charger on the packing list"
     m = /^(?:did (?:i|we|you) (?:already )?(?:put|add|have|get|write)(?: down)?|is there|are there|is|are|do (?:i|we) (?:already )?have|have (?:i|we) got|was) (?:already )?(?:any )?(.+?)(?: already)? (?:on|to|in) (it|there|that|this|(?:the|my|our) .+?|.+? list)(?: already| yet| now)?$/i.exec(s);
@@ -280,7 +281,7 @@ function follow(text, c) {
     const e = hand.latest();
     if (!e) return null;
     const fresh = c.now() - e.at < 3 * 60e3;
-    if (/^(?:when|what time) (?:was|is|were) (?:that|it)(?: again| for| set for)*$|^(?:when|what time) (?:did i say|did you say|again|did (?:you|i) (?:put|set|make|have) (?:that|it) (?:for|at|to)|(?:is|was) (?:that|it) (?:set|down) for)$/i.test(s) && e.can.ask && [...CLOCKED, 'event', 'countdown'].includes(e.kind)) return { run: () => e.can.ask() };
+    if (/^(?:when|what time) (?:was|is|were) (?:that|it)(?: again| for| set for)*$|^(?:when|what time) (?:did i say|did you say|again|did (?:you|i) (?:put|set|make|have) (?:that|it) (?:for|at|to)|(?:is|was) (?:that|it) (?:set|down) for)$|^how long (?:until|till|before) (?:that|it|then)(?: goes off| rings)?$/i.test(s) && e.can.ask && [...CLOCKED, 'event', 'countdown'].includes(e.kind)) return { run: () => e.can.ask() };
     if (/^(?:i (?:don't|do not) (?:need|want) (?:that|it|this)(?: (?:any ?more|after all|now|one))?|(?:you can )?(?:forget|drop|scrap|cancel|delete|remove|lose) (?:about )?(?:that|it|this)(?: (?:again|one|then))*|don't(?: do (?:that|it))?|please don't|(?:no,? )?on second thought,? (?:no|don't|leave it))$/i.test(s) && fresh && e.can.remove && e.made) return { run: () => e.can.remove() };
     // "Hmm, better 6:15", "let's say Monday", "quarter past would be nicer"
     if (fresh && e.can.set && (CLOCKED.includes(e.kind))) {

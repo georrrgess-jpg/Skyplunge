@@ -317,6 +317,8 @@ test('too early, another hall, no ham, and a no that is about something else', a
   assert.deepEqual(things().map((i) => i.text), ['Milk']);
   await run('set a timer for 35 minutes for the roast', 'the roast can have another ten');
   assert.equal(minutes(timers()[0]), 45);
+  await run('set a timer for 50 minutes for the lamb', 'add another quarter of an hour to that');
+  assert.deepEqual([timers().length, minutes(timers()[0])], [1, 65]);
   await run('set a timer for 10 minutes for the tea', 'I took the tea off already');
   assert.equal(timers().length, 0);
 });
