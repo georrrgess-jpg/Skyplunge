@@ -26,6 +26,14 @@ test('what has no place in the job is named, with the places where it could go',
   assert.equal(changes(club, [{ values: { date: '05/20/2027', book: 'Quiet Rivers' } }]), '05/20/2027 instead of 01/21/2027');
 });
 
+test('a day that only tells about something is no value without a place', () => {
+  const job = { name: 'project folder', about: '', params: [{ key: 'name', label: 'Name', kind: 'text', value: 'Baker roof' }], lines: ['press New folder'] }, left = (wish) => loose(wish, job, { name: 'Miller fence' });
+  assert.deepEqual(left('Miller fence is starting on Monday, set up the usual stuff for it'), []);
+  assert.deepEqual(left('the Miller fence job begins next Tuesday, folder please'), []);
+  assert.deepEqual(left('do the project folder for Miller fence on Monday'), ['Monday']);
+  assert.deepEqual(left('project folder for Miller fence in March'), ['March']);
+});
+
 test('a value that is not in the file, or stands in the wrong box, is a miss', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'account-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

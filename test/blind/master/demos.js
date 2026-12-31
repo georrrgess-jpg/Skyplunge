@@ -13,7 +13,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const has = (...parts) => (b) => parts.every((p) => b.toString('utf8').includes(p));
-const exactly = (text) => (b) => b.toString('utf8') === text;
+// A text that Bob writes without a window gets the line ends of Windows there, as Notepad gives them.
+const exactly = (text) => (b) => b.toString('utf8').replace(/\r\n/g, '\n') === text;
 const front = (name) => (d) => d.front?.app.name === name;
 const page = (at) => (d) => front('Google Chrome')(d) && d.front.state.page === at;
 const doc = (file) => (d) => !d.front?.owner && path.basename(d.front?.state.file || '') === file;

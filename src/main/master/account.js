@@ -13,6 +13,8 @@ const digits = (s) => String(s).replace(/(\d)[,\s](?=\d{3}(?!\d))/g, '$1').repla
 const numbers = (s) => String(s ?? '').match(/\d+(?:[.,:]\d+)*/g) || [];
 const MONTH = /^(?:january|february|march|april|may|june|july|august|september|october|november|december)$/i;
 const DAY = /^(?:mon|tues|wednes|thurs|fri|satur|sun)days?$/i;
+/** “Miller fence is starting on Monday” tells about it. “Do it on Monday” does not, and stays a question. */
+const ABOUT = /\b(?:is|are|was|were|starts?|starting|begins?|beginning|opens?|opening|due|coming)\s+(?:\w+\s+){0,2}?(?:on\s+|next\s+|this\s+|in\s+)*$/i;
 const EDIT = 50004; // a box that takes text; an empty one comes without a value
 /** Words that are written large and name nothing that could go into a job. */
 const EMPTY = /^(?:i|i['’]\w+|bob|ok|okay|hey|hi|hello|please|thanks|mr|mrs|ms|dr|the|a|an|and|or|pc|windows|english|german|french|spanish)$/i;
@@ -51,7 +53,7 @@ function loose(wish, skill, values, more = null) {
     // Of “the fifth of March 2027” only the month is written so that it can be read here.
     if (kind === 'date') return !days.some((d) => d === date.getTime() || (month && new Date(d).getMonth() === date.getMonth() && new Date(d).getFullYear() === date.getFullYear()));
     // Which day "March 5" is was worked out when the value was taken; here it is enough that there is a date at all.
-    if (kind === 'day') return !days.length && !skill.params.some((x) => x.kind === 'date');
+    if (kind === 'day') return !days.length && !skill.params.some((x) => x.kind === 'date') && !ABOUT.test(String(wish).slice(0, String(wish).indexOf(text)));
     if (kind === 'number') return !nums.includes(digits(text)) && !days.length;
     return !p.split(' ').every((w) => words.includes(` ${w} `) || whole.includes(w));
   }).map((x) => x.text).filter((t, i, a) => a.indexOf(t) === i).slice(0, 3);

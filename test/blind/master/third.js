@@ -7,7 +7,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const exactly = (text) => (b) => b.toString('utf8') === text;
+const exactly = (text) => (b) => b.toString('utf8').replace(/\r\n/g, '\n') === text;
 const has = (...parts) => (b) => parts.every((p) => b.toString('utf8').includes(p));
 const front = (name) => (d) => d.front?.app.name === name;
 const page = (at) => (d) => front('Google Chrome')(d) && d.front.state.page === at;
