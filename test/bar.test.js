@@ -401,6 +401,24 @@ test('a background job can be pinned without a plan and unpinned from the keyboa
   assert.deepEqual(p.messages, []);
 });
 
+test('a job that the answer shows is not listed a second time above it', async (t) => {
+  const p = await open(t);
+  ready(p);
+  const over = [{ id: 1, title: 'Essay', state: 'done' }, { id: 2, title: 'Castle', state: 'failed', detail: 'Blender is missing' }];
+  const card = { type: 'jobs', items: [{ id: 1, state: 'done', kind: 'think', title: 'Essay', lines: [] }, { id: 2, state: 'failed', kind: 'craft', title: 'Castle', lines: [] }] };
+  p.tell('jobs', { items: over });
+  p.tell('caption', { kind: 'done', text: 'The essay is ready. The castle didn’t work: Blender is missing.', card });
+  near(p);
+  assert.ok(p.shown('caption') && !p.shown('jobs'), 'the card has both of them');
+  p.tell('jobs', { items: [...over, { id: 3, title: 'Beat', state: 'background' }] });
+  assert.ok(p.shown('jobs'), 'what goes on is still listed');
+  assert.deepEqual(p.byId.jobList.kids.filter((r) => !r.hidden).map((r) => r.kids[1].textContent), ['Beat']);
+  p.tell('jobs', { items: over });
+  p.press(sign(p, 'Close'));
+  assert.ok(!p.shown('caption') && p.shown('jobs'), 'without the answer the list is there again');
+  assert.equal(p.byId.jobList.kids.filter((r) => !r.hidden).length, 2);
+});
+
 test('the list of jobs: what goes on first, what each one does under it, and a line that counts', async (t) => {
   const { jobsText } = await load('bar.js');
   const items = [{ id: 5, title: 'Summary', state: 'done' }, { id: 1, title: 'Worksheet', state: 'running' }, { id: 6, title: 'Paper', state: 'failed', detail: 'The shop wants a sign-in' }, { id: 4, title: 'Mail', state: 'waiting' }, { id: 7, title: 'Call', state: 'waiting' }, { id: 2, title: 'Laptops', state: 'background', kind: 'web', detail: 'Reading bestbuy.com, step 4' }];

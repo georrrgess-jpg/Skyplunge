@@ -867,7 +867,7 @@ module.exports = (ctx) => {
     const inner = [...new Set(list.map((j) => j.group).filter(Boolean))].flatMap((g) => jobs.kin(g)).filter((j) => j.data?.tool && j.ended === 'done' && !list.includes(j));
     const own = inner.length ? list.filter((j) => !list.some((x) => x !== j && x.after?.includes(j))) : list, shown = [...own, ...inner];
     if (inner.length) list = shown;
-    const items = list.map((j) => past.find((p) => p.id === j.id)).filter(Boolean).slice(0, 4).map((p) => ({ title: p.title, kind: p.kind, state: p.state, lines: p.show ? gist(p.show, list.length === 1).slice(0, list.length > 1 ? 1 : 3) : [] }));
+    const items = list.map((j) => past.find((p) => p.id === j.id)).filter(Boolean).slice(0, 4).map((p) => ({ id: p.id, title: p.title, kind: p.kind, state: p.state, lines: p.show ? gist(p.show, list.length === 1).slice(0, list.length > 1 ? 1 : 3) : [] }));
     if (!items.length || (items.length === 1 && !items[0].lines.length)) return null;
     const one = list.length === 1 && past.find((p) => p.id === list[0].id), doc = one && (one.show?.documents.find((d) => d.file) || (one.show?.files.length === 1 && one.show.files[0].file && one.show.files[0]));
     // Writing with headings and rows are of use in their program; a letter too.

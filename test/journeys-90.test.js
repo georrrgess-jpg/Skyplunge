@@ -188,9 +188,14 @@ test('somebody new without Blender and LaTeX hears what is missing, and what the
   await b.over();
   assert.match(b.said().at(-1), /There’s no Python here, so I couldn’t run it: the results aren’t in it yet\.$/);
   assert.equal(b.craft.list()[0].score ?? null, null);
+  const listed = new Set();
+  b.ctx.talk.on('jobs', ({ items }) => items.forEach((j) => listed.add(j.id)));
   await b.tell('write an essay about foxes and build a fox in Blender');
   await b.over();
   assert.match(b.said().at(-1), /Essay about foxes.*ready\..*Blender isn’t on this PC/);
+  const both = b.story.findLast((x) => x.card?.type === 'jobs').card.items;
+  assert.equal(both.length, 2);
+  assert.ok(both.every((i) => listed.has(i.id)), 'the card says which jobs it shows, so that the bar need not list them again');
   assert.equal(count(b, /\.\./), 0);
   await b.tell('make a poster in Photoshop for my bake sale');
   assert.match(JSON.stringify(b.requests), /# Making things out of sight|TOOL: [^n]/, 'at the screen he knows his own tools');

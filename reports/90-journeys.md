@@ -47,7 +47,7 @@ that never ran (no Python) no longer get the 8.6 their writer gave them.
   after "darker, and slower". The source could make old stems again without the model. A cover's PSD is 63 MB.
 - **Crew**: "Both at once, with Blender" is said though it is known by then that Blender is missing; the truth follows at the end.
 - **Crew, bar**: the title counts jobs ("4 jobs done") while the card has three things. When one of two fails, list and card show
-  the same two lines under each other.
+  the same two lines under each other. (Both are mended since: the first by stream picture, the second here.)
 - **Together**: "how long will it take?" is answered with what he is doing, not with "I can't tell yet".
 - "The same again" after a finished job goes to the model at the screen, as does "make flash cards from both" when one of the two is in
   the browser.
@@ -61,3 +61,4 @@ that never ran (no Python) no longer get the 8.6 their writer gave them.
   `detective` (fails here on the shared branch as well) seven tests had failed. One was a real fault (Critic mode twice in Settings).
   All seven pass when run again; four of them were only run again, not looked into. After the last merge these are green: journeys,
   crew, together, craft, LaTeX, scholar, ops, times, office, saved, during, blind, code-precise, home-pages, addressed.
+- Mended last: while the answer of the bar shows finished jobs as a card, the list above it leaves them out; it has them again once the answer is closed.
