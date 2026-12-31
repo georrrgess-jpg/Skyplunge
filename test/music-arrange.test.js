@@ -82,3 +82,10 @@ test('what they leave open is drawn by lot, and only for a new song', async () =
   assert.match((await tool.prepare({ request: 'make music' })).given, /by lot/);
   assert.deepEqual(await tool.prepare({ request: 'a bit faster', project: { source: '{}', title: 'x' } }), {});
 });
+
+test('one section in a sketch makes that part special and leaves the song whole', () => {
+  const p = made({ genre: 'funk', key: 'G major', seed: 'porch', length: 90, form: 'verse 8, hook 8, bridge 4, hook 8', tracks: { bass: { vol: 2 }, hat: { vol: -2 } }, sections: [{ name: 'Bridge', play: { bass: 'auto walking' } }] });
+  assert.ok(p.sections.length >= 4 && p.seconds > 60, `${p.sections.length} parts, ${p.seconds} s`);
+  const b = p.sections.find((x) => x.name === 'Bridge');
+  assert.ok(of(p, 'bass').notes.filter((x) => x.at >= b.beat && x.at < b.beat + b.beats).length >= b.beats - 1, 'the bass walks there');
+});

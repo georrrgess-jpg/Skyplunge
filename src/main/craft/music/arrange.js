@@ -10,7 +10,10 @@ const { nameOf } = require('./piece');
 
 const isMap = (x) => x && typeof x === 'object' && !Array.isArray(x);
 /** A sketch has no parts with what plays in them, and says at least one of the things that only a sketch has. */
-const isSketch = (s) => isMap(s) && !(Array.isArray(s.sections) && s.sections.length) && (!s.tracks || ['motif', 'mood', 'length', 'form', 'seed', 'sounds', 'without', 'only', 'parts'].some((k) => s[k] !== undefined));
+const MARKS = ['motif', 'mood', 'length', 'form', 'seed', 'sounds', 'without', 'only', 'parts'];
+const someParts = (s) => Array.isArray(s.sections) && s.sections.length > 0, written = (t) => (Array.isArray(t) ? t : Object.values(t || {})).some((x) => x?.patterns || x?.pattern);
+/** With a sketch and no pattern written, "sections" can only mean what is special in some parts: one of them must not become the whole song. */
+const isSketch = (s) => isMap(s) && (someParts(s) ? !written(s.tracks) && MARKS.some((k) => s[k] !== undefined) : !s.tracks || MARKS.some((k) => s[k] !== undefined));
 
 // What a mood does: how much energy, which mode, which sounds are taken first, and how the melody lies.
 const MOODS = [
@@ -111,6 +114,10 @@ function evened(text, grid) {
 
 /** @param s the sketch @param o { line, progression } of ./score.js, which reads the same words @returns a score as if it had been written out */
 function arrange(s, { line, progression, title = '' }) {
+  if (someParts(s)) {
+    const { sections, ...rest } = s, named = sections.filter((x) => isMap(x) && x.name);
+    s = { ...rest, parts: { ...Object.fromEntries(named.map(({ name, bars, ...x }) => [name, x])), ...(isMap(s.parts) ? s.parts : {}) }, ...(!s.form && named.length > 2 ? { form: named.map((x) => `${String(x.name).replace(/\s*\d+$/, '')} ${x.bars || ''}`).join(', ') } : {}) };
+  }
   const mood = `${s.mood || ''} ${s.genre || ''}`.toLowerCase(), moods = MOODS.filter((m) => m.is.test(mood)), genre = genreOf(s.genre || s.mood), family = FAMILY[genre.key] || 'back', soft = ['none', 'jazz'].includes(family) || genre.key === 'lofi';
   const seed = String((/^<|^$/.test(s.seed ?? '') ? '' : s.seed) || (s.title || title || genre.key));
   // Each choice has dice of its own, so that a change in one place leaves all the others as they were.
@@ -166,7 +173,7 @@ function arrange(s, { line, progression, title = '' }) {
   const wishes = {}, extra = {};
   for (const [k, v] of Object.entries(isMap(s.sounds) ? s.sounds : {})) { const r = roleOf(k); if (r) wishes[r] = { ...(isMap(v) ? v : { [r === 'drums' ? 'kit' : 'sound']: String(v) }) }; else extra[k] = isMap(v) ? v : { sound: String(v) }; }
   for (const x of Array.isArray(s.sounds) || typeof s.sounds === 'string' ? listOf(s.sounds) : []) { const found = soundOf(x); if (!found) throw no(`There is no sound “${x}”; there are ${Object.keys(SOUNDS).join(', ')}`); const r = [found.group === 'bass' ? 'bass' : found.group === 'lead' ? 'lead' : found.group === 'fx' ? 'texture' : /pad|strings|choir/.test(found.name) ? 'pad' : 'chords', 'answer', 'arp'].find((q) => !wishes[q]); if (r) wishes[r] = { sound: found.name }; else extra[x] = { sound: x }; }
-  for (const [k, v] of Object.entries(given2)) { const r = roleOf(k); if (r) wishes[r] = { ...wishes[r], ...(isMap(v) ? v : { sound: String(v) }) }; else extra[k] = v; }
+  for (const [k, v] of Object.entries(given2)) { const r = roleOf(k); if (r) wishes[r] = { ...wishes[r], ...(isMap(v) ? v : { sound: String(v) }) }; else if (drumOf(k) && !v?.sound) { const { patterns: _q, pattern: _q1, ...how } = isMap(v) ? v : {}; wishes.drums = { ...wishes.drums, mix: { ...wishes.drums?.mix, [drumOf(k)]: how } }; } else extra[k] = v; }
   const out = new Set(listOf(s.without).flatMap((x) => [roleOf(x), drumOf(x), x.toLowerCase()]).filter(Boolean));
   if (s.only) { // "only piano": that instrument plays the chords and the tune; "only drums and bass": just these
     const say = String(Array.isArray(s.only) ? s.only.join(',') : s.only).split(/\s*(?:,|\+|&|\band\b)\s*/).filter(Boolean), stay = new Set(say.map((x) => roleOf(x)).filter(Boolean)), them = say.filter((x) => !roleOf(x)).map((x) => soundOf(x)).filter(Boolean);
@@ -390,6 +397,8 @@ function arrange(s, { line, progression, title = '' }) {
       if (a) sec.auto = { ...sec.auto, ...a };
       for (const [t, v] of Object.entries(isMap(p) ? p : {})) { const q = roleOf(t) || t; if (v === false || v === null || v === 'off') { delete play[q]; continue; }
         // "auto", true, or a name that does not exist: what that player usually does in such a part
+        // or notes right here
+        if (tracks[q] && q !== 'drums' && typeof v === 'string' && /^auto \w|:\d/.test(v)) { tracks[q].patterns[`${f.part} own`.replace(' ', '')] = v; play[q] = `${f.part}own`; continue; }
         const names = Object.keys(tracks[q]?.patterns || {}), usual = [play[q], f.part, `${f.part}${k}`, 'verse', 'hook', 'long', 'arp'].find((y) => y && (y === play[q] || names.includes(y)));
         play[q] = q in tracks && !String(v).split(/[\s,]+/).filter((y) => !/^[-+]/.test(y)).every((y) => names.includes(y)) ? usual || names[0] : v;
       }
