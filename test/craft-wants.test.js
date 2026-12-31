@@ -34,6 +34,7 @@ const FOR = {
   circuit: maker.circuit,
   cards: of('craft-cards.test.js', 'FOR'),
   latex: of('craft-latex.test.js', 'yes'),
+  document: ['make me an invoice for 6 hours of gardening', 'write a one page CV for a carpenter', 'make a newsletter for our club', 'create a handout about first aid', 'write a report on bees as a PDF', 'make a brochure for my dog hotel'],
   notebook: of('craft-notebook.test.js', 'yes'),
   photo: ['Brighten the photo cat.jpg in GIMP', 'crop my picture with gimp', 'Use GIMP to resize all pictures in my Trip folder', 'gimp: sharpen the last photo'],
 };

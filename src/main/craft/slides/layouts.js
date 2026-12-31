@@ -13,7 +13,7 @@ const has = (x) => !!(x && String(x).trim());
 const clean = (list) => list.filter((x) => has(x.parts?.[0] ?? x));
 
 /** The largest size at which all of these fit, so that things beside each other look the same. */
-const common = (s, list, look) => Math.min(look.max, ...list.map(({ paras, w, h }) => s.fit(paras, { w, h, ...look }).size));
+const common = (s, list, look) => Math.min(list.length ? Infinity : look.max, ...list.map(({ paras, w, h }) => s.fit(paras, { w, h, ...look }).size));
 
 /** Title, small line above it, where it comes from; and what remains for the content. */
 function frame(s, d, { w = s.W - 2 * M, x = M, wide = 0.9 } = {}) {
@@ -53,6 +53,7 @@ function grid(s, rows, { x, y, w, h, cols, max = 20, min = 12, pad = 0.42, hair 
   const all = cols.reduce((a, b) => a + b, 0), widths = cols.map((c) => (c / all) * w), n = cols.length;
   const cellsOf = rows.map((r) => r.map((c) => ({ ...c, paras: [s.para(c.text, { b: c.b, k: c.k, color: c.color && s.color(c.color), font: c.font })] })));
   const left = (i) => (flush && !i ? 0 : inner), right = (i) => (flush && i === n - 1 ? 0 : inner);
+  if (s.grow > 1) { max = Math.round(Math.min(max * s.grow, Math.max(max, 32))); stretch *= s.grow; }
   const at = (size) => cellsOf.map((r) => Math.max(...r.map((c, i) => s.measure(c.paras, { w: widths[i] - left(i) - right(i), size, font: s.theme.body, b: false }).h)) + 2 * pad * size);
   let size = max, highs = at(size);
   while (highs.reduce((a, b) => a + b, 0) > h && size > min) highs = at((size -= 0.5));
@@ -130,7 +131,8 @@ const LAYOUTS = {
     if (beside) side(s, d, at, 0, W - at, H);
     const b = frame(s, d, beside ? { w: at - M - 40 } : {}), two = items.some((i) => has(i.parts[1])), plainRows = two && !beside && items.length <= 6 && items.every((i) => !i.under.length && plain(i.parts[0]).length < 60);
     if (has(d.text)) { const t = s.text(d.text, { x: b.x, y: b.y, w: Math.min(b.w, 700), h: 60, max: 20, min: 16, color: 'soft', snug: true, role: 'sub' }); b.y += t.h + 18; b.h -= t.h + 18; }
-    if (plainRows) return void grid(s, items.map((i) => [{ text: i.parts[0], b: true, valign: 't' }, { text: i.parts.slice(1).filter(has).join('. '), color: 'soft', valign: 't' }]), { ...b, cols: [1, 2.1], max: 24, min: 15, pad: 0.62, role: 'body', stretch: 1.3 });
+    const at0 = items.every((i) => plain(i.parts.slice(1).join('. ')).length < 52) ? 'm' : 't'; // in one line each: in the middle of its row
+    if (plainRows) return void grid(s, items.map((i) => [{ text: i.parts[0], b: true, valign: at0 }, { text: i.parts.slice(1).filter(has).join('. '), color: 'soft', valign: at0 }]), { ...b, cols: [1, 2.1], max: 25, min: 15, pad: 0.62, role: 'body', stretch: items.length < 5 ? 2.4 : 1.3 });
     s.text(listed(s, items), { ...b, w: beside ? b.w : Math.min(b.w, 760), max: two ? 23 : items.length < 5 ? 30 : 27, min: 15, ph: 'body', role: 'body', step: 0.5 });
   },
 
@@ -143,6 +145,7 @@ const LAYOUTS = {
     const size = common(s, texts.filter((t) => t.length).map((paras) => ({ paras, w: inner, h: room })), { max: n > 3 ? 18 : 22, min: 14, step: 0.5, font: s.theme.body });
     const high = Math.min(b.h, Math.max(b.h * (box ? 0.7 : 0.5), top + headH + 10 + pad + Math.max(...texts.map((t) => (t.length ? s.measure(t, { w: inner, size, font: s.theme.body }).h : 0)))));
     all.forEach((g, i) => {
+      s.part = i;
       const x = b.x + i * (w + gap), lit = box && marked === i, was = s.ground;
       if (box) s.rect(x, b.y, w, high, lit ? 'a1' : 'panel', { role: 'card' });
       else s.line(x, b.y, x + w, b.y, { color: marked === i ? 'a1' : 'ink', wide: marked === i ? 3 : 1.25 });
@@ -155,12 +158,13 @@ const LAYOUTS = {
   },
 
   compare(s, d) {
-    const b = frame(s, d), two = d.groups.slice(0, 2), gap = 24, w = (b.w - gap) / 2, pad = 26, lit = d.mark ? marks(d, two.map((g) => g.head)) : 1;
+    const b = frame(s, d), two = d.groups.slice(0, 2), gap = 24, w = (b.w - gap) / 2, pad = 26, lit = marks(d, two.map((g) => g.head)); // equal unless they say which side matters
     const paras = two.map((g, i) => { const was = s.ground; if (i === lit) s.on('accent'); const p = [...String(g.text || '').split('\n').filter(has).map((t) => s.para(t, {})), ...listed(s, clean(g.items))]; s.on(was); return p; });
     const head = common(s, two.map((g) => ({ paras: [s.para(g.head)], w: w - 2 * pad, h: 60 })), { max: 26, min: 18, font: s.theme.head, b: true }), headH = Math.max(...two.map((g) => s.measure([s.para(g.head)], { w: w - 2 * pad, size: head, font: s.theme.head, b: true }).h));
     const size = common(s, paras.map((p) => ({ paras: p, w: w - 2 * pad, h: b.h - 2 * pad - headH - 16 })), { max: 23, min: 14, step: 0.5, font: s.theme.body });
     const high = Math.min(b.h, Math.max(b.h * 0.72, 2 * pad + headH + 16 + Math.max(...paras.map((p) => s.measure(p, { w: w - 2 * pad, size, font: s.theme.body }).h))));
     two.forEach((g, i) => {
+      s.part = i;
       const x = b.x + i * (w + gap), was = s.ground;
       s.rect(x, b.y, w, high, i === lit ? 'a1' : 'panel', { role: 'card' });
       if (i === lit) s.on('accent');
@@ -184,11 +188,13 @@ const LAYOUTS = {
     const label = common(s, items.map((i) => ({ paras: [s.para(i.parts[1] || '')], w, h: room * 0.55 })), { max: 23, min: 15, font: s.theme.body, b: true });
     const words = items.map((it) => [s.para(it.parts[1] || '', { b: true }), ...(has(it.parts[2]) ? [s.para(it.parts[2], { color: 'soft', k: Math.max(14 / label, 0.82), before: 0.35 })] : [])]), high = Math.min(room - 12, Math.max(...words.map((p) => s.measure(p, { w, size: label, font: s.theme.body }).h)));
     items.forEach((it, i) => {
+      s.part = i;
       const x = b.x + i * (w + gap);
       if (i) s.line(x - gap / 2, top + 6, x - gap / 2, top + bigH + 12 + high);
       s.text(it.parts[0], { x, y: top, w, h: bigH + 2, size: big, font: 'head', color: i === marks(d, items.map((t) => t.parts[0])) || !has(d.mark) ? 'a1' : 'ink', role: 'figure', lead: 0.95 });
       s.text(words[i], { x, y: top + bigH + 12, w, h: high + 2, size: label, role: 'text' });
     });
+    s.part = n;
     if (has(d.say)) { const y = top + bigH + high + 40; s.line(b.x, y, b.x + b.w, y); s.text(d.say, { x: b.x, y: y + 16, w: b.w * 0.86, h: b.y + b.h - y - 16, max: 22, min: 16, role: 'text' }); }
   },
 
@@ -221,6 +227,7 @@ const LAYOUTS = {
     s.line(b.x + r, y, b.x + (n - 1) * (w + gap) + r, y, { color: 'line', wide: 2 });
     const top = y + r + 22, [head, size, headH] = pair(s, items, w, b.y + b.h - top, { head: 25, text: n > 4 ? 18 : 21 });
     items.forEach((it, i) => {
+      s.part = i;
       const x = b.x + i * (w + gap), full = lit < 0 || lit === i;
       s.shape('oval', x, y - r, 2 * r, 2 * r, { fill: full ? 'a1' : 'ground', line: 'a1', wide: 2 });
       s.text(String(i + 1), { x, y: y - r, w: 2 * r, h: 2 * r, size: 21, font: 'head', b: true, color: full ? 'on' : 'a1', align: 'c', valign: 'm', role: 'mark' });
@@ -234,6 +241,7 @@ const LAYOUTS = {
     s.line(b.x, y, s.W - M, y, { color: 'a1', wide: 3 });
     const top = y + 26, [head, size, headH] = pair(s, items.map((i) => ({ parts: i.parts.slice(1) })), w, b.y + b.h - top, { head: 22, text: 19 });
     items.forEach((it, i) => {
+      s.part = i;
       const x = b.x + i * (w + gap);
       s.text(it.parts[0], { x, y: y - 62, w, h: 44, size: dates, font: 'head', b: true, color: lit < 0 || lit === i ? 'a1' : 'ink', valign: 'b', role: 'head' });
       s.shape('oval', x, y - 8, 16, 16, { fill: lit === i ? 'a2' : 'ground', line: lit === i ? 'a2' : 'a1', wide: 3 });
@@ -291,14 +299,16 @@ const LAYOUTS = {
     const b = frame(s, d), root = clean(d.items), top = root.length === 1 ? root[0] : null, kids = top ? top.under : root, n = kids.length, gap = 22, w = (b.w - gap * (n - 1)) / n, rh = 58, y = top ? b.y + rh + 56 : b.y;
     const rw = Math.min(380, b.w), rx = b.x + (b.w - rw) / 2;
     if (top) {
+      s.part = 0;
       s.rect(rx, b.y, rw, rh, 'a1', { alt: '' });
-      for (let i = 0; i < n; i++) s.line(b.x + b.w / 2, b.y + rh, b.x + i * (w + gap) + w / 2, y, { color: 'soft', wide: 1.5, elbow: 'v' });
+      for (let i = 0; i < n; i++) Object.assign(s.line(b.x + b.w / 2, b.y + rh, b.x + i * (w + gap) + w / 2, y, { color: 'soft', wide: 1.5, elbow: 'v' }), { part: i + 1 });
       s.text(top.parts[0], { x: rx + 14, y: b.y, w: rw - 28, h: rh, max: 22, min: 15, font: 'head', b: true, color: 'on', align: 'c', valign: 'm', role: 'head' });
     }
     const lists = kids.map((k) => [...(has(k.parts[1]) ? [s.para(k.parts[1], { color: 'soft' })] : []), ...k.under.map((u) => s.para(u.parts.filter(has).join(': '), { before: 0.45 }))]), headSize = common(s, kids.map((k) => ({ paras: [s.para(k.parts[0])], w: w - 28, h: 48 })), { max: 20, min: 14, font: s.theme.head, b: true });
     const size = common(s, lists.filter((l) => l.length).map((paras) => ({ paras, w: w - 28, h: b.y + b.h - y - 76 })), { max: 18, min: 13, step: 0.5, font: s.theme.body });
     const high = Math.min(b.y + b.h - y, 62 + Math.max(0, ...lists.map((l) => (l.length ? 14 + s.measure(l, { w: w - 28, size, font: s.theme.body }).h + 14 : 0))));
     kids.forEach((k, i) => {
+      s.part = i + 1;
       const x = b.x + i * (w + gap);
       s.rect(x, y, w, high, 'panel', { role: 'card' });
       s.text(k.parts[0], { x: x + 14, y: y + 6, w: w - 28, h: 50, size: headSize, font: 'head', b: true, color: 'a1', align: 'c', valign: 'm', role: 'head' });
@@ -342,6 +352,7 @@ const LAYOUTS = {
     const head = common(s, days.map((g) => ({ paras: [s.para(g.head)], w, h: 56 })), { max: 24, min: 16, font: s.theme.head, b: true }), headH = Math.max(...days.map((g) => s.measure([s.para(g.head)], { w, size: head, font: s.theme.head, b: true }).h));
     const size = common(s, bodies.map((paras) => ({ paras, w, h: b.h - headH - 32 })), { max: 18, min: 13.5, step: 0.5, font: s.theme.body });
     days.forEach((g, i) => {
+      s.part = i;
       const x = b.x + i * (w + gap);
       s.text(g.head, { x, y: b.y, w, h: headH + 2, size: head, font: 'head', b: true, role: 'head', valign: 'b' });
       s.line(x, b.y + headH + 10, x + w, b.y + headH + 10, { color: 'a1', wide: 2.5 });

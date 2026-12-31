@@ -19,6 +19,29 @@ async function settle() {
     while (high - low > 0.25) { const mid = (low + high) / 2; if (fits(mid)) low = mid; else high = mid; }
     el.style.fontSize = `${low}px`;
   }
+  // A badge goes where it hides nothing: not the words, not a face, and away from what is drawn.
+  for (const el of document.querySelectorAll('.badge:not([data-stay])')) {
+    const page = el.closest('page').getBoundingClientRect(), short = Math.min(page.width, page.height), rects = [], add = (r, weight) => r.width * r.height > 1 && rects.push([r, weight]);
+    const words = document.createTreeWalker(el.closest('page'), NodeFilter.SHOW_TEXT);
+    for (let t = words.nextNode(); t; t = words.nextNode()) if (t.data.trim() && !el.contains(t)) { const range = document.createRange(); range.selectNodeContents(t); for (const r of range.getClientRects()) add(r, 40); }
+    for (const k of document.querySelectorAll('[data-keep]')) add(k.getBoundingClientRect(), 40);
+    for (const k of document.querySelectorAll('draw,qr,shape,img,svg')) if (!el.contains(k) && !k.closest('draw svg')) { const r = k.getBoundingClientRect(); if (r.width * r.height < page.width * page.height * 0.7) add(r, k.matches('qr') ? 40 : 1); }
+    let best = null;
+    for (const scale of [1, 0.84, 0.7]) {
+      const w = el.offsetWidth * scale, h = el.offsetHeight * scale, gap = short * 0.05, xs = [page.width - w - gap, gap, (page.width - w) / 2], ys = [gap, page.height - h - gap, (page.height - h) / 2, page.height * 0.28, page.height * 0.62];
+      for (const [i, x] of xs.entries()) for (const y of ys) {
+        const X = page.left + x, Y = page.top + y, pad = short * 0.012, hidden = rects.reduce((n, [r, k]) => n + k * Math.max(0, Math.min(r.right, X + w + pad) - Math.max(r.left, X - pad)) * Math.max(0, Math.min(r.bottom, Y + h + pad) - Math.max(r.top, Y - pad)), 0) / (w * h) + (i === 2 ? 0.2 : 0) + (1 - scale);
+        if (!best || hidden < best.hidden - 1e-6) best = { hidden, x: X, y: Y, scale };
+      }
+      if (best.hidden < 0.3) break;
+    }
+    const put = (k, v) => el.style.setProperty(k, v);
+    if (best.scale < 1) { put('width', `${el.offsetWidth * best.scale}px`); put('font-size', `${best.scale}em`); put('zoom', '1'); }
+    for (const k of ['right', 'bottom']) put(k, 'auto');
+    put('left', '0px'); put('top', '0px');
+    const from = el.offsetParent.getBoundingClientRect();
+    put('left', `${best.x - from.left}px`); put('top', `${best.y - from.top}px`);
+  }
   await new Promise((r) => { const t = setTimeout(r, 120); requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(t); r(); })); });
   return true;
 }
@@ -61,12 +84,48 @@ function look() {
       const up = s.textTransform === 'uppercase', reach = new Map(), of = (c) => { if (!reach.has(c)) { const k = pen.measureText(up ? c.toUpperCase() : c); reach.set(c, [k.actualBoundingBoxAscent, k.actualBoundingBoxDescent]); } return reach.get(c); };
       for (const a of bits) { if (touch || of(a[4])[1] < size * 0.08) continue; const b = bits.find((q) => q[1] - a[1] > size * 0.3 && q[1] - a[1] < size * 1.6 && q[0] < a[0] + a[2] && a[0] < q[0] + q[2] && of(a[4])[1] + of(q[4])[0] > q[1] - a[1] - size * 0.015); if (b) touch = `${a[4]}${b[4]}`; }
     }
-    out.push({ n: n++, touch, tight: bits.length > 1 ? (parseFloat(s.letterSpacing) || 0) / size : 0, text: said(el).trim().replace(/\s+/g, ' ').slice(0, 1500), own: [...el.childNodes].filter((t) => t.nodeType === 3).map((t) => t.textContent.trim()).join(' ').slice(0, 120), x, y, w: right - x, h: bottom - y, size: size * (m ? Math.hypot(m.b, m.d) : 1), weight: Number(s.fontWeight) || 400, family: family(s.fontFamily), color: s.color, align: svg ? s.textAnchor : s.textAlign, caps: s.textTransform === 'uppercase', deco: !!el.closest('[aria-hidden=true],[data-deco]'), turned, cut, bits, torn, block: (() => { let b = el; while (b.parentElement && b.parentElement !== page && getComputedStyle(b).display.startsWith('inline')) b = b.parentElement; return name(b) + Math.round(b.getBoundingClientRect().left) + ',' + Math.round(b.getBoundingClientRect().top); })(), path: (() => { const p = []; for (let e = el; e && e !== page; e = e.parentElement) p.push([...e.parentElement.children].indexOf(e)); return p.reverse().join('.'); })() });
+    out.push({ el, n: n++, touch, tight: bits.length > 1 ? (parseFloat(s.letterSpacing) || 0) / size : 0, text: said(el).trim().replace(/\s+/g, ' ').slice(0, 1500), own: [...el.childNodes].filter((t) => t.nodeType === 3).map((t) => t.textContent.trim()).join(' ').slice(0, 120), x, y, w: right - x, h: bottom - y, size: size * (m ? Math.hypot(m.b, m.d) : 1), weight: Number(s.fontWeight) || 400, family: family(s.fontFamily), color: s.color, align: svg ? s.textAnchor : s.textAlign, caps: s.textTransform === 'uppercase', deco: !!el.closest('[aria-hidden=true],[data-deco]'), turned, cut, bits, torn, block: (() => { let b = el; while (b.parentElement && b.parentElement !== page && getComputedStyle(b).display.startsWith('inline')) b = b.parentElement; return name(b) + Math.round(b.getBoundingClientRect().left) + ',' + Math.round(b.getBoundingClientRect().top); })(), path: (() => { const p = []; for (let e = el; e && e !== page; e = e.parentElement) p.push([...e.parentElement.children].indexOf(e)); return p.reverse().join('.'); })() });
   }
-  const pictures = [...document.images].map((i) => { const r = i.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, real: [i.naturalWidth, i.naturalHeight], fit: getComputedStyle(i).objectFit }; });
+  const pictures = [...document.images].filter((i) => !i.src.startsWith('data:image/svg')).map((i) => { const r = i.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, real: [i.naturalWidth, i.naturalHeight], fit: getComputedStyle(i).objectFit }; });
   const codes = [...page.querySelectorAll('qr')].map((q) => { const r = q.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
   const things = [...page.querySelectorAll('svg,img,shape,qr')].filter((e) => shown(e)).map((e) => e.getBoundingClientRect()).filter((r) => r.width * r.height > 4).map((r) => ({ x: r.left, y: r.top, w: r.width, h: r.height }));
-  return { w: P.width, h: P.height, texts: out, pictures, codes, things, over: [page.scrollWidth > P.width + 2, page.scrollHeight > P.height + 2] };
+  // How much of a face, or of a hero that was drawn by hand, lies under something else.
+  const keeps = [], inView = (x, y) => x > P.left && x < P.right && y > P.top && y < P.bottom;
+  const solid = (e) => {
+    if (e.closest('[data-deco],[data-keep]') || Number(getComputedStyle(e).opacity) < 0.5) return false;
+    if (/^(?:img|qr)$/i.test(e.tagName)) return true;
+    if (e.ownerSVGElement) { const s = getComputedStyle(e); return s.fill !== 'none' && Number(s.fillOpacity) > 0.5; }
+    const s = getComputedStyle(e), alpha = /rgba?\([^)]*?[,/]\s*([\d.]+)\)$/.exec(s.backgroundColor), clear = s.backgroundColor === 'transparent' || (s.backgroundColor.startsWith('rgba') && alpha && Number(alpha[1]) < 0.5);
+    return !clear;
+  };
+  const wordsAt = (x, y, skip) => out.some((t) => !t.deco && t.bits.some((b) => x >= b[0] && x <= b[0] + b[2] && y >= b[1] && y <= b[1] + b[3]) && !skip.contains(t.el));
+  const heroes = [...page.querySelectorAll('[data-layer]')].filter((e) => {
+    if (e.querySelector('[data-keep]') || /background|ground|texture|sky|pattern|frame|border|rays|glow/i.test(e.dataset.layer)) return false;
+    // A figure is made of several parts and is large; a stripe or a circle is neither.
+    return [...e.querySelectorAll('svg')].some((v) => { const b = v.getBoundingClientRect(); return b.width * b.height > P.width * P.height * 0.1 && (/\bhero\b/i.test(e.dataset.layer) || v.querySelectorAll('path,circle,ellipse,rect,polygon').length > 7); });
+  });
+  for (const [el, face] of [...[...page.querySelectorAll('[data-keep]')].map((e) => [e, true]), ...heroes.map((e) => [e, false])]) {
+    const all = face ? [el] : [...el.querySelectorAll('svg')], boxes = all.map((e) => e.getBoundingClientRect()), l = Math.min(...boxes.map((b) => b.left)), t = Math.min(...boxes.map((b) => b.top)), r = Math.max(...boxes.map((b) => b.right)), b = Math.max(...boxes.map((x) => x.bottom)), whole = face ? el.parentElement : el, by = new Map();
+    let out = 0, seen = 0, hidden = 0, mid = 0, gone = 0;
+    for (let i = 0; i < 24; i++) for (let j = 0; j < 24; j++) {
+      const x = l + ((i + 0.5) / 24) * (r - l), y = t + ((j + 0.5) / 24) * (b - t);
+      if (!inView(x, y)) { out++; continue; }
+      const stack = document.elementsFromPoint(x, y), own = stack.findIndex((e) => whole.contains(e) && (e.ownerSVGElement ? e.tagName !== 'svg' : false));
+      if (own < 0) continue;
+      const upper = i > 3 && i < 20 && j < 14; // where the face of a figure is, most of the time
+      seen++;
+      if (upper) mid++;
+      const over = stack.slice(0, own).find((e) => !whole.contains(e) && !e.contains(whole) && solid(e));
+      if (!over && !(face && wordsAt(x, y, whole))) continue;
+      hidden++;
+      if (upper) gone++;
+      const who = over ? name(over.closest('[data-layer]') || over) : 'words';
+      by.set(who, (by.get(who) || 0) + 1);
+    }
+    if (seen > 20) keeps.push({ face, name: face ? el.dataset.keep : name(el), x: l, y: t, w: r - l, h: b - t, away: out / 576, covered: face || mid < 20 ? hidden / seen : Math.max(hidden / seen, gone / mid), by: [...by].sort((p, q) => q[1] - p[1])[0]?.[0] || '' });
+  }
+  for (const t of out) delete t.el;
+  return { w: P.width, h: P.height, texts: out, keeps, pictures, codes, things, over: [page.scrollWidth > P.width + 2, page.scrollHeight > P.height + 2] };
 }
 
 /** Hides the words but leaves all else, so that what is behind them can be measured. */

@@ -11,6 +11,7 @@ const { runs } = require('./source');
 const { ICONS, find } = require('./icons');
 const { ART, dice } = require('./art');
 
+const cut = (t, n) => (t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t);
 const sum = (a) => a.reduce((n, x) => n + x, 0);
 
 class Slide {
@@ -18,17 +19,20 @@ class Slide {
   constructor(o) {
     Object.assign(this, o);
     this.all = [];
+    this.grow ||= 1; // how much larger than usual the words may be, when there are few of them; see ./deck.js
+    this.part = null; // which of the things beside each other is being drawn: they may come in one after another
     this.on(o.ground || 'bg');
   }
 
   on(ground) { this.ground = ground; this.c = palette(this.theme, ground); return this; }
-  add(e) { this.all.push(e); return e; }
+  add(e) { if (this.part !== null && e.part === undefined) e.part = this.part; this.all.push(e); return e; }
   /** Words in one of the theme's colours; the name of a colour or the colour itself. */
   color(c) { return typeof c === 'string' ? this.c[c] || this.c.ink : c; }
 
   /** How large the words may be so that they stay in w by h. @returns { size, h, lines } */
-  fit(paras, { w, h, max, min, font, b = false, lead = 1, step = 1 }) {
+  fit(paras, { w, h, max, min, font, b = false, lead = 1, step = 1, still = false }) {
     let got = null;
+    if (this.grow > 1 && !still) max = Math.round(max >= 48 ? Math.min(max * this.grow, 130) : Math.min(max * this.grow, Math.max(max, 32)));
     for (let size = max; ; size -= step) {
       size = Math.max(size, min);
       got = { size, ...this.measure(paras, { w, size, font, b, lead }) };
@@ -56,7 +60,7 @@ class Slide {
   text(text, { x, y, w, h, max = 20, min = 14, size = 0, font = 'body', color = 'ink', b, valign = 't', align = 'l', lead = 1, ph = '', role = '', balance = false, snug = false, step = 1, caps = false, spacing = 0, pre = false }) {
     const paras = (Array.isArray(text) ? text : [this.para(text)]).map((p) => ({ ...p, color: p.color && this.color(p.color) }));
     const face = font === 'head' ? this.theme.head : font === 'label' ? this.theme.label || this.theme.body : font === 'body' ? this.theme.body : font, bold = b ?? (font === 'head' && this.theme.bold);
-    const got = this.fit(paras, { w, h, max: size || max, min: size || min, font: face, b: bold, lead, step });
+    const got = this.fit(paras, { w, h, max: size || max, min: size || min, font: face, b: bold, lead, step, still: !!size || role === 'title' || role === 'by' });
     let wide = w;
     if (balance && got.lines > 1 && paras.length === 1) { // lines of about the same length, no word that stands alone
       let lo = w * 0.45, hi = w;
@@ -96,13 +100,22 @@ class Slide {
   /** The place for a photograph, or the user's own picture in it. */
   photo(what, x, y, w, h, { round = false } = {}) {
     const file = this.files?.(what);
-    if (file) return this.add({ t: 'picture', x, y, w, h, round, ...file });
+    if (file?.abstract) return void this.art('', x, y, w, h, { ground: 'deep', seed: String(what) }); // nothing fits: then one in the theme’s own shapes
+    if (file) {
+      const e = this.add({ t: 'picture', x, y, w, h, round, ...file });
+      if (file.credit && !round) { // whoever took it is named where it stands
+        const size = 8, strip = 15, paras = [this.para(file.credit)], wide = Math.min(w, this.measure(paras, { w: 9999, size, font: this.theme.body }).wide + 14);
+        this.shape('rect', x + w - wide, y + h - strip, wide, strip, { fill: { scheme: '', hex: '000000', alpha: 0.5 }, role: 'credit' });
+        this.add({ t: 'text', x: x + w - wide + 6, y: y + h - strip, w: wide - 8, h: strip, paras: [{ runs: [{ text: cut(file.credit, Math.floor(w / 4.2)) }] }], size, font: 'body', face: this.theme.body, color: { scheme: '', hex: 'FFFFFF', alpha: 1 }, b: false, valign: 'm', align: 'l', lead: 1, role: 'credit', pre: true });
+      }
+      return e;
+    }
     this.shape(round ? 'oval' : 'rect', x, y, w, h, { fill: 'panel', role: 'place' });
     const s = Math.min(34, h * 0.2, w * 0.2), text = flat(runs(what || 'your picture', this.lang)), size = 14, room = Math.min(w - 32, 300), got = this.measure([this.para(text)], { w: room, size, font: this.theme.body });
     const top = y + (h - s - 10 - got.h) / 2;
     this.icon('camera', x + (w - s) / 2, top, s, 'soft');
     if (w > 110) this.text(text, { x: x + (w - room) / 2, y: top + s + 10, w: room, h: got.h + 4, size, color: 'soft', align: 'c', role: 'place' });
-    return this.add({ t: 'place', x, y, w, h, round, alt: text });
+    return this.add({ t: 'place', x, y, w, h, round, alt: text, what });
   }
 }
 

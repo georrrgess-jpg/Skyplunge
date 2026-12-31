@@ -5,6 +5,8 @@ const path = require('path');
 const { parse, number, plain, runs } = require('./source');
 const { THEMES, LOOKS, theme } = require('./themes');
 const { LAYOUTS, NEEDS, clean, settle } = require('./layouts');
+const { KINDS: MOVES } = require('./motion');
+const { WAYS, way } = require('./ways');
 const { Slide } = require('./slide');
 const { KINDS } = require('./chart');
 const { find } = require('./icons');
@@ -27,6 +29,7 @@ function check(source) {
   if (deck.theme && !THEMES[deck.theme] && !LOOKS[deck.theme]) out.push(`There is no theme "${deck.theme}"; there are ${Object.keys(THEMES).join(', ')}.`);
   for (const k of ['accent', 'second']) if (deck[k] && !colour(deck[k])) out.push(`${k}: "${deck[k]}" is no colour; write it as six digits, such as 1F6F5C.`);
   if (deck.size && !SIZES[deck.size.toLowerCase()]) out.push(`size: "${deck.size}" is not known; there are ${Object.keys(SIZES).join(', ')}.`);
+  if (deck.motion && !MOVES.includes(deck.motion)) out.push(`motion: "${deck.motion}" is not known; there are ${MOVES.join(', ')}.`);
   slides.forEach((s, i) => {
     const say = (t) => out.push(`Slide ${i + 1} (${s.layout}, line ${s.line}): ${t}`), need = NEEDS[s.layout], groups = s.groups.length, items = clean(s.items).length;
     if (!need) return void say(`there is no such layout; there are ${Object.keys(NEEDS).join(', ')}.`);
@@ -83,17 +86,43 @@ function pictures(allowed) {
   };
 }
 
-/** @param o { title, allowed }  @returns { title, lang, theme, deck, source: the slides as they were read, slides: [Slide] } */
-function build(source, { title = '', allowed = '' } = {}) {
+// Layouts whose words may be larger than usual when there are few of them. The others fill the slide by themselves.
+const GROWS = new Set(['points', 'columns', 'compare', 'figures', 'steps', 'timeline', 'plan', 'team', 'table', 'tree']);
+const ENOUGH = 0.7;
+/** How much of the height below the title is used, 0 to 1, by everything but the title, the source and what goes to the edge. */
+function filled(s) {
+  const mine = s.all.filter((e) => !e.foot && e.y !== undefined && !['title', 'source', 'art', 'credit', 'small', 'place', 'icon'].includes(e.role) && !['place', 'picture'].includes(e.t)), top = 126, bottom = s.H - 56;
+  const y = (e) => (e.t === 'text' ? (e.valign === 'm' ? e.y + (e.h - Math.min(e.h, e.textH)) / 2 : e.valign === 'b' ? e.y + e.h - Math.min(e.h, e.textH) : e.y) : e.y), h = (e) => (e.t === 'text' ? Math.min(e.h, e.textH) : e.h);
+  return mine.length ? (Math.min(bottom, Math.max(...mine.map((e) => y(e) + h(e)))) - Math.max(top, Math.min(...mine.map(y)))) / (bottom - top) : 1;
+}
+
+/** Draws one slide; again with larger words while half of it would stay empty. */
+function composed(fresh, d, name) {
+  const draw = (grow) => { const s = fresh(grow); s.way = name; if (name) WAYS[d.layout][name].draw(s, d); else LAYOUTS[d.layout](s, d); s.part = null; return s; };
+  let best = draw(1);
+  if (!GROWS.has(d.layout)) return best;
+  for (const grow of [1.15, 1.3, 1.45]) {
+    if (filled(best) >= ENOUGH || best.all.some((e) => e.over)) break;
+    const more = draw(grow);
+    if (more.all.some((e) => e.over) || filled(more) > 1) break;
+    best = more;
+  }
+  return best;
+}
+
+/** @param o { title, allowed, found: Map of what a photograph should show -> the picture that was found or drawn for it }  @returns { title, lang, theme, deck, source: the slides as they were read, slides: [Slide] } */
+function build(source, { title = '', allowed = '', found = null } = {}) {
   const { deck, slides: read } = parse(source), lang = deck.lang || 'en', look = theme(deck.theme || 'harbour', { accent: colour(deck.accent), second: colour(deck.second), dark: { dark: true, light: false }[deck.mode] ?? null });
-  const [W, H] = SIZES[(deck.size || (read[0]?.layout === 'poster' ? 'a1' : '16:9')).toLowerCase()], files = pictures(allowed);
+  const [W, H] = SIZES[(deck.size || (read[0]?.layout === 'poster' ? 'a1' : '16:9')).toLowerCase()], own = pictures(allowed), files = (what) => own(what) || found?.get(what) || null, used = new Map();
   let part = 0;
   const slides = read.map((d, n) => {
-    const s = new Slide({ W, H, theme: look, lang, n: n + 1, layout: d.layout, ground: { dark: 'deep', accent: 'accent' }[d.look] || 'bg' });
-    s.files = files;
+    const fresh = (grow) => new Slide({ W, H, theme: look, lang, n: n + 1, layout: d.layout, ground: { dark: 'deep', accent: 'accent' }[d.look] || 'bg', files, grow });
     if (d.layout === 'cover') d = { ...d, by: d.by || deck.by, date: d.date || deck.date };
     if (d.layout === 'section' && !d.number && read.filter((x) => x.layout === 'section').length > 1) d = { ...d, number: String(++part) };
-    LAYOUTS[d.layout](s, d);
+    // The other compositions are drawn for a wide slide. One that leaves half of it empty with these words is passed over.
+    const drawn = new Map(), of = (name) => { if (!drawn.has(name)) drawn.set(name, composed(fresh, d, name)); return drawn.get(name); };
+    const name = W / H > 1.5 ? way(d, used, look.key, (k) => !WAYS[d.layout] || (filled(of(k)) >= 0.5 && !of(k).all.some((e) => e.over))) : '';
+    const s = name === null ? [...drawn.values()].sort((a, b) => a.all.some((e) => e.over) - b.all.some((e) => e.over) || filled(b) - filled(a))[0] : of(name);
     settle(s, d);
     s.c0 = s.c;
     s.notes = plain(d.notes) && d.notes.split('\n').map((l) => plain(l)).join('\n');
@@ -110,4 +139,4 @@ function build(source, { title = '', allowed = '' } = {}) {
   return { title: deck.title || title || plain(read[0]?.title) || 'Presentation', lang, theme: look, deck, source: read, slides };
 }
 
-module.exports = { build, check, measured, SIZES };
+module.exports = { build, check, measured, filled, SIZES };

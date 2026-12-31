@@ -51,7 +51,9 @@ const short = (s, n) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s)
 
 const UNTRIED = /\b(?:haven’t (?:run|seen the pages|tried)|couldn’t (?:run|try|write))\b/;
 const CAN_MAKE = /^(?:(?:hey|ok(?:ay)?|so|and|bob)[, ]+)*(?:(?:which|what) (?:programs|apps|software|tools) (?:can|do) you (?:use|work (?:with|in)|make things (?:with|in)|control)|what (?:else |kinds? of things |things )?can you (?:make|create|build|produce)(?: for me| here)?)\??$/i;
-const MAKES = { picture: 'pictures and posters', slides: 'slides', shape: 'parts for a 3D printer', blender: '3D models in Blender', circuit: 'circuits', music: 'music', audio: 'cleaner recordings', film: 'cuts of your clips', photo: 'edits of photos in GIMP', program: 'small programs and websites', notebook: 'notebooks', latex: 'papers in LaTeX', cards: 'flash cards' };
+const MAKES = { document: 'letters, CVs, invoices and reports', picture: 'pictures and posters', slides: 'slides', shape: 'parts for a 3D printer', blender: '3D models in Blender', circuit: 'circuits', music: 'music', audio: 'cleaner recordings', film: 'cuts of your clips', photo: 'edits of photos in GIMP', program: 'small programs and websites', notebook: 'notebooks', latex: 'papers in LaTeX', cards: 'flash cards' };
+/** Takes back the yes to free photographs, see ../craft/pictures.js. */
+const NO_PHOTOS = /^(?:please |now |ok(?:ay)?,? )*(?:do not|don['’]t|never|stop) (?:(?:look(?:ing)? for|search(?:ing)? for|fetch(?:ing)?|download(?:ing)?) (?:any )?(?:free |stock )?|(?:us(?:e|ing)|tak(?:e|ing)) (?:any )?(?:free |stock ))(?:photos|photographs)(?: (?:from|on|in) (?:the )?(?:web|internet|net|open collections))?(?: any ?more| again)?[.!]*$/i; // “don’t use photos” is about the slides
 const OPEN_IT = /^(?:please |now |ok(?:ay)?,? |can you |could you )*(?:open|show(?: me)?|let me see) (?:it|that|them)(?: up| now| to me)?(?:,? please)?[.!?]*$/i;
 
 module.exports = (ctx) => {
@@ -97,11 +99,14 @@ module.exports = (ctx) => {
     if (!known && tool.asks) settings.set({ craftOk: [...(settings.get('craftOk') || []), tool.key] });
   }
 
+  const refused = new WeakMap(); // job: what they said no to, which holds for all rounds of it
   /** A question of a tool itself, such as sending sound away or trying a script on made-up files. With a `key` a yes counts from then on. */
   const asksFor = (job, signal) => async (question, { key = '' } = {}) => {
     if (key && (settings.get('craftOk') || []).includes(key)) return true;
+    if (key && refused.get(job)?.has(key)) return false;
     const yes = !!(await jobs.duringWait(job, signal, () => ctx.parts.crew.ask(question, signal, job)));
     if (yes && key) settings.set({ craftOk: [...(settings.get('craftOk') || []), key] });
+    if (!yes && key && !signal?.aborted) refused.set(job, (refused.get(job) || new Set()).add(key));
     return yes;
   };
   /** What is said in a recording, see ../craft/audio/hear.js. Null without a key. */
@@ -380,6 +385,7 @@ module.exports = (ctx) => {
         if (answer) return { care: 'certain', run: async () => ({ answer }) };
       }
       const gone = traces.wish(text);
+      if (NO_PHOTOS.test(text.trim()) && (settings.get('craftOk') || []).includes('photos')) return { care: 'certain', run: () => { settings.set({ craftOk: settings.get('craftOk').filter((k) => k !== 'photos') }); return { answer: 'All right. I’ll draw instead, and ask before I look for photos again.' }; } };
       if (gone) return { care: 'certain', run: () => takeOut(gone) };
       if (agent.running || ctx.parts.crew?.placed?.() || ctx.parts.crew?.minds?.(text)) return null;
       text = unpraised(text);
@@ -460,8 +466,8 @@ module.exports = (ctx) => {
     .map((w) => new RegExp(`\\b${MAKING}\\b${/^edits\b/.test(tool.makes) ? '' : '(?!.*\\b(?:the|this|that|these|those|all|every|each) (?:\\S+ )?' + w + ')'}.*${w}|\\b${GETTING}\\b(?!.*\\bon\\W*$).*\\b(?:an?|some|another|new|two|three|\\d+) (?:[\\w'-]+ ){0,3}?${w}`))).get(tool);
   function fits(text) {
     const t = String(text).toLowerCase(), parts = [text, ...String(text).split(/[,;.\n]|\b(?:and|then|for)\b/i).map((p) => p.trim()).filter((p) => p.length > 5)];
-    const making = new RegExp(`\\b(?:${MAKING}|${GETTING})\\b`).test(t);
-    return craft.here().filter((tool) => parts.some((p) => { try { return tool.wants?.(p); } catch { return false; } })
+    const making = new RegExp(`\\b(?:${MAKING}|${GETTING})\\b`).test(t), by = new Set(parts.map((p) => craft.product(p)?.key).filter(Boolean)); // the table of things, see ../craft/parts.js
+    return craft.here().filter((tool) => by.has(tool.key) || parts.some((p) => { try { return tool.wants?.(p); } catch { return false; } })
       || (making && made(tool).some((re) => re.test(t))));
   }
   /** For the hand behind the windows: a tool makes the file that it needs, and it goes on with that. */
@@ -481,7 +487,7 @@ module.exports = (ctx) => {
       return `Ready: ${(inner.data?.files || []).join(', ') || inner.line}`;
     } } : null;
   }
-  require('../packs/craft').craft = { here: () => craft.here(), fits, start };
+  require('../packs/craft').craft = { here: () => craft.here(), fits, start, unknown: require('../craft/parts').unknown };
   // "What can you make?", "which programs can you use?": what is here is known on this PC, and a model would have to guess.
   const canMake = () => {
     const here = craft.here(), away = [...craft.tools.values()].filter((t) => !here.includes(t)).map((t) => t.name), list = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a.at(-1)}` : a[0]);

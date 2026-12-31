@@ -30,6 +30,14 @@ function truth(request, known, all) {
   return out;
 }
 
+/** The corner in which least is going on, in words. */
+function roomFor({ w, h, texts, things, keeps = [] }, k) {
+  const spots = [['to the top left', 0, 0], ['to the top right', 1, 0], ['to the bottom left', 0, 1], ['to the bottom right', 1, 1]], size = Math.min(w, h) * 0.3, box = (t) => Math.max(0, t);
+  const load = ([, right, low]) => { const X = right ? w - size : 0, Y = low ? h - size : 0, on = (r, much) => (much * box(Math.min(r.x + r.w, X + size) - Math.max(r.x, X)) * box(Math.min(r.y + r.h, Y + size) - Math.max(r.y, Y))) / size ** 2; return texts.reduce((n, t) => n + on(t, 3), 0) + keeps.reduce((n, t) => n + on(t, 3), 0) + things.filter((t) => t.w * t.h < w * h * 0.7).reduce((n, t) => n + on(t, 1), 0); };
+  const best = spots.map((s) => [load(s), s[0]]).sort((a, b) => a[0] - b[0])[0];
+  return best[0] < 0.5 && k ? ` ${best[1]}, where there is room` : '';
+}
+
 function onePage(p) {
   const out = [], { texts, w, h, size } = p, live = texts.filter((t) => !t.deco), add = (what, fix, grave = false) => out.push({ what: p.many ? `${p.page}: ${what}` : what, fix, grave }), short = Math.min(w, h), least = smallest(size, w, h);
   const cut = live.filter((t) => t.cut);
@@ -56,6 +64,12 @@ function onePage(p) {
     if (ox > short * 0.012 && oy > Math.min(a.size, b.size) * 0.16) hit.push([a, b]);
   }
   if (hit.length) add(`${quote(hit[0][0])} and ${quote(hit[0][1])} run into each other${hit.length > 1 ? `, and ${hit.length - 1} more` : ''}`, 'Give each its own room; let the layout flow in one column instead of placing by hand', true);
+  // Something lies over the face of a drawing, or over much of a hero.
+  for (const k of p.keeps || []) {
+    if (k.face && k.away > 0.14) add(`The edge of the page cuts off ${Math.round(k.away * 100)}% of the face or main part of the ${k.name}`, 'Move it in; feet and tails may be cut, faces not');
+    if (k.covered < (k.face ? 0.1 : 0.2)) continue;
+    add(`${k.by === 'words' ? 'Words lie' : `“${k.by}” lies`} over ${Math.round(k.covered * 100)}% of ${k.face ? `the face or main part of the ${k.name}` : `what matters in the drawing (${k.name})`}`, `Move it${roomFor(p, k)}, or move the ${k.face ? k.name : 'drawing'}`, k.face);
+  }
   // The edge of the page, and what the app or the knife covers.
   const edge = size.mm ? 5 * (96 / 25.4) * (Math.max(...size.mm) <= 100 ? 0.8 : 1) : short * 0.03, near = live.filter((t) => !t.cut && !t.turned && Math.min(t.x, t.y + t.size * 0.15, w - t.x - t.w, h - t.y - t.h + t.size * 0.15) < edge * 0.94 && t.size < short * 0.2);
   if (near.length) add(`${quote(near[0])} is too near the edge`, size.mm ? 'Keep 5 mm at least, a printer’s knife is not exact' : 'Keep the same margin on all sides', size.mm && near.some((t) => Math.min(t.x, w - t.x - t.w) < edge * 0.5));

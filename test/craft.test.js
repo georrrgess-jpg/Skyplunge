@@ -195,6 +195,25 @@ test('a tool looks first, asks its second question once, and says what else was 
   assert.equal(seen[4], true, 'not asked again');
 });
 
+test('a no holds for the whole job, and a yes to free photos can be taken back', async (t) => {
+  const seen = [], tool = pretend({ prepare: async ({ ask }) => ({ given: 'Heard', all: [await ask('Photos?', { key: 'photos' }), await ask('Photos?', { key: 'photos' })] }) }), make1 = tool.make;
+  tool.make = (o) => { seen.push(o.ready.all); return make1(o); };
+  const b = await withCraft(t, tool);
+  b.answers.push({ re: /Heard/, replies: ['title: Fox\n```\none\n```', 'done Ready.'] });
+  Object.assign(b.crew.asking.times, { look: 5, gather: 5, tell: 20 });
+  b.ctx.parts.craft.start('pretend', 'a fox');
+  await until(() => b.agent.approval);
+  b.agent.answer(false);
+  await until(() => seen.length);
+  assert.deepEqual(seen, [[false, false]]);
+  const skill = b.ctx.talk.skills.find((x) => x.part === 'craft') || b.ctx.talk.daily.craft, says = (text) => skill.match(text, {});
+  assert.ok(!says('don’t look for free photos any more')?.care, 'nothing to take back');
+  b.ctx.settings.set({ craftOk: ['photos', 'pretend'] });
+  assert.ok(!(says('don’t use photos')?.care === 'certain' && /ask before/.test((await says('don’t use photos').run()).answer)));
+  assert.match((await says('don’t look for free photos any more').run()).answer, /ask before/);
+  assert.deepEqual(b.ctx.settings.get('craftOk'), ['pretend']);
+});
+
 test('which sentences want something out of another program again', () => {
   const traces = require('../src/main/craft/traces');
   for (const [text, kind] of [['switch off Audacity’s connection for scripts', 'audacity'], ['turn the script module in Audacity off', 'audacity'], ['turn off the connection to Audacity', 'audacity'], ['remove your scripts from DaVinci Resolve', 'resolve'], ['take the script out of Resolve again', 'resolve'], ['write a script for DaVinci Resolve', ''], ['switch off the light', ''], ['how do I delete a clip in Resolve', '']]) assert.equal(traces.wish(text), kind, text);

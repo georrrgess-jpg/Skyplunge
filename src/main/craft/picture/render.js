@@ -9,6 +9,8 @@ const { allowed } = require('./files');
 const png = require('./png');
 const psd = require('./psd');
 const eye = require('./eye');
+const kit = require('./kit');
+const pictures = require('../pictures');
 const stages = require('./stage');
 
 const LOOK = 1400; // pixels along the longer side of what the critic sees
@@ -25,7 +27,9 @@ const ratio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 function contrasts(texts, full, bare, k, words) {
   for (const t of texts) {
     Object.assign(t, stands(t.x, t.y, t.w, t.h));
-    t.lost = t.contrast < 1.3 ? [] : t.bits.filter(([x, y, w, h]) => { const should = there(x, y, w, h); return should > 6 && stands(x, y, w, h).count < should * 0.8; }).map((b) => b[4]);
+    // A letter is lost when something hides it, and also when only it stands on a ground that is too much like it.
+    const short = Math.min(full.w, full.h) / k, least = t.size >= short * 0.045 || (t.weight >= 700 && t.size >= short * 0.034) ? 1.7 : 2.6;
+    t.lost = t.contrast < 1.3 ? [] : t.bits.filter(([x, y, w, h]) => { const should = there(x, y, w, h), one = should > 6 && stands(x, y, w, h); return one && (one.count < should * 0.8 || (t.contrast > least * 1.4 && one.contrast < least)); }).map((b) => b[4]);
     delete t.bits;
   }
   /** How many of the points looked at belong to letters. */
@@ -93,7 +97,7 @@ async function forPrint(pages) {
  * @param o { whole: with all its files, or only what it takes to judge it, which is ten times as quick; source, title, options: { size, also, files }, dir, signal, step(text), known: all that was said, for which files may be read }
  * @returns { files, pictures, facts, notes, seen: what was measured, for ../../critic/measures/picture.js }
  */
-async function render({ source, title, options = {}, dir, signal, step = () => {}, known = '', whole = true }) {
+async function render({ source, title, options = {}, dir, signal, step = () => {}, known = '', whole = true, ctx = null, ask = null }) {
   const design = read(source), files = [], notes = [], seen = [], shown = [], printed = [];
   if (design.wrong.length) throw bad(design.wrong.join('\n'));
   const photos = design.images.map((src) => {
@@ -101,6 +105,16 @@ async function render({ source, title, options = {}, dir, signal, step = () => {
     if (!fs.existsSync(src)) throw bad(`There is no file “${src}”. Do without it.`);
     return photo(src);
   });
+  // Free photographs. One that can’t be had becomes a drawing, and where nothing can be drawn the designer is told.
+  const freed = [], tells = [];
+  if (design.wants.length) {
+    const page = design.pages[0].attrs, tone = kit.PALETTES[page.palette || 'mono'], got = await pictures.gather(design.wants.map((line) => ({ line: `photo: ${line}`, w: 4, h: 3 })), { ctx, ask, signal, step, dir, ...(/^#[\da-f]{6}$/i.test(tone[0]) ? { paper: tone[0], spot: tone[2] } : {}) });
+    const none = design.wants.filter((_, i) => !got.got[i]);
+    if (none.length) throw bad(`There is no photo and no drawing of “${none.join('”, “')}”. Do without: let type, shape and colour carry it, or draw it as SVG.`);
+    tells.push(...got.tells);
+    for (const g of got.got) freed.push({ url: pictures.address(g), credit: g.credit });
+    notes.push(...freed.filter((f) => f.credit).map((f) => `Photo: ${f.credit}`));
+  }
   const extra = String(options.also || '').split(/\s*[+,]\s*|\s+and\s+/).filter(Boolean).map((s) => { const z = sizeOf(s); if (!z) throw bad(`options also: there is no size “${s}”.`); return z; }).slice(0, 6);
   const want = new Set(String(options.files || '').toLowerCase().split(/[^a-z]+/).filter(Boolean));
   const jobs = design.pages.flatMap((page, i) => { const own = sizeOf(page.attrs.size) || sizeOf(options.size) || sizeOf('portrait'); return [{ page, i, size: own, main: true }, ...extra.filter((z) => z.name !== own.name).map((size) => ({ page, i, size, main: false }))]; });
@@ -113,7 +127,7 @@ async function render({ source, title, options = {}, dir, signal, step = () => {
       if (signal?.aborted) throw new Error('stopped');
       const m = measureOf(j.size), long = Math.max(m.w, m.h), scale = Math.min(m.scale, PNG_MOST / long);
       step(jobs.length > 1 ? `Rendering ${nameOf(j)}` : 'Rendering it');
-      await stage.show(html(design, j.page, j.size, photos), m);
+      await stage.show(html(design, j.page, j.size, photos, freed), m);
       await stage.ask(eye.call(eye.settle));
       const found = await stage.ask(eye.call(eye.look)), k = Math.min(1, 1600 / long);
       const full = png.decode(await stage.shot({ scale: k }));
@@ -146,10 +160,10 @@ async function render({ source, title, options = {}, dir, signal, step = () => {
       const paper = printed.every((p) => p.size.mm);
       save(`${base}${paper ? ' for print' : ''}.pdf`, paper ? await forPrint(printed) : await joined(printed), paper ? `for the printer, with ${BLEED} mm bleed` : 'PDF');
     }
-    const pictures = shown.length > 1 ? [await sheet(stage, shown, dir)] : [shown[0].file], first = jobs[0].size;
-    if (!whole) files.push({ path: pictures[0], what: 'a first look' });
+    const looks = shown.length > 1 ? [await sheet(stage, shown, dir)] : [shown[0].file], first = jobs[0].size;
+    if (!whole) files.push({ path: looks[0], what: 'a first look' });
     files.sort((a, b) => rank(a.path) - rank(b.path));
-    return { files, pictures, facts: { size: first.mm ? `${first.mm.join(' x ')} mm` : `${first.w} x ${first.h}`, ...(jobs.length > 1 ? { pictures: jobs.length } : {}) }, notes, seen, known };
+    return { files, pictures: looks, facts: { size: first.mm ? `${first.mm.join(' x ')} mm` : `${first.w} x ${first.h}`, ...(jobs.length > 1 ? { pictures: jobs.length } : {}) }, notes, tells, seen, known };
   } catch (e) {
     if (signal?.aborted) throw new Error('stopped');
     throw e;
@@ -186,7 +200,7 @@ async function joined(pages) {
 
 /** The drawing with its typefaces inside, so that it looks the same elsewhere. */
 function drawn({ svg }) {
-  const { faces } = require('./kit'), used = faces(svg.replace(/&quot;/g, '"'));
+  const used = kit.faces(svg.replace(/&quot;/g, '"'));
   return `<?xml version="1.0" encoding="UTF-8"?>\n${used ? svg.replace(/^(<svg[^>]*>)/, `$1<style>${used}</style>`) : svg}\n`;
 }
 

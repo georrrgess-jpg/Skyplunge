@@ -2,6 +2,7 @@
 // The slides as a real PowerPoint file, which is a zip archive of texts: a theme with its colours and typefaces, a master with
 // seven layouts and proper placeholders, and slides whose text, shapes, tables and charts can all be changed by hand. Google
 // Slides, Canva and LibreOffice read it as well, so it keeps to what all of them understand.
+const { KINDS, change, timing } = require('./motion');
 const { make } = require('../../rules/pages');
 const { chartXml, esc } = require('./chart');
 const { steps } = require('./path');
@@ -77,7 +78,7 @@ class Writer {
     if (e.t === 'path') return `<p:sp><p:nvSpPr>${this.name(e, id)}<p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${box(e)}${this.geometry(e)}${fill(e.fill)}${ln(e.line, e.wide)}</p:spPr>${empty}</p:sp>`;
     if (e.t === 'line') {
       const b = { x: Math.min(e.x1, e.x2), y: Math.min(e.y1, e.y2), w: Math.abs(e.x2 - e.x1), h: Math.abs(e.y2 - e.y1) };
-      if (e.elbow === 'v') return this.element({ t: 'path', ...b, w: b.w || 1, box: [b.w || 1, b.h], d: `M${e.x1 - b.x} 0V${b.h / 2}H${e.x2 - b.x}V${b.h}`, line: e.color, wide: e.wide, fill: null, alt: '' });
+      if (e.elbow === 'v') { e.id = this.now.next; return this.element({ t: 'path', ...b, w: b.w || 1, box: [b.w || 1, b.h], d: `M${e.x1 - b.x} 0V${b.h / 2}H${e.x2 - b.x}V${b.h}`, line: e.color, wide: e.wide, fill: null, alt: '' }); }
       const flip = `${e.x2 < e.x1 ? ' flipH="1"' : ''}${e.y2 < e.y1 ? ' flipV="1"' : ''}`, joined = e.from ? `<a:stCxn id="${this.idOf(e.from)}" idx="3"/><a:endCxn id="${this.idOf(e.to)}" idx="1"/>` : '';
       return `<p:cxnSp><p:nvCxnSpPr>${this.name(e, id)}<p:cNvCxnSpPr>${joined}</p:cNvCxnSpPr><p:nvPr/></p:nvCxnSpPr><p:spPr>${box(b, flip)}<a:prstGeom prst="${e.elbow ? 'bentConnector3' : 'line'}"><a:avLst/></a:prstGeom><a:ln w="${E(e.wide)}">${fill(e.color)}${e.dash ? '<a:prstDash val="dash"/>' : ''}${e.head ? '<a:tailEnd type="triangle" w="med" len="med"/>' : ''}</a:ln></p:spPr></p:cxnSp>`;
     }
@@ -124,13 +125,13 @@ class Writer {
       const id = this.now.next++, b = around(p.group), frame = `<a:off x="${E(b.x)}" y="${E(b.y)}"/><a:ext cx="${E(b.w)}" cy="${E(b.h)}"/>`;
       return `<p:grpSp><p:nvGrpSpPr><p:cNvPr id="${id}" name="Drawing ${id}">${DECOR}</p:cNvPr><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm>${frame}${frame.replace('a:off', 'a:chOff').replace('a:ext', 'a:chExt')}</a:xfrm></p:grpSpPr>${p.group.map((e) => this.element(e)).join('')}</p:grpSp>`;
     }).join('');
-    const notes = !!s.notes;
+    const notes = !!s.notes, kind = s.layout === 'poster' ? 'none' : KINDS.includes(this.deck.motion) ? this.deck.motion : 'calm';
     if (notes) {
       this.now.rels.push([`rId${this.now.rels.length + 1}`, 'notesSlide', `../notesSlides/notesSlide${n}.xml`]);
       this.files[`ppt/notesSlides/notesSlide${n}.xml`] = `${HEAD}<p:notes ${NS}><p:cSld><p:spTree>${ROOT}<p:sp><p:nvSpPr><p:cNvPr id="2" name="Slide"/><p:cNvSpPr><a:spLocks noGrp="1" noRot="1" noChangeAspect="1"/></p:cNvSpPr><p:nvPr><p:ph type="sldImg"/></p:nvPr></p:nvSpPr><p:spPr/></p:sp><p:sp><p:nvSpPr><p:cNvPr id="3" name="Notes"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="body" idx="1"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/>${s.notes.split('\n').map((t) => `<a:p>${t ? `<a:r><a:rPr lang="${this.lang}" dirty="0"/><a:t>${esc(t)}</a:t></a:r>` : ''}</a:p>`).join('')}</p:txBody></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:notes>`;
       this.files[`ppt/notesSlides/_rels/notesSlide${n}.xml.rels`] = rels([['rId1', 'notesMaster', '../notesMasters/notesMaster1.xml'], ['rId2', 'slide', `../slides/slide${n}.xml`]]);
     }
-    this.files[`ppt/slides/slide${n}.xml`] = `${HEAD}<p:sld ${NS}><p:cSld><p:bg><p:bgPr>${fill(s.c0.ground)}<a:effectLst/></p:bgPr></p:bg><p:spTree>${ROOT}${body}${this.foot(s, n)}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`;
+    this.files[`ppt/slides/slide${n}.xml`] = `${HEAD}<p:sld ${NS}><p:cSld><p:bg><p:bgPr>${fill(s.c0.ground)}<a:effectLst/></p:bgPr></p:bg><p:spTree>${ROOT}${body}${this.foot(s, n)}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>${change(kind)}${timing(s, kind, (e) => (e.id && body.includes(`<p:cNvPr id="${e.id}"`) ? e.id : 0))}</p:sld>`;
     this.files[`ppt/slides/_rels/slide${n}.xml.rels`] = rels(this.now.rels);
   }
 

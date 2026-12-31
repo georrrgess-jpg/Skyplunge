@@ -1,9 +1,11 @@
 'use strict';
 // What a job brought, as a file in Documents\Bob: a Word document, an Excel workbook, a PDF, or plain text and rows.
 // Never over a file that is there already.
+const { late } = require('../late');
 const { saveNew } = require('../save-once');
 const path = require('path');
 const { docx, xlsx, figures } = require('../office/paper');
+const { report } = late(() => require('../craft/document/report'));
 const { csv, plain } = require('../web/result');
 const { toRich } = require('../markup');
 const { shown } = require('../office/figures');
@@ -73,6 +75,11 @@ async function made(p, as) {
   const body = whole({ text, table }), note = sources.length ? `${sources.length} ${sources.length === 1 ? 'source' : 'sources'}` : '';
   // A letter is only itself, without what Bob said about it.
   const { pictures = [] } = p;
+  // Set like the papers that he makes; the plain way is for letters, for pictures and for what could not be set.
+  if (p.type !== 'letter' && !pictures.length && (as === 'docx' || (as === 'pdf' && !p.print))) {
+    const fine = await report({ title, lead: line, text: body, sources, at, us: !a4() }, as).catch((e) => void console.error('Paper:', e.message));
+    if (fine) return fine;
+  }
   if (as === 'docx') return p.type === 'letter' ? docx({ text: body, bare: true, title, a4: a4(), at, pictures }) : docx({ title, lead: line, text: body, sources, note, a4: a4(), at, pictures });
   if (as === 'pdf') return (p.print || print)(page(p.type === 'letter' ? { title, text: body, pictures } : { title, line, text: body, sources, pictures }));
   return `${[line && line !== body && line, plain(body)].filter(Boolean).join('\n\n')}\n${sources.length ? `\n${sources.map((s) => s.url).join('\n')}\n` : ''}`;
