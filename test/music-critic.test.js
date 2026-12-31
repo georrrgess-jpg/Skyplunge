@@ -130,3 +130,10 @@ test('drums that never change, and an intro that cannot be heard', () => {
   says(find({ piece: piece(), heard: heard({ curve: curve(-40, -9) }) }), /“Intro” is almost silent, 31 dB below/, false);
   silent(find({ piece: piece(), heard: heard({ curve: curve(-20, -45) }) }), /almost silent/); // an outro may fade away
 });
+
+test('a piano alone without a left hand is found, and one that has it, or a band, is left alone', () => {
+  const alone = (low) => piece((p, by) => { p.genre = 'ambient'; by.keys.sound = 'piano'; if (low) by.keys.notes.push(...p.chords.map((c) => ({ beat: c.beat, length: 4, pitch: 36, vel: 0.6 }))); p.tracks = [by.keys]; p.sections.forEach((s) => { s.playing = ['keys']; }); });
+  says(find({ piece: alone(false) }), /no left hand/, true);
+  silent(find({ piece: alone(true) }), /left hand/);
+  silent(find({ piece: piece() }), /left hand/);
+});

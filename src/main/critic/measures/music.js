@@ -122,6 +122,9 @@ function notes(add, { piece, g }) {
       add(58 + Math.min(20, share * 60), share > 0.08 && off.length >= 3, `${called(t)} plays notes outside ${key.name} that no chord explains: ${listed(names)} in ${bars(piece, off.map((n) => n.beat))}${wrong.length > 1 ? `; ${listed(wrong.slice(1).map((w) => called(w.t)))} too` : ''}`, `Take the nearest note of ${key.name}: ${[...scale].map(spell).join(' ')}`);
     }
   }
+  // A piano or a harp alone whose lowest tone is in the middle of the keys: a tune with chords, and no left hand.
+  const lowest = Math.min(...tonal.flatMap((t) => t.notes.map((n) => n.pitch)));
+  if (tonal.length && piece.bars >= 8 && !piece.tracks.some((t) => t.drum && t.notes.length) && tonal.every((t) => /piano|harp$/i.test(t.sound || '')) && lowest >= 43) add(64, true, `The ${tonal[0].sound} plays alone and has no left hand: its lowest note is ${nameOf(lowest, key?.flats)}, so nothing carries the tune`, 'Write "only": "piano" and leave the left hand to the arranger, or add a track "left hand" with "octave": -2, "pedal": true and broken chords such as "1:4 5:4? 10:8?"');
   if (piece.chords?.length) {
     const clash = tonal.filter((t) => t.group === 'lead').map((t) => ({ t, off: t.notes.filter((n) => {
       const c = chordAt(piece, n.beat);

@@ -277,7 +277,7 @@ function compile(source, { title = 'Song' } = {}) {
       }
       continue;
     }
-    const { sound, t: T } = def, rnd = random(`${def.name}${sound.name}`), oct = Math.round(num(T.octave, 0, -3, 3)) * 12, centre = sound.centre + oct, bassy = sound.group === 'bass';
+    const { sound, t: T } = def, rnd = random(`${def.name}${sound.name}`), oct = Math.round(num(T.octave, 0, -3, 3)) * 12, centre = num(T.centre, sound.centre, 24, 96) + oct, bassy = sound.group === 'bass';
     const own = track(unique(def.name), () => ({ name: def.name.replace(/(^|\s)\w/g, (c) => c.toUpperCase()).slice(0, 40), group: ['drums', 'bass', 'chords', 'lead', 'fx'].includes(T.group) ? T.group : sound.group, sound: sound.name, drum: false, channel: 0, program: sound.program, mono: !!sound.mono || !!T.mono, ...mixOf(T, sound), chorus: num(T.chorus, 0, 0, 1), attack: num(T.attack, 0, 0, 10), release: num(T.release, 0, 0, 10) }));
     def.id = own.id;
     let before = null, held = null;
@@ -293,7 +293,7 @@ function compile(source, { title = 'Song' } = {}) {
           if (held !== c) { before = voice(c, before, { centre, size: Math.round(num(T.voices, 4, 2, 6)), low: centre - 14, high: centre + 21, open: !!T.open }); held = c; }
           return before.map((p) => p + c.move);
         }
-        const base = bassy && w.degree % 7 === 1 && w.degree === 1 ? near(c.bass, centre) : near(c.root, bassy ? centre : centre - 3);
+        const base = bassy && w.degree % 7 === 1 && w.degree === 1 ? near(c.bass, centre) : T.pedal && T.centre ? (w.degree === 1 ? near(c.bass, centre - 3) : near(c.root, centre - 3)) : near(c.root, bassy ? centre : centre - 3);
         return [base + degreeOf(c, w.degree) + 12 * w.oct + (w.bend || 0) + c.move].map((p) => (Number.isFinite(p) ? p : base + degreeOf(c, w.degree)));
       });
     };
@@ -311,11 +311,14 @@ function compile(source, { title = 'Song' } = {}) {
         for (const h of hits) {
           if (h.at >= span - 1e-6) continue;
           const all = pitches(h.what, at0 + h.at).filter((x) => Number.isFinite(x)), length = Math.min(h.length, s.beat + s.beats - at0 - h.at) * (h.short ? 0.45 : 1);
-          all.forEach((pitch, i) => own.notes.push({ at: at0 + h.at, length, pitch: clamp(pitch + shift, 12, 115), vel: h.vel * (all.length > 2 && i && i < all.length - 1 ? 0.88 : 1), slide: h.slide || undefined, order: all.length > 2 ? i : 0 }));
+          all.forEach((pitch, i) => own.notes.push({ at: at0 + h.at, length, pitch: clamp(pitch + shift, 12, 115), vel: h.vel * (all.length > 2 && i && i < all.length - 1 ? 0.88 : 1), slide: h.slide || undefined, short: h.short || undefined, order: all.length > 2 ? i : 0 }));
         }
         b += p.bars;
       }
     }
+    // With the pedal down everything rings on until the chord changes, or the bar ends.
+    if (T.pedal) for (const x of own.notes) if (!x.short) { const to = Math.min((Math.floor(x.at / perBar + 1e-6) + 1) * perBar, ...chords.filter((c) => c.beat > x.at + 1e-6).slice(0, 1).map((c) => c.beat)); x.length = Math.max(x.length, to - x.at); }
+    for (const x of own.notes) delete x.short;
   }
 
   // What leads from one section to the next
