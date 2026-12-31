@@ -66,7 +66,7 @@ class WidgetSkill {
     if (about.wasAsked && !r) return null; // it may be the answer to a question of the model
     if (r && 'spoken' in about && !this.own()) return null; // a task of his own, not the user's words
     if (r) return { care: r.care, ...(r.whole ? { whole: true } : {}), run: async () => this.act(r) }; // whole: dictated, so none of it went unheard
-    if (this.store.shown().length && mentions(text)) return { care: 'soon', run: async () => void this.note(this.outline()) };
+    if (this.store.shown().length && mentions(text)) return { care: 'soon', weak: true, run: async () => void this.note(this.outline()) }; // weak: it only tells the model
     return null;
   }
 

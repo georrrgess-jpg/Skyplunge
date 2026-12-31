@@ -706,7 +706,8 @@ class Toolkit {
 
   /** A messy folder into folders, by kind or by month, after a yes. Those that are there already are used. */
   async tidy(job, { in: at, by = '' }) {
-    const dir = await this.found.folderFor(at), { groups, left, by: how } = require('./tidy').sort(await inside(dir), by), all = groups.reduce((n, g) => n + g.files.length, 0), here = this.where.name(dir);
+    const { sort, CALLED } = require('./tidy');
+    const dir = await this.found.folderFor(at), { groups, left, by: how } = sort(await inside(dir), by), all = groups.reduce((n, g) => n + g.files.length, 0), here = this.where.name(dir);
     if (!all) throw no(`There is nothing to tidy in ${here}${left ? `. ${left === 1 ? 'The file there is a shortcut' : `The ${left} files there are shortcuts`} or of a kind that I don’t sort` : ''}.`);
     const moved = [], disk = this.disk({ note: (s) => (s.op === 'move' && moved.push(s), job.log.note(s)), mark: job.log.mark }), rows = [], bad = [];
     // Plan every group before the first move. The selection is for exact targets, including any collision suffix.
@@ -720,13 +721,20 @@ class Toolkit {
       items.push(...plan.items);
     }
     const picked = await this.review?.files(items, job.signal);
-    const chosen = plans.flatMap(({ name, plan, to, offset }) => {
+    let chosen = plans.flatMap(({ name, plan, to, offset }) => {
       const ids = plan.items.map((_, i) => i).filter((i) => !picked || picked.has(i + offset));
       return ids.length ? [{ name, plan: picked ? plan.choose(ids) : plan, to }] : [];
     });
-    const some = chosen.slice(0, 5).map((g) => `${g.name} (${g.plan.count})`), total = chosen.reduce((n, g) => n + g.plan.count, 0);
-    if (!total) throw no(bad[0] || 'There is nothing to move.');
-    if (!(await job.ask(`Move ${count(total, 'file')} in ${here} into ${count(chosen.length, 'folder')}: ${list(chosen.length > 5 ? [...some.slice(0, 4), `${chosen.length - 4} more`] : some)}?`))) return null;
+    const some = chosen.slice(0, 5).map((g) => `${g.name} (${g.plan.count})`), whole = chosen.reduce((n, g) => n + g.plan.count, 0);
+    if (!whole) throw no(bad[0] || 'There is nothing to move.');
+    const yes = await job.ask(`Move ${count(whole, 'file')} in ${here} into ${count(chosen.length, 'folder')}: ${list(chosen.length > 5 ? [...some.slice(0, 4), `${chosen.length - 4} more`] : some)}?`, {
+      options: chosen.map((g) => ({ label: g.name, words: how === 'month' ? [] : CALLED[g.name] || [], group: g })),
+      where: () => `${chosen.slice(0, 4).map((g) => `${g.name}: ${list(g.plan.items.slice(0, 2).map((x) => base(x.from)))}${g.plan.count > 2 ? ` and ${g.plan.count - 2} more` : ''}`).join('. ')}.`,
+    });
+    if (!yes) return null;
+    const part = Array.isArray(yes) && yes.length < chosen.length;
+    if (part) chosen = yes.map((o) => o.group);
+    const total = chosen.reduce((n, g) => n + g.plan.count, 0);
     for (const { name, plan, to } of chosen) {
       if (job.signal.aborted) break;
       job.say(name);
@@ -738,7 +746,7 @@ class Toolkit {
     const done = rows.reduce((n, r) => n + r.n, 0);
     if (!done) throw no(`${upper(bad[0] || 'nothing was moved')}.`);
     const stay = total - done;
-    return { ...this.told(`${count(done, 'file')} in ${here} ${done === 1 ? 'is' : 'are'} in ${count(rows.length, 'folder')} now${how === 'month' ? ', one for each month' : ''}.${stay ? ` ${count(stay, 'file')} stayed, as ${stay === 1 ? 'it is' : 'they are'} open or could not be moved.` : ''}${left ? ` I left ${count(left, 'other file')} where ${left === 1 ? 'it was' : 'they were'}.` : ''}`, `Done, ${here} is tidy.`, [], rows.map(({ file, n, ...r }) => ({ ...r, share: n / done }))), files: rows.map((r) => r.file), show: dir };
+    return { ...this.told(`${count(done, 'file')} in ${here} ${done === 1 ? 'is' : 'are'} in ${count(rows.length, 'folder')} now${how === 'month' ? ', one for each month' : ''}.${stay ? ` ${count(stay, 'file')} stayed, as ${stay === 1 ? 'it is' : 'they are'} open or could not be moved.` : ''}${part ? ' The rest is where it was.' : left ? ` I left ${count(left, 'other file')} where ${left === 1 ? 'it was' : 'they were'}.` : ''}`, part ? 'Done with those.' : `Done, ${here} is tidy.`, [], rows.map(({ file, n, ...r }) => ({ ...r, share: n / done }))), files: rows.map((r) => r.file), show: dir };
   }
 
   async in(said) {

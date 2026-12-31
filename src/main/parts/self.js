@@ -167,7 +167,7 @@ module.exports = (ctx) => {
     if (e.kind === 'one' && rest.length === 1) return set([{ e, to: rest[0].v }]);
     if (e.kind === 'one' && rest.length <= 3 && rest.length) {
       choice = { e, at: Date.now() };
-      return { answer: `At the moment: ${e.nameOf(now)}. Which one would you like?`, acts: rest.map((v) => press(v.name, { set: [e.key, v.v] })) };
+      return { answer: `At the moment: ${e.nameOf(now)}. Which one would you like: ${rest.length > 1 ? `${rest.slice(0, -1).map((v) => v.name).join(', ')} or ${rest.at(-1).name}` : rest[0].name}?`, acts: rest.map((v) => press(v.name, { set: [e.key, v.v] })) };
     }
     if (e.kind === 'number') return { answer: `${e.tells(now)} More or less?`, acts: [press('Less', { step: [e.key, -1] }), press('More', { step: [e.key, 1] })] };
     return where(e);

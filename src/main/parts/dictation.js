@@ -32,6 +32,7 @@ module.exports = (ctx) => {
   async function finish({ quiet = false } = {}) {
     const { words, left } = await scribe.end();
     if (talk.active && talk.state === 'ready') talk.emit('state', { state: 'ready', detail: '' });
+    if (words) ctx.parts?.last?.typed();
     if (words) agent.note?.(`The user has just dictated ${words} words into ${agent.front()?.title ? `“${agent.front().title.slice(0, 80)}”` : 'a text box'}; Bob wrote them down`);
     if (quiet) return null;
     if (left) return { answer: `Dictation is off. This had no place to go: “${left}”`, voice: 'I had no place to write the last of it.' };

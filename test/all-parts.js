@@ -108,12 +108,14 @@ async function everyone(t, options) {
   add('features');
   add('forward');
   add('guard');
+  add('hand');
   add('handy');
   add('many');
   add('heard');
   add('in-front');
   add('holo');
   add('buildplan');
+  add('last');
   add('lab');
   add('learn');
   add('learned');

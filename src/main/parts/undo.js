@@ -23,6 +23,7 @@ const REDOES = /^(?:photoshop|illustrator|indesign|afterfx|adobe .*|krita|blende
 const MOST_KEYS = 60; // ctrl+z, until the text is as it was
 const JUST_MS = 10 * 60e3; // "undo the last two things" is about his own for this long, and about the program in front after that
 const MOVES = 25; // so many times of moving windows are kept, as they are many and soon of no use
+const MOVED_MS = 450; // a window glides to its place for this long
 const LATE_MS = 2500; // a program takes this long to show its window
 
 const ago = (at, now = Date.now()) => {
@@ -104,6 +105,7 @@ module.exports = (ctx) => {
     changed();
     return at;
   }
+  const noted = done;
   /** What another part of him has taken back by itself is no longer there to be undone. */
   const forget = (entry) => entry && journal.jobs.includes(entry) && (journal.drop(entry), changed());
 
@@ -188,8 +190,27 @@ module.exports = (ctx) => {
       sortWindows();
       early = { ids: watch.ids(), at: Date.now() };
     }
-    return run(steps, options);
+    const done = run(steps, options);
+    return steps.some((s) => /^win\+(?:left|right|up|down)$/.test(s.combo || '')) && !agent.running ? movedBy(done) : done;
   };
+  /** "Put Word on the left" by the keys of Windows: where the windows were, so that it can be taken back like any other move. */
+  function movedBy(done) {
+    const mover = ctx.parts.desk?.mover, frames = () => (mover?.windows?.() || []).map((w) => ({ w, at: mover.where(w.id) })).filter((x) => x.at);
+    let was = [];
+    try { was = frames(); } catch { /* then it is not noted */ }
+    return done.then((told) => {
+      if (was.length && !told?.error) setTimeout(() => {
+        try {
+          const face = ({ w, at: { state, x, y, w: wide, h } }) => ({ id: w.id, exe: w.exe, name: title(w.title), state, x, y, w: wide, h }), now = new Map(frames().map((x) => [x.w.id, face(x)]));
+          const moved = was.map(face).filter((f) => now.has(f.id) && JSON.stringify(now.get(f.id)) !== JSON.stringify(f));
+          if (moved.length) noted({ op: 'windows', was: moved, after: moved.map((f) => now.get(f.id)) }, { text: talk.last?.text || 'Move a window', said: 'Moved a window' });
+        } catch (e) {
+          console.error('Undo:', e.message);
+        }
+      }, MOVED_MS).unref?.();
+      return told;
+    });
+  }
   talk.prependListener('prefer', (patch) => {
     if (busy || !(agent.running || talk.busy > 0)) return;
     for (const [name, after] of Object.entries(patch)) {
@@ -383,6 +404,8 @@ module.exports = (ctx) => {
     busy = true;
     try {
       await settling;
+      // "Put it back" while the files are still on their way: half of them would go back, and the rest go on.
+      for (let i = 0; i < 200 && target.how === 'instant' && !target.end && Date.now() - target.at < 10 * 60e3; i++) await sleep(50);
       const got = await back.run(target, { redo });
       changed();
       return got;
@@ -661,5 +684,5 @@ module.exports = (ctx) => {
     if (job) journal.close(job);
   });
 
-  return { inside: { journal, some, watch, disk, diskOf, beside, done, forget, undoJob, back, where, takeBack, whatWasDone, current: () => (agent.running || job || alongside.getStore() ? current() : null), settled: () => settling }, last: () => lastJob().target };
+  return { inside: { turnOne: async (j) => tell(j, await turn(j), false), again: async (j) => tell(j, await turn(j, true), true), agree, busy: () => busy, face: (j) => face(j), journal, some, watch, disk, diskOf, beside, done, forget, undoJob, back, where, takeBack, whatWasDone, current: () => (agent.running || job || alongside.getStore() ? current() : null), settled: () => settling }, last: () => lastJob().target };
 };

@@ -12,6 +12,11 @@ const KINDS = [
   ['Zip files', /\.(?:zip|rar|7z|tar|t?gz|iso)$/i],
   ['Installers', /\.(?:exe|msi|msix|appx|msixbundle|appinstaller)$/i],
 ];
+// What people also call these, for "only the photos" and "not the programs".
+const CALLED = {
+  Pictures: ['photos', 'images', 'pics', 'screenshots'], Documents: ['docs', 'pdfs', 'papers', 'texts'], Spreadsheets: ['excel', 'sheets', 'tables'], Presentations: ['slides', 'powerpoints', 'decks'],
+  Videos: ['movies', 'films', 'clips'], Music: ['songs', 'audio', 'mp3s'], 'Zip files': ['zips', 'archives'], Installers: ['programs', 'setups', 'exes'],
+};
 const COMING = /\.(?:crdownload|part|partial|tmp|download|opdownload)$|^(?:desktop\.ini|thumbs\.db)$|^~\$/i;
 
 const month = (time) => {
@@ -37,4 +42,4 @@ function sort(files, by = '') {
   return { by: how, left, groups: [...groups].map(([name, list]) => ({ name, files: list })).sort(order) };
 }
 
-module.exports = { sort };
+module.exports = { sort, CALLED };

@@ -236,7 +236,8 @@ function settleClock(c, { part, wake, now, day, near } = {}) {
   if (part === 'afternoon' || part === 'evening') return pm;
   if (part === 'night' || part === 'tonight') return c.h >= 5 && c.h < 12 ? pm : am;
   if (near !== undefined) {
-    const awake = [am, pm].filter((t) => t >= 6 * 60 && t < 23 * 60);
+    // From 5 in the morning to "5:30" is half an hour, however early that is.
+    const awake = near < 6 * 60 || near >= 23 * 60 ? [] : [am, pm].filter((t) => t >= 6 * 60 && t < 23 * 60);
     const [x, y] = (awake.length ? awake : [am, pm]).sort((a, b) => Math.abs(a - near) - Math.abs(b - near));
     if (y === undefined || Math.abs(x - near) !== Math.abs(y - near)) return x;
   }

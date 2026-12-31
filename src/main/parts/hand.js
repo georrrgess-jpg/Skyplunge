@@ -1,0 +1,143 @@
+'use strict';
+// What is on hand: the newest things that Bob made, changed, showed or read out, so that a sentence that goes on about
+// one of them is understood here, without the model. Others report with ctx.parts.hand?.note(…), see ../hand/hand.js.
+const { Hand } = require('../hand/hand');
+const { things } = require('../hand/things');
+const { again, instantly, switched } = require('../hand/again');
+const { HandSkill, ChoiceSkill } = require('../hand/skill');
+const { told } = require('../hand/told');
+const { zoneOf } = require('../facts');
+const { siteFor } = require('../local');
+
+// "This" and "here" are mostly what they are looking at, which he sees for himself.
+const POINTS = /\b(?:it|that|them|those|the (?:first|second|third|last|other|same|earlier|later)(?: one)?|that one)\b/i;
+
+module.exports = (ctx) => {
+  const { talk, agent } = ctx, tasks = () => ctx.parts.tasks?.inside, cards = () => ctx.parts.widgets?.inside;
+  // What was put in line by Bob himself, perhaps after reading a page, is not the user's word.
+  const own = () => !talk.jobs?.starting || talk.jobs.starting.said;
+  const request = () => talk.request || 0;
+
+  const standing = things({ tasks, cards });
+  /** The fact that was remembered last, while "forget that" is still about it. */
+  const fact = () => {
+    const memory = ctx.parts.memory?.memory, last = memory?.last;
+    if (!last || !['added', 'changed'].includes(last.how) || Date.now() - last.at > 10 * 60e3) return [];
+    const was = new Map(last.items.map((f) => [f.id, f.text])), f = memory.items.findLast?.((x) => was.get(x.id) !== x.text);
+    return f ? [told.fact(f, memory, last.at)] : [];
+  };
+  const live = () => [...standing(), ...fact(), ...told.mails(ctx.parts.connections?.skill), ...told.events(ctx.parts.connections?.skill)];
+  const hand = new Hand({ live });
+
+  // The skills of the lists say what they have just touched.
+  let hooked = false;
+  const hook = () => {
+    if (hooked || !tasks()?.skill || !cards()?.skill) return;
+    hooked = true;
+    for (const s of [tasks().skill, cards().skill]) {
+      const { touch } = s;
+      s.touch = function (ids, ...more) {
+        hand.seen(ids);
+        return touch.call(this, ids, ...more);
+      };
+    }
+  };
+
+  /** The program in front, for "no, go back" once something else has been opened. */
+  const front = (not = '') => {
+    const all = talk.windows?.() || [], w = not ? all.find((x) => !x.title?.toLowerCase().includes(not.toLowerCase())) : all.find((x) => x.front);
+    return w ? String(w.title || '').split(/\s[-–—|]\s/).at(-1).trim() : '';
+  };
+  let inFront = '';
+  // How loud it was before a change, for "back to what it was". Looked up while they are still speaking of it.
+  let loud = NaN, looking = 0;
+  const sound = () => (process.platform === 'win32' || ctx.pc ? ctx.uia?.sound?.() : null);
+  const listenHow = async () => {
+    if (Date.now() - looking < 500) return;
+    looking = Date.now();
+    const got = await Promise.resolve(sound()).catch(() => null);
+    if (got && Number.isFinite(got.level)) loud = Math.round(got.level);
+  };
+  talk.on('transcript', ({ text, final } = {}) => !final && /\b(?:volume|louder|quieter|softer|sound)\b/i.test(text || '') && void listenHow());
+  talk.on('instant', ({ steps } = {}) => {
+    const [first] = steps || [];
+    if ((first?.kind === 'open' && first.app) || (first?.kind === 'focus' && steps.length === 1)) {
+      const name = first.app?.name || first.name || '';
+      const from = inFront && !inFront.toLowerCase().includes(name.toLowerCase()) ? inFront : front(name);
+      return void hand.note({ kind: 'window', id: 'open', name, opened: true, from, request: request() });
+    }
+    const e = steps && instantly(steps, { level: loud });
+    if (e) hand.note({ ...e, id: e.kind, request: request() });
+    if (e?.kind === 'volume') loud = e.level, setTimeout(listenHow, 700).unref?.();
+  });
+  let turned = null; // what they had switched: there may be a question and its answer in between
+  /** What the sentence before left on hand, if it was the last one. */
+  const before = () => {
+    const [e] = hand.noted.filter((x) => x.request !== undefined).sort((a, b) => b.at - a.at);
+    if (turned && request() - turned.request <= 1 && Date.now() - turned.at < 2 * 60e3 && !(e && e.request > turned.request)) return turned;
+    if (e && request() - e.request <= 1) return e.opened ? { ...e, kind: 'open' } : e;
+    const t = hand.latest();
+    if (t?.kind === 'event' && t.at >= (talk.said?.at || 0)) return t;
+    return t?.kind === 'timer' && Date.now() - t.at < 2 * 60e3 ? t : null;
+  };
+
+  const pick = new ChoiceSkill({ own });
+  // When each sentence of theirs came. The one that is being answered now is among them, while it is only listened to it is not.
+  const asked = [];
+  talk.on('asked', () => (asked.push(Date.now()), asked.splice(0, asked.length - 5)));
+  const skill = new HandSkill({
+    justNow: (e, real) => !(e.at < (asked.at(real ? -2 : -1) || 0)),
+    hand, own, ask: (q) => pick.ask(q),
+    named: (words) => talk.named?.(words),
+    told: () => {
+      const list = tasks()?.skill.toldOf;
+      return list && Date.now() - list.at < 2 * 60e3 ? list.ids.map((id) => standing().find((e) => e.id === id)).filter(Boolean) : null;
+    },
+    others: (text, about) => talk.skills.some((s) => s !== skill && s !== pick && (() => { const m = s.match(text, { running: about.running, wasAsked: false }); return m && !m.weak; })()) || talk.understand(text).complete,
+    extra: (text) => told.answer(text, { hand, before: before(), answered: talk.answered, zoneOf, sound }),
+  });
+  const { match } = skill;
+  skill.match = function (...args) {
+    hook();
+    return match.apply(this, args);
+  };
+  talk.use(pick);
+  talk.use(skill);
+  /** The reminder or the alarm that the last sentence made or moved. */
+  const justSet = () => {
+    const e = hand.latest(['reminder', 'alarm']), t = e && hand.latest()?.id === e.id && Date.now() - e.at < 2 * 60e3 && tasks()?.list.get(e.id);
+    return t?.when?.times?.length === 1 ? { title: t.title.charAt(0).toLowerCase() + t.title.slice(1), hour: Math.floor(t.when.times[0] / 60), minute: t.when.times[0] % 60 } : null;
+  };
+  /** Half a sentence written out in full, see ../hand/again.js. For readAs() of the session. */
+  talk.onHand = (text) => {
+    const now = switched(text), all = again(text, { last: before(), set: justSet(), program: (name) => !!(siteFor(name) || ctx.apps?.find?.(name, 90) || agent?.apps?.find?.(name, 90)), answered: talk.answered && talk.answered.request === request() ? talk.answered : null });
+    inFront = front();
+    if (now) turned = { ...now, at: Date.now(), request: request() + 1 };
+    return all;
+  };
+  // "No" is an answer to his question, and no word about what he did before it.
+  if (talk.wrong?.hear) {
+    const hear = talk.wrong.hear.bind(talk.wrong);
+    talk.wrong.hear = (text, ...more) => (pick.awaits(text) ? null : hear(text, ...more));
+  }
+  // What goes to the model after all, and points back: one line of what "it" may be. Nothing of it otherwise.
+  // The marks around it say that others may have written it, as with the subject of a mail.
+  if (agent?.send) {
+    const send = agent.send.bind(agent);
+    agent.send = (text, ...more) => {
+      const e = typeof text === 'string' && text.length < 200 && POINTS.test(text) && own() && hand.latest();
+      if (e && Date.now() - e.at < 3 * 60e3) agent.note(`Newest things of theirs that Bob has handled:\n<<<\n${hand.lines(2).join('\n').replace(/<<<|>>>/g, '').slice(0, 260)}\n>>>`);
+      return send(text, ...more);
+    };
+  }
+  talk.on('stopped', () => (pick.open = null));
+
+  return {
+    note: (e) => hand.note({ request: request(), ...e }), latest: (kinds) => hand.latest(kinds), find: (words, options) => hand.find(words, options), lines: (max) => hand.lines(max), all: (kinds) => hand.all(kinds),
+    /** One question with several answers, see ../hand/skill.js. */
+    ask: (q) => pick.ask(q),
+    /** Documents he has just named. @param act how they asked, "open" or another */
+    told: (found, act) => found.length && hand.note({ ...(found.length === 1 ? told.file(found[0]) : { name: found[0].name, id: found[0].path }), kind: 'file', asked: act, request: request() }),
+    hand, skill, pick,
+  };
+};
