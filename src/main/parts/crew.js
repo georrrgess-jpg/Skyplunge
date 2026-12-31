@@ -1366,7 +1366,7 @@ module.exports = (ctx) => {
           return done(`${days ? `${days === 1 ? 'A day' : `${days} days`} ago I found: ` : ''}${p.line}${more ? ` ${more}` : ''}`);
         } } : null;
       }
-      if (said.act === 'again') return said.stopped ? null : onceMore(said); // what was stopped comes back by backAgain()
+      if (said.act === 'again') return onceMore(said);
       return ['pause', 'resume', 'drop', 'first', 'tell'].includes(said.act) ? steered(said) : null;
     },
   });
