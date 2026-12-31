@@ -1588,13 +1588,16 @@ class Session extends EventEmitter {
         this.emit('caption', { kind: 'ask', text: 'Please answer the open question first. Then ask me to preview the request again.', voice: '' });
         return;
       }
-      // "Yes?" and "send it?" ask back. What cannot be taken back waits for a yes that is none.
-      if (a === 'yes' && /\?\s*$/.test(text)) return void this.emit('caption', { kind: 'ask', text: 'Was that an answer? Say yes or no.', voice: '' });
+      // "Yes?" and "send it?" may ask back, or be a yes in a rising voice, which is written down with a question mark. He asks once,
+      // and the yes that comes next counts with or without one. Aloud without a "yes" of his own, which would drown out theirs.
+      const open = this.agent.approval, sure = open.unsure && a === 'yes';
+      open.unsure = a === 'yes' && !sure && /\?\s*$/.test(text);
+      if (open.unsure) return void this.emit('caption', { kind: 'ask', text: 'Is that a yes?', voice: 'Do you want me to?' });
       // A "yeah" that began before the question appeared was meant for something else, spoken or typed.
       // What is typed as an answer comes with the number of its question instead (island:answer).
       if ((!spoken || during === this.agent.approval) && this.agent.approval.each?.(text)) return; // several on one card, see crew/asking.js
       if (a === 'yes' && during !== this.agent.approval) return;
-      if ((a === 'yes' || THANKS.test(text.trim())) && this.doubt(text, spoken && this.heard?.began)) return;
+      if (!sure && (a === 'yes' || THANKS.test(text.trim())) && this.doubt(text, spoken && this.heard?.began)) return;
       if (a === 'yes') return this.agent.answer(true);
       // "No, to Anna" is more than a no.
       if (a === 'no') return /^\W*(?:no+|nope|nah|wait|not|don['’]?t)\b\W+(?:\S+\s+)*\S/i.test(text) && ['fix', 'add', 'swap'].includes(this.during.sort(text).kind) && this.agent.running ? void this.agent.send(text, { how: 'fix', strong: true }) : this.agent.answer(false);
