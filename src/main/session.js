@@ -22,7 +22,7 @@ const { mend, heardDestination, plainly, madeUp, bare, script, alike } = require
 const { chatter } = require('./chatter');
 const { labelOf, SITES } = require('./phrases');
 const { VERBS } = require('./asked');
-const { beside } = require('./talk/beside');
+const { beside, asksAbout } = require('./talk/beside');
 const { During } = require('./talk/during');
 const { Answers } = require('./talk/answers');
 const { begun: rightAtTheStart, noNoise } = require('./language');
@@ -1224,7 +1224,9 @@ class Session extends EventEmitter {
   whose(text, heard, begun) {
     if (this.live?.line || (isStop(text) && (this.agent.running || this.agent.approval || this.busy > 0 || heard.overBob))) return 'do'; // a stop from anybody, however far away
     if (this.agent.approval && MURMUR.test(text)) return 'show'; // too little for a yes, and too much to say nothing to
-    return this.ears.hear(text, heard, begun);
+    const whose = this.ears.hear(text, heard, begun);
+    // An answer gives nothing away and is no yes, so a question about what he waits for needs less certainty than the yes itself.
+    return whose === 'show' && this.agent.approval && asksAbout(text, this.agent.approval.question) ? 'do' : whose;
   }
 
   /** It may have been for him. He says nothing and shows that he has heard it; one word or a click, and he does it. */
@@ -1586,6 +1588,8 @@ class Session extends EventEmitter {
         this.emit('caption', { kind: 'ask', text: 'Please answer the open question first. Then ask me to preview the request again.', voice: '' });
         return;
       }
+      // "Yes?" and "send it?" ask back. What cannot be taken back waits for a yes that is none.
+      if (a === 'yes' && /\?\s*$/.test(text)) return void this.emit('caption', { kind: 'ask', text: 'Was that an answer? Say yes or no.', voice: '' });
       // A "yeah" that began before the question appeared was meant for something else, spoken or typed.
       // What is typed as an answer comes with the number of its question instead (island:answer).
       if ((!spoken || during === this.agent.approval) && this.agent.approval.each?.(text)) return; // several on one card, see crew/asking.js
