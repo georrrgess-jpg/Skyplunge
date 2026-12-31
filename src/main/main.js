@@ -193,7 +193,9 @@ function trackPointer() {
   const p = screen.getCursorScreenPoint();
   const b = island.getBounds();
   const x = p.x - b.x, y = p.y - b.y;
-  const on = x >= islandRect.x && x <= islandRect.x + islandRect.width && y >= islandRect.y && y <= islandRect.y + islandRect.height;
+  // Somebody who shows him a job clicks what lies below his card. Then only the bar itself takes the mouse, and the card once they came to it from there.
+  const watching = !!parts.skills?.teacher?.watching && !hovering && !typing && !agent.approval;
+  const on = x >= islandRect.x && x <= islandRect.x + islandRect.width && y >= islandRect.y && y <= islandRect.y + (watching ? Math.min(40, islandRect.height) : islandRect.height);
   // If Bob put the pointer there, it isn't you reaching for his bar.
   const mine = input.bobMovedLast && !agent.approval;
   const next = (on && !mine) || !!parts.bar?.moving();

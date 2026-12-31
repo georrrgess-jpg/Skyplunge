@@ -314,3 +314,22 @@ test('Bob speaks when a task got him up, and is quiet again as soon as somebody 
   assert.equal(speaker.mode(), 'natural', 'they talk to him, and only type this once');
   assert.equal(ready, 'their window', 'he gets ready for a request, by the window they were in');
 });
+
+test('what lies below his card can be clicked while somebody shows him a job, and the bar itself still takes the mouse', async (t) => {
+  const { wake, rest, parts, input } = await bob, bar = pageOf('island'), at = electron.screen.getCursorScreenPoint, { teacher } = parts.skills, b = electron.BrowserWindow.prototype.getBounds?.call(bar) || { x: 0, y: 0 };
+  let here = { x: 300, y: 700 };
+  Object.defineProperty(teacher, 'watching', { configurable: true, writable: true, value: false });
+  t.after(() => { delete teacher.watching; electron.screen.getCursorScreenPoint = at; rest(); });
+  electron.screen.getCursorScreenPoint = () => here;
+  input.bobMovedLast = false;
+  wake().catch(() => {});
+  ipc.emit('island:rect', { sender: bar.contents }, { x: 0, y: 0, width: 600, height: 300 });
+  const goes = async (y) => { here = { x: b.x + 300, y: 700 }; await pause(200); here = { x: b.x + 300, y: b.y + y }; await pause(200); return bar.clicks.at(-1) === false; };
+  assert.equal(await goes(200), true, 'his card can be used');
+  teacher.watching = true;
+  assert.equal(await goes(200), false, 'the file below it is meant');
+  assert.equal(await goes(20), true);
+  here = { x: b.x + 300, y: b.y + 200 };
+  await pause(200);
+  assert.equal(bar.clicks.at(-1), false, 'they came to the card from the bar');
+});
