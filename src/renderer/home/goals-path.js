@@ -41,6 +41,7 @@ export function drawPath({ h }, goal, { small = false, pick } = {}) {
     const { path = [], span = null, state } = next, over = state === 'done', width = row.clientWidth, high = row.clientHeight;
     if (!small) el.setAttribute('aria-label', told(next));
     el.classList.toggle('gl-over', over);
+    el.classList.toggle('gl-many', path.length > 15);
     // The line is lit as far as time has come, and all of it once the goal is reached.
     const now = over ? 0.985 : span?.today === null || span?.today === undefined ? 0 : place(span.today), lit = state === 'draft' ? 0 : now;
     walked.setAttribute('d', lit > 0.002 ? `M${curve(0, lit)}` : '');

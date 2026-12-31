@@ -21,8 +21,15 @@ test('the words that are put together from numbers and days', async () => {
   assert.deepEqual([3, 1, 0, -2, null].map(w.ended), ['Done, three days early', 'Done, one day early', 'Done, just in time', 'Done, two days late', 'Done']);
   assert.deepEqual([w.dayAfter('2027-02-28'), w.dayAfter('2027-03-27'), w.dayAfter('2027-12-31')], ['2027-03-01', '2027-03-28', '2028-01-01']);
   const title = (id) => ({ a: 'Book', b: 'Pack', c: 'Compare' })[id];
-  assert.equal(w.touches({ moved: ['a', 'b'], stale: ['c'], look: [], usd: 0.07 }, title), 'Moves “Book” and “Pack” and does “Compare” again, about 7 cents.');
-  assert.equal(w.touches({ moved: ['a', 'b', 'c'], stale: [], look: [] }, title), 'Moves three steps.');
+  assert.equal(w.touches({ moved: ['a', 'b'], stale: ['c'], look: [], usd: 0.07 }, title), 'I move “Book” and “Pack”. I do “Compare” again, for about 7 cents.');
+  const asked = { moved: [], stale: ['a', 'b', 'c'], look: [], usd: 0.16, asks: true };
+  assert.equal(w.touches(asked, title), 'Three steps would be out of date. Doing them again costs about 16 cents; I ask first.', 'what needs a yes is not promised');
+  assert.equal(w.touches(asked, title, [], { room: 0.05, made: true }), 'Three steps are out of date. Doing them again costs about 16 cents, more than the limit has left; I wait for your word.');
+  assert.equal(w.minutes(1), 'about a minute');
+  assert.deepEqual([w.standing({ state: 'on', late: true, needs: 6 }), w.standing({ state: 'on', needs: 1 })].map((x) => x.text), ['A step is late, six things wait for you', 'One thing waits for you']);
+  const buttons = Object.values(w.WAYS).flat().join(' ');
+  assert.doesNotMatch(buttons, /\bI’ll\b|\bYou do\b/, 'a button names the act, and leaves open nobody’s “I”');
+  assert.equal(w.touches({ moved: ['a', 'b', 'c'], stale: [], look: [] }, title), 'I move three steps.');
   assert.equal(w.touches({ moved: [], stale: [], look: [], lay: { late: ['a', 'b'] } }, title, ['a']), 'Nothing else changes. Then “Pack” is late.');
   assert.equal(w.touches({ refused: [{ why: 'past' }] }), 'That day has gone by.');
   assert.equal(w.plain('# Title\n**Bold** and [a link](https://example.com)\n- one\n| a | b |'), 'Title Bold and a link one');
@@ -112,7 +119,7 @@ test('decisions: his picks are chosen already, one button takes them all, in the
   assert.deepEqual([await r.k('own/s19').inputValue(), await r.k('own/s18').inputValue()], ['By boat', '<img src=x onerror=alert(1)>']);
   await r.k('take').click();
   await wait(p, () => !document.querySelector('.gl-decisions'));
-  assert.deepEqual(r.sent('answers')[0].list, [{ step: 's8', pick: 1 }, { step: 's18', text: '<img src=x onerror=alert(1)>' }, { step: 's19', text: 'By boat' }], 'in the order of the page');
+  assert.deepEqual(r.sent('answers')[0].list, [{ step: 's8', pick: 1, label: 'Cascais' }, { step: 's18', text: '<img src=x onerror=alert(1)>' }, { step: 's19', text: 'By boat' }], 'in the order of the page');
   assert.equal(r.store.get('lisbonab').steps.find((s) => s.id === 's8').answer, 'Cascais');
   r.fine();
 });
@@ -139,11 +146,11 @@ test('done, not today, with me, and the way back', { skip }, async (t) => {
 test('steps that want a word have their ways, and each does what it says', { skip }, async (t) => {
   const r = await open(t, { state: { left: { steps: 2, usd: 0.11 }, moved: { day: '2027-03-11' } } }), { p } = r;
   const row = (id) => p.locator(`[data-row="need/${id}"]`), ops = () => r.sent('alter').at(-1).ops;
-  assert.match(await row('limit').innerText(), /2 steps wait for more room/);
+  assert.match(await row('limit').innerText(), /2 steps wait: the 50 cents are used up/);
   await row('s9').getByRole('button', { name: /good enough/ }).click();
   await row('s9').waitFor({ state: 'detached' });
   assert.deepEqual(ops(), [{ op: 'take', step: 's9' }]);
-  await row('s10').getByRole('button', { name: /^I’ll do it/ }).click();
+  await row('s10').getByRole('button', { name: /^Take it over/ }).click();
   await row('s10').waitFor({ state: 'detached' });
   assert.deepEqual(ops(), [{ op: 'give', step: 's10', who: 'you' }]);
   await row('s13').getByRole('button', { name: /^Start it/ }).click();
@@ -168,7 +175,7 @@ test('a fact shows what it would touch before it is kept, and nothing is kept un
   assert.equal(await p.evaluate(() => document.activeElement.dataset.k), 'edit/budget');
   await p.keyboard.type(' '); // the value was not chosen to be overwritten
   await r.k('edit/budget').fill('600 euros');
-  await wait(p, () => /“Compare flights” again, about \d+ cents/.test(document.querySelector('.gl-touch').textContent));
+  await wait(p, () => /“Compare flights”.*(?:would be out of date\. Doing (?:that|them) again costs about|again, for about) \d+ cents/.test(document.querySelector('.gl-touch').textContent));
   assert.equal(r.sent('alter').length, 0);
   // Work in the background goes on while they type.
   await p.keyboard.press('End');
@@ -198,7 +205,7 @@ test('another day: refused when it has gone by, told and kept when it fits', { s
   await wait(p, () => /gone by/.test(document.querySelector('.gl-touch').textContent));
   assert.ok(await r.k('keep/due').isDisabled());
   await r.k('edit/due').fill('2027-03-12');
-  await wait(p, () => /^Moves|^Does/.test(document.querySelector('.gl-touch').textContent));
+  await wait(p, () => /^I (?:move|do) |out of date/.test(document.querySelector('.gl-touch').textContent));
   await r.k('keep/due').click();
   await wait(p, () => /22 days/.test(document.querySelector('.gl-due').innerText));
   assert.equal(r.store.get('lisbonab').due.day, '2027-03-12');
@@ -215,14 +222,14 @@ test('all steps: tick, move, hand over, leave out and delete, each with its way 
   await wait(p, () => document.querySelector('[data-k="tick/s17"]').getAttribute('aria-checked') === 'false');
   await r.k('step/s4').click();
   assert.equal(await r.k('step/s4').getAttribute('aria-expanded'), 'true');
-  assert.match(await row('s4').innerText(), /in Lisbon from Tuesday/);
+  assert.match(await row('s4').innerText(), /in Lisbon from 9 March/);
   await r.k('day/s4').focus();
   await r.k('day/s4').fill('2027-02-20');
   assert.equal(r.sent('alter').filter((x) => x.ops[0].op === 'move').length, 0, 'while it is written it is not moved yet');
   await p.keyboard.press('Enter');
   await wait(p, () => /Saturday/.test(document.querySelector('li[data-step=s4]').innerText));
   assert.equal(await r.k('step/s4').getAttribute('aria-expanded'), 'true', 'it stays open');
-  await row('s4').getByRole('button', { name: /^I’ll do it/ }).click();
+  await row('s4').getByRole('button', { name: /^Take it over/ }).click();
   await wait(p, () => /You ·/.test(document.querySelector('li[data-step=s4]').innerText));
   await row('s4').getByRole('button', { name: /^Leave it out/ }).click();
   await wait(p, () => /Left out/.test(document.querySelector('li[data-step=s4]')?.innerText || '') || !document.querySelector('li[data-step=s4]')?.checkVisibility());
@@ -463,4 +470,26 @@ test('the page over the real part: from the wish to the plan, the yes, a tick, a
   await p.waitForFunction(() => /Lisbon/.test(document.querySelector('h1').textContent));
   assert.equal(b.store.get(g.id).facts.find((f) => f.key === 'budget').value, '600 euros');
   r.fine();
+});
+
+test('without a key the way leads to Settings, and a guessed day is called one', { skip }, async (t) => {
+  const plan = { id: 'planned1', title: 'Trip to Lisbon', wish: 'Get me ready for my trip', due: { day: '2027-03-16', text: '16 March', left: 26, sure: false, is: 'departure' }, question: '', trouble: 'I need your OpenAI key to plan this. Your wish is still here.' };
+  const r = await open(t, { goals: [], state: { planning: [plan], key: false } }), { p } = r;
+  assert.match(await p.locator('.gl-due').innerText(), /my guess/);
+  assert.equal(await r.k('retry').count(), 0, 'it could not succeed');
+  assert.ok(await r.k('to-settings').isVisible());
+  r.fine();
+});
+
+test('a goal whose day is over can be put away', { skip }, async (t) => {
+  const over = { ...structuredClone(example.going), due: { day: '2027-02-10', sure: true, from: 'said', is: 'departure', event: '' } }, r = await open(t, { goals: [over] }), { p } = r;
+  await p.locator('[data-row="need/over"]').getByRole('button', { name: 'Put it away' }).click();
+  await wait(p, () => !document.querySelector('[data-row="need/over"]'));
+  assert.equal(r.store.get('lisbonab').state, 'done');
+  r.fine();
+});
+
+test('a diamond moves along the line as a dot does, and rows of two parts do not cross', async () => {
+  const fs = require('node:fs'), moves = fs.readFileSync(require.resolve('../src/renderer/home/goals-moves.js'), 'utf8');
+  assert.match(moves, /export const from[^\n]*translate: `/, 'the turn of an element turns its transform, and not its translate');
 });

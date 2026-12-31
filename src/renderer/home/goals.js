@@ -62,7 +62,8 @@ export async function mount(el, { call, on, ui, go, detail, open: first }) {
     to?.focus({ preventScroll: true });
     if (to?.dataset.k === hold.k && typeof hold.from === 'number') try { to.setSelectionRange(hold.from, hold.to); } catch {}
   }
-  const rows = () => [...page.querySelectorAll('[data-block], [data-row]')], same = (x) => x.dataset.row || `block/${x.dataset.block}`;
+  // On an open goal whole parts move, and in them only the steps: rows of two parts would run across one another.
+  const rows = () => [...page.querySelectorAll(at ? '[data-block], li[data-row]' : '[data-block], [data-row]')], same = (x) => x.dataset.row || `block/${x.dataset.block}`;
   function draw({ still = false } = {}) {
     if (gone) return;
     if (composing) return void (later = true); // a letter that is being put together would be lost
@@ -114,7 +115,7 @@ export async function mount(el, { call, on, ui, go, detail, open: first }) {
     const no = did !== true && refusal(did);
     if (no) return void ui.toast(no);
     if (quiet) return did;
-    const [{ op }] = ops, more = did !== true && (did.moved?.length || did.stale?.length || did.look?.length) && op !== 'move' ? ` ${touches(did, title, late)}` : '';
+    const [{ op }] = ops, more = did !== true && (did.moved?.length || did.stale?.length || did.look?.length) && op !== 'move' ? ` ${touches(did, title, late, { room: whole.limit - whole.spent, made: true })}` : '';
     const words = { tick: ops[0].on ? 'Done.' : 'Open again.', move: 'Moved.', give: ops[0].who === 'you' ? 'It’s yours now.' : 'I’ll do it.', skip: ops[0].on ? 'Left out.' : 'Back in the plan.', drop: 'Deleted.', take: 'Good, it stays.', again: 'I’ll do it again.', due: 'The day is changed.', limit: 'The limit is changed.' }[op];
     if (words) toldUndo(`${words}${more}`);
     return did;
@@ -156,7 +157,7 @@ export async function mount(el, { call, on, ui, go, detail, open: first }) {
     return h('div', { class: 'gl-bar gl-new' }, wish, press);
   }
   function card(g) {
-    const st = g.state === 'on' && g.needs ? { text: `${many(g.needs, 'thing waits', 'things wait')} for you`, tone: 'ask' } : standing(g, state()), k = `open/${g.id}`;
+    const st = standing(g, state()), k = `open/${g.id}`;
     return key(k, h('button', { class: `gl-card${g.state === 'done' ? ' gl-past' : ''}`, 'data-row': k, onclick: () => open(g.id) },
       h('span', { class: 'gl-line1' }, h('b', { class: 'gl-title', dir: 'auto' }, g.title), h('span', { class: `gl-when${g.due && !g.due.sure ? ' gl-guess' : ''}` }, g.state === 'done' ? '' : dueLine(g.due))),
       g.path?.length > 0 && drawPath(ui, { ...g, path: g.path, span: g.span || { today: g.state === 'done' ? null : g.path.filter((s) => s.state === 'done').at(-1)?.x ?? 0 } }, { small: true }),
@@ -190,8 +191,8 @@ export async function mount(el, { call, on, ui, go, detail, open: first }) {
     if (answer) answer.addEventListener('keydown', (e) => e.key === 'Enter' && !e.isComposing && reply());
     return [
       !solo && ['back', 0, () => h('div', { class: 'gl-back' }, key('back', h('button', { class: 'btn quiet', onclick: () => close() }, icon('M14.5 6l-6 6 6 6'), 'All goals')))],
-      ['plan-head', [p.title, p.wish, p.due], () => h('header', { class: 'gl-hero gl-early' }, h('div', { class: 'gl-top' }, h('div', { class: 'gl-name' }, h('h1', { tabindex: '-1', dir: 'auto' }, p.title || p.wish), p.title && p.wish && h('p', { class: 'gl-aim', dir: 'auto' }, `“${p.wish}”`)), p.due && h('div', { class: 'gl-due' }, h('b', {}, due.big), h('span', {}, due.small))), drawPath(ui, { path: [], state: 'draft', done: 0, all: 0 }, { small: true }))],
-      p.trouble ? ['trouble', p.trouble, () => { const b = key('retry', button('Try again', () => act('start', { wish: p.wish, id: p.id }, b), 'main')); return ui.notice({ what: 'There is no plan yet', means: p.trouble, acts: [key('stop', button('Forget it', () => act('drop', p.id), 'quiet')), b] }); }]
+      ['plan-head', [p.title, p.wish, p.due], () => h('header', { class: 'gl-hero gl-early' }, h('div', { class: 'gl-top' }, h('div', { class: 'gl-name' }, h('h1', { tabindex: '-1', dir: 'auto' }, p.title || p.wish), p.title && p.wish && h('p', { class: 'gl-aim', dir: 'auto' }, `“${p.wish}”`)), p.due && h('div', { class: `gl-due${p.due.sure ? '' : ' gl-guess'}` }, h('b', {}, due.big), h('span', {}, `${due.small}${p.due.sure ? '' : ' · my guess'}`))), drawPath(ui, { path: [], state: 'draft', done: 0, all: 0 }, { small: true }))],
+      p.trouble ? ['trouble', [p.trouble, state().key], () => { const b = state().key ? key('retry', button('Try again', () => act('start', { wish: p.wish, id: p.id }, b), 'main')) : key('to-settings', button('Add it in Settings', () => go('settings'), 'main')); return ui.notice({ what: 'There is no plan yet', means: p.trouble, acts: [key('stop', button('Forget it', () => act('drop', p.id), 'quiet')), b] }); }]
         : p.question ? ['question', p.question, () => h('section', { class: 'card gl-ask' }, h('h2', { dir: 'auto' }, p.question), h('div', { class: 'gl-bar' }, answer, skip, send))] : null,
       !p.trouble && ['bones', 0, () => h('section', { class: 'group' }, h('header', { class: 'gl-making' }, h('p', { role: 'status' }, 'I’m making the plan. That takes a moment.'), stop), h('div', { class: 'card gl-bones' }, ui.bones(3)))],
     ].filter(Boolean);

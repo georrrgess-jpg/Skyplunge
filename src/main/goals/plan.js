@@ -53,6 +53,9 @@ const BINDS = [new RegExp(`${HEAD}(?:${DEED}\\b(?!\\s+(?:number|list|by|of)\\b)|
   /\b(?:get|have|gets|has)\b[^.;,]{1,40}\b(?:booked|reserved|bought|purchased|paid|ordered|sent|posted|published|submitted|cancell?ed|deleted)\b/i];
 // "Order the sections by date" sorts, and "call it Plan B" names.
 const TAME = /\b(?:order (?:them|it|these|those|the \w+(?: \w+)?|all \w+|results?) (?:by|from|according|alphabetically|chronologically)|call (?:it|them|this|the (?:file|document|table))|text (?:for|of|about|in|on)\b|post (?:about|for)\b|book (?:lists?|reviews?|reports?|covers?|recommendations?|clubs?|summar(?:y|ies))\b|posts? (?:ideas?|drafts?)|ring (?:sizes?|options?)|(?:do not|don['’]t|never|without) \w+ing?\b|(?:do not|don['’]t|never) \w+)/gi;
+/** What takes hands, papers or a voice: he can prepare it, and not do it. */
+const HANDS = /^(?:pack|check (?:your|the) (?:passport|visa|id|tickets?|car|tyres|tires|luggage)|try on|pick up|collect|fetch|bring|carry|clean|tidy|cook|bake|plant|water|wash|repair|set up the (?:table|tent|experiment)|put up|decorate|wrap|measure|weigh|visit|meet|talk to|ask (?:your|the|for)|hand in|practi[sc]e|rehearse|shop for|take (?:the|your) (?:car|dog|cat|test|exam|photos?))\b/i;
+const hands = (title) => HANDS.test(String(title ?? '').trim());
 const binds = (text) => { const t = String(text ?? '').replace(TAME, ' … '); return BINDS.some((re) => re.test(t)); };
 
 // --- facts in texts -------------------------------------------------------------------------------------------------------------------------
@@ -215,4 +218,4 @@ function chosen(json, goal, ids) {
   });
 }
 
-module.exports = { BRIEF, OPTIONS, CHANGE, payload, shape, refine, choices, chosen, gapped, fill, binds, said, dueFact, price, budget, nice };
+module.exports = { BRIEF, OPTIONS, CHANGE, payload, shape, refine, choices, chosen, gapped, fill, binds, hands, said, dueFact, price, budget, nice };

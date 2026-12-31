@@ -7,7 +7,7 @@ import { swapText } from './goals-moves.js';
 import { WAYS, cents, dayAfter, dueWords, ended, enough, limits, many, minutes, refusal, share, standing, touches, upper, why } from './goals-words.js';
 
 const OVER = ['done', 'skipped'], WHO = { bob: 'Me', you: 'You', decide: 'Your choice' };
-const IS = { going: 'I’m on it', part: 'Not all there', failed: 'Didn’t work', stale: 'Out of date', held: 'Stopped', skipped: 'Left out' };
+const IS = { going: 'I’m on it', part: 'Not all there', failed: 'Didn’t work', stale: 'Out of date', held: 'You stopped it', skipped: 'Left out' };
 const ISO = /^\d{4}-\d\d-\d\d$/;
 
 /** @param c what goals.js lends: { ui, call, act, alter, key, fold, typed, folds, redraw, say, made, state(), one() }  @returns the blocks of a goal */
@@ -72,7 +72,7 @@ export function one(c) {
       timer = setTimeout(async () => {
         const did = await c.call('try', { id: w.id, ops: ops(value) }).catch((e) => ({ error: e.message }));
         if (mine !== asked || !told.isConnected) return;
-        swapText(told, did?.error || touches(did, titleOf(w), lateIn(w)));
+        swapText(told, did?.error || touches(did, titleOf(w), lateIn(w), { room: w.limit - w.spent }));
         keep.disabled = !!(did?.error || did?.refused?.length);
       }, 260);
     };
@@ -80,7 +80,7 @@ export function one(c) {
       const value = box.value.trim(), did = await c.alter(ops(value), { press: keep, quiet: true });
       if (did === undefined) return; // it says why, and what was typed stays
       shut();
-      c.toldUndo(did === true || !did ? 'Kept.' : touches(did, titleOf(w), lateIn(w)));
+      c.toldUndo(did === true || !did ? 'Kept.' : touches(did, titleOf(w), lateIn(w), { room: w.limit - w.spent, made: true }));
     }, 'main'));
     box.addEventListener('input', look);
     box.addEventListener('keydown', (e) => (e.key === 'Enter' && !e.isComposing ? (e.preventDefault(), keep.disabled || keep.click()) : e.key === 'Escape' && (e.stopPropagation(), shut())));
@@ -108,8 +108,8 @@ export function one(c) {
     const box = h('div', { class: 'gl-decide', role: d.options.length ? 'radiogroup' : 'group', 'aria-label': d.question, 'data-row': `decide/${d.id}` }, h('h3', { dir: 'auto' }, d.question),
       d.options.length > 0 && h('div', { class: 'gl-options' }, ...d.options.map((o, n) => h('label', { class: 'gl-option' }, key(`pick/${d.id}/${n}`, h('input', { type: 'radio', name, checked: pickOf(d) === n, onchange: () => (set(n), (own.value = ''), c.typed.delete(`own/${d.id}`)) })),
         h('span', {}, h('b', {}, h('span', { dir: 'auto' }, o.label), n === d.pick && h('em', {}, 'My pick')), o.why && h('small', { dir: 'auto' }, o.why))))),
-      h('div', { class: `gl-own${pickOf(d) === 'own' ? ' gl-on' : ''}` }, own, key(`you/${d.id}`, button('You decide', () => c.alter([{ op: 'give', step: d.id, who: 'bob' }]), 'quiet'))));
-    box.lastChild.lastChild.setAttribute('aria-label', `You decide: ${d.question}`);
+      h('div', { class: `gl-own${pickOf(d) === 'own' ? ' gl-on' : ''}` }, own, key(`you/${d.id}`, button('Let Bob choose', () => c.alter([{ op: 'give', step: d.id, who: 'bob' }]), 'quiet'))));
+    box.lastChild.lastChild.setAttribute('aria-label', `Let Bob choose: ${d.question}`);
     own.addEventListener('input', () => {
       const on = !!own.value.trim();
       set(on || !d.options.length ? 'own' : d.pick);
@@ -122,7 +122,7 @@ export function one(c) {
     const list = [], open = [];
     for (const d of w.need.decisions) {
       const at = pickOf(d), text = c.typed.get(`own/${d.id}`)?.trim() || '';
-      if (at !== 'own') list.push({ step: d.id, pick: at });
+      if (at !== 'own') list.push({ step: d.id, pick: at, label: d.options[at]?.label });
       else if (text) list.push({ step: d.id, text });
       else open.push(d);
     }
@@ -140,9 +140,10 @@ export function one(c) {
     const others = other.map((o) => {
       if (o.kind === 'limit') {
         const usd = enough(w, o.usd), n = Number(o.text) || 1;
-        return line('limit', 'money', `${many(n, 'step waits', 'steps wait')} for more room`, `With ${cents(usd)} in all I could go on. So far it was ${cents(w.spent)}.`, [b('raise', `Allow ${cents(usd)}`, (x) => c.alter([{ op: 'limit', usd }], { press: x }), 'main')]);
+        return line('limit', 'money', `${many(n, 'step waits', 'steps wait')}: the ${cents(w.limit)} are used up`, `With ${cents(usd)} in all I could go on. So far it was ${cents(w.spent)}.`, [b('raise', `Allow ${cents(usd)}`, (x) => c.alter([{ op: 'limit', usd }], { press: x }), 'main')]);
       }
-      if (o.kind === 'day') return line('day', 'calendar', `Your calendar has the ${w.due?.is || 'day'} ${/^\d/.test(o.text) ? `on ${o.text}` : o.text} now`, 'I can lay the open steps anew for that day.', [b('moved', 'Use that day', (x) => c.alter([{ op: 'due', day: o.day, from: 'calendar', sure: true }], { press: x }), 'main')]);
+      if (o.kind === 'day') return line('day', 'calendar', `Your calendar has the ${w.due?.is || 'day'} ${/^\d/.test(o.text) ? `on ${o.text}` : o.text} now`, 'I can move the open steps to fit that day.', [b('moved', 'Use that day', (x) => c.alter([{ op: 'due', day: o.day, from: 'calendar', sure: true }], { press: x }), 'main')]);
+      if (o.kind === 'over') return line('over', 'calendar', `The day is over${/\d/.test(o.text) ? `: it was on ${o.text}` : ''}`, 'What I found stays with it, under “Done”.', [b('end', 'Put it away', (x) => c.alter([{ op: 'end' }], { press: x }), 'main')]);
       return line('redo', 'clock', stale.length === 1 ? `“${stale[0].title}” is out of date` : `${many(stale.length || 1, 'result is', 'results are')} out of date`, `${stale.length > 1 ? `${o.text}. ` : ''}Something ${stale.length === 1 ? 'it goes' : 'they go'} by has changed. Doing ${stale.length === 1 ? 'it' : 'them'} again costs about ${cents(o.usd)}.`,
         [b('fine', stale.length === 1 ? 'It’s still good' : 'They’re still good', (x) => c.alter(stale.map((s) => ({ op: 'take', step: s.id })), { press: x }), 'quiet'), b('redo', stale.length === 1 ? 'Do it again' : 'Do them again', (x) => c.act('redo', { id: w.id }, x), 'main')]);
     });
@@ -181,7 +182,7 @@ export function one(c) {
     const ticks = s.who === 'you' && !fixed && w.state !== 'draft' && s.state !== 'skipped';
     const box = h('span', { class: `gl-sign gl-${s.who}`, 'data-is': s.state, 'aria-hidden': 'true' });
     const mark = ticks ? key(`tick/${s.id}`, h('button', { class: 'gl-tick', role: 'checkbox', 'aria-checked': String(s.state === 'done'), 'aria-label': s.title, onclick: () => c.alter([{ op: 'tick', step: s.id, on: s.state !== 'done' }], { ticked: s.id }) }, box)) : h('span', { class: 'gl-tick' }, box);
-    const state = s.look ? 'Look again' : s.late ? 'Late' : IS[s.state] || (s.state === 'done' ? '' : s.tight ? 'Tight' : ''), says = [WHO[s.who], !over && s.dayText, s.answer && `“${s.answer}”`].filter(Boolean).join(' · ');
+    const state = s.look ? 'Look again' : s.late ? 'Late' : s.press ? 'Waits for you' : IS[s.state] || (s.state === 'done' ? '' : s.tight ? 'Tight' : ''), says = [WHO[s.who], !over && s.dayText, s.answer && `“${s.answer}”`].filter(Boolean).join(' · ');
     const head = key(k, h('button', { class: 'gl-head', 'aria-expanded': String(open), onclick: () => { open ? c.folds.delete(k) : c.folds.add(k); c.redraw(); } },
       h('span', { class: 'gl-t', dir: 'auto' }, s.title, s.state === 'done' && h('span', { class: 'only-read' }, ' (done)')), h('small', { dir: 'auto' }, says), state && h('em', { 'data-tone': s.late || s.state === 'failed' ? 'late' : s.look || ['part', 'stale', 'held'].includes(s.state) ? 'ask' : '' }, state), icon(...ICONS.chevron)));
     const el = h('li', { class: `gl-step${over ? ' gl-over' : ''}${open ? ' gl-open' : ''}`, 'data-row': k, 'data-step': s.id }, mark, head);
@@ -199,12 +200,12 @@ export function one(c) {
     const moved = () => { const value = day.value; c.typed.delete(`day/${s.id}`); return c.alter([{ op: 'move', step: s.id, day: value }]); };
     const acts = fixed ? [] : [
       s.state === 'skipped' ? b('back', 'Put it back', op({ op: 'skip', on: false })) : !over && b('skip', 'Leave it out', op({ op: 'skip', on: true })),
-      s.who === 'bob' && !over && b('mine', 'I’ll do it', op({ op: 'give', who: 'you' })), s.who === 'you' && !over && b('yours', 'You do it', op({ op: 'give', who: 'bob' })),
+      s.who === 'bob' && !over && b('mine', 'Take it over', op({ op: 'give', who: 'you' })), s.who === 'you' && !over && b('yours', 'Let Bob do it', op({ op: 'give', who: 'bob' })),
       s.who === 'bob' && ['done', 'part', 'failed', 'stale', 'held'].includes(s.state) && b('again', s.state === 'failed' || s.state === 'held' ? 'Try again' : 'Do it again', op({ op: 'again' })),
       s.who === 'decide' && s.state === 'done' && b('open', 'Decide again', op({ op: 'again' })),
       b('drop', 'Delete', op({ op: 'drop' }))].filter(Boolean);
     return h('div', { class: 'gl-inside' }, s.what && s.what !== s.title && !(s.waits && s.what.includes(s.waits)) && h('p', { class: 'gl-what', dir: 'auto' }, s.what),
-      s.why && !over && line(s.state === 'failed' ? 'Why:' : 'Missing:', s.why), s.waits && line('Waits for:', s.waits), s.assumed && line('Decided by me:', s.answer || name(s.id)), !over && s.minutes > 0 && s.who === 'you' && line('Takes', minutes(s.minutes)),
+      s.lack && !over && h('p', { class: 'gl-line' }, h('span', { dir: 'auto' }, s.lack)), !s.lack && s.why && !over && line('Why:', s.why), s.waits && line('Waits for:', s.waits), s.assumed && line('Decided by me:', s.answer || name(s.id)), !over && s.minutes > 0 && s.who === 'you' && line('Takes', minutes(s.minutes)),
       day && h('label', { class: 'gl-line gl-dayline' }, h('b', {}, 'Day:'), day), cuts(w, s.id) && ui.note('It doesn’t fit before the day. I would leave this one out.', 'wait'),
       ui.acts({ away: m && [key(`see/${s.id}`, button('See the result', () => c.made.read(w.id, m)))], quiet: acts }));
   }
@@ -243,7 +244,7 @@ export function one(c) {
   // --- what it costs, and its end ---
   function foot(w) {
     const drop = ui.sure('Forget it', 'The plan and my results here go for good. Your files stay.', 'Forget it', () => c.drop(w), { kind: 'quiet' });
-    if (w.state === 'done') return h('section', { class: 'gl-foot gl-end' }, h('p', { class: 'note' }, `It cost ${cents(w.spent)}. If you keep it, it lies under “Done”.`), ui.acts({ quiet: drop, main: key('keep', button('Keep it', () => c.close(true), 'main')) }));
+    if (w.state === 'done') return h('section', { class: 'gl-foot gl-end' }, h('p', { class: 'note' }, `It cost ${cents(w.spent)}. If you keep it, you find it under “Done”.`), ui.acts({ quiet: drop, main: key('keep', button('Keep it', () => c.close(true), 'main')) }));
     const go = w.state === 'paused' ? key('go', button('Go on', () => c.act('go', w.id, go), 'main')) : w.state === 'on' && key('pause', button('Pause', () => c.act('pause', w.id, go)));
     const cal = w.state !== 'draft' && key('calendar', button('Put your days into the calendar', () => c.act('calendar', { id: w.id }, cal).then((n) => typeof n === 'number' && ui.toast(n ? `${upper(many(n, 'day'))} ${n === 1 ? 'is' : 'are'} in your calendar.` : 'They are in your calendar already.')), 'quiet'));
     const back = w.undo && key('undo', button('Undo the last change', () => c.act('undo', w.id, back), 'quiet'));

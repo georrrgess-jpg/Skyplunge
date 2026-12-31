@@ -12,7 +12,7 @@ const NOW = example.NOW;
 test('the example at a glance', () => {
   const [draft, going, done] = example.goals.map((g) => summary(g, NOW));
   assert.deepEqual(going.due, { day: '2027-03-09', text: '9 March', left: 19, sure: true, is: 'departure' });
-  assert.deepEqual([going.done, going.all, going.next, going.needs, going.late], [4, 16, 'Check your passport, was for yesterday', 5, true]);
+  assert.deepEqual([going.done, going.all, going.next, going.needs, going.late], [4, 16, 'Check your passport, was for yesterday', 6, true]);
   assert.deepEqual([draft.needs, draft.late, draft.next], [0, false, 'Research plants and sound']);
   assert.deepEqual([done.part, done.next, done.needs, done.late], [1, '', 0, false]);
 });
@@ -22,9 +22,9 @@ test('the whole of one: what needs them, what is next, what was made, and all st
   assert.deepEqual(v.need.decisions, [{ id: 's8', question: 'Where do you go for a day?', options: example.going.steps[7].options, pick: 0 }]);
   assert.deepEqual(v.need.steps.map((s) => [s.id, s.state, s.acts]), [['s9', 'part', ['take', 'again', 'mine']], ['s10', 'failed', ['again', 'mine', 'skip']], ['s12', 'look', ['take', 'again']], ['s13', 'held', ['press', 'mine', 'skip']]]);
   assert.deepEqual(v.need.other.map((o) => [o.kind, o.text, o.usd, o.day]), [['limit', '2', 0.09, ''], ['day', '10 March', 0, '2027-03-10'], ['redo', 'Say what weather to pack for', 0.02, '']]);
-  assert.equal(v.needs, 7);
+  assert.equal(v.needs, v.need.decisions.length + v.need.steps.length + v.need.other.length, 'what is counted is what stands there');
   assert.deepEqual([v.next.yours.id, v.next.mine.map((s) => s.id)], ['s14', ['s4']]);
-  assert.deepEqual(v.made.map((m) => [m.id, m.missing, !!m.old]), [['s11', '', true], ['s9', 'the times of the tile museum are missing', false], ['s7', '', false], ['s1', '', false]]);
+  assert.deepEqual(v.made.map((m) => [m.id, m.missing, !!m.old]), [['s11', '', true], ['s9', 'The times of the tile museum are missing.', false], ['s7', '', false], ['s1', '', false]]);
   assert.deepEqual(v.steps.map((w) => w.title), ['Earlier', 'This week', 'Next week', 'Week of 1 March', 'Done']);
   assert.equal(v.steps[2].list.find((s) => s.id === 's6').waits, 'Which hotel do you take?');
   assert.equal(v.steps.flatMap((w) => w.list).length, 17);

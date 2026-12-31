@@ -41,7 +41,7 @@ const going = { id: 'lisbonab', title: 'Trip to Lisbon', names: ['lisbon', 'trip
       old: out('Cool and often wet.', { text: 'By day about 15 degrees.' }) }),
     step('s12', 'Ask for days off', 'you', { uses: ['due'], day: '2027-02-15', at: at(15, 14), state: 'done', look: 'departure' }),
     step('s13', 'Make cards with useful phrases', 'bob', { make: 'cards', what: 'Make 20 cards with useful phrases for a trip to {city}.', check: { say: '20 cards', count: 20, fields: [], max: '' }, uses: ['city'], day: '2027-02-17', state: 'held', why: 'press' }),
-    step('s14', 'Check your passport', 'you', { minutes: 5, latest: 10, day: '2027-02-17' }),
+    step('s14', 'Check your passport', 'you', { minutes: 5, latest: 10, day: '2027-02-17', fixed: true }),
     step('s15', 'Get travel insurance', 'you', { day: '2027-02-24', state: 'skipped' }),
     step('s16', 'Write the plan for the days', 'bob', { what: 'Write a plan for {nights} days in {city} with {s8} and three museums, on one page.', check: { say: 'one page with every day', count: 4, fields: [], max: '' }, uses: ['nights', 'city'], needs: ['s8', 's9'], day: '2027-02-22' }),
     step('s17', 'Pack', 'you', { minutes: 45, latest: 1, earliest: 2, day: '2027-03-07', fixed: true }),

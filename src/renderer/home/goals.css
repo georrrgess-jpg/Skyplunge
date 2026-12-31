@@ -49,6 +49,7 @@
 .gl-days > :last-child { margin-left: auto; }
 .gl-days .gl-now { position: absolute; color: var(--cream); font-weight: var(--w-2); }
 .gl-small .gl-sky { height: 48px; }
+.gl-many:not(.gl-small) .gl-dot { width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; }
 .gl-small .gl-dot { width: 10px; height: 10px; margin: -5px 0 0 -5px; }
 .gl-small .gl-dot::after { box-shadow: inset 0 0 0 1.7px var(--own); }
 .gl-small .gl-dot[data-is='done']::after { box-shadow: inset 0 0 0 5px var(--own); }
@@ -294,12 +295,13 @@ button.gl-tick:active .gl-sign { scale: 0.9; }
   .gl-due b { font-size: var(--t-5); }
   .gl-sky { height: 104px; }
   .gl-path:not(.gl-small) .gl-dot { width: 12px; height: 12px; margin: -6px 0 0 -6px; }
+  .gl-many:not(.gl-small) .gl-dot { width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; }
   .gl-parts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; }
   .gl-part { flex-direction: column; gap: 0; font-size: var(--t-2); line-height: calc(18px * var(--text)); }
   .gl-price .acts { flex: 1 1 100%; }
   .gl-price .btn { flex: 1; }
-  .gl-need .row .acts { flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-end; gap: 2px; margin-right: -4px; }
-  .gl-yours .acts { gap: 2px; }
+  .gl-need .row .acts { flex: 1 1 100%; flex-flow: row-reverse wrap; justify-content: flex-end; gap: 8px; }
+  .gl-yours .acts { gap: 8px; }
   .gl-yours .acts .btn { padding-inline: 10px; }
   .gl-foot:not(.gl-plain) > .acts > .away:first-child { flex: 1 1 100%; justify-content: flex-start; margin-right: 0; text-align: left; }
   .gl-need .row .btn { padding-inline: 10px; }

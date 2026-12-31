@@ -137,7 +137,8 @@ test('steps come, go, change hands and are ticked', () => {
   const mine = act(g, { op: 'give', step: 's4', who: 'you' });
   assert.deepEqual([mine.did.halt, stepOf(mine.goal, 's4').who, stepOf(mine.goal, 's4').check], [['s4'], 'you', null]);
   assert.equal(act(g, { op: 'give', step: 's3', who: 'bob' }).did.refused[0].why, 'binds', 'he does not book');
-  assert.equal(stepOf(act(g, { op: 'give', step: 's14', who: 'bob' }).goal, 's14').check.say, 'Check your passport');
+  assert.equal(stepOf(act(g, { op: 'give', step: 's12', who: 'bob' }, { op: 'give', step: 's6', who: 'you' }).goal, 's6').who, 'you');
+  assert.deepEqual(act(g, { op: 'give', step: 's14', who: 'bob' }).did.refused.map((r) => r.why), ['hands'], 'nobody looks at a passport for them');
 
   const ticked = act(g, { op: 'tick', step: 's14', on: true }, { op: 'tick', step: 's10', on: true }, { op: 'take', step: 's12' });
   assert.deepEqual(['s14', 's10', 's12'].map((id) => [stepOf(ticked.goal, id).state, stepOf(ticked.goal, id).look]), [['done', ''], ['done', ''], ['done', '']]);

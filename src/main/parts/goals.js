@@ -60,7 +60,7 @@ module.exports = function goals(ctx, { now = Date.now, ask = null, times } = {})
     if (pending?.kind === 'batch' && ops.some((op) => pending.rows.some((r) => r.id === id && r.step === op.step))) closeBatch();
     const lie = await run.lie(get(id)), was = must(id), { goal, did } = apply(was, ops, lie), told = tell.changed(was, goal, did, now(), { ops, from });
     if (did.refused.length < ops.length) {
-      store.put(goal, { note: note || told.text.split(/(?<=[.!?]) /)[0] });
+      store.put(goal, { note: note || said(told.text) });
       run.halt(id, did.halt);
       chores.sync(get(id));
       run.tick();
@@ -68,6 +68,8 @@ module.exports = function goals(ctx, { now = Date.now, ask = null, times } = {})
     }
     return { was, did, ...told };
   }
+  /** The first sentence that says something: “Done.” is none. */
+  const said = (text) => { const all = text.split(/(?<=[.!?]) /); return all.find((x) => !/^(?:done|okay|all right|got it)\.$/i.test(x)) || 'Changed'; };
   const alter = async (id, ops, options) => (await change(id, ops, options)).did;
   /** For whatever has "that" and "undo that" for all of Bob. */
   const keep = (id) => ctx.parts.hand?.note?.({ kind: 'goal', name: get(id)?.title || '', id, can: { undo: () => undo(id), open: () => home?.open(`goals#${id}`) } });

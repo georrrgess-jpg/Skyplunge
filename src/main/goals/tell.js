@@ -199,7 +199,7 @@ function other(goal, row) {
 // --- changes --------------------------------------------------------------------------------------------------------------------------------------------------
 const REFUSED = {
   gone: () => 'That step is no longer there', over: (op, g) => `${quoted(titleOf(g, stepOf(g, op.step) || { title: 'That step' }))} is done already`, past: () => 'That day is over already', empty: () => 'I didn’t get what it should be', sum: () => 'That can’t be a budget. How much is it?',
-  full: () => 'The plan is as long as it can be. Leave something out first', last: () => 'That is the only step left. Say “forget it” if you don’t want the goal any more', binds: (op, g) => `${quoted(titleOf(g, stepOf(g, op.step) || { title: 'That' }))} I leave to you, as it needs your name or your money. I can get it ready`,
+  full: () => 'The plan is as long as it can be. Leave something out first', last: () => 'That is the only step left. Say “forget it” if you don’t want the goal any more', hands: (op, g) => `${quoted(titleOf(g, stepOf(g, op.step)))} takes your own hands. “Do it with me” is what I can offer`, binds: (op, g) => `${quoted(titleOf(g, stepOf(g, op.step) || { title: 'That' }))} I leave to you, as it needs your name or your money. I can get it ready`,
   answer: () => 'I need to know what you take', first: () => 'Something else has to be done before that', 'no-result': () => 'There is no result for that yet', 'same-day': () => 'It is on that day already', wrong: () => 'I couldn’t make that change',
 };
 const refused = (why, op, goal) => end((REFUSED[why] || REFUSED.wrong)(op || {}, goal));

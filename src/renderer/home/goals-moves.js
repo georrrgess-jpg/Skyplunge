@@ -35,4 +35,4 @@ export const held = motion.held || (() => null);
 /** A tick by their own hand. */
 export const pop = motion.pop || ((el) => play(el, [{ transform: 'scale(0.6)' }, { transform: 'none' }], { time: 160, curve: motion.CURVE.spring }));
 /** From one place to another, by how much it was away: for the dots on the path. */
-export const from = (el, x, y) => (Math.abs(x) + Math.abs(y) > 0.5 ? play(el, [{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }], { time: TIME.move }) : null);
+export const from = (el, x, y) => (Math.abs(x) + Math.abs(y) > 0.5 ? play(el, [{ translate: `${x}px ${y}px` }, { translate: '0 0' }], { time: TIME.move }) : null); // not by transform, which a diamond would turn with itself

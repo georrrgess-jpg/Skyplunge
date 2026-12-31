@@ -47,7 +47,7 @@ test('Begun, next and how far', () => {
   assert.equal(tell.next(going, NOW, { doing: ['s4'] }), '“Check your passport” was meant for yesterday. I’m comparing three hotels. One decision is ready.');
   assert.match(tell.next(draft, NOW), /hasn’t begun\. Shall I begin\?$/);
   assert.match(tell.next({ ...going, state: 'paused' }, NOW), /^Lisbon is on hold\./);
-  assert.equal(tell.far([going, draft, done], NOW), 'Lisbon: 4 of 16, a step is late, five things wait for you. Science fair project: not begun yet.');
+  assert.equal(tell.far([going, draft, done], NOW), 'Lisbon: 4 of 16, a step is late, six things wait for you. Science fair project: not begun yet.');
   assert.equal(tell.far([only(step('s1', 'A', 'bob', { state: 'done' }), step('s2', 'B', 'you', { day: '2027-02-20' }))], NOW), 'Lisbon: 1 of 2, on time.');
   assert.match(tell.far([going], NOW, () => ({ offline: true })), /waits for the internet/);
   assert.equal(tell.far([], NOW), 'You have no goals right now.');

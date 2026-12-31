@@ -15,7 +15,7 @@
 //            look: the user has done it, and something it used has changed
 //            which: a decision that a tick has made needless to choose, but others go by what they took: it is asked for once
 //            usd: what doing the stale steps again costs;  redo: they start by themselves, as that is little;  asks: this change needs a yes for them
-//            why, of what is refused: gone, over, past, empty, sum, full, last, binds, answer, first, no-result, same-day, wrong
+//            why, of what is refused: gone, over, past, empty, sum, full, last, binds, hands, answer, first, no-result, same-day, wrong
 //   take, for a `part`: it is good enough;  for a stale one or a `look`: it stays as it is
 //   again, of a stale step: the yes to doing it again
 //   settledBy(goal, stepId) → { skip: [ids], ask: id | '' }   what their own step, once done, leaves of the choice before it
@@ -27,7 +27,7 @@
 //
 // step.base is the print of the result, or of the answer, that those behind it have worked with.
 const { createHash } = require('node:crypto');
-const { refine, price, said: stands, binds } = require('./plan');
+const { refine, price, said: stands, binds, hands } = require('./plan');
 const { place } = require('./lay');
 const { isDay, today, add, between } = require('./when');
 const { tidy } = require('./sums');
@@ -183,6 +183,7 @@ const OPS = {
     if (over(s)) no('over');
     if (op.who === 'bob') {
       if (binds(s.title) || binds(s.what)) no('binds');
+      if (hands(s.title)) no('hands');
       Object.assign(s, { who: 'bob', make: 'text', what: s.what || s.title, check: { say: s.title, count: 0, fields: [], max: '' }, state: 'open', tries: 0, day: '', fixed: false, look: '' });
     } else {
       theirs(s, did);

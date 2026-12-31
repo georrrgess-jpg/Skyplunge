@@ -10,6 +10,7 @@
 //       span: { day: today, from, to, today: 0..1 }, the two ends of the path in words, and where on it today is (null when it is done)
 //       early: of a finished one, how many days before the due day it was done (negative: after it), else null
 //       The rest is described in section 5.6 of DESIGN-goals.md.
+//   A step in `need.steps` has `lack`: what is missing or changed, as a sentence of Bob's, the same that he would say.
 //   A step in `need.steps` has `state: 'look'` when the user has done it and something it used has changed.
 const { win32 } = require('node:path');
 const { nice, date, today, between, number, keyed } = require('./when');
@@ -19,6 +20,8 @@ const { strain } = require('./lay');
 
 const KINDS = [['picture', /\.(?:png|jpe?g|webp|gif|svg|bmp)$/i], ['document', /\.(?:docx?|odt|rtf|txt|md|tex)$/i], ['sheet', /\.(?:xlsx?|csv|ods)$/i], ['slides', /\.(?:pptx?|odp)$/i], ['pdf', /\.pdf$/i], ['sound', /\.(?:mp3|wav|mid|flac|ogg|m4a)$/i], ['film', /\.(?:mp4|mov|webm|mkv)$/i], ['model', /\.(?:blend|stl|step|obj|glb|3mf)$/i], ['page', /\.html?$/i]];
 const kindOf = (file) => KINDS.find(([, re]) => re.test(file))?.[0] || 'file';
+/** As fill(), with the day in the form that it has everywhere else on the page. */
+const plainly = (text, goal) => fill(String(text ?? '').replace(/\{\s*due\s*\}/gi, () => (goal.due ? date(goal.due.day) : 'a day that is not set yet')), goal);
 const byDay = (a, b) => (a.day || '9999').localeCompare(b.day || '9999');
 
 /** "Check your passport, by Friday", as part of a line. */
@@ -32,10 +35,13 @@ function mine(goal, now, doing) {
 /** Decisions that can be taken: with options, or looked at and found to have none, which takes an answer in their own words. */
 const decisions = (goal) => goal.steps.filter((s) => s.who === 'decide' && !over(s) && holds(goal, s) && (s.options.length || (free(goal, s) && (s.tries > 0 || !s.needs.length))));
 
+const words = () => require('./tell'); // which needs this file as well
+const lackOf = (goal, s) => (s.look ? words().trouble(goal, s)?.text || '' : ['part', 'failed'].includes(s.state) ? words().missing(s.why).replace(/(?<![.!?…])$/, s.why ? '.' : '') : '');
+
 /** What of the steps wants a word. */
 function wants(goal) {
   return goal.steps.flatMap((s) => {
-    const row = (state, acts, why = s.why) => [{ id: s.id, title: s.title, why, state, acts }];
+    const row = (state, acts, why = s.why) => [{ id: s.id, title: s.title, why, lack: lackOf(goal, s), state, acts }];
     if (s.state === 'part') return row('part', ['take', 'again', 'mine']);
     if (s.state === 'failed') return row('failed', ['again', 'mine', 'skip']);
     if (s.state === 'held') return row('held', s.why === 'press' ? ['press', 'mine', 'skip'] : ['again', 'mine', 'skip']);
@@ -44,14 +50,14 @@ function wants(goal) {
   });
 }
 function others(goal, { left, moved, guess }, now) {
-  const stale = goal.steps.filter((s) => s.state === 'stale' && !s.redo);
-  return [...(left?.steps ? [{ kind: 'limit', text: String(left.steps), usd: left.usd, day: '' }] : []), ...(moved?.day && moved.day !== goal.due?.day ? [{ kind: 'day', text: nice(moved.day, now), usd: 0, day: moved.day }] : []),
+  const stale = goal.steps.filter((s) => s.state === 'stale' && !s.redo), end = goal.due && (goal.due.last || goal.due.day);
+  return [...(end && end < today(now) && goal.state === 'on' ? [{ kind: 'over', text: nice(end, now), usd: 0, day: end }] : []), ...(left?.steps ? [{ kind: 'limit', text: String(left.steps), usd: left.usd, day: '' }] : []), ...(moved?.day && moved.day !== goal.due?.day ? [{ kind: 'day', text: nice(moved.day, now), usd: 0, day: moved.day }] : []),
     ...(stale.length ? [{ kind: 'redo', text: stale.map((s) => s.title).join(', '), usd: Math.round(stale.reduce((n, s) => n + price(s, guess), 0) * 1e4) / 1e4, day: '' }] : [])];
 }
 
 function summary(goal, now, more = {}) {
   const { done, all, part } = progress(goal), { late } = strain(goal, now), active = goal.state === 'on' || goal.state === 'paused', step = goal.state === 'done' ? null : yours(goal);
-  const needs = active ? decisions(goal).length + wants(goal).filter((s) => s.state !== 'look').length + others(goal, more, now).length : 0, bob = step || goal.state === 'done' ? null : mine(goal, now, more.doing || [])[0];
+  const needs = active ? decisions(goal).length + wants(goal).length + others(goal, more, now).length : 0, bob = step || goal.state === 'done' ? null : mine(goal, now, more.doing || [])[0];
   return { id: goal.id, title: goal.title, kind: goal.kind, state: goal.state, private: goal.private, due: goal.due ? { day: goal.due.day, text: nice(goal.due.day, now), left: between(today(now), goal.due.day), sure: goal.due.sure, is: goal.due.is } : null,
     done, all, part, next: step ? `${step.title}${by(step, now)}` : bob?.title || '', needs, late: active && late.size > 0 };
 }
@@ -80,8 +86,8 @@ function weeks(goal, now, marks, doing) {
   const put = (title, order, row) => { if (!groups.has(title)) groups.set(title, { title, order, list: [] }); groups.get(title).list.push(row); };
   for (const s of [...goal.steps].sort(byDay)) {
     const waits = over(s) ? null : s.needs.map((n) => stepOf(goal, n)).find((n) => n && !over(n));
-    const row = { id: s.id, title: s.title, who: s.who, state: doing.includes(s.id) ? 'going' : s.state, day: s.day, dayText: s.day ? nice(s.day, now) : '', fixed: s.fixed, waits: waits?.title || '', what: fill(s.what, goal), minutes: s.minutes,
-      tight: marks.tight.has(s.id), late: marks.late.has(s.id), look: !!s.look, assumed: s.assumed, answer: s.answer, why: s.why === 'press' ? '' : s.why };
+    const row = { id: s.id, title: s.title, who: s.who, state: doing.includes(s.id) ? 'going' : s.state, day: s.day, dayText: s.day ? nice(s.day, now) : '', fixed: s.fixed, waits: waits?.title || '', what: plainly(s.what, goal), minutes: s.minutes,
+      tight: marks.tight.has(s.id), late: marks.late.has(s.id), look: !!s.look, assumed: s.assumed, answer: s.answer, why: s.why === 'press' ? '' : s.why, lack: lackOf(goal, s), press: s.state === 'held' && s.why === 'press' };
     if (over(s)) { put('Done', 1e7, row); continue; }
     if (!s.day) { put('No day yet', 1e6, row); continue; }
     const week = (monday(number(s.day)) - monday(here)) / 7;
@@ -95,13 +101,13 @@ const shown = (out) => out && { line: out.line, text: out.text, table: out.table
 
 function whole(goal, { now, doing = [], left = null, moved = null, back = false, guess } = {}) {
   const marks = goal.state === 'done' ? { tight: new Set(), late: new Set() } : strain(goal, now), mineNow = goal.state === 'done' ? [] : mine(goal, now, doing), next = goal.state === 'done' ? null : yours(goal);
-  const brief = (s) => s && { id: s.id, title: s.title, who: s.who, state: doing.includes(s.id) ? 'going' : s.state, day: s.day, dayText: s.day ? nice(s.day, now) : '', what: fill(s.what, goal), minutes: s.minutes, tight: marks.tight.has(s.id), late: marks.late.has(s.id) };
+  const brief = (s) => s && { id: s.id, title: s.title, who: s.who, state: doing.includes(s.id) ? 'going' : s.state, day: s.day, dayText: s.day ? nice(s.day, now) : '', what: plainly(s.what, goal), minutes: s.minutes, tight: marks.tight.has(s.id), late: marks.late.has(s.id) };
   const walk = way(goal, now), uses = new Map(); // key -> how many steps go by it
   for (const s of goal.steps) for (const k of s.uses) uses.set(k, (uses.get(k) || 0) + 1);
   return { ...summary(goal, now, { left, moved, doing, guess }), aim: goal.done, guess: goal.guess, spent: goal.spent, limit: goal.limit, path: walk.dots, span: walk.span,
     need: goal.state === 'done' ? { decisions: [], steps: [], other: [] } : { decisions: decisions(goal).map((s) => ({ id: s.id, question: fill(s.title, goal), options: s.options, pick: s.pick })), steps: wants(goal), other: others(goal, { left, moved, guess }, now) },
     next: { yours: brief(next), mine: mineNow.map(brief) },
-    made: goal.steps.filter((s) => s.out).sort((a, b) => b.at - a.at).map((s) => ({ id: s.id, title: s.title, at: s.at, state: s.state, ...shown(s.out), missing: s.state === 'part' ? s.why : '', old: shown(s.old) })),
+    made: goal.steps.filter((s) => s.out).sort((a, b) => b.at - a.at).map((s) => ({ id: s.id, title: s.title, at: s.at, state: s.state, ...shown(s.out), missing: s.state === 'part' ? lackOf(goal, s) : '', old: shown(s.old) })),
     steps: weeks(goal, now, marks, doing), facts: goal.facts.map((f) => ({ ...f, uses: uses.get(f.key) || 0 })), log: goal.log, undo: !!back,
     early: goal.state === 'done' && goal.due ? between(today(goal.changed), goal.due.day) : null };
 }
