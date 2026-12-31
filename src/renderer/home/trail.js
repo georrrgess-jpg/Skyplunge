@@ -3,6 +3,7 @@
 // stand in the strip over the sheet.
 import { h, icon } from './kit.js';
 import { ICONS } from '../icons.js';
+import { renew } from '../motion.js';
 
 const MOST = 40;
 const FIELDS = 'button, input, select, textarea, a[href], [tabindex]';
@@ -71,7 +72,7 @@ export function strip(el, { trail, step, title, up }) {
     say(back, -1, 'Back', 'Alt+Left');
     say(on, 1, 'Forward', 'Alt+Right');
     el.classList.toggle('deep', deep);
-    path.replaceChildren(...parts.flatMap((words, i) => [
+    renew(path, parts.flatMap((words, i) => [
       i > 0 && icon(...ICONS.chevron),
       i < parts.length - 1
         ? h('button', { onclick: () => up(i), tabindex: deep ? 0 : -1, title: 'Up to ' + words, 'aria-label': 'Up to ' + words },

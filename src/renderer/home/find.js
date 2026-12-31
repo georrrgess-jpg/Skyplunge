@@ -2,8 +2,9 @@
 // main/seek.js), or sends him the words as they stand. One ranking goes over all of it, and the best of all stands on top.
 // What is slower to find comes in below, and takes the first place only while nobody can have read it yet.
 import { easierActs } from './easier.js';
-import { arrive, dialog, h, icon, leave, tell as aloud, toast } from './kit.js';
+import { arrive, calm, dialog, flow, h, icon, leave, tell as aloud, toast } from './kit.js';
 import { ICONS } from '../icons.js';
+import { MOVE } from '../motion.js';
 import { COMMANDS } from '../palette.js';
 import { ease } from '../ease.js';
 import { commandIndex } from './start-commands.js';
@@ -70,7 +71,7 @@ const keep = ({ text, kind }) => {
 export function finder({ pages, openSettings, go, run, ask, state = () => 'off', showKeys = () => {}, fullScreen, toggleScreen, landed = () => {} }) {
   const field = () => h('input', { type: 'text', placeholder: 'Find something, or tell me what to do', 'aria-label': 'Find something, or tell me what to do', role: 'combobox', 'aria-expanded': 'true', 'aria-controls': 'hits', autocomplete: 'off', spellcheck: 'false', maxlength: '4000' });
   let box = field();
-  const hits = h('div', { class: 'hits', id: 'hits', role: 'listbox', 'aria-label': 'What was found' }), enter = h('span', {});
+  const hits = h('div', { class: 'hits', id: 'hits', 'data-leaving': '', role: 'listbox', 'aria-label': 'What was found' }), enter = h('span', {});
   const names = new Set(pages.map((p) => p.name));
   const catalogue = commandIndex([...names]);
   const filters = scopes(names);
@@ -269,7 +270,17 @@ export function finder({ pages, openSettings, go, run, ask, state = () => 'off',
     const rest = (list) => list.filter((x) => !last.some((y) => y.text === x.text));
     return [['Used lately', last], ['Things I can do', rest([...acts().slice(0, 1), ...able]).slice(0, 4)], ['Pages', rest(places)]];
   }
+  /** What is found is another list with every letter. The box takes its height in one movement, and what is still there stays. */
+  let growing = null;
   function draw() {
+    if (!el.open || el.leaving || calm()) return fill();
+    const was = el.offsetHeight;
+    growing?.cancel();
+    flow(hits, fill, { rows: () => [...hits.children], key: (x) => x.textContent, within: hits });
+    const now = el.offsetHeight;
+    growing = Math.abs(was - now) > 1 ? el.animate([{ height: `${was}px` }, { height: `${now}px` }], { duration: MOVE.time, easing: MOVE.curve }) : null;
+  }
+  function fill() {
     const raw = box.value.trim(), query = readQuery(raw), { id, words } = query;
     const before = moved && shown[at], scoped = id !== 'all';
     selector.value = id;

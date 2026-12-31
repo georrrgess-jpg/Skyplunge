@@ -95,7 +95,7 @@ test('the search goes over all parts and names other pages, and going elsewhere 
   await press(page, 'Look');
   await find(page, 'cost');
   assert.deepEqual(await heads(page), ['Voice', 'Pace and cost']);
-  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#jump a:not([hidden])')].map((a) => a.textContent)), ['Voice', 'Pace and cost']);
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#jump a:not([hidden], .parting *)')].map((a) => a.textContent)), ['Voice', 'Pace and cost']);
   await find(page, 'phishing');
   assert.deepEqual(await heads(page), ['On other pages']);
   await find(page, '');

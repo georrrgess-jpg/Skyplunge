@@ -5,6 +5,7 @@
 // Everything from windows and pages goes in as text or as a picture.
 import { ICONS } from '../icons.js';
 import { Bob } from '../bob.js';
+import { CURVE, flows, place, renew, swapText } from '../motion.js';
 import { hueOf } from '../deck-logic.js';
 import { flow } from './crew-flow.js';
 import { cents, results, time } from './results.js';
@@ -96,7 +97,7 @@ export async function mount(el, { call, on, ui, go: leadTo, open, ask: other }) 
   const picture = h('img', { alt: '', class: 'cw-shot' }), paper = h('div', { class: 'cw-paper' }), sheet = h('div', { class: 'cw-sheet', 'aria-hidden': 'true' }), trail = h('i', { class: 'cw-ring' });
   const bubble = h('span', { class: 'cw-bubble' }), face = h('canvas', {}), him = h('div', { class: 'cw-him' }, face, bubble);
   const glass = h('div', { class: 'cw-glass' }, picture, paper, sheet, trail, him), plate = h('div', { class: 'cw-plate' }), side = h('div', { class: 'cw-side' });
-  const stage = h('section', { class: 'cw-stage', 'aria-label': 'What I’m doing now' }, h('div', { class: 'cw-screen' }, plate, glass), side);
+  const stage = h('section', { class: 'cw-stage ground', 'aria-label': 'What I’m doing now' }, h('div', { class: 'cw-screen' }, plate, glass), side);
   const bob = new Bob(face, { size: 92, body: 0.62 });
   let spotAt = 0, resting = null;
 
@@ -131,7 +132,7 @@ export async function mount(el, { call, on, ui, go: leadTo, open, ask: other }) 
     trail.style.translate = `${Math.round(x)}px ${Math.round(y)}px`;
     if (spot.act && Date.now() - spot.at < FRESH_MS + 1500 && !calm()) {
       trail.getAnimations().forEach((a) => a.cancel());
-      trail.animate([{ opacity: 0, scale: 0.3 }, { opacity: 1, scale: 0.7, offset: 0.35 }, { opacity: 0, scale: 1.9 }], { duration: 900, delay: 320, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)' });
+      trail.animate([{ opacity: 0, scale: 0.3 }, { opacity: 1, scale: 0.7, offset: 0.35 }, { opacity: 0, scale: 1.9 }], { duration: 900, delay: 320, easing: CURVE.out });
     }
     bubble.textContent = spot.act === 'type' ? spot.text : '';
     bubble.hidden = !bubble.textContent;
@@ -158,6 +159,8 @@ export async function mount(el, { call, on, ui, go: leadTo, open, ask: other }) 
 
   const tell = h('div', { class: 'cw-tell' }), drafts = new Map();
   const timeline = h('ol', { class: 'cw-steps', 'aria-label': 'Steps so far' }), about = h('div', { class: 'cw-about' }), keys = h('div', { class: 'cw-keys' });
+  /** What leaves takes its words along: they are gone as soon as that has been seen to. */
+  const emptied = (box) => queueMicrotask(() => box.hidden && box.replaceChildren());
   const question = h('div', { class: 'cw-question', hidden: true, role: 'group', 'aria-labelledby': 'cw-prompt' });
   const links = h('div', { class: 'cw-links', hidden: true });
   side.append(about, question, links, timeline, tell, keys);
@@ -165,7 +168,7 @@ export async function mount(el, { call, on, ui, go: leadTo, open, ask: other }) 
   // Each editable job owns its input, undo history and pending send. Switching jobs detaches it.
   function drawTell(job) {
     tell.hidden = !job?.can.tell;
-    if (tell.hidden) return tell.replaceChildren();
+    if (tell.hidden) return emptied(tell);
     let draft = drafts.get(job.id);
     if (!draft) {
       const input = h('input', { class: 'input', maxlength: '1000', autocomplete: 'off', 'aria-label': 'Change something about this job', 'aria-describedby': 'cw-job' });
@@ -186,8 +189,11 @@ export async function mount(el, { call, on, ui, go: leadTo, open, ask: other }) 
     if (key === promptKey) return;
     promptKey = key;
     question.hidden = !q;
-    if (!q) return question.replaceChildren();
-    const respond = (yes) => tried(() => {
+    if (!q) return emptied(question);
+    const since = performance.now();
+    const respond = (yes) => tried((e) => {
+      // What lay under the pointer a moment ago was another button: nobody has read this question yet.
+      if (e?.detail && performance.now() - since < 250) return;
       if (gone || !question.contains(choices) || choices.getAttribute('aria-busy')) return;
       return ui.busy(choices, () => call(to, { id: q.id, yes }));
     });
@@ -274,18 +280,20 @@ export async function mount(el, { call, on, ui, go: leadTo, open, ask: other }) 
   function drawStage() {
     const job = onStage();
     stage.hidden = !job;
-    drawTell(job);
-    drawQuestion(job);
-    if (!job) {
+    if (!job) return queueMicrotask(() => { // likewise
+      if (!stage.hidden) return;
+      drawTell(job);
+      drawQuestion(job);
       picture.removeAttribute('src');
       paper.replaceChildren();
       bubble.textContent = '';
       links.replaceChildren();
       delete links.dataset.of;
-      return;
-    }
+    });
+    drawTell(job);
+    drawQuestion(job);
     const kind = KIND[job.kind];
-    plate.replaceChildren(icon(...ICONS[kind.icon]), h('span', { class: job.kind === 'web' ? 'cw-address' : '' }, placeOf(job)));
+    renew(plate, [icon(...ICONS[kind.icon]), h('span', { class: job.kind === 'web' ? 'cw-address' : '' }, placeOf(job))]);
     if (job.kind === 'craft') drawMaking(job);
     scenery(job);
     stage.style.setProperty('--hue', (bob.accent = hue(job)));
@@ -301,14 +309,19 @@ export async function mount(el, { call, on, ui, go: leadTo, open, ask: other }) 
     // The step he is at closes the list of those before it, and is said nowhere else.
     const steps = (job.step && !job.question && job.steps.at(-1) !== job.step ? [...job.steps, job.step] : job.steps).slice(-6), of = `${job.id}|${job.state}|${steps.join('|')}`;
     if (timeline.dataset.of !== of) {
-      const further = timeline.dataset.of?.startsWith(`${job.id}|`) && timeline.lastElementChild?.textContent !== steps.at(-1);
+      const there = timeline.dataset.of?.startsWith(`${job.id}|`) ? [...timeline.children] : []; // the same step of the same job stays the line it was
       timeline.dataset.of = of;
-      timeline.replaceChildren(...steps.map((s, i) => h('li', { class: i === steps.length - 1 && BUSY.has(job.state) ? 'now' : '' }, s)));
-      if (further) ui.arrive(timeline.lastElementChild, { y: 6 });
+      place(timeline, steps.map((s, i) => {
+        const at = there.findIndex((x) => x.textContent === s), li = at < 0 ? h('li', {}, s) : there.splice(at, 1)[0];
+        li.className = i === steps.length - 1 && BUSY.has(job.state) ? 'now' : '';
+        return li;
+      }));
     }
     if (keys.dataset.of !== JSON.stringify([job.id, job.can, job.state])) {
+      const same = keys.dataset.of?.startsWith(JSON.stringify([job.id]).slice(0, -1) + ',');
       keys.dataset.of = JSON.stringify([job.id, job.can, job.state]);
-      keys.replaceChildren(...acts(job, true));
+      if (same) renew(keys, acts(job, true));
+      else keys.replaceChildren(...acts(job, true)); // “Stop” of another job looks the same, and is another button
     }
     requestAnimationFrame(() => { if (!gone && job === onStage()) at(job); });
   }
@@ -379,11 +392,11 @@ export async function mount(el, { call, on, ui, go: leadTo, open, ask: other }) 
       : job.needs && job.state === 'polite' ? `Needs the mouse: ${job.needs}` : job.step && BUSY.has(job.state) ? job.step : waits(job);
     const price = job.usd > 0 ? cents(job.usd) : '';
     let c = cards.get(job.id);
-    if (!c) cards.set(job.id, (c = h('article', { class: 'cw-card' })));
+    if (!c) cards.set(job.id, (c = h('article', { class: 'cw-card ground' })));
     if (c.dataset.face === face) {
       const line = c.querySelector('.cw-words small'), cost = c.querySelector('.cw-cost');
-      if (line.textContent !== hint) line.textContent = hint;
-      if (cost.textContent !== price) cost.textContent = price, cost.hidden = !price;
+      swapText(line, hint);
+      if (cost.textContent !== price) (cost.hidden = !price), swapText(cost, price);
       requestAnimationFrame(() => look(job.id));
       return c;
     }
@@ -392,10 +405,10 @@ export async function mount(el, { call, on, ui, go: leadTo, open, ask: other }) 
     c.dataset.face = face;
     c.dataset.id = job.id;
     c.style.setProperty('--hue', hue(job));
-    c.className = `cw-card ${job.state}${above ? ' on' : ''}`;
+    c.className = `cw-card ground ${job.state}${above ? ' on' : ''}`;
     const pick = over ? null : () => pickJob(job.id, true);
-    c.replaceChildren(...[
-      watch && h('div', { class: 'cw-frame', onclick: pick }, m.view),
+    renew(c, [
+      watch && (m.frame ||= h('div', { class: 'cw-frame', onclick: () => pickJob(job.id, true) }, m.view)),
       h('button', { class: `cw-pick${watch ? ' with' : ''}`, onclick: pick || (() => {}), disabled: over, 'aria-pressed': over ? null : String(above), 'aria-label': over ? job.title : `Watch “${job.title}”` },
         !watch && !above && m.canvas, h('span', { class: 'cw-words' }, h('b', {}, job.title), h('small', {}, hint))),
       h('div', { class: 'cw-foot' }, h('i', { class: `lamp ${LAMP[job.state] || 'hollow'}`, title: SAYS[job.state] }), h('span', { class: 'cw-lane' }, icon(...ICONS[kind.icon]), h('span', {}, kind.tag)), h('span', { class: 'cw-cost', hidden: !price }, price), over && h('span', {}, time(job.ms)), h('span', { class: 'cw-acts' }, ...(over ? [job.result && small(ICONS.copy, 'Copy the result', tried(async () => (await call('copy', job.id), toast('Copied.'))))].filter(Boolean) : acts(job)))),
@@ -417,16 +430,9 @@ export async function mount(el, { call, on, ui, go: leadTo, open, ask: other }) 
     for (const j of all) if (tied.has(j.id)) (cols[Math.min(3, depth(j))] ||= []).push(j); else alone.push(j);
     const next = [...cols].map((c) => (c || []).map(card)), loose = alone.map(card), order = JSON.stringify([next, [loose]].map((g) => g.map((c) => c.map((x) => x.dataset.id))));
     if (order !== columns.dataset.of) {
-      const old = new Map([...cards.values()].filter((c) => c.isConnected).map((c) => [c, c.getBoundingClientRect()]));
       columns.dataset.of = order;
       columns.replaceChildren(...next.map((c) => h('div', { class: 'cw-column' }, ...c)));
       free.replaceChildren(...loose);
-      for (const c of [...next.flat(), ...loose]) {
-        if (calm()) break;
-        const was = old.get(c), is = c.getBoundingClientRect();
-        if (!was) ui.arrive(c, { y: 12 });
-        else if (was.x !== is.x || was.y !== is.y) ui.play(c, [{ translate: `${was.x - is.x}px ${was.y - is.y}px` }, { translate: '0 0' }], { time: 220 });
-      }
     }
     for (const [id, c] of cards) if (!by.has(id)) c.remove(), cards.delete(id);
     // A new dependency can move the whole card between columns. Restore
@@ -441,19 +447,27 @@ export async function mount(el, { call, on, ui, go: leadTo, open, ask: other }) 
   }
 
   function tie(all, by) {
-    const o = board.getBoundingClientRect(), NS = 'http://www.w3.org/2000/svg', lines = [];
+    const NS = 'http://www.w3.org/2000/svg', lines = [];
+    /** Where it stands on the board, and not where it is seen just now: it may be on its way there. */
+    const spotOf = (el) => {
+      if (!el?.offsetWidth) return null;
+      let x = 0, y = 0;
+      for (let e = el; e && e !== board; e = e.offsetParent) (x += e.offsetLeft), (y += e.offsetTop);
+      return { left: x, right: x + el.offsetWidth, top: y, height: el.offsetHeight };
+    };
     const narrow = columns.firstElementChild && getComputedStyle(columns).flexDirection === 'column';
     for (const j of narrow ? [] : all) for (const id of j.after) { // one below the other, a line would run through those between
-      const a = cards.get(id)?.getBoundingClientRect(), b = cards.get(j.id)?.getBoundingClientRect();
-      if (!a?.width || !b?.width) continue;
-      const x1 = a.right - o.left, y1 = a.top + a.height / 2 - o.top, x2 = b.left - o.left, y2 = b.top + b.height / 2 - o.top;
+      const a = spotOf(cards.get(id)), b = spotOf(cards.get(j.id));
+      if (!a || !b) continue;
+      const x1 = a.right, y1 = a.top + a.height / 2, x2 = b.left, y2 = b.top + b.height / 2;
       const d = `M${x1} ${y1} C${(x1 + x2) / 2} ${y1} ${(x1 + x2) / 2} ${y2} ${x2} ${y2}`;
       lines.push({ d, live: by.get(id)?.state === 'working', done: by.get(id)?.state === 'done' });
     }
     const face = JSON.stringify(lines);
     if (wires.dataset.of === face) return;
     wires.dataset.of = face;
-    wires.setAttribute('viewBox', `0 0 ${o.width} ${o.height}`);
+    wires.setAttribute('viewBox', `0 0 ${board.offsetWidth} ${board.offsetHeight}`);
+    if (lines.length) ui.arrive(wires, { y: 0, delay: 120 }); // once the cards are nearly where they go
     wires.replaceChildren(...lines.map(({ d, live, done }) => {
       const p = document.createElementNS(NS, 'path');
       p.setAttribute('d', d);
@@ -470,15 +484,16 @@ export async function mount(el, { call, on, ui, go: leadTo, open, ask: other }) 
   const overBox = ui.fold('Finished jobs', brought.el, clear), overSum = overBox.querySelector('summary');
   overBox.classList.add('cw-over');
   overBox.addEventListener('toggle', () => now && drawOver());
+  overSum.addEventListener('click', () => now && !overBox.open && drawOver(true)); // it opens with all that is in it, and is not filled afterwards
   let ledTo = open || '';
-  function drawOver() {
+  function drawOver(opens = overBox.open) {
     const busy = new Set(now.jobs.map((j) => j.group).filter(Boolean)), list = now.past.filter((p) => !busy.has(p.group)), asks = list.filter((p) => p.ready), rest = list.filter((p) => !p.ready);
-    if (ledTo && rest.some((p) => p.id === ledTo)) overBox.open = true;
+    if (ledTo && rest.some((p) => p.id === ledTo)) opens = overBox.open = true;
     const bad = rest.filter((p) => p.state !== 'done').length;
     wanting.draw(asks);
     overBox.hidden = !rest.length;
-    overSum.replaceChildren(h('b', {}, `${rest.length} finished job${rest.length === 1 ? '' : 's'}`), h('small', {}, bad ? `${bad === rest.length ? 'None' : bad} of them ${bad === rest.length ? 'worked' : 'didn’t work'}` : ''));
-    if (!overBox.open) return;
+    renew(overSum, [h('b', {}, `${rest.length} finished job${rest.length === 1 ? '' : 's'}`), h('small', {}, bad ? `${bad === rest.length ? 'None' : bad} of them ${bad === rest.length ? 'worked' : 'didn’t work'}` : '')]);
+    if (!opens) return;
     brought.draw(rest);
     const one = ledTo && brought.el.querySelector(`[data-id="${CSS.escape(ledTo)}"]`);
     if (one) one.scrollIntoView({ block: 'center' });
@@ -496,19 +511,19 @@ export async function mount(el, { call, on, ui, go: leadTo, open, ask: other }) 
     const summary = [needs.length && `${needs.length} need${needs.length === 1 ? 's' : ''} you`, running && `${running} working`, waiting && `${waiting} waiting`, paused && `${paused} paused`].filter(Boolean).join(' · ');
     const face = JSON.stringify([summary, lanes, jobs.length ? 0 : saved, withMouse?.title, others.length, held, target?.id]);
     if (calmLine.dataset.of === face) return;
-    calmLine.dataset.of = face;
-    const fewer = small(['M6 12h12'], 'Fewer at once', () => ask('lanes', lanes - 1));
-    const more = small(ICONS.plus, 'More at once', () => ask('lanes', lanes + 1));
+    calmLine.dataset.of = face; // a part that looks the same stays the one it was, so what its buttons do is found out when they are pressed
+    const fewer = small(['M6 12h12'], 'Fewer at once', () => ask('lanes', now.lanes - 1));
+    const more = small(ICONS.plus, 'More at once', () => ask('lanes', now.lanes + 1));
     fewer.disabled = lanes <= 1;
     more.disabled = lanes >= 6;
-    calmLine.replaceChildren(
+    renew(calmLine, [
       h('i', { class: `lamp ${withMouse || needs.length ? 'ask' : 'ready'}` }),
       h('span', { class: 'grow' }, h('b', {}, withMouse ? (withMouse.id === now.main ? 'I have the mouse just now' : `I have the mouse for “${withMouse.title}”`) : 'The mouse and keyboard are yours'),
         h('small', { role: 'status' }, summary || (saved > 0 ? `No jobs running. I spent ${time(saved)} working in the background.` : 'No jobs running.'))),
-      ...(target ? [button('Needs you', () => pickJob(target.id, true), 'cw-attention')] : []),
+      ...(target ? [button('Needs you', () => pickJob(now.jobs.filter(attention).find((j) => j.id !== onStage()?.id)?.id, true), 'cw-attention')] : []),
       h('span', { class: 'cw-lanes' }, h('small', {}, 'At once'), fewer, h('b', {}, String(lanes)), more),
       ...(others.length > 1 && held < others.length ? [button('Pause all', () => ask('pauseAll', true))] : []),
-      ...(others.length > 1 && held ? [button('Resume all', () => ask('pauseAll', false))] : []));
+      ...(others.length > 1 && held ? [button('Resume all', () => ask('pauseAll', false))] : [])]);
   }
 
   // --- how long it takes: a line while they have asked for it, and a list for whoever opens it -------
@@ -534,9 +549,26 @@ export async function mount(el, { call, on, ui, go: leadTo, open, ask: other }) 
     ] : [h('p', { class: 'cw-dim' }, 'Nothing here yet. I need three jobs of a kind.')]));
   }
   const slow = ui.fold('How long my jobs take', h('p', { class: 'cw-dim' }, 'What jobs like these usually take, the slowest first. I only keep numbers, on this PC, never what a job was about.'), pace);
-  slow.addEventListener('toggle', () => slow.open && call('times').then(drawPace, () => {}));
+  slow.addEventListener('toggle', () => slow.open && call('times').then((kinds) => ui.flow(slow, () => drawPace(kinds)), () => {}));
 
+  /** What can move on this page, the outer ones first. The same words in the same place are the same thing, however it was drawn. */
+  const seen = () => [desk, wish, ...desk.lastChild.children, calmLine, left, flowing.el, stage, stage.firstElementChild, ...side.children, ...about.children, ...links.children, ...timeline.children, ...tell.children, ...keys.children,
+    boardBox, title, ...board.querySelectorAll('.cw-card, .cw-card > *'), ...[wanting.el, none, overBox].flatMap((x) => [x, ...x.children]), ...[wanting, brought].flatMap((x) => [...x.el.querySelectorAll('.rs-card, .rs-wish, .rs-group > .h2')]), slow];
+  const nameOf = (x) => {
+    const card = x.closest('.cw-card'), done = x.closest('.rs-card');
+    if (card) return `job ${card.dataset.id} ${x === card ? '' : x.classList[0]}`;
+    if (done) return `result ${done.dataset.id}`;
+    if (x.closest('.rs-group')) return x.textContent; // of the headings
+    return [about, links, timeline, keys].includes(x.parentElement) ? `${x.parentElement.className} ${x.localName} ${x.textContent}` : x;
+  };
+  const moves = flows(el, { rows: seen, key: nameOf, many: 24 });
+  /** Whatever is another one now goes over from where it stood. */
   function draw(state) {
+    if (gone || !state || state.shot || !now || !el.isConnected) return show(state);
+    moves.begin();
+    try { show(state); } finally { moves.go(); }
+  }
+  function show(state) {
     if (gone || !state) return;
     if (state.shot) {
       if (isPicture(state.shot.src)) shots.set(state.shot.id, state.shot.src);

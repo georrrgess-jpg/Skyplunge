@@ -23,7 +23,8 @@ import { keySheet, keyTable } from './home/keys.js';
 import { startTips } from './tooltips.js';
 import { clearAnnouncements } from './live.js';
 import { calm } from './ease.js';
-import { TIME, play } from './motion.js';
+import { arrive, flow, swapText, sweep } from './motion.js';
+import { rails, turn } from './home/turn.js';
 import { wayfinder } from './home/wayfinder.js';
 import { panelCard, sidePanel } from './home/companion.js';
 import { Missed } from './home/missed.js';
@@ -118,6 +119,9 @@ const pageOf = (name) => PAGES.find((p) => p.name === name), root = (name) => pa
 // A focused button can contain a form value, an address or recognized text.
 // Even an in-memory Back entry must not keep a copy of those words.
 const PRIVATE = new Set(['detective', 'trips', 'pc-doctor', 'photos', 'documents', 'changes', 'manuscript', 'comments', 'doctor', 'pdf', 'programs', 'browserlink', 'calendar', 'writing', 'proof', 'templates', 'movies', 'dinner', 'paper', 'finish', 'paperwork', 'camera', 'evidence', 'translation', 'guard', 'sidekick', 'lessons', 'marks', 'aides']);
+// While one of these is open, pictures of the screen do not show the window, and that ends as soon as it is left: so its words must be
+// gone by then, and do not fade. test/motion-film-home.test.js compares this with the pages that ask for it in src/main.
+const SHIELDED = new Set([...PRIVATE, 'compare-tabs', 'drive', 'map', 'webtable']);
 // Keep a reference to each edited control, never its private contents. A saved
 // form is redrawn, so its old controls no longer count. Grocery checkmarks are
 // saved as they change. Pantry filters and replacement previews are temporary.
@@ -195,15 +199,18 @@ const headOf = (page) => (title, text, act) => {
 };
 /** Where a page comes from: further down the list from below, further up from above, something inside it from the right. */
 function side(from, to, by) {
-  if (by) return { x: by * 10 };
+  if (from === to) return {}; // the page itself, where only its bones stood
+  if (by) return { x: by * 14 };
   const at = (n) => PAGES.findIndex((p) => p.name === root(n));
-  if (root(from) === root(to)) return { x: pageOf(to).of ? 10 : -10 };
-  if (house(to) === from) return { x: 10 };
-  if (house(from) === to) return { x: -10 };
-  return { y: at(to) < at(from) ? -6 : 6 };
+  if (root(from) === root(to)) return { x: pageOf(to).of ? 14 : -14 };
+  if (house(to) === from) return { x: 14 };
+  if (house(from) === to) return { x: -14 };
+  return { y: at(to) < at(from) ? -12 : 12 };
 }
-/** One content takes the place of the other as one piece. It can be seen from its first moment, so the sheet is never empty. */
-const fadeIn = (el, { x = 0, y = 0 } = {}) => play(el, [{ opacity: 0.4, transform: `translate(${x}px, ${y}px)` }, { opacity: 1, transform: 'none' }], { time: TIME.quick });
+/** The list at the side takes another width while the page changes: the sheet goes along (home/turn.js). */
+const slide = rails(room, $('side'));
+/** What is seen on the sheet now. */
+const shown = () => ($('settings').hidden ? $('view').firstElementChild : $('settings'));
 /** How a page is left, so that one finds it like that again. */
 function remember() {
   const { here } = trail;
@@ -330,23 +337,28 @@ async function loadPage(page, part, to) {
   }
   /** Puts what is made in place of what is there. */
   function put(fresh, away, hears) {
-    const from = current, was = document.activeElement, lost = !was || was === document.body || room.contains(was), inLeaves = !!was?.closest?.('.leaves');
+    const from = current, goes = !from ? null : turn({ old: shown(), next: own ? $('settings') : fresh, from, to: name, secret: SHIELDED.has(from) });
+    const was = document.activeElement, lost = !was || was === document.body || room.contains(was), inLeaves = !!was?.closest?.('.leaves');
     if (from !== name) remember();
     if (typeof leave === 'function') leave();
     leave = away;
     current = name;
     heard = hears;
-    document.body.dataset.page = name;
-    rail();
-    $('settings').hidden = !own;
+    // All of it in one go, and the old page first: it is not laid out once more beside a narrow list, only to be gone.
+    const change = () => {
+      document.body.dataset.page = name;
+      $('settings').hidden = !own;
+      $('view').hidden = !!own;
+      $('view').replaceChildren(...(own ? [] : [fresh]));
+      rail();
+    };
+    narrow() === document.body.classList.contains('rail') ? change() : slide(change);
     // Coming back to the settings one finds all of them, not what was searched for the last time.
     if (!own && $('find')?.value) ($('find').value = ''), $('find').dispatchEvent(new Event('input'));
-    $('view').hidden = !!own;
-    $('view').replaceChildren(...(own ? [] : [fresh]));
     own?.shown();
     if (from !== name) room.scrollTop = 0;
     document.title = name === 'start' ? 'Bob' : `${page.title} · Bob`;
-    if (from && from !== name) fadeIn(own ? $('settings') : fresh, side(from, name, to !== null ? Math.sign(to - trail.at) : 0));
+    goes?.(side(from, name, to !== null ? Math.sign(to - trail.at) : 0));
     // Whoever came with the keyboard, or whose button is gone, goes on at the head of the new page.
     if (name !== 'welcome' && !from) return;
     const head = (own ? $('settings') : fresh).querySelector('h1');
@@ -391,9 +403,10 @@ function step(by) {
   if (next.name === current && next.name === here.name) { // only something on this page opens or closes
     remember();
     trail.step(by);
-    here.close && by < 0 ? here.close() : next.open?.();
+    const goes = turn({ old: shown(), next: shown(), from: current, to: current });
+    const done = here.close && by < 0 ? here.close() : next.open?.(), end = () => next.name === current && goes({ x: by * 14 });
     where();
-    fadeIn($('view').firstChild, { x: by * 10 });
+    typeof done?.then === 'function' ? done.then(end, end) : end(); // what has to be fetched first comes when it is there
     return next.keep && by < 0 && restore(next.keep);
   }
   go(next.name, undefined, { to: trail.at + by });
@@ -404,17 +417,19 @@ function along(by) {
   if (!over) return step(by);
   if (over.dispatchEvent(new Event('cancel', { cancelable: true })) && over.open) over.close();
 }
-/** A page tells what is open on it. */
-function detail(name, d) {
+/** A page tells what is open on it. @param still whoever calls lets it move */
+function detail(name, d, still = false) {
   const { here } = trail;
   if (d) {
     if (here?.name === name && here.key === d.key) return void (Object.assign(here, d, { detail: d.title }), where());
     remember();
     trail.add({ name, ...d, detail: d.title });
     room.scrollTop = 0;
+    if (!d.came) arrive(shown(), { x: 14 }); // unless it has seen to that itself
   } else if (here?.name === name && here.detail) {
     if (trail.peek(-1)?.name === name) trail.step(-1);
     else trail.all[trail.at] = { name };
+    if (!still) arrive(shown(), { x: -14 });
     if (trail.here.keep) restore(trail.here.keep);
   }
   where();
@@ -426,8 +441,10 @@ const above = (name) => house(name) || (pageOf(name).of ? root(name) : '');
 function up(index) {
   const parent = above(current);
   if (!trail.here?.detail || (index === 0 && parent)) return go(parent || current);
+  const goes = turn({ old: shown(), next: shown(), from: current, to: current });
   trail.here.close();
-  detail(current, null);
+  detail(current, null, true);
+  goes({ x: -14 });
 }
 const draw = strip($('strip'), { trail, step, title: nameFor, up });
 function where() {
@@ -497,16 +514,23 @@ function mood(next) {
   $('me').onclick = () => ask('start', 'wake', state === 'off').catch((e) => ui.toast(e.message));
   foot();
 }
-/** The line below the list: how he is, or what he is on and how far he has come. */
+/** The line below the list: how he is, or what he is on and how far he has come. Its words change into the next ones, and the
+ *  list makes room for the steps; how he is comes several times a second at times, so only what has changed is touched. */
 let lastPath = '';
+const says = (el, words) => swapText(el, words, { still: !current });
 function foot() {
+  const steps = !!now?.title && how.state !== 'off' && !!now.plan;
+  if (!current || steps !== $('stages').hidden) return sayHow();
+  flow($('live'), sayHow, { rows: () => [...$('side').children, $('stages')] });
+}
+function sayHow() {
   const { state, detail } = how, on = !!now?.title && state !== 'off', plan = on && now.plan, side = now?.others?.length || 0;
   $('live').classList.toggle('busy', on && !LAMP[state]);
   $('live').title = on ? now.title : '';
   $('live').querySelector('.lamp').className = `lamp ${LAMP[state] || 'lit'}`;
-  $('mood').textContent = on && !['asking', 'yielding', 'error'].includes(state) ? now.title : MOOD[state] || MOOD.ready;
+  says($('mood'), on && !['asking', 'yielding', 'error'].includes(state) ? now.title : MOOD[state] || MOOD.ready);
   const doing = [plan && `Step ${plan.at} of ${plan.steps.length}`, detail || (on && MOOD[state])].filter(Boolean).join(' · ');
-  $('more').textContent = state === 'off' ? shortcut && `${shortcut} wakes me` : (on && doing) || (side && `${side} more on the side`) || detail || MORE[state] || '';
+  says($('more'), state === 'off' ? (shortcut ? `${shortcut} wakes me` : '') : (on && doing) || (side && `${side} more on the side`) || detail || MORE[state] || '');
   $('stages').hidden = !plan;
   const key = plan ? plan.at + '/' + plan.steps.length : '';
   if (plan && key !== lastPath) $('stages').replaceChildren(...ui.path(plan).children);
@@ -630,7 +654,11 @@ function room4() {
   const line = own ? mine.offsetHeight + parseFloat(own.marginTop) + parseFloat(own.marginBottom) : 36; // the word above them; in the narrow list only a stroke
   return Math.max(0, Math.floor((inside - fixed.length * row - line) / row));
 }
-function list(open = missed.name || current) {
+let fitting = false;
+const ownRows = () => [...nav.children].filter((el) => !el.classList.contains('marker'));
+/** Its rows are the same ones, in another place or new. While the whole list takes another width, that moves them (home/turn.js). */
+const list = (open = missed.name || current) => (!current || fitting ? fill(open) : flow(nav, () => fill(open), { rows: ownRows }));
+function fill(open) {
   const all = chosen(), n = Math.min(all.length, room4()), show = all.slice(0, n);
   const here = n > 0 && there.find((p) => p.name === open && p.at);
   if (here && !show.includes(here)) show[n - 1] = here; // the page that is open is among them in any case
@@ -645,7 +673,7 @@ function list(open = missed.name || current) {
   const next = [...nav.querySelectorAll(':scope > .marker'), ...fixed.map((p) => entries.get(p.name)), ...(show.length ? [mine, ...rows] : [])];
   const measured = mine.isConnected;
   if (next.length !== nav.children.length || next.some((el, i) => nav.children[i] !== el)) nav.replaceChildren(...next);
-  if (!measured && mine.isConnected) return list(open); // now it is known how much room its line takes
+  if (!measured && mine.isConnected) return fill(open); // now it is known how much room its line takes
   stops();
 }
 // In a low window the narrow list has no room for the whole foot: the rest, and what the strip has no room for, stand behind “More”.
@@ -673,7 +701,18 @@ const wear = (s) => {
   shortcut = String(s.shortcut || shortcut).replace('Control', 'Ctrl').replaceAll('+', ' ');
   foot();
 };
-api.on('settings', (s) => (wear(s), document.dispatchEvent(new CustomEvent('settings', { detail: s }))));
+/** What has changed is seen everywhere. From dark to light the whole window goes over at once, as one picture. */
+let newest = null;
+api.on('settings', (s) => {
+  const other = currentLook && s.look !== currentLook.look && !calm() && document.visibilityState === 'visible' && !document.querySelector('dialog[open]');
+  newest = s;
+  const put = () => newest === s && (wear(s), document.dispatchEvent(new CustomEvent('settings', { detail: s })));
+  if (!other || !document.startViewTransition) return put();
+  document.documentElement.classList.add('recolor');
+  const goes = document.startViewTransition(put), end = () => document.documentElement.classList.remove('recolor');
+  goes.ready.catch(() => {}); // the next one has overtaken it
+  goes.finished.then(end, end);
+});
 const firstLook = api.invoke('settings:get').then((s) => { if (!currentLook) wear(s); }, () => {});
 
 // A normal sleep or the first key setup can keep a draft. A different account
@@ -703,6 +742,7 @@ api.on('account-changed', () => {
   now = null;
   bob.setDoing(null);
   mood({ state: how.state && how.state !== 'off' ? 'ready' : 'off' });
+  sweep(); // not even for the moment in which words fade
   // Restart only a visible or already requested Start. Never interrupt an
   // unrelated page or a pending departure. loadPage revokes the old mount.
   if (loading === 'start' || (!loading && current === 'start')) {
@@ -750,12 +790,14 @@ function names(on) {
 }
 // Too narrow for the names, or settings that bring a list of their own: then the pages are a row of signs.
 const small = matchMedia('(max-width: 860px)'), tight = matchMedia('(max-width: 1399px)');
+const narrow = () => small.matches || (tight.matches && current === 'settings') || document.documentElement.classList.contains('icon-sidebar');
 function rail() {
-  const on = small.matches || (tight.matches && current === 'settings') || document.documentElement.classList.contains('icon-sidebar');
+  const on = narrow();
   if (on === document.body.classList.contains('rail')) return;
   document.body.classList.toggle('rail', on);
   names(false);
-  list();
+  fitting = true;
+  try { list(); } finally { fitting = false; }
   glideTo.forEach((move) => move({ time: 1 }));
 }
 for (const m of [small, tight]) m.addEventListener('change', rail);

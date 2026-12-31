@@ -321,8 +321,8 @@ test('Start excludes form requests from its history and unsent private drafts fr
   await p.evaluate(() => document.querySelector('.cap-choice[data-area=play]').click());
   await p.waitFor(() => !!document.querySelector('.play-home'));
   await p.evaluate(() => document.querySelector('#strip button').click());
-  await p.waitFor(() => !!document.querySelector('.ask input'));
-  assert.equal(await p.evaluate(() => document.querySelector('.ask input').value), '');
+  await p.waitFor(() => !!document.querySelector('.ask input:not(.parting *)'));
+  assert.equal(await p.evaluate(() => document.querySelector('.ask input:not(.parting *)').value), '');
 });
 
 test('A failed check stays open. A confirmed check moves focus to the next task on Start', async (t) => {

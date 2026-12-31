@@ -135,6 +135,10 @@ export async function mount(el, { call, on, ui }) {
       days.clear();
       return list.replaceChildren(group('', ui.trouble({ what: 'I couldn’t read your history', means: 'Your files are untouched. The history is busy or can’t be read just now.', again: show, details: e.message })));
     }
+    // The days and what is in them go along together, whether something new has come or somebody looks for something.
+    ui.flow(el, () => drawAll(all), { rows: () => [...el.children, ...list.children, ...list.querySelectorAll('.day > *, .day .card > *')], key: (x) => (x.parentElement === list && !x.matches('.day') ? x.textContent : x) });
+  }
+  function drawAll(all) {
     known = all.jobs;
     const { jobs } = all, want = plain(search.value).split(/\s+/).filter(Boolean);
     finder.hidden = jobs.length < 6 && !want.length;

@@ -32,7 +32,7 @@ export function results(ui, { call, draw: redraw, tried, studio = async () => nu
     whole.has(p.id) ? whole.delete(p.id) : whole.add(p.id);
     made.delete(p.id);
     laid = '';
-    draw(last);
+    ui.flow(el, () => draw(last), { rows: () => [...el.querySelectorAll('.rs-group, .rs-card')], key: (x) => x.dataset.id });
   }, 'quiet rs-more');
 
   // --- by kind --------------------------------------------------------------------------
@@ -141,7 +141,7 @@ export function results(ui, { call, draw: redraw, tried, studio = async () => nu
         redraw(state);
       }), 'quiet'),
     ].filter(Boolean), other = [kept?.open, p.ready && button('View', tried(() => call('show', p.web || p.id))), failed && !p.noReplay && !p.retryBlocked && button('Try again', tried(async () => redraw(await call('again', p.id))))].filter(Boolean);
-    const c = h('article', { class: `rs-card ${show?.type || 'words'}${failed ? ' failed' : ''}${wide ? ' wide' : ''}${p.undone ? ' undone' : ''}` },
+    const c = h('article', { class: `rs-card ground ${show?.type || 'words'}${failed ? ' failed' : ''}${wide ? ' wide' : ''}${p.undone ? ' undone' : ''}` },
       h('header', {}, h('span', { class: 'rs-sign' }, icon(...ICONS[failed ? 'warn' : (p.kind !== 'craft' && SIGN[show?.type]) || sign])), h('div', {}, h('h3', {}, p.title), h('p', {}, [status, show?.type === 'report' ? 'Research' : tag, time(p.ms), p.usd && cents(p.usd)].filter(Boolean).join('  ·  '))), small('close', `Remove ${p.title}`, tried(async () => redraw(await call('remove', p.id))))),
       p.line && h('p', { class: 'rs-line' }, failed && !p.noReplay && !p.retryBlocked && !/work out|couldn’t|could not/i.test(p.line) ? `That didn’t work. ${p.line}` : p.line),
       p.undone && h('p', { class: 'rs-undone' }, icon(...ICONS.undo), p.undone),
@@ -164,9 +164,8 @@ export function results(ui, { call, draw: redraw, tried, studio = async () => nu
       h('div', { class: 'rs-stats' }, stat(time(took), sum > took * 1.25 ? `instead of ${time(sum)} one by one` : 'in all'), usd > 0 && stat(cents(usd), 'spent')));
   }
 
-  /** A fresh result comes in from below, one after the other, and is said aloud where a screen reader listens. */
+  /** A fresh result is said aloud where a screen reader listens. The page it stands on lets it come in. */
   function come(c, i) {
-    ui.arrive(c, { y: 14, delay: i * 40 });
     if (!i) ui.tell(`${c.dataset.status}. ${c.querySelector('h3').textContent}`);
   }
 

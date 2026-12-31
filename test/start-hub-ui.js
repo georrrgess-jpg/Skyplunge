@@ -210,7 +210,7 @@ test('no-match slash queries never run and selecting Play only opens its page', 
   await p.keyboard.press('Enter');
   await p.waitFor(() => !!document.querySelector('.play-home'));
   assert.deepEqual(await p.evaluate(() => sent.filter(([key]) => key === 'start.run' || key === 'play.enter')), []);
-  assert.equal(await p.evaluate(() => !!document.querySelector('.start-suggest')), false);
+  assert.equal(await p.evaluate(() => !!document.querySelector('.start-suggest:not(.parting *)')), false);
 });
 
 test('Windows shortcuts and Paint start as reviewed drafts, with no desktop calls from the palette', async (t) => {

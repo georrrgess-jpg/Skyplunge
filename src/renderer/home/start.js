@@ -84,7 +84,7 @@ export async function mount(el, { call, on, ui, go: navigate, ask, appearance, s
 
   // --- everything below him ---
   const section = (cls, ...kids) => h('section', { class: cls, hidden: true }, ...kids);
-  const news = section('tell'), reply = section('reply'), waits = section('group needs'), present = h('section', { class: 'present', 'aria-label': 'Right now' });
+  const news = section('tell'), reply = section('reply ground'), waits = section('group needs'), present = h('section', { class: 'present', 'aria-label': 'Right now' });
   const day = h('section', { class: 'group' }), done = h('section', { class: 'group' });
   const ideas = h('div', { class: 'says three' }), hints = h('div', { class: 'card' }), hinted = h('section', { class: 'group' }, h('h2', {}, 'Worth setting up'), hints);
   const more = button('More ideas', () => ((from += FEW), showIdeas()), 'quiet'), tries = h('section', { class: 'group' }, h('h2', {}, 'Suggestions', more), ideas), lists = h('div', { class: 'columns' }, day, done);
@@ -107,23 +107,33 @@ export async function mount(el, { call, on, ui, go: navigate, ask, appearance, s
   };
   document.addEventListener('arrange-start', arrange);
 
+  /** What comes, goes or grows on this page pushes the rest along, and nothing jumps while somebody is about to press it. */
+  const parts = () => [...el.children, ...reply.children, day, done, ...el.querySelectorAll('.daily-recap .card, .daily-recap .row, .daily-recap h3, .whole-day, .needs .row, .ideas .card > .row')];
+  const nameOf = (x) => {
+    const task = x.querySelector?.(':scope > .tick')?.dataset.task;
+    if (task !== undefined) return `task ${task}`;
+    if (x.dataset.recent) return `job ${x.dataset.recent}`;
+    if (x.matches('.daily-recap .card')) return day.contains(x) ? 'today' : 'lately';
+    return x.matches('.row, h3, .whole-day') ? x.textContent : x;
+  };
+  const together = (change) => ui.flow(el, change, { rows: parts, key: nameOf });
+
   /** The answer to what was asked here, right below the box. The bar has it too, but the eyes are here. */
   function showReply(a) {
     const shut = h('button', { class: 'icon-btn', 'aria-label': 'Close the answer', title: 'Close the answer', onclick: () => {
       if (reply.contains(document.activeElement)) box.focus({ preventScroll: true });
-      ui.leave(reply, () => (reply.hidden = true));
+      together(() => (reply.hidden = true));
     } }, icon(...ICONS.close));
     const copy = a.text && !a.failed && button('Copy', async () => {
       if (left) return;
       try { await navigator.clipboard.writeText(a.text); if (!left) toast('Copied.'); }
       catch { if (!left) toast('I couldn’t copy this answer. Select the text and press Ctrl+C.'); }
     }, 'quiet');
-    const fresh = reply.hidden;
-    reply.className = `reply${a.failed ? ' failed' : ''}${a.text ? '' : ' waiting'}`;
-    reply.replaceChildren(h('div', { class: 'grow' }, h('small', {}, a.asked), h('p', {}, a.text || 'One moment')), h('div', { class: 'acts' }, copy, shut));
-    reply.leaving = null;
-    reply.hidden = false;
-    ui.arrive(reply, { y: fresh ? -6 : 3 });
+    together(() => {
+      reply.className = `reply ground${a.failed ? ' failed' : ''}${a.text ? '' : ' waiting'}`;
+      reply.replaceChildren(h('div', { class: 'grow' }, h('small', {}, a.asked), h('p', {}, a.text || 'One moment')), h('div', { class: 'acts' }, copy, shut));
+      reply.hidden = false;
+    });
   }
 
   /** Draws a part only when it says something else, so that nothing moves under the hand and no focus is lost. */
@@ -159,8 +169,7 @@ export async function mount(el, { call, on, ui, go: navigate, ask, appearance, s
       : ['eye', 'Explain screen', 'What’s on my screen?'];
     once('next', next[1], () => {
       const old = shortcuts.children[2], fresh = shortcut(...next), focused = old === document.activeElement;
-      if (old) old.replaceWith(fresh);
-      else shortcuts.append(fresh);
+      ui.swap(shortcuts, () => (old ? old.replaceWith(fresh) : shortcuts.append(fresh)), { y: 0 });
       if (focused) fresh.focus({ preventScroll: true });
     });
   }
@@ -191,8 +200,10 @@ export async function mount(el, { call, on, ui, go: navigate, ask, appearance, s
     else deciding.delete(id);
     for (const b of decisions.get(id) || []) b.disabled = busy;
   }
+  const since = new Map(); // when each of them came: nobody can have read it within a quarter of a second, so that press was meant for what stood here
   const press = (a, key, id) => button(a.label, async (e) => {
     if (left || deciding.has(id) || !e.currentTarget.isConnected) return;
+    if (e.detail && performance.now() - since.get(id) < 250) return;
     if (a.go) return go(a.go, a.part);
     lock(id, true);
     try {
@@ -209,6 +220,8 @@ export async function mount(el, { call, on, ui, go: navigate, ask, appearance, s
     const all = v.needs || [], remaining = all.at(-1)?.more;
     waits.hidden = !all.length;
     decisions.clear();
+    for (const id of since.keys()) all.some((x) => x.id === id) || since.delete(id);
+    for (const { id } of all) since.has(id) || since.set(id, performance.now());
     const rows = all.map((x, i) => {
       const acts = [...x.acts].sort((a, b) => !!a.main - !!b.main).map((a) => press(a, i === 0, x.id));
       decisions.set(x.id, acts);
@@ -226,7 +239,7 @@ export async function mount(el, { call, on, ui, go: navigate, ask, appearance, s
     const away = async () => {
       if (left) return;
       await ask('news', 'away').catch(() => {});
-      if (!left) (v.news = null), showNews();
+      if (!left) (v.news = null), together(showNews);
     };
     const line = (title, text, ...acts) => [h('span', { class: 'mark' }, mark('gift')), h('div', { class: 'grow' }, h('b', {}, title), ' ', h('span', {}, text)), ...acts];
     const update = button(n.trouble ? 'Try again' : 'Update now', async () => {
@@ -264,7 +277,7 @@ export async function mount(el, { call, on, ui, go: navigate, ask, appearance, s
     } finally {
       button.removeAttribute('aria-busy');
       checking--;
-      if (!left) updateDay();
+      if (!left) together(updateDay);
     }
   }
   const taskRow = (t) => {
@@ -283,8 +296,8 @@ export async function mount(el, { call, on, ui, go: navigate, ask, appearance, s
     const view = button('View tasks', () => act('tasks'), 'quiet');
     // The Tasks panel has no calendar entries. Expand the merged agenda here.
     const expand = more > 0 && h('button', { class: 'btn quiet whole-day', 'aria-expanded': String(!!state.wholeDay),
-      onclick: () => { state.wholeDay = !state.wholeDay; showDay(); } }, state.wholeDay ? 'Show fewer' : `Show ${more} more`);
-    day.replaceChildren(h('h2', {}, 'Today', view), h('div', { class: 'card day-list' }, ...few.map((x) => ('start' in x ? eventRow(x) : taskRow(x))), !due.length && none(loose.length ? 'Nothing due today' : 'Nothing planned', loose.length ? '' : 'Say “remind me to call Ana at five”.'),
+      onclick: () => { state.wholeDay = !state.wholeDay; together(showDay); } }, state.wholeDay ? 'Show fewer' : `Show ${more} more`);
+    day.replaceChildren(h('h2', {}, 'Today', view), h('div', { class: 'card ground day-list' }, ...few.map((x) => ('start' in x ? eventRow(x) : taskRow(x))), !due.length && none(loose.length ? 'Nothing due today' : 'Nothing planned', loose.length ? '' : 'Say “remind me to call Ana at five”.'),
       rest.length > 0 && h('h3', { class: 'loose' }, 'Without a date'), rest.length > 0 && h('div', { class: 'loose-list' }, ...rest.map(taskRow)), expand));
     if (inside) {
       const next = [...day.querySelectorAll('.tick')];
@@ -313,7 +326,7 @@ export async function mount(el, { call, on, ui, go: navigate, ask, appearance, s
     const opened = new Set([...done.querySelectorAll('details[open]')].map((d) => d.parentNode.dataset.recent));
     const focus = document.activeElement, active = done.contains(focus), id = focus?.closest('[data-recent]')?.dataset.recent;
     const view = v.pages.includes('history') && button('View history', () => go('history'), 'quiet');
-    done.replaceChildren(h('h2', {}, 'Lately', view), h('div', { class: 'card' }, ...(jobs.length ?
+    done.replaceChildren(h('h2', {}, 'Lately', view), h('div', { class: 'card ground' }, ...(jobs.length ?
       jobs.map((j) => jobRow(j, opened)) : [none('No recent work', 'You can review saved requests here.')])));
     if (active) {
       const same = [...done.querySelectorAll('[data-recent]')].find((r) => r.dataset.recent === id);
@@ -365,7 +378,7 @@ export async function mount(el, { call, on, ui, go: navigate, ask, appearance, s
       const away = h('button', { class: 'icon-btn', type: 'button', title: 'Not for me', 'aria-label': `Hide: ${title}`, onclick: async () => {
         await act('hide', k);
         v.hints = v.hints.filter((x) => x !== k);
-        showRest();
+        together(showRest);
       } }, icon(...ICONS.close));
       return lit(row({ mark: mark(name), title, sub: text, acts: [button(word, () => (k === 'wake' ? go('settings', 's-wake') : go(k))), away] }), name);
     }));
@@ -418,7 +431,7 @@ export async function mount(el, { call, on, ui, go: navigate, ask, appearance, s
       again = false;
       const fresh = await call('view').catch(() => null);
       if (left || document.hidden) break;
-      if (fresh) (v = fresh), show(), showRest();
+      if (fresh) (v = fresh), together(() => (show(), showRest()));
     } while (again);
   }
   show();
@@ -430,8 +443,8 @@ export async function mount(el, { call, on, ui, go: navigate, ask, appearance, s
   // What comes next changes by itself, and with a window that was left open over night the whole day.
   const minute = setInterval(() => document.hidden || refresh(), 60e3), seen = () => document.hidden || refresh();
   document.addEventListener('visibilitychange', seen);
-  const mood = (e) => ((v = { ...v, ...e.detail }), show());
-  const working = (e) => { v.now = e.detail; show(); };
+  const mood = (e) => ((v = { ...v, ...e.detail }), v.now || !present.hidden ? together(show) : show()); // without a job only words change, and that comes often
+  const working = (e) => { v.now = e.detail; together(show); };
   document.addEventListener('work-update', working);
   const busy = (e) => bob.setDoing(e.detail);
   let hadKey;

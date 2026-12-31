@@ -167,7 +167,7 @@ test('Clearing a cancelled replacement lets the user leave Dinner without a disc
   await p.evaluate(()=>document.querySelector('#side [data-page=settings]').click());
   await p.waitFor(()=>document.body.dataset.page === 'settings' || !!document.querySelector('dialog[open]'));
   assert.deepEqual(await p.evaluate(()=>[
-    document.body.dataset.page,!!document.querySelector('dialog[open],.dinner-page'),
+    document.body.dataset.page,!!document.querySelector('dialog[open],.dinner-page:not(.parting *)'),
   ]),['settings',false]);
   await reply('leave');
   assert.equal(writes.length,1);
