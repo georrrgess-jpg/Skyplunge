@@ -260,7 +260,8 @@ function copyOf(el, { rect = rectOf(el), bare = false, up = el.parentElement, di
   const cut = [y0 - rect.y, rect.x + rect.w - x1, rect.y + rect.h - y1, x0 - rect.x].map((n) => px(Math.max(0, n)));
   node.style.cssText += `;position:absolute;inset:auto;margin:0;box-sizing:border-box;width:${px(rect.w)};height:${px(rect.h)};min-width:0;min-height:0;max-width:none;max-height:none;translate:none;transform:none;visibility:visible;pointer-events:none;${bare ? 'background:none;box-shadow:none;border-color:transparent;' : ''}${cut.some((n) => n !== '0px') ? `clip-path:inset(${cut.join(' ')});` : ''}`;
   const lay = new Map([[el, rect], ...chain.map((e) => [e, at(e)])]); // what it lay on, and where that was at this moment
-  return { node, el, rect, host, chain, lay, opacity, scrolled: old.map((e, i) => (e.scrollTop ? [all[i], e.scrollTop] : null)).filter(Boolean) };
+  const shells = chain.map((e) => e.cloneNode(false)); // as they are now: what it stands in may look otherwise by the time it is shown
+  return { node, el, rect, host, chain, shells, lay, opacity, scrolled: old.map((e, i) => (e.scrollTop ? [all[i], e.scrollTop] : null)).filter(Boolean) };
 }
 /** The layer over a box. It is there only while something leaves. */
 function layerOf(host) {
@@ -284,11 +285,11 @@ function goesAlong(g) {
 /** Shows a copy and lets it fade. @param y how far it goes meanwhile */
 function away(copy, { time = 130, y = 0 } = {}) {
   if (!copy) return null;
-  const { node, rect, host, chain } = copy, layer = layerOf(host), base = layer.getBoundingClientRect();
+  const { node, rect, host, chain, shells } = copy, layer = layerOf(host), base = layer.getBoundingClientRect();
   Object.assign(node.style, { left: px(rect.x - base.left), top: px(rect.y - base.top) });
   let top = node; // in empty shells of what it stood in, so that it keeps its look
-  for (const e of chain) {
-    const shell = e.cloneNode(false);
+  for (const [i, e] of chain.entries()) {
+    const shell = shells[i];
     if (!e.isConnected) shell.removeAttribute('id');
     shell.dataset.shell = ''; // nor what ::before and ::after draw
     shell.hidden = false;

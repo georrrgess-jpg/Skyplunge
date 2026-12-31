@@ -102,7 +102,7 @@
 #past.folded:not(:hover, :focus-within) button { width: 9px; margin-right: -2px; border-radius: 4px; opacity: 0.75; }
 #past.folded:not(:hover, :focus-within) button[aria-current='true'] { width: 58px; margin-right: 0; border-radius: 9px; opacity: 1; }
 
-:root[data-motion='less'] #studio :is(*, ::before, ::after) { transition: none !important; animation: none !important; }
+:root[data-motion='less'] #studio *, :root[data-motion='less'] #studio *::before, :root[data-motion='less'] #studio *::after { transition: none !important; animation: none !important; }
 :root[data-motion='less'] #making .guides path { stroke-dashoffset: 0; }
 :root[data-motion='less'] #making .sheen { display: none; }
 @media (forced-colors: active) {

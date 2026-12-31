@@ -1,0 +1,45 @@
+// Bob's small windows in motion: the task list, and what stands on this list below. They are filmed at sixty pictures a
+// second, and nothing in them pops up, vanishes, jumps, or is other words from one picture to the next.
+// To see the pictures: node test/motion-film-cards.js <folder> [which]
+'use strict';
+require('./own-home');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { launch } = require('./ui-browser'), { CASES, film, stand, wait } = require('./motion-film-cards');
+
+let browser = null, why = '';
+test.before(() => {
+  try { browser = launch(); } catch (e) { why = e.message; }
+});
+test.after(() => browser?.close());
+
+const CALM = /^(?:tasks)-/;
+const GOES_ON = /-(?:delete|clear|job-.*|rings)$/; // a clock or the time to undo runs on in it
+const PASSES = /-job-ends$/; // a card goes over the others to its new place
+const names = Object.keys(CASES).filter((n) => CALM.test(n));
+for (const name of names) test(`calm: ${name}`, async (t) => {
+  if (!browser) return t.skip(why);
+  const last = Math.max(0, ...[CASES[name][3]?.again || []].flat(2).filter(Number.isFinite)) * 16.7; // when something else happens on the way
+  const ms = (/tick/.test(name) ? 860 : 440) + last, r = await film(browser, t, name, { frames: Math.round(ms / 16.7) + 6 }), told = (l) => l.slice(0, 4).map((x) => `${x.at} ms ${x.name} ${x.way || ''}`);
+  assert.deepEqual(r.errors, []);
+  if (PASSES.test(name)) r.popOut = r.popOut.filter((x) => x.way !== 'covered');
+  for (const k of ['popIn', 'popOut', 'jumps', 'cuts', 'spill']) assert.deepEqual(told(r[k]), [], `${name} ${k}`);
+  assert.ok(r.kick <= 0.25, `${name}: ${r.kick} of the way in one picture (${r.quickest})`);
+  if (!GOES_ON.test(name)) assert.ok(r.ms <= ms, `${name}: ${r.ms} ms`);
+});
+
+for (const name of names) test(`less motion only fades, and shortly: ${name}`, async (t) => {
+  if (!browser) return t.skip(why);
+  const [page, before, change] = CASES[name], p = await stand(browser, t, page, { motion: 'less' });
+  if (before) await p.evaluate(`() => { ${before} }`), await wait(600);
+  const seen = await p.evaluate(`() => {
+    window.film.freeze();
+    ${change}
+    return document.getAnimations().filter((a) => a.effect.getComputedTiming().endTime > 1 && a.effect.getComputedTiming().endTime < 4000).map((a) => ({
+      on: a.effect.target.outerHTML.slice(0, 60) + (a.effect.pseudoElement || ''), what: a.transitionProperty || a.animationName || '', ends: a.effect.getComputedTiming().endTime,
+      moves: ['transform', 'translate', 'scale', 'rotate', 'clipPath', 'width', 'height', 'top', 'left'].filter((k) => new Set(a.effect.getKeyframes().filter((f) => k in f).map((f) => f[k])).size > 1),
+    })).filter((a) => a.moves.length || a.ends > 200);
+  }`);
+  assert.deepEqual(seen, []);
+  assert.deepEqual(p.errors, []);
+});
