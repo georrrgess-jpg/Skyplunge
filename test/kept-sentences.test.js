@@ -37,3 +37,7 @@ test('what is made is made from their own words, and a limit is never taken for 
 test('the new wishes still reach their tools', async () => {
   for (const say of ['make a powerpoint about our q3 results', 'make me a chill lo-fi loop', 'design me a phone stand I can print']) assert.ok((await goes(say)).handed.some((h) => h.to === 'beside'), say);
 });
+
+test('"show me" about what was said before is still asked back, without the model', async () => {
+  for (const say of ['words aren\'t doing it for me, show me', 'okay but what does that actually look like when it happens']) assert.equal((await goes(say)).model, '', say);
+});
