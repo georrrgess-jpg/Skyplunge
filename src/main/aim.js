@@ -312,7 +312,7 @@ async function uncover({ input }, p) {
 async function press(bob, cmd, batch) {
   const byId = isNumber(bob, cmd);
   const find = (again) => (byId ? byNumber(bob, cmd.id, batch.signal, { again }) : locate(bob, cmd.names, batch.signal, { again }));
-  return hitIt(bob, find, cmd.how || 'click', batch);
+  return hitIt(bob, find, cmd.how || 'click', batch, { mods: cmd.mods });
 }
 
 /** The small picture of the screen, and when it was there. */
@@ -403,9 +403,10 @@ async function sameSpot({ uia, input }, spot, was, top) {
  * Clicks what `find` finds, after making sure that nothing lies on top and that no approval is needed.
  * @param find (again) => the thing; `again` when the last list was not to be trusted
  * @param how 'click', 'double', 'right' or 'middle'
+ * @param mods keys that are held meanwhile: then it takes the mouse, and once more would undo it  @param unless (hit) => whether it is as wished already
  */
-async function hitIt(bob, find, how, { signal, notes = [] }) {
-  const { uia, input } = bob, hwnd = workIn(bob);
+async function hitIt(bob, find, how, { signal, notes = [] }, { mods = [], unless = null } = {}) {
+  const { uia, input } = bob, hwnd = workIn(bob), held = mods.length > 0;
   let agreed = ''; // the question that has been answered with yes
   let original;
   const sameWindow = () => {
@@ -427,7 +428,8 @@ async function hitIt(bob, find, how, { signal, notes = [] }) {
         throw missing(`"${short(original.name, 60)}" changed before the press. Look again`, { waited: true, keep: true });
       }
       original ||= hit;
-      if (!i && !turn && how === 'click') {
+      if (!i && !turn && unless?.(hit)) return { ...hit, on: true };
+      if (!i && !turn && how === 'click' && !held) {
         const spare = await needless(bob, hit, hit.name || hit.wanted || '', bob.batch, { named: true });
         if (spare) {
           notes.push(spare);
@@ -437,8 +439,8 @@ async function hitIt(bob, find, how, { signal, notes = [] }) {
         }
       }
       await uncover(bob, hit);
-      const target = { op: how === 'double' ? 'double' : 'click', mods: [], label: hit.name || hit.wanted || '' };
-      quiet = how === 'click' && !hit.byMouse && !!uia.canPress?.(hit);
+      const target = { op: how === 'double' ? 'double' : 'click', mods, label: hit.name || hit.wanted || '' };
+      quiet = how === 'click' && !held && !hit.byMouse && !!uia.canPress?.(hit);
       // The pointer is on its way while the checks are made, so they cost no time.
       [over, question] = await Promise.all([onTop(bob, hit), bob.risk(target, () => hit), quiet ? null : input.glide(hit.x, hit.y, signal)]);
       spot = hit;
@@ -452,11 +454,12 @@ async function hitIt(bob, find, how, { signal, notes = [] }) {
     }
     // Of several with that name the user is told which one it is.
     if (!bob.batch?.going) question = saying(question, hit.mark);
+    if (held && !spot) throw missing(`"${name}" is covered by "${short(over, 60)}"; deal with that first`, { waited: true });
     const submit = how !== 'right' && runOK(input, name);
     const asks = submit || (question && question !== agreed && !bob.granted);
     let verifyRun;
     if (submit) {
-      if (!spot || how !== 'click') throw missing('Use one click on the visible OK button in Run.', { waited: true, keep: true });
+      if (!spot || held || how !== 'click') throw missing('Use one click on the visible OK button in Run.', { waited: true, keep: true });
       verifyRun = await bob.guardRunSubmit(signal);
     } else if (question !== agreed) await bob.permit(question, signal);
     if (asks && spot && (await onTop(bob, hit, spot))) throw new Error('the screen changed while the user was asked; look again');
@@ -472,14 +475,15 @@ async function hitIt(bob, find, how, { signal, notes = [] }) {
       sameWindow();
       if (quiet && !over && (await fromInside(bob, hwnd, hit, name, { signal, notes, once: submit || !!question, verifyRun }))) return told();
       if (spot) {
-        noted(bob, hit, 'mouse', { spot, how, asked: !!question });
+        if (held) bob.pressed = null; // see to it that nobody presses it a second time
+        else noted(bob, hit, 'mouse', { spot, how, asked: !!question });
         const sure = async () => {
           await stillThere(bob, hit, spot, hit.by);
           if (verifyRun) await verifyRun();
           sameWindow();
         };
-        await input.click(spot.x, spot.y, { ...(how === 'double' ? { count: 2 } : { button: how === 'click' ? 'left' : how }), signal, sure });
-        if (how === 'click' && !question && !submit) watch(bob, hit, spot, false);
+        await input.click(spot.x, spot.y, { ...(how === 'double' ? { count: 2 } : { button: how === 'click' ? 'left' : how }), ...(held ? { mods } : {}), signal, sure });
+        if (how === 'click' && !held && !question && !submit) watch(bob, hit, spot, false);
       }
     } catch (e) {
       if (!e.moved) throw e;

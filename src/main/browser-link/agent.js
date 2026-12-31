@@ -113,7 +113,8 @@ function bindAgent(ctx, host, ledger, check, occupied, { patience = DECIDE } = {
     }
     const op = cmd.op, reading = op === 'read' || op === 'list', combo = op === 'key' && cmd.combos?.length === 1 ? cmd.combos[0].join('+') : '';
     if (/^ctrl\+(?:w|f4)$/.test(combo)) return shut(front, batch);
-    const mine = reading || op === 'press' || op === 'set' || (op === 'scroll' && cmd.x == null);
+    // The link can hold no key and turns the page as a whole, so these two are for the mouse.
+    const mine = reading || (op === 'press' && !cmd.mods?.length) || op === 'set' || (op === 'scroll' && cmd.x == null && !cmd.names);
     if ((mine || (ch && !['focus', 'open', 'move', 'tab'].includes(op) && !MOVES.test(combo))) && await painted(front, ch)) return false;
     if (!mine) {
       // A job using a linked page must keep using the permission and approval

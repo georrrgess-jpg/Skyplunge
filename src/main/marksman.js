@@ -275,4 +275,4 @@ async function there(bob, r, p, scale, far = beside(r, p) > 0) {
   return now && !now.mine ? null : { ...spot, moved: far, name: r.name, hit: r, ...(r.mark ? { mark: r.mark } : {}) };
 }
 
-module.exports = { aim, hold, named, wantsOut, beside };
+module.exports = { aim, hold, named, wantsOut, beside, windowFor };
