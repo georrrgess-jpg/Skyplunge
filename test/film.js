@@ -1,6 +1,6 @@
 // Films what moves in Bob's pages, one picture for each 60th of a second on a clock of its own, and measures what a person
 // would see as rough: things that pop up or vanish, that jump, words that are other ones from one picture to the next, and
-// words that stand outside of the glass. test/film.test.js holds the bar to limits with it. To look at it yourself:
+// words that stand outside of the glass. test/bar-film.test.js holds the bar to limits with it. To look at it yourself:
 //   node test/film.js <folder> [which]     puts a sheet of pictures for each change of film-bar.js into the folder (needs ImageMagick)
 'use strict';
 const fs = require('node:fs'), path = require('node:path');
