@@ -9,7 +9,7 @@ const { clauses, unquoted } = require('./clauses');
 const planner = require('./plan');
 const { SCENES } = require('../craft/parts');
 const { unfold } = require('./unfold');
-const { OWN_IT, begins, ASKED, JOINT, POLITE, LEAD, COUNTED, place, theirs, LEANS, FRONT, NAMED_FILE, PLAIN_TIME } = require('./wishes');
+const { OWN_IT, REWORKED, PAPER: FILES, begins, ASKED, JOINT, POLITE, LEAD, COUNTED, place, theirs, LEANS, FRONT, NAMED_FILE, PLAIN_TIME } = require('./wishes');
 
 const straight = (t) => String(t).trim().replace(/[‘’]/g, "'").replace(/[ \t]+/g, ' ').replace(/[.!?\s]+$/, '').replace(/(?<!\b(?:say|says|saying|read|reads|write|with|a|an|big|add|the words?)),? (?:please|thanks|thank you)$/i, '');
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -339,6 +339,7 @@ function made(text, { known = () => false, others = [], changes = null } = {}) {
     if (!own && known(p)) { parts.push({ n: parts.length + 1, kind: 'now', text: capital(p), after: next && parts.length ? [parts.at(-1).n] : [] }); continue; }
     const drawn = !own && charts(plain) && parts.some(looksUp);
     let kind = own || (drawn ? 'craft:notebook' : '') || (film ? '' : place(unquoted(p))) || (WRITING.test(p.replace(WRITE, '')) || WRITE.test(p) ? 'think' : ''), after = [];
+    if (!kind && REWORKED.test(plain) && !FILES.test(plain) && ['web', 'think'].includes(parts.at(-1)?.kind)) kind = 'think'; // "write a eulogy, shorten it"
     let named = false; // it is about something that is being made meanwhile, and need not wait for that: whoever does it hears the whole wish
     const refer = (phrase, needed, how = '') => {
       if (goods && /^(?:it|that|this)$/i.test(phrase)) return after.push(use(seen(kind) || before.filter(lately).at(-1))), true;

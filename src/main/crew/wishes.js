@@ -117,11 +117,12 @@ const FRONT = /\b(?:this(?! (?:year|month|week|weekend|morning|afternoon|evening
 const FACT = /\b(?:capital|population|height|age|size|currency|area|meaning|distance|exchange rate|birthday|founder|inventor)\b|\bhow (?:tall|old|big|far|long|deep|high|heavy|many people)\b/i;
 const TELL_FACT = /^tell me (?:the (?:capital|population|height|age|size|currency|area|meaning|distance|exchange rate|founder|inventor)|how (?:tall|old|big|far|long|deep|high|heavy|many people)|who (?:invented|wrote|won|discovered|painted|founded|built)|when (?:was|did|is|does)|(?:an?|some|one|two|three|five) (?:[\w-]+ )?(?:facts?|jokes?|riddles?))\b(?!.*\b(?:my|our|i|we)\b)/i;
 /** "Check the bus times to the airport" is on a page, "check my schedule" is not. */
-const TIMES = /^check (?:the |for )?(?!.*\b(?:my|our|calendar|inbox|mail)\b)(?:[\w-]+ ){0,3}?(?:times?|timetable|schedule|hours|prices?|rates?|scores?|results|departures|arrivals|traffic|availability)\b(?= (?:of|for|to|from|in|at|on) )/i;
+const TIMES = /^check (?:the |for )?(?!.*\b(?:my|our|calendar|inbox|mail)\b)(?:[\w-]+ ){0,3}?(?:times?|timetable|schedule|hours|prices?|rates?|scores?|results|departures|arrivals|traffic|availability|rules|requirements|regulations|laws?|reviews|ratings|specs|ingredients)\b(?= (?:of|for|to|from|in|at|on|about) )/i;
 /** "Put the ingredients into a list": of the recipe that was looked for, which is not named again. */
 const OF_IT = /^(?:put|add|list|copy|enter|collect|type|paste|note down) (?:all )?the (?!(?:files?|folders?|photos?|pictures|screenshots?|downloads?|date|title|name|same)\b)[\w-]+(?: [\w-]+)? (?:in|into|to|onto|on|down)\b/i;
 /** "How tall the CN Tower is and how old it is": of what stands in the same words. */
 const OWN_IT = /^(?:[Ff]ind out|[Ll]ook up|[Cc]heck|[Tt]ell me|[Rr]esearch|[Ee]xplain|[Ww]hat|[Ww]ho|[Ww]hen|[Ww]here|[Hh]ow|[Ww]hy)\b.*?(?<=\S )\p{Lu}[\p{L}\d]+.* \bit\b(?!.*\b(?:them|that|those|these|this)\b)/u;
+const REWORKED = /^(?:convert|scale|adjust|adapt|double|halve|sort|order|rank|shorten|simplify|expand|turn) (?:it|them|that|the (?:list|recipe|text|results?))\b/i;
 const LEANS = /\b(?:it|its|them|they|their|that|those|these|this|ones?|which|both|results?|there|each|same|all of|whichever|everything|the (?:best|cheapest|winner|first|second|third|last|other))\b/i;
 // "The cheapest flights to Tokyo" says itself what it is about, and "a note to IT" is for the people with that name.
 const ITSELF = /\bthe (?:best|cheapest|fastest|nearest|latest)(?= (?:[\w-]+ ){1,3}?(?:from|to|in|for|near|under|around|on)\b)/gi, IT_DESK = /\bIT\b(?=[^a-z]*[a-z])|(?<=[a-z][^a-z]*)\bIT\b/g;
@@ -171,6 +172,7 @@ function place(p) {
   if (TEXTS.test(p)) return 'think';
   if (/^plan\b/i.test(p) && !/\b(?:meeting|appointment|call|calendar|event)\b/i.test(p)) return 'think';
   if (/^(?:collect|gather|list|name|give me|come up with|think of) (?:two|three|four|five|six|seven|eight|ten|twelve|twenty|\d{1,2}|some|a few) \w/i.test(p)) return 'think';
+  if (/^give me (?:an?|some) (?!(?:minute|moment|second|sec|hand|break|ring|call|hint|reminder|heads)\b)\w[^,]* (?:for|about|on|with|to) \w/i.test(p)) return 'think';
   if (/^(?:find|look for|search for) an? \w/i.test(p)) return 'web';
   return MAKES.test(p) ? 'think' : /^(?:compare|find|search|look for|get me|recommend|suggest)\b/i.test(p) && p.split(' ').length > 3 ? 'web' : '';
 }
@@ -251,7 +253,7 @@ function wishes(text, { known = () => false, several = false } = {}) {
     if (!kind && again && /^(?:translate|summari[sz]e|shorten|rewrite|proofread)\b/i.test(instruction)) kind = 'think'; // of what an earlier part brings
     if (before && SIDE_BY_SIDE.test(p)) kind = 'think';
     // "Convert it to six servings": what was found or written, worked over.
-    if (!kind && before && ['web', 'think'].includes(before.kind) && /^(?:convert|scale|adjust|adapt|double|halve|sort|order|rank|shorten|simplify|expand|turn) (?:it|them|that|the (?:list|recipe|text|results?))\b/i.test(p) && !PAPER.test(p)) kind = 'think';
+    if (!kind && before && ['web', 'think'].includes(before.kind) && REWORKED.test(p) && !PAPER.test(p)) kind = 'think';
     // "Sort my downloads and tell me how much space is left": whoever does the one has the other before them.
     if (before && before === parts.at(-1) && !next && ['web', 'think', 'pc'].includes(before.kind) && /^(?:tell|show) (?:me|us) (?:what|which|how|if|whether|when|where|who)\b/i.test(p) && (before.kind === 'pc' || LOOKUP.test(before.text))) {
       before.text += ` and ${p}`;
@@ -357,4 +359,4 @@ function onlyNamed(command, said) {
   return from > 0 && LEANS.test(was) && lost < 2 && is.length > 0 && is.length <= NAME && !/[“”";!?\n]|:(?!\d)|(?<!\b\p{Lu}\p{L}{0,2})\.(?=\s|$)/u.test(is.join(' ')) && cut(said).length === cut(command).length && !is.some((w, i) => /^(?:and|then|or|&)$|[.,]$/i.test(w) && begins(is.slice(i + 1).join(' ')));
 }
 
-module.exports = { OWN_IT, begins, ASKED, JOINT, POLITE, LEAD, COUNTED, marked, cut, wishes, apart, akin, thing, place, theirs, NAMED_FILE, PLAIN_TIME, needsWork, onlyNamed, LEANS, FRONT };
+module.exports = { OWN_IT, REWORKED, PAPER, begins, ASKED, JOINT, POLITE, LEAD, COUNTED, marked, cut, wishes, apart, akin, thing, place, theirs, NAMED_FILE, PLAIN_TIME, needsWork, onlyNamed, LEANS, FRONT };
