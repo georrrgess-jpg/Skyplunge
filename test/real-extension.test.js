@@ -199,5 +199,25 @@ test('a new Bob with the extension from before: the link goes on, he says so onc
   await b.reload();
   await until(() => b.host.status().connected.length && b.host.detail('chrome').running === manifest('chromium').version, 'the new one connects');
   assert.equal(b.host.detail('chrome').reload, false);
+  assert.deepEqual([b.host.renewed('chrome'), b.host.renewed('chrome'), b.host.first('chrome')], [true, false, false], 'that it is done is said once too, and the old notice does not come back');
   assert.deepEqual(await b.host.request('chrome', { op: 'grants' }), [{ origin: ORIGIN, permission: 'always' }]);
+});
+
+test('Reload without Developer mode switches the extension off, and turning the mode on brings it back: so the switch comes first', { skip, timeout: 60000 }, async (t) => {
+  const b = await real.start({});
+  t.after(() => b.stop());
+  const page = await b.web.tab('chrome://extensions/');
+  const mode = (on) => page.evaluate((on) => new Promise((yes) => chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: on }, () => yes())), on);
+  const state = () => page.evaluate((ID) => new Promise((yes) => chrome.developerPrivate.getExtensionInfo(ID, (i) => yes(i.state))), real.ID);
+  const find = 'const find = (root, id) => { for (const el of root.querySelectorAll("*")) { if (el.id === id) return el; const n = el.shadowRoot && find(el.shadowRoot, id); if (n) return n; } return null; };';
+  const reload = `() => { ${find} const card = find(document, '${real.ID}'); return card && find(card.shadowRoot, 'dev-reload-button'); }`;
+  const switched = (on) => until(() => page.evaluate(`(() => { ${find} return find(document, 'devMode').checked === ${on}; })()`), 'the switch shows it');
+  await mode(false);
+  await switched(false);
+  await page.press(reload);
+  await until(async () => (await state()) === 'DISABLED', 'the browser switches it off');
+  await until(() => !b.host.status().connected.length, 'and the link is gone');
+  await mode(true);
+  await until(async () => (await state()) === 'ENABLED', 'it is back');
+  await until(() => b.host.status().connected.length, 'and connected');
 });

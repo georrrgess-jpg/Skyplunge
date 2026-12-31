@@ -29,7 +29,9 @@ function bob(t, browser = 'chrome', more = {}, { answer = 1, rules = async () =>
   };
   let visit, quit;
   ctx.onQuit = (fn) => { quit = fn; };
-  talk.on('local-caption', (c) => said.push(c.text));
+  const pressed = {}, shown = [];
+  ctx.listen = (_w, name, fn) => { pressed[name] = fn; };
+  talk.on('local-caption', (c) => (said.push(c.text), shown.push(c)));
   let hooks, clock = Date.now();
   const timing = { now: () => clock, pause: async (ms, _v, { signal } = {}) => { clock += ms; await turn(); signal?.throwIfAborted(); } }; // no real waiting
   browserlink(ctx, { connect: (_c, h) => { hooks = h; return pc.host; }, timing, rules, isWin: true });
@@ -46,7 +48,7 @@ function bob(t, browser = 'chrome', more = {}, { answer = 1, rules = async () =>
     for (let i = 0; i < 4000; i++) { if (await ready()) return; await turn(); }
     assert.fail('it never came to that: ' + JSON.stringify([said, pc.log]));
   };
-  return { visit: () => visit, pc, said, opened, pages, talk, agent, asked, states, hooks, say, act, view, until, enter: () => { visit = pages.browserlink.enter(); } };
+  return { pressed, shown, visit: () => visit, pc, said, opened, pages, talk, agent, asked, states, hooks, say, act, view, until, enter: () => { visit = pages.browserlink.enter(); } };
 }
 
 test('one question before anything: it says every step, what Bob will see, and what can go to OpenAI', async (t) => {
@@ -176,6 +178,59 @@ test('set up before: no question again, after an update only Reload, and said on
   await b.until(async () => (await b.view()).flow?.phase === 'done');
   assert.deepEqual(b.pc.log.filter((l) => l.startsWith('press')), ['press dev-reload-button']);
   assert.ok(!b.pc.log.includes('register chrome'));
+});
+
+test('“Show me how” opens the page, lights up the switch and then Reload, presses neither, and says once that it is done', async (t) => {
+  for (const [browser, where] of [['chrome', /1\. If Developer mode is off, turn it on: the switch at the top right of the page\. 2\. Only then: press Reload, the round arrow, on the card “Bob for Browser”\./], ['edge', /the switch on the left side of the page\. .*2\. Only then: press Reload/]]) {
+    const b = bob(t, browser, { registered: true, connected: true, version: '6.3.0', loaded: '6.3.0', developer: false, browsers: { usual: () => browser } });
+    let owed = true;
+    const { detail } = b.pc.host;
+    b.pc.host.detail = (id) => (id === browser ? detail() : { reload: false });
+    b.pc.host.renewed = () => owed && !(owed = false);
+    b.talk.emit('state', { state: 'ready' });
+    await b.until(() => b.said.length);
+    const [button] = b.shown.at(-1).acts;
+    assert.deepEqual([button.label, button.data], ['Show me how', browser]);
+    const [, may] = /const SEND = \/(.*)\/;/.exec(fs.readFileSync(path.join(__dirname, '../src/preload.js'), 'utf8'));
+    assert.match(button.send, new RegExp(may), 'a press of it gets through');
+    b.pressed[button.send](button.data);
+    assert.match(b.said.at(-1), where);
+    const lit = (what) => b.until(async () => (await b.view()).flow?.steps.find((s) => s.state === 'now')?.id === what);
+    b.enter();
+    await lit('developer');
+    assert.ok(b.pc.page, 'he has opened the page himself');
+    assert.ok(!b.pc.log.some((l) => l.startsWith('press')), 'and pressed nothing on it');
+    b.pc.developer = true; // they turn it on
+    await lit('reload');
+    b.pc.loaded = b.pc.latest; // and press Reload
+    b.pc.wake();
+    b.hooks.onChange();
+    await b.until(async () => (await b.view()).flow?.phase === 'done');
+    b.hooks.onChange();
+    assert.equal(b.said.filter((x) => /^Connected|new extension runs/.test(x)).length, 1);
+    assert.ok(!b.pc.log.some((l) => l.startsWith('press')));
+  }
+});
+
+test('reloaded without his help he notices as well, and says so once; whom he never told, he does not tell this either', async (t) => {
+  for (const told of [true, false]) {
+    const b = bob(t, 'chrome', { registered: true, connected: true, version: '6.3.0', loaded: '6.3.0', developer: true });
+    let owed = told;
+    b.pc.host.renewed = () => owed && !(owed = false);
+    b.talk.emit('state', { state: 'ready' });
+    await b.until(() => b.said.length);
+    b.pc.loaded = b.pc.latest;
+    b.pc.wake();
+    for (let i = 0; i < 3; i++) b.hooks.onChange();
+    assert.deepEqual(b.said.slice(1), told ? ['My new extension runs in Chrome now. You don’t have to do anything else.'] : []);
+  }
+});
+
+test('asked to do it himself with Developer mode off, he leaves that switch to them', async (t) => {
+  const b = bob(t, 'chrome', { registered: true, connected: true, version: '6.3.0', loaded: '6.3.0', developer: false });
+  await b.say('reload the browser link');
+  await b.until(() => b.said.some((x) => /I leave that switch to you/.test(x)));
+  assert.ok(!b.pc.log.includes('press devMode') && !b.pc.developer);
 });
 
 test('a link that somebody took out of Windows is only put back when they press the button', async (t) => {

@@ -8,6 +8,7 @@ const { channel } = require('../browser-link/channel');
 const { survey, readRules } = require('../browser-link/survey');
 const { checkup, suggest, hero } = require('../browser-link/checkup');
 const createDriver = require('../browser-link/driver'), createFlow = require('../browser-link/flow');
+const { words } = createFlow;
 const { activity, ownerOf } = require('../browser-link/activity');
 const { createForms } = require('../browser-link/jobs');
 const { intent, which, choices, choice, others } = require('../browser-link/intent');
@@ -22,7 +23,7 @@ module.exports = (ctx, { connect = createHost, timing = { pause: sleep }, rules 
   const local = { ...ctx, electron };
   let owner, generation, work, linker, forms, ledger, visit, closed, locked, preferred;
   let tiles = [], seenAt = 0, aloud = false, offer = null, checked = null, put = -1; // put: in which request he has asked something
-  const tell = (text, read = false) => talk.emit('local-caption', { kind:'say', text, read });
+  const tell = (text, read = false, acts) => talk.emit('local-caption', { kind:'say', text, read, ...(acts && { acts }) });
   const changed = () => { if (visit?.active()) home.tell('browserlink', { refresh: true }); };
   const stopped = (b,id) => { work?.stopped(b,id); linker?.stopped(b,id); };
   // Somebody chose "Send to Bob" on words or a link of a page. It opens his line about them, and nothing more happens by itself.
@@ -33,7 +34,7 @@ module.exports = (ctx, { connect = createHost, timing = { pause: sleep }, rules 
   };
   let gave = giving(), awake = false;
   ctx.onSettings?.(() => giving() !== gave && host.gives?.((gave = !gave)));
-  const host = connect(ctx, { onStop: stopped, onChange: () => { seenAt = 0; changed(); remind(); }, onDisconnect: stopped, gives: giving, onGive: given });
+  const host = connect(ctx, { onStop: stopped, onChange: () => { seenAt = 0; changed(); remind(); renewed(); }, onDisconnect: stopped, gives: giving, onGive: given });
   const safe = () => {
     if (closed || locked || agent.assistPrivate?.() || owner !== ownerOf(ctx) || generation !== settings.keyGeneration ||
         talk.fromPreviousAccount?.()) throw Error('Reopen Browser link in your current session.');
@@ -340,10 +341,30 @@ module.exports = (ctx, { connect = createHost, timing = { pause: sleep }, rules 
     const b = old();
     missed = !!b && (agent.running || flow.going()); // then after that
     if (b && !closed && !missed && (host.first?.(b) ?? true)) {
-      tell('I’ve been updated. ' + choices[b] + ' still has my old extension, which goes on working. For the new one say “reload the browser link”, and I’ll press Reload.');
+      tell('I’ve been updated. ' + choices[b] + ' still has my old extension, which goes on working. For the new one say “reload the browser link”, and I’ll press Reload.', false,
+        [{ label: 'Show me how', send: 'island:reloadlink', data: b }]);
     }
   }
-  talk.once?.('state', () => { awake = true; remind(); });
+  /** The new one runs: said once, and only to whom he has spoken of the old one. While he leads them there, the end of that says it. */
+  function renewed() {
+    if (!awake || closed || !host.status().supported) return;
+    for (const b of host.status().connected) {
+      if (!host.detail?.(b).reload && host.renewed?.(b) && !flow.going()) tell('My new extension runs in ' + choices[b] + ' now. You don’t have to do anything else.');
+    }
+  }
+  /** "Show me how": he opens the page, names what there is to press, and lights it up there. The pressing is theirs. */
+  function lead(browser) {
+    safe();
+    if (!Object.hasOwn(choices, browser) || !host.status().supported) return;
+    if (!host.detail(browser).reload) return tell('My new extension runs in ' + choices[browser] + ' already.');
+    if (agent.running || agent.approval) return tell('I’m still busy with something else. Then say “reload the browser link”.');
+    const does = (step) => words(step, browser)[1];
+    tell(browser === 'firefox' ? 'I’m opening the page. There, ' + does('reload').replace(/^P/, 'p') :
+      'I’m opening the page. 1. If Developer mode is off, turn it on: ' + does('developer').replace(/^T/, 't') + ' 2. Only then: ' + does('reload').replace(/^P/, 'p') + ' I’ll notice when it’s done.');
+    flow.start('reload', browser, 'guide', { open: true });
+  }
+  ctx.listen?.(() => ctx.windows?.().island, 'island:reloadlink', (browser) => { try { lead(browser); } catch (e) { tell(e.message); } });
+  talk.once?.('state', () => { awake = true; remind(); renewed(); });
   agent.on?.('finished', () => { if (missed) remind(); });
   agent.on?.('begin',() => { if (flow.going() && flow.view().mode === 'do') halt(); }); // one thing at a time on the screen
   talk.on('stopped',stop);

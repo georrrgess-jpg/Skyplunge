@@ -155,8 +155,15 @@ function createSetup(ctx, resources, registry = windowsRegistry()) {
   /** Whether the person has not been told yet that this browser still runs the version before the present one. True once for each version. */
   function first(browser) {
     const note = path.join(path.dirname(target(browser).file), 'told'), latest = files.latest(browser);
-    try { if (fs.readFileSync(note, 'utf8') === latest) return false; } catch { /* never told */ }
+    try { if (fs.readFileSync(note, 'utf8').split(' ')[0] === latest) return false; } catch { /* never told */ }
     writeSync(note, latest);
+    return true;
+  }
+  /** Whether they were told of the old one and have not heard yet that the new one runs. True once, also after a restart of Bob. */
+  function renewed(browser) {
+    const note = path.join(path.dirname(target(browser).file), 'told'), latest = files.latest(browser);
+    try { if (fs.readFileSync(note, 'utf8') !== latest) return false; } catch { return false; }
+    writeSync(note, latest + ' done');
     return true;
   }
 
@@ -166,7 +173,7 @@ function createSetup(ctx, resources, registry = windowsRegistry()) {
     return { page, name, path: browser === 'firefox' ? path.join(folder, 'manifest.json') : folder };
   }
 
-  return { exe, check, inspect, install, repair, uninstall, place, first };
+  return { exe, check, inspect, install, repair, uninstall, place, first, renewed };
 }
 
 module.exports = { createSetup, choices, manifest, validExtension, CHROMIUM, FIREFOX, NAME };
