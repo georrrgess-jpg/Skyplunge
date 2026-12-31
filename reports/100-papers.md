@@ -84,3 +84,12 @@ was replaced in silence (now the designer hears it); "== closing" was refused as
   `parts/craft.js`, `craft/index.js`.
 - `craft/maker.js` was not touched.
 - To see on Windows: a deck with `motion: press` in PowerPoint, an invoice and a form in Word, one deck with free photos.
+
+## Tests
+Not the whole suite: the tests of the makers, the critic, slides, designs, briefs, routes, crew, costs, safety and saved files.
+- 170 tests of the makers, slides, designs and briefs: 160 passed, 0 failed, the rest are skipped here.
+- 524 tests of the neighbours: 513 passed, 3 failed while the computer was ten times overloaded, 8 skipped. All three depend on time ("how much did
+  that cost" during a job, five wishes mixed, an endless deck). Each passed alone afterwards; the second failed once more under load and fails in the
+  same way on the untouched 9.2. The endless deck takes as much computing time as in 9.2 (431 ms, before 630).
+- New: `test/craft-products`, `test/craft-document`, `test/slides-ways`, `test/picture-drawings`. Changed expectations: `test/briefs-a` (a flyer now
+  also brings the chapter on drawings; one wish more for calendars).
