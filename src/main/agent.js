@@ -50,6 +50,7 @@ const { Goal } = require('./goal');
 const { again } = require('./again');
 const { saying } = require('./which');
 const { typeInto } = require('./typing');
+const { SENDS, oneMessage, typeMessage } = require('./chats');
 const meantField = require('./meant-field');
 const sureTabs = require('./desk/sure-tabs');
 const { turn } = require('./wheel');
@@ -2793,6 +2794,17 @@ class Agent extends EventEmitter {
     const app = appOf(this.front()), writing = WRITING.has(app);
     // Keep ordinary documents intact, including blank lines, tabs and indentation.
     const document = writing && !assess({ op: 'type', text }, { app, windowTitle: this.input.foregroundTitle(), elementName: name, typed: this.typed });
+    if (multiline && !document && !batch.activeField && SENDS.has(app) && oneMessage(app, text, (await this.uia.focused?.())?.name)) {
+      const send = text.endsWith('\n'), cmd = { op: 'type', text: send ? text : text.replace(/\n/g, ' '), name: send ? name : '' };
+      const record = send && replay.keyboard(this, cmd, name, writing);
+      await this.guard(cmd, at, signal); // one question, with all of it
+      checkWindow();
+      await typeMessage(this, text, { signal, check: checkWindow, type: (part) => typeInto(this, part, { signal, notes, shot, once: !!record }) });
+      if (record) record();
+      if (send) this.granted = false, (this.typed = '');
+      this.lastTyped = text.trim();
+      return;
+    }
     const pieces = document || !multiline ? [text] : text.match(/[^\n\t]*[\n\t]|[^\n\t]+$/g);
     for (const [i, part] of pieces.entries()) {
       if (i) checkWindow();

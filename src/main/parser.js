@@ -351,7 +351,8 @@ class LineStream {
     if (!/^type ./.test(this.buffer) || this.buffer.length < 45) return;
     // Hold back the last few characters: they may be half of an escape or an emoji.
     const cut = this.buffer.length - 4;
-    const at = this.buffer.lastIndexOf(' ', cut);
+    let at = this.buffer.lastIndexOf(' ', cut);
+    if (/\\n$/.test(this.buffer.slice(0, at))) at = this.buffer.lastIndexOf(' ', at - 1); // a break at the end of a piece would be the Enter that sends it
     if (at < 30) return;
     this.onLine(this.buffer.slice(0, at));
     this.buffer = `type ${this.buffer.slice(at)}`;
