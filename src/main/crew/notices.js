@@ -1,40 +1,68 @@
 'use strict';
 // What somebody who thinks along would mention: the hour that is taken, the letter that is due tomorrow, the file that a
 // mail speaks of and that is not there, the cheaper row in the list. Found on this PC, from what is known for certain.
-const { pull, settle, clockText } = require('../tasks/when');
+const { clockText } = require('../tasks/when');
+const { momentIn } = require('./moment');
 const { amount } = require('../web/result');
 
-const MEETS = /\b(?:book|reserve|schedule|arrange|set up|make|plan|find|get|order)\b.{0,60}\b(?:appointment|meeting|call|table|dinner|lunch|breakfast|dentist|doctor|haircut|barber|lesson|class|viewing|tour|ticket|tickets|flight|train|seat|slot|visit)\b/i;
-const CLOCK = /\b(?:at (?:noon|midnight|\d{1,2}(?::\d\d)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)|\d{1,2}(?::\d\d)? ?(?:am|pm|a\.m\.|p\.m\.))/i;
-/** The hour that a wish is about, when it is one at which they have to be somewhere. @returns ms or 0 */
+const MEETS = /\b(?:book|reserve|schedule|arrange|set up|make|plan|find|get|order|add|put|buy|organi[sz]e|fix)\b.{0,60}\b(?:appointment|meeting|call|table|dinner|lunch|breakfast|brunch|dentist|doctor|vet|haircut|hairdresser|barber|lesson|class|viewing|tour|ticket|tickets|flights?|train|bus|seat|slot|visit|drinks?|party|interview|check-?up|delivery|session|date|hotel|room|trip|weekend|groceries|pizzas?|food|takeaway|plumber|electrician|massage|court|pitch|babysitter|taxi|cab|ride|photographer|calendar)\b/i;
+/** Somebody is told that they will be there. "Tell me what is on at seven" promises nothing. */
+const PROMISES = /\b(?:tell(?! me\b)|let(?! me\b)|reply|answer|respond|write|e-?mail|text|message|say|confirm|accept|promise|agree|invite|ask(?! me\b)|suggest|propose|offer)\b/i;
+const BEING_THERE = /\b(?:accept|i can|i could|i'll|i will|i'm|i am|we can|we'll|we are|we're|works?|fine|suits?|come|coming|meet|join|see (?:you|him|her|them)|be there|yes to|invite|good for (?:me|us)|available|free|the (?:team|family|kids|neighbou?rs))\b/i;
+/** No wish to be anywhere: asked about, looked up, or only written down for then. */
+const NOT_THERE = /^(?:what|when|who|which|is|are|do i|did|does|how|why|cancel|delete|remove|move)\b|\bremind me\b|\b(?:weather|forecast)\b/i;
+const promises = (text) => !NOT_THERE.test(text.trim()) && (MEETS.test(text) || (PROMISES.test(text) && BEING_THERE.test(text)));
+
+/** The time that a wish is about, when it is one at which they have to be somewhere, see moment.js. */
+const timeOf = (text, now = Date.now()) => {
+  const t = text.replace(/[‘’]/g, "'").replace(/^(?:(?:hey|ok|okay|please|bob|can you|could you|would you)[ ,]+)+/i, '');
+  return promises(t) ? momentIn(t, now) : null;
+};
+/** The hour alone. @returns ms or 0 */
 function hourOf(text, now = Date.now()) {
-  if (!MEETS.test(text) || !CLOCK.test(text)) return 0;
-  // The time may stand in the middle, so the words after it are taken away one by one.
-  const words = text.replace(/[.!?]+$/, '').split(/\s+/);
-  for (let n = words.length; n > 2; n--) {
-    const { found, spec } = pull(words.slice(0, n).join(' '), { now, ends: 'back' });
-    const { when } = found && spec.clock ? settle(spec, { now }) : {};
-    if (when?.type === 'once' && when.times?.length === 1) return new Date(`${when.day}T00:00:00`).setMinutes(when.times[0]);
-  }
-  return 0;
+  const m = timeOf(text, now);
+  return m?.clock ? m.from : 0;
 }
 
 const cut = (s, n = 60) => (String(s).length > n ? `${String(s).slice(0, n - 1).trim()}…` : String(s));
 const clock = (ms) => clockText(new Date(ms).getHours() * 60 + new Date(ms).getMinutes());
-/** @param events of the calendar around that hour */
-function taken(events, at, { length = 3600e3 } = {}) {
-  const hit = events.find((e) => e.busy && !e.allDay && e.end > at && e.start < at + length);
-  return hit ? `By the way, you have “${cut(hit.title)}” then, from ${clock(hit.start)} to ${clock(hit.end)}.` : '';
+const dayText = (ms, now) => {
+  const n = Math.round((new Date(ms).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86400e3);
+  return n === 0 ? 'today' : n === 1 ? 'tomorrow' : `on ${new Date(ms).toLocaleDateString('en-US', { weekday: 'long', ...(n > 6 ? { month: 'long', day: 'numeric' } : {}) })}`;
+};
+/** A birthday fills no day. Being away does, and so does whatever goes on over several. */
+const AWAY = /\b(?:trip|away|vacation|holidays?|travel(?:ling|ing)?|flight|conference|retreat|leave|day off|out of (?:office|town)|visiting|festival|training|course|camp(?:ing)?|hospital|surgery)\b/i;
+const NO_DAY = /\b(?:birthday|anniversary|name day|holiday\s*:|bank holiday|day of|week \d+|due|deadline|payday|rent|bin|bins|trash)\b/i;
+const fills = (e, len = Math.round((e.end - e.start) / 86400e3)) => e.allDay && !NO_DAY.test(e.title || '') && (len > 1 || AWAY.test(e.title || ''));
+
+/**
+ * What stands against it in the calendar.
+ * @param events around that time  @param when an hour in ms, or what timeOf has found
+ * @param own the title of what they are about to do, which cannot stand against itself
+ */
+function taken(events, when, { length = 3600e3, now = Date.now(), loose = false } = {}) {
+  const w = typeof when === 'object' ? when : { from: when, to: when + length, clock: true };
+  const during = (e) => e.end > w.from && e.start < w.to;
+  const timed = w.clock || w.part ? events.find((e) => e.busy !== false && !e.allDay && during(e)) : null;
+  const day = w.loose || loose ? ` ${dayText((timed || w).start || w.from, now)}` : ' then';
+  if (timed) return `By the way, you have “${cut(timed.title)}”${day}, from ${clock(timed.start)} to ${clock(timed.end)}.`;
+  const away = events.find((e) => fills(e) && during(e));
+  if (!away) return '';
+  const last = away.end - 1, one = new Date(last).toDateString() === new Date(away.start).toDateString(), date = (ms) => new Date(ms).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
+  return `By the way, your calendar says “${cut(away.title)}” ${one ? dayText(away.start, now) : `from ${date(away.start)} to ${date(last)}`}.`;
 }
 
-const SMALL = new Set('about after again also always before could every find finish from have into just know make more need open please remind should some that their them then there these they this those today tomorrow want what when where which with without work would write your'.split(' '));
-const words = (text) => new Set((String(text).toLowerCase().match(/[\p{L}\d]{4,}/gu) || []).filter((w) => !SMALL.has(w)).map((w) => w.replace(/(?:ing|es|s)$/, '')));
+const SMALL = new Set('about after again also always and any are ask before both but can could day did does doing done down each every few find finish for from get give goes had has have her here him his how into its just know let like make more much need new not now off old one open our out over own per please put ready remind say see set she should some soon take than that the their them then there these they this those too today tomorrow try two use very want was way week were what when where which who why will with without work would you your'.split(' '));
+const stem = (w) => w.replace(/(?:ing|es|s)$/, '');
+const words = (text) => new Set((String(text).toLowerCase().replace(/[’']s\b/g, '').match(/[\p{L}\d]{3,}/gu) || []).filter((w) => !SMALL.has(w)).map(stem));
+/** What is done with it says little: "book the vet" is about the vet. */
+const DEEDS = new Set('book call send buy pay write finish check email mail reply answer pick bring read sign order print fill clean return renew cancel plan prepare text message phone tell meet fix wash water feed collect submit post update review'.split(' ').map(stem));
 /** A thing on their list that this wish is about and that is due within a day. @param tasks { title, at } */
 function dueSoon(text, tasks, now = Date.now()) {
+  if (/\b(?:remind|reminder|to-?do|my (?:list|tasks)|alarm|timer)\b/i.test(text)) return '';
   const said = words(text);
-  if (/\b(?:remind|reminder|to-?do|my (?:list|tasks))\b/i.test(text)) return '';
   const hit = tasks.filter((t) => t.at > now && t.at - now < 86400e3).find((t) => {
-    const own = [...words(t.title)], same = own.filter((w) => said.has(w)).length;
+    const all = [...words(t.title)], things = all.filter((w) => !DEEDS.has(w)), own = things.length ? things : all, same = own.filter((w) => said.has(w)).length;
     return same >= 2 || (same === 1 && own.length === 1);
   });
   if (!hit) return '';
@@ -55,4 +83,4 @@ function cheaper(show, line) {
   return `The cheapest of them is ${cut(own)}, at ${cut(row.cells[best.col], 30)}.`;
 }
 
-module.exports = { hourOf, taken, dueSoon, unattached, cheaper };
+module.exports = { timeOf, hourOf, taken, dueSoon, unattached, cheaper };

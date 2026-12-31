@@ -1736,7 +1736,7 @@ class Session extends EventEmitter {
       if (read.text !== text && isStop(read.text)) return this.submit(read.text, { spoken, by, whole: true });
       text = read.text;
     }
-    this.emit('asked', theirs || text, { spoken });
+    this.emit('asked', theirs || text, { spoken, by });
     const following = this.last?.page && !this.last.page.invalid && !by && searching(text);
     if (this.last?.page && !following) this.last.page.invalid = true;
     this.said = { text, at: Date.now() };
