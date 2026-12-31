@@ -22,6 +22,9 @@ test('a value that has swallowed the others goes to the model, a plain one does 
   const list = skill('packing list', [p('name', 'Name', 'Ottawa', { ask: true }), p('line_4', 'Line 4', 'Umbrella')]);
   assert.equal(crowded(list, { name: 'Halifax' }), false);
   assert.equal(crowded(list, { name: 'Halifax with a scarf' }), true);
+  const ticket = skill('repair ticket', [p('subject', 'Subject', 'Printer jammed', { ask: true }), p('priority', 'Priority', 'High', { kind: 'choice' })]);
+  assert.equal(crowded(ticket, { subject: 'low priority', priority: 'door stuck' }), true);
+  assert.equal(crowded(ticket, { subject: 'Door stuck', priority: 'Low' }), false);
 });
 
 test('a part of a sentence goes into the sentence that was shown', () => {
@@ -29,6 +32,8 @@ test('a part of a sentence goes into the sentence that was shown', () => {
   assert.equal(fitted('Please send 20 boxes of paper.', 'We need nothing this month'), 'We need nothing this month');
   assert.equal(fitted('Ottawa', 'Halifax'), 'Halifax');
   assert.equal(fitted('Milk\nBread\nApples', 'rice, soap and tea'), 'Rice\nSoap\nTea');
+  assert.equal(fitted('8:30', 'opening at 9:00'), '9:00');
+  assert.equal(fitted('Milk\nBread\nApples', 'Milk Bread Apples'), 'Milk\nBread\nApples');
 });
 
 test('the model is told the jobs with their last values, the lines in order, and to ask which line is meant', () => {

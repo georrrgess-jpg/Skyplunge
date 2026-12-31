@@ -395,7 +395,7 @@ async function child(demo) {
         // The model asks something of its own: they say it once more, plainly.
         if (opt('letters') && m.heard.at(-1)?.kind === 'ask' && !pending && (row.again || 0) < 2) {
           row.again = (row.again || 0) + 1;
-          const reply = `yes, ${asked ? Object.entries(asked.values).map(([was, now]) => `${now} instead of ${was}`).join(', ') : demo.say(v)}`;
+          const reply = `yes, ${asked ? Object.entries(asked.values).map(([was, now]) => `${now} instead of ${was}`).concat(answers.slice(0, -1).filter(([re]) => re.test(last)).map(([, a]) => a)).join(', ') : demo.say(v)}`;
           say(`  ${run.id} the model asks`, last, '->', reply);
           Promise.resolve(m.talk.submit(reply)).catch((e) => problems.push(e.stack));
           await sleep(300);
