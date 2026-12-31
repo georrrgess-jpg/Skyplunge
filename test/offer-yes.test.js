@@ -27,6 +27,8 @@ test('“not now” teaches him nothing about what they like', () => {
 test('the request is in their words, and says when it leans on the talk before it', () => {
   assert.equal(asQuestion('remind you on Thursday to check your mail').request, 'Yes, remind me on Thursday to check my mail');
   assert.equal(asQuestion('open the file you sent').request, 'Yes, open the file I sent');
+  assert.equal(asQuestion('compare lease offers near you').request, 'Yes, compare lease offers near me');
+  assert.equal(asQuestion('find a gift that suits you').request, 'Yes, find a gift that suits me');
   assert.ok(asQuestion('look up the opening hours').leans && asQuestion('set a timer for the pasta').leans);
   assert.ok(!asQuestion('remind you on Thursday at nine to check in').leans && !asQuestion('look up flights to Lisbon').leans);
 });

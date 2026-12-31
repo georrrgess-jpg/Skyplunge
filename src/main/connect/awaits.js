@@ -20,7 +20,7 @@ const MISSING = [
   [re(`if ${NONE} from ${NAME}(?: ${WHEN})?,? (?:then )?${TELL}(?: ${WHEN})?`), (m) => ({ who: m[1], when: m[2] || m[3] })],
   [re(`${TELL}(?: ${WHEN})? if ${NAME} ${NOT}(?: ${WHEN})?`), (m) => ({ who: m[2], when: m[3] || m[1] })],
   [re(`if ${NAME} ${NOT}(?: ${WHEN})?,? (?:then )?${TELL}(?: ${WHEN})?`), (m) => ({ who: m[1], when: m[2] || m[3] })],
-  [re(`(?:follow up|check back|check in|chase(?: up)?|nudge)(?: with| on)? ${NAME}(?: ${WHEN})? if (?:(?:she|he|they) ${NOT}|i (?:don't|do not|haven't|have not) (?:hear|heard|got|gotten|get)(?: (?:back|anything|an answer|a reply))*(?: from (?:her|him|them))?(?: back)?)(?: ${WHEN})?`), (m) => ({ who: m[1], when: m[2] || m[3] })],
+  [re(`(?:follow up|check back|check in|chase(?: up)?|nudge)(?: with| on)? ${NAME}(?: ${WHEN})? if (?:(?:she|he|they) ${NOT}|i (?:don't|do not|haven't|have not) (?:hear|heard|got|gotten|get)(?: (?:back|anything|an answer|a reply))*(?: from (?:her|him|them))?(?: back)?|there(?:'s| is)(?: still)? no (?:answer|reply|response))(?: ${WHEN})?`), (m) => ({ who: m[1], when: m[2] || m[3] })],
   [re(`(?:remind me|tell me) to ((?:call|ring|phone|text|message|e-?mail|write(?: to)?|ask|nudge|chase|visit|follow up with|check with) ${NAME}(?: again)?)(?: ${WHEN})? if (?:she|he|they) ${NOT}(?: ${WHEN})?`), (m) => ({ todo: m[1], who: m[2], when: m[3] || m[4] })],
 ];
 const COMES = [

@@ -39,7 +39,7 @@ const SHAPES = [
   new RegExp(`^[^,.;]{4,140}[,.;?] ?(?:so |and |but |bob,? )?${TAIL}\\b`, 'i'),
 ];
 /** What only sounds like it: an order to do something here, a state of affairs, something of his own. */
-const NOT_ADVICE = /^(?:what|when|where|who|which)(?:'s| is| are| was) (?:my|our)\b|\bdo (?:i|we) have\b(?! to\b)|\b(?:remind|open up|turn (?:on|off)|send|reply to|forward|print|book me|order me|buy me)\b(?! (?:my|the|a) (?:card|bet)\b)|\bwhat (?:do|did|can|could|will) (?:you|he|she)\b|\bdo you (?:know|see|have|remember)\b|\b(?:can|could|would|will) you\b(?! (?:suggest|recommend|advise|think of|give me|help me|explain|tell me))|\bi (?:press|click|tap)\b|\b(?:did|have) i (?:just|already|ever)\b|\bshow me\b|\bread (?:it|that|this|them|to me|aloud|out)\b/i;
+const NOT_ADVICE = /^(?:what|when|where|who|which)(?:'s| is| are| was) (?:my|our)\b|\bdo (?:i|we) have\b(?! to\b)|\b(?:remind|open up|turn (?:on|off)|send|reply to|forward|print|book me|order me|buy me)\b(?! (?:my|the|a) (?:card|bet)\b)|\bwhat (?:do|did|can|could|will) (?:you|he|she)\b|\bdo you (?:know|see|have|remember)\b|(?<!^(?:which|what|who|where|how)\b(?=.{0,40}would).{0,40})\b(?:can|could|would|will) you\b(?! (?:suggest|recommend|advise|think of|give me|help me|explain|tell me))|\bi (?:press|click|tap)\b|\b(?:did|have) i (?:just|already|ever)\b|\bshow me\b|\bread (?:it|that|this|them|to me|aloud|out)\b/i;
 
 /**
  * Whether they want advice, an opinion or everyday know-how that nobody needs a screen for.

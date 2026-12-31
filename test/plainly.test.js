@@ -8,7 +8,7 @@ const { worth, keeps, BRIEF, KIND } = require('../src/main/talk/plainly');
 const { understand } = require('../src/main/saved');
 
 test('what is worth asking', () => {
-  for (const s of ['dark mode on', 'I got the milk already', 'play something chill', 'don’t let the screen go dark for the next two hours']) assert.ok(worth(s, false), s);
+  for (const s of ['dark mode on', 'I got the milk already', 'play something chill', 'shut the music up for now', 'don’t let the screen go dark for the next two hours']) assert.ok(worth(s, false), s);
   for (const s of ['the same again', 'the other one instead', 'and also to call Paul']) assert.deepEqual([worth(s, false), worth(s, true)], [false, true], s);
   for (const s of ['click Save in the window', 'write a mail to Dana about the lease', 'close the other window', 'make this paragraph louder', 'buy the second one', 'the kids were at school', 'send it to Dana', 'delete all files in my downloads', 'type “hello” in Word']) assert.ok(!worth(s, true), s);
 });

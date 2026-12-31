@@ -8,7 +8,7 @@ const { understood } = require('../src/main/connect/awaits');
 test('whom, and by when', () => {
   const as = (s) => { const w = understood(s); return w && [w.how, w.who, w.when, w.todo].join('|'); };
   for (const [s, want] of [
-    ['Tell me if Dana hasn’t answered by Friday.', 'missing|Dana|by Friday|'], ['follow up with Dana on Monday if she doesn’t reply', 'missing|Dana|on Monday|'], ['nudge Dana on Friday if I don’t hear back', 'missing|Dana|on Friday|'],
+    ['Tell me if Dana hasn’t answered by Friday.', 'missing|Dana|by Friday|'], ['follow up with Dana on Monday if she doesn’t reply', 'missing|Dana|on Monday|'], ['nudge Dana on Friday if I don’t hear back', 'missing|Dana|on Friday|'], ['chase Tom on Thursday if there’s still no reply', 'missing|Tom|on Thursday|'],
     ['if I haven’t heard from Mark Olsen by Thursday, remind me', 'missing|Mark Olsen|by Thursday|'], ['remind me to call Dana if she hasn’t replied by tomorrow at noon', 'missing|Dana|by tomorrow at noon|call Dana'],
     ['Bob, let me know when dana answers', 'comes|Dana||'], ['tell me when an email from Priya arrives', 'comes|Priya||'],
     ['tell me when Dana arrives', null], ['let me know when the download is done', null], ['remind me to call Dana on Friday', null], ['has Dana answered', null], ['when Dana answers, open the budget', null],
