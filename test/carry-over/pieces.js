@@ -67,6 +67,7 @@ function world(papers, { target = {}, before = [] } = {}) {
         out.push({ id: r.id, at, ok: !bad, wrong: bad ? [{ key: 'c6', wanted: total, found: '0.00' }] : [] });
       }
       if (w.lose && !--w.lose) throw new Error('the answer was lost');
+      w.noted?.();
       return { rows: out, by: w.by || 'cells', said: '' };
     },
     async takeOut(t, rows) { w.log.push(`out ${rows.map((r) => r.at).join()}`); for (const n of rows.map((r) => r.at).sort((a, b) => b - a)) w.rows.splice(n - 2, 1); },

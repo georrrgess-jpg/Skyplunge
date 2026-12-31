@@ -11,6 +11,7 @@ const { playwright } = require('./access-checks');
 const { clean } = require('./documents-home');
 const { easeOf } = require('../src/main/ease');
 const { EventEmitter } = require('node:events');
+const { noted } = require('../src/main/carry-over/to/common');
 const { cards, put } = require('./carry-over/cards');
 const { bob, invoice } = require('./carry-over/bob');
 
@@ -117,7 +118,8 @@ async function live(t, papers, { world, setup, look, kept, ...more } = {}) {
   const pages = new Map(), win = Object.assign(new EventEmitter(), { webContents: new EventEmitter(), isVisible: () => true, isFocused: () => true, isDestroyed: () => false, setContentProtection() {} });
   const b = await bob(t, papers, { pages, homeWindow: () => win, world, setup, ...more });
   const act = (name) => (data) => pages.get('carry-over')[name]({ id: b.visit, data });
-  // The sheet in memory notes no steps for the undo, as a real one does: here the rows that came last go out again.
+  // The sheet in memory notes a step for the undo that says nothing: here the rows that came last go out again.
+  b.w.noted = () => noted(b.ctx, { op: 'added', to: 'file', id: 'memory', sheet: '', ids: [], n: 1, name: 'Expenses' });
   b.parts.undo.inside.undoJob = async (id) => { const { journal } = b.parts.undo.inside, job = journal.jobs.find((j) => j.id === id), n = b.adds?.shift() ?? 1; b.w.rows.splice(-n); job.undone = 1; return `Taken back: ${n} new rows in Expenses.`; };
   b.visit = pages.get('carry-over').enter();
   b.dialogs = [];

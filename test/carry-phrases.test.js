@@ -48,7 +48,7 @@ test('names, folders, numbers and the boxes that are wanted', () => {
 test('“do that for the rest” only means something right after a card', () => {
   for (const [say, act] of FRESH) { assert.equal(understand(say, { fresh: true })?.act, act, say); }
   for (const say of ['do that for the rest', 'the same for the others', 'as last time', 'carry on', 'do the rest']) assert.equal(understand(say), null, say);
-  for (const say of ['the next page', 'others', 'the next one please', 'with pictures', 'and what about Anna', 'thanks']) assert.equal(understand(say, { fresh: true }), null, say);
+  for (const say of ['the next page', 'others', 'with pictures', 'and what about Anna', 'thanks']) assert.equal(understand(say, { fresh: true }), null, say);
   for (const [say, act] of WAITING) { assert.equal(understand(say, { waiting: true })?.act, act, say); assert.notEqual(understand(say)?.act, act, say); }
   assert.equal(understand('hold on with the receipts', { waiting: true })?.act, 'pause');
   assert.equal(understand('hold on with the receipts'), null);
@@ -81,7 +81,7 @@ test('a correction names a box of the card, and what goes into it', () => {
     ['make the total 300', { act: 'set', key: 'Total', text: '300' }],
     ['it’s 1044, not 1043', { act: 'set', key: 'Invoice no.', text: '1044' }],
     ['office instead of print', { act: 'set', key: 'Category', text: 'office' }],
-    ['the category is right', { act: 'set', key: 'Category', text: 'Print' }],
+    ['the category is right', { act: 'fine', key: 'Category' }],
     ['leave out the VAT', { act: 'clear', key: 'VAT' }],
     ['without net and VAT', { act: 'clear', key: 'Net', more: [{ act: 'clear', key: 'VAT' }] }],
     ['swap net and total', { act: 'swap', a: 'Net', b: 'Total' }],

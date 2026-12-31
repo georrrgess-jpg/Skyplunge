@@ -143,12 +143,15 @@ function times(text) {
 const ORDINAL = 'first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth'.split(' ');
 const inFigures = (s) => s.replace(/\b(twenty|thirty)[- ](first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)\b/gi, (_, t, o) => `${(/^tw/i.test(t) ? 20 : 30) + ORDINAL.indexOf(o.toLowerCase()) + 1}th`)
   .replace(/\bthirtieth\b/gi, '30th').replace(new RegExp(`\\b(${ORDINAL.join('|')})\\b`, 'gi'), (_, o) => `${ORDINAL.indexOf(o.toLowerCase()) + 1}th`);
-function spoken(text, { near = '', order = '' } = {}) {
+function spoken(text, { near = '', order = '', today = '' } = {}) {
   const said = inFigures(String(text).trim()).replace(/^(?:on |the |it'?s |it is |to )+/i, '').replace(/[.!?]+$/, '').trim(), whole = all(said, { order });
   if (whole.length === 1) return { value: whole[0].value, options: whole[0].options, why: whole[0].why };
   if (whole.length) return { value: '', options: [], why: '' };
   const none = { value: '', options: [], why: '' }, year = near.slice(0, 4);
   if (!near) return none;
+  // The days that have a name of their own are counted from today, and not from the date on the card.
+  const off = { yesterday: -1, today: 0, tonight: 0, tomorrow: 1, 'the day before yesterday': -2, 'the day after tomorrow': 2 }[String(text).trim().toLowerCase().replace(/[.!?]+$/, '')];
+  if (off !== undefined) return { ...none, value: new Date(Date.parse(`${today || near}T12:00:00Z`) + off * 864e5).toISOString().slice(0, 10) };
   // Only the day: the month and the year stay as they stand on the card.
   const alone = /^(\d\d?)(?:st|nd|rd|th|\.)?$/.exec(said);
   if (alone) return { ...none, value: day(year, near.slice(5, 7), alone[1]) };

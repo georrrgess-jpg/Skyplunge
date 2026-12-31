@@ -34,6 +34,11 @@ module.exports = (ctx) => {
     const [web, files, list] = [await of('paste').find(wish, options), await kinds['sheet-file'].find(wish, options), await listed(wish)];
     // Only the best of all kinds: a file that is called exactly that comes before a tab whose name has the word in it.
     const all = [...web, ...files, ...list], exact = all.filter((r) => fits(name, r.file || r.name) === 3 || wordsOf(r.name).join(' ') === wordsOf(name).join(' ')), out = exact.length ? exact : all;
+    // "My little expenses sheet": nobody has one of that name, and exactly one that is open is called by its last word.
+    if (!out.length && wordsOf(name).length > 1) {
+      const near = await excel.find({ ...wish, to: { ...wish.to, name: wordsOf(name).at(-1) } }, options).catch(() => []);
+      if (near.length === 1) return near;
+    }
     if (!out.length && trouble) throw trouble;
     return sheet ? out.map((r) => (r.kind === 'sheet-file' ? { ...r, id: `${r.id}|${sheet.toLowerCase()}`, sheet } : r)) : out;
   }

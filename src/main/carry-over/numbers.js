@@ -100,4 +100,26 @@ function currencyOf(text) {
 
 const cents = (v) => Math.round(Number(v) * 100);
 
-module.exports = { amountsIn, readAmount, decOf, currencyOf, cents, COIN, CODES };
+// "Two hundred and thirty", "twelve fifty euros": an amount as it is said, in the figures that the rest of this file reads.
+const ONES = Object.fromEntries('zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ').map((w, i) => [w, i]));
+const TENS = Object.fromEntries('twenty thirty forty fifty sixty seventy eighty ninety'.split(' ').map((w, i) => [w, (i + 2) * 10]));
+function figures(text) {
+  const m = /^((?:(?:a|an|and|point|hundred|thousand|[a-z]+(?:-[a-z]+)?) ?)+?)( ?(?:euros?|pounds?|dollars?|francs?|eur|usd|gbp|chf|cents?|pence))?$/i.exec(text), all = m ? m[1].toLowerCase().trim().split(/[ -]+/) : [];
+  if (!all.length || !all.every((w) => w in ONES || w in TENS || ['a', 'and', 'point', 'hundred', 'thousand'].includes(w)) || !all.some((w) => w in ONES || w in TENS || w === 'hundred' || w === 'thousand')) return text;
+  if (!all.some((w) => w in TENS || w === 'hundred' || w === 'thousand') && !m[2]) return text; // "one" and "the second" are other things
+  const coin = (m[2] || '').replace(/pounds?/i, 'GBP').replace(/dollars?/i, 'USD').replace(/francs?/i, 'CHF');
+  let sum = 0, part = 0, cents_ = '';
+  const at = all.indexOf('point'), whole = at < 0 ? all : all.slice(0, at);
+  if (at >= 0) cents_ = all.slice(at + 1).map((w) => (w in TENS ? TENS[w] / 10 : ONES[w] ?? '')).join('');
+  for (const w of whole) {
+    // "Twelve fifty" is 12.50 for one and 1250 for another.
+    if ((w in TENS && part % 100) || (w in ONES && (part % 10 || (part % 100 && ONES[w] > 9)))) return text;
+    if (w in ONES) part += ONES[w];
+    else if (w in TENS) part += TENS[w];
+    else if (w === 'hundred') part = (part || 1) * 100;
+    else if (w === 'thousand') { sum += (part || 1) * 1000; part = 0; }
+  }
+  return `${sum + part}${cents_ && `.${cents_.padEnd(2, '0')}`}${coin}`;
+}
+
+module.exports = { figures, amountsIn, readAmount, decOf, currencyOf, cents, COIN, CODES };

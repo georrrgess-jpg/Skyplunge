@@ -6,10 +6,13 @@
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { record, page, voice } = require('../daily/common');
-const { understand, choose, source, target } = require('../carry-over/phrases');
+const { understand, choose, source, target, retry } = require('../carry-over/phrases');
 const follow = require('../carry-over/follow');
+const { answer: answers, elsewhere } = require('../carry-over/answers');
+const { classifyAnswer } = require('../risk');
 const S = require('../carry-over/said');
 
+const AGAIN_MS = 5 * 60e3; // and so long "it's open now" is about what he could not find
 const NEAR_MS = 3 * 60e3;  // so long a card without an open question is what "put them in" and "the date is the fifth" are about
 const SOON_MS = 400;       // the page waits this long for what comes next; what takes longer is told to it
 const START_MS = process.env.BOB_TEST ? 50 : 5000;
@@ -35,7 +38,7 @@ function pressed(c) {
 
 module.exports = (ctx) => {
   const { talk, agent, home } = ctx, bar = () => ctx.windows?.().island, electron = () => ctx.electron || require('electron');
-  let made = null, job = null, working = null, last = { at: 0 }, instead = null, gathered = null, silent = 0, step = '', forgotten = null, folders = new Map();
+  let made = null, job = null, working = null, last = { at: 0 }, instead = null, gathered = null, silent = 0, missed = null, step = '', forgotten = null, folders = new Map();
 
   // --- the two sides ---------------------------------------------------------------------------------------------------
   /** They are read when they are first needed. `carrySides` is for tests: a pretend source and target. */
@@ -78,6 +81,7 @@ module.exports = (ctx) => {
     const got = S.said(out, { from: wish?.from?.kind === 'mail' ? 'mail' : wish?.from?.what || '' });
     // "Something else" leaves the card on the page, and a stop has had its word already.
     if (out.code === 'asked' || (out.code === 'stopped' && at.stops !== stops && stopped)) { rest(); return { answer: '' }; }
+    missed = wish && ['no-source', 'no-target', 'open-elsewhere', 'locked', 'closed'].includes(out.code) ? { wish, at: Date.now(), request: talk.request } : null;
     const asks = out.code === 'which-source' || out.code === 'which-target';
     if (asks) last = { at: Date.now() };
     if (!talk.active) return { answer: '' };
@@ -104,12 +108,25 @@ module.exports = (ctx) => {
     if (!plan || !card) return null;
     const Plan = require('../carry-over/plan'), { shape } = require('../carry-over/shape'), p = Plan.inner(plan);
     const values = plan.rows.length === 1 ? [...p.rows.values()][0]?.values || [] : [], field = (key) => p.target.fields.find((f) => f.key === key);
-    return follow.read(text, card, { near: new Date().toISOString().slice(0, 10), values, show: (key, v) => shape(v, field(key)).show || v.value });
+    return follow.read(text, card, { asking: !!made.asking, near: new Date().toISOString().slice(0, 10), values, show: (key, v) => shape(v, field(key)).show || v.value });
   }
   /** Several in one sentence: all but the first are done here, the first by the engine. "Leave it out" agrees to what he proposes. */
   function heard(text, card) {
+    const said = answers(text, card), id = made.asking?.id;
+    if (said && id) {
+      // A bare "yes" goes the way of every other question, which knows when it was meant for something else.
+      if (said !== 'wait' && classifyAnswer(text) === said) return null;
+      if (said === 'wait') { if (talk.active) talk.emit('caption', { kind: 'ask', text: S.WAIT, voice: S.WAIT }); }
+      else setImmediate(() => agent.answer(said === 'yes', '', id));
+      return { act: 'hush' };
+    }
     const change = reads(text, card);
-    if (!change) return null;
+    if (!change) {
+      const place = id && elsewhere(text, card);
+      if (!place || place.same) return null;
+      setImmediate(() => move(place).then((out) => out.answer && still(out.answer)).catch((e) => { console.error('Carry over:', e.message); still('I couldn’t change where it goes.'); }));
+      return { act: 'hush' };
+    }
     const { more = [], ...first } = change, twin = first.act === 'twin' && card.rows.find((r) => r.id === first.id);
     if (first.act === 'which') instead = S.WHICH;
     else if (twin && first.how === 'leave' && !twin.on && card.rows.length === 1) {
@@ -122,6 +139,26 @@ module.exports = (ctx) => {
     }
     return first;
   }
+  /** Something about the card that is open, with its question once more. */
+  function still(text) {
+    if (!talk.active) return;
+    const words = made?.asking ? `${text} ${S.again(made.card())}` : text;
+    talk.emit('caption', { kind: made?.asking ? 'ask' : 'done', text: words, voice: words });
+  }
+  /** "No, into the travel sheet": the same paper, and a new card for the other place. The old one stays until that is found. */
+  async function move(place) {
+    const e = made, id = e.asking?.id, was = e.origin || e.wish, at = moment(), many_ = was?.act === 'many';
+    if (place.which || !e.refs) return { answer: 'Where does it go, then? Say the name, or open it.' };
+    const { ref, same, ...from } = was.from, wish = { ...was, from: many_ || !e.refs.from ? was.from : { ...from, ref: e.refs.from }, to: { ...place }, want: place.kind === 'calendar' ? 'dates' : was.want === 'dates' ? '' : was.want };
+    let found;
+    try { found = await to.find(wish, {}); } catch (err) { if (!err.code) throw err; return { answer: err.message }; }
+    if (!found.length) return { answer: S.said({ code: 'no-target', data: { name: place.name, kind: place.kind } }).answer };
+    if (found.length === 1) wish.to.ref = found[0];
+    if (id && e.asking?.id === id) agent.answer(false, 'they said something else instead', id);
+    await new Promise(setImmediate);
+    const got = utter(await (many_ ? many(wish) : one(wish)), wish, { ...at, request: id ? -1 : at.request });
+    return got;
+  }
   /** A card that stands there without a question. */
   const resting = () => (made && !made.asking && made.stage === 'ready' && ['look', 'ready'].includes(made.plan?.state) && !agent.running && !agent.approval && (Date.now() - last.at < NEAR_MS || (visitor?.active() && home.window()?.isFocused?.())) ? made.card() : null);
   function correct(text, card) {
@@ -133,6 +170,7 @@ module.exports = (ctx) => {
     try { for (const c of [first, ...more]) all.push(made.change(c).data); } finally { silent--; }
     last = { at: Date.now() };
     const said = [...new Set(all.map((d) => d.said).filter(Boolean))].join(' ');
+    if (all.some((d) => d.changed)) made.unanswered = true; // he asks for a word, so a plain "yes" is one
     return { answer: all.some((d) => d.changed) ? `${said} Say “put them in” when it’s right.` : said || (first.act === 'show' ? '' : 'I can’t change that one.') };
   }
 
@@ -188,7 +226,7 @@ module.exports = (ctx) => {
   }
   async function halt() {
     const e = made, mine = job, was = working;
-    if (!e || (!e.batch?.running && !e.going)) return { answer: 'Nothing is being carried over.' };
+    if (!e || (!e.batch?.running && !e.going)) return e?.batch ? S.status(e.batch.view()) : { answer: 'Nothing is being carried over.' };
     if (mine) talk.jobs.drop(mine.id);
     e.stop();
     const out = mine ? await Promise.race([was, delay(5000)]) : null;
@@ -215,16 +253,41 @@ module.exports = (ctx) => {
   async function follows(wish, info) {
     const at = moment(), e = engine();
     switch (wish.act) {
-      case 'open': home.open?.('carry-over'); return true;
+      case 'open': { home.open?.('carry-over'); const v = e.batch?.view(); return v?.wait ? S.doubts(v) : true; }
       case 'ways': return S.ways(e.ways.list());
       case 'forget': return forget(wish);
       case 'stop': return halt();
-      case 'pause': if (job) talk.jobs.pause?.(job.id, true); return { answer: e.pause(true) ? 'I’ve paused it. Say “go on” when you want the rest.' : 'Nothing is being carried over.' };
-      case 'go': { const no = onward(); return no ? utter(no, wish, at) : { answer: 'I go on with them.' }; }
-      case 'write': return utter(await (['typed', 'spoken'].includes(info.direct) ? e.write() : e.only((s) => e.agree(s))), wish, at);
-      case 'many': return utter(await many(wish), wish, at);
-      default: return utter(await one(wish), wish, at);
+      case 'pause': if (job) talk.jobs.pause?.(job.id, true); return e.pause(true) ? { answer: 'I’ve paused it. Say “go on” when you want the rest.' } : e.batch ? S.status(e.batch.view()) : { answer: 'Nothing is being carried over.' };
+      case 'go': {
+        const v = e.batch?.view();
+        if (v && !v.running && !v.left) return v.wait ? { answer: `None is ready yet. ${S.doubts(v).answer}` } : S.status(v);
+        const no = onward(); return no ? utter(no, wish, at) : { answer: 'I go on with them.' }; }
+      case 'status': return e.batch ? S.status({ ...e.batch.view(), paused: !!(e.paused || job?.paused) }) : null;
+      case 'doubts': return e.batch ? S.doubts(e.batch.view()) : null;
+      case 'all': return allOf(e);
+      case 'write': return utter(await (['typed', 'spoken'].includes(info.direct) && !(e.plan && require('../carry-over/plan').open(e.plan).length > 1) ? e.write() : e.only((s) => e.agree(s))), wish, at);
+      default: {
+        const out = await (wish.act === 'many' ? many(wish) : one(wish));
+        // Neither the paper nor the place is anywhere, so it may be meant another way. The longer one sees more.
+        if (out.data?.both && !wish.from.ref && !wish.to.ref) { rest(); return null; }
+        return utter(out, wish, at);
+      }
     }
+  }
+  /** "Put them all in": those that wait, as he has read them. He says what that means before he does it. */
+  async function allOf(e) {
+    const v = e.batch?.view();
+    if (!v?.wait) return v ? S.status(v) : null;
+    const { yes } = await agent.askApproval(`${S.doubts(v).answer.replace(/ (?:They’re|It’s) on the page.*$/, '')} Shall I put in all ${S.number(v.wait)} as I read them?`);
+    if (!yes) return { answer: 'Okay, they wait on the page “Carry over”.' };
+    const n = await e.putAll({});
+    if (!n) return { answer: 'Each of them still has something open. They’re on the page “Carry over”.' };
+    const no = onward();
+    return no ? S.said(no) : { answer: `I put in ${S.number(n)}.${n < v.wait ? ` ${v.wait - n} still ${v.wait - n === 1 ? 'has' : 'have'} something open.` : ''}` };
+  }
+  async function settle(order) {
+    const n = await made.settle({ act: 'order', order }), v = made.batch.view();
+    return { answer: `${order === 'dmy' ? 'Day first' : 'Month first'}, for ${n === 1 ? 'one paper' : `${S.number(n)} papers`}. ${v.ready ? 'Say “put in the ready ones”.' : S.doubts(v).answer}` };
   }
   /** Never an error to the outside: an answer that says what is the matter. */
   const safely = (fn) => async () => {
@@ -238,16 +301,30 @@ module.exports = (ctx) => {
   const skill = { order: 7.105, brief: 'put what stands in one place into another', match(text, info = {}) {
     if (info.practice || typeof text !== 'string') return null;
     lapsed();
+    // Just after he was started: what waited since the last time is known as soon as somebody asks about it.
+    if (!made && understand(text, { waiting: true })?.act && !understand(text)) engine();
     const e = made, open = e?.asking ? e.card() : null;
     // "Which list: Guests or Club members?"
     if (e?.waiting && Date.now() - last.at < NEAR_MS) {
       const o = choose(text, e.waiting.refs);
       if (o) return { care: 'soon', run: safely(async () => { const at = moment(), wish = e.chosen(o.id); return wish ? utter(await (wish.act === 'many' ? many(wish) : one(wish)), wish, at) : { answer: '' }; }) };
     }
+    const again = missed && Date.now() - missed.at < AGAIN_MS && retry(text);
+    if (again && !open && !info.wasAsked && talk.request - missed.request <= (again === 'open' ? 3 : 1)) { const { wish } = missed; return { care: 'soon', whole: true, run: safely(() => follows(wish, info)) }; }
     const card = open || (info.wasAsked ? null : resting());
+    if (card && !open) {
+      // Something else came in between, and the card was not answered: a yes is still about it.
+      const said = answers(text, card), place = !said && !understand(text) && elsewhere(text, card);
+      if (said === 'yes' && (e.unanswered || /\b(?:put|enter|write|add|fill)\b/i.test(text))) return { care: 'soon', whole: true, run: safely(() => follows({ act: 'write' }, info)) };
+      if (place && !place.same && !place.which) return { care: 'soon', whole: true, run: safely(async () => (await move(place)) || { answer: '' }) };
+    }
+    if (!card && e?.batch?.items.some((i) => i.state === 'look' && i.reasons.some((r) => r.kind === 'order'))) {
+      const order = follow.orderIn(text);
+      if (order) return { care: 'soon', whole: true, run: safely(() => settle(order)) };
+    }
     if (card && !understand(text) && reads(text, card)) return { care: 'now', whole: true, run: safely(() => correct(text, card)) };
     if (info.wasAsked && !e?.waiting) return null;
-    const wish = understand(text, { fresh: !!e?.fresh(), waiting: !!e?.batch && (e.batch.running || e.batch.left()), ready: !!card && !open });
+    const wish = understand(text, { fresh: !!e?.fresh(), waiting: !!e?.batch, ready: !!card && !open });
     return wish && { care: wish.act === 'carry' || wish.act === 'many' ? 'certain' : 'soon', run: safely(() => follows(wish, info)) };
   } };
   voice(talk, 'carry-over', skill);

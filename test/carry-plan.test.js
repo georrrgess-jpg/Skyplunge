@@ -62,8 +62,8 @@ test('an entry that is there already stays out until they say otherwise', () => 
   const p = plan(text(invoice(1033, { date: '03.02.2026', net: '10,00', tax: '1,90', total: '11,90' }))), [row] = p.rows;
   assert.deepEqual([row.on, row.twin], [false, { at: 5, same: true }]);
   assert.deepEqual(Plan.rowsToWrite(p), []);
-  assert.equal(Plan.card(p).yes, 'Leave it out');
-  assert.deepEqual(Plan.card(p).others.map((o) => o.act), ['twin:add', 'show']);
+  assert.equal(Plan.card(p).yes, 'Add it');
+  assert.deepEqual(Plan.card(p).others.map((o) => o.act), ['show']);
   assert.equal(Plan.rowsToWrite(change(p, 'twin', { how: 'add' }).plan)[0].how, 'add');
   const other = plan(text(invoice(1033, { date: '03.02.2026', net: '20,00', tax: '3,80', total: '23,80' }))), up = change(other, 'twin', { how: 'update' }).plan, [w] = Plan.rowsToWrite(up);
   assert.equal(other.rows[0].twin.same, false);
@@ -104,7 +104,7 @@ test('nothing becomes a formula, and nothing private stands on the card', () => 
 
 test('the card has what the design says and nothing more', () => {
   const c = Plan.card(plan(text(invoice())));
-  assert.deepEqual(Object.keys(c).sort(), ['asked', 'counts', 'from', 'id', 'note', 'others', 'place', 'rows', 'stage', 'title', 'to', 'yes'].sort());
+  assert.deepEqual(Object.keys(c).sort(), ['asked', 'counts', 'from', 'gone', 'id', 'kind', 'missing', 'no', 'note', 'others', 'place', 'rows', 'stage', 'title', 'to', 'what', 'yes'].sort());
   assert.deepEqual(Object.keys(c.rows[0].cells[0]).sort(), ['by', 'key', 'label', 'options', 'quote', 'show', 'state', 'type', 'was', 'where', 'why'].sort());
   assert.equal(c.yes, 'Put them in');
   assert.ok(!JSON.stringify(c).includes('/papers/'), 'no path of a file');

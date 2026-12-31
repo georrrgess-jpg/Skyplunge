@@ -21,6 +21,7 @@ const { Batch } = require('./batch');
 
 const BEAT_MS = 200, ROUNDS = 3;
 const REFUSED = new Set(['', 'they said no']);
+const { legible } = require('../outside');
 const plural = { invoice: 'Invoice', receipt: 'Receipt', letter: 'Letter', form: 'Form', table: 'Table', mail: 'Mail' };
 const outcome = (code, data = {}, failed = false) => ({ code, data, failed });
 const options = (refs) => refs.map(({ id, name }) => ({ id, name }));
@@ -49,10 +50,10 @@ class Engine extends EventEmitter {
   }
   at(stage, more = {}) {
     Object.assign(this, { stage, ...more });
-    if (this.asking) this.emit('card', this.card());
+    if (this.asking) this.deal();
     this.tell();
   }
-  card() { return this.plan ? Plan.card(this.plan, { stage: { reading: 'reading', writing: 'writing', trouble: 'trouble' }[this.stage] || '' }) : null; }
+  card() { return this.plan ? { ...(this.look && { look: this.look }), ...Plan.card(this.plan, { stage: { reading: 'reading', writing: 'writing', trouble: 'trouble' }[this.stage] || '' }) } : null; }
   hold() {
     // The values are in memory only, and not for longer than they are of use.
     clearTimeout(this.timer);
@@ -62,7 +63,7 @@ class Engine extends EventEmitter {
   fresh() { return !!this.done && this.now() - this.done.at < LIMITS.fresh; }
 
   view() {
-    return { stage: this.stage, trouble: this.trouble, names: this.names, card: this.card(), batch: this.batch?.view() || null, ways: this.ways.list(), waiting: this.batch ? this.batch.view().waiting : [], kept: !this.ways.off, choose: this.waiting ? { what: this.waiting.what, options: options(this.waiting.refs) } : null, sent: this.lastSent.length, fresh: this.fresh() };
+    return { stage: this.stage, trouble: this.trouble, ...(this.stuck && this.stage === 'trouble' && { stuck: this.stuck }), names: this.names, card: this.card(), batch: this.batch?.view() || null, ways: this.ways.list(), waiting: this.batch ? this.batch.view().waiting : [], kept: !this.ways.off, choose: this.waiting ? { what: this.waiting.what, options: options(this.waiting.refs) } : null, sent: this.lastSent.length, fresh: this.fresh() };
   }
   /** The lines that went to OpenAI, letter for letter. */
   sent() { return this.lastSent.map((l) => ({ ...l })); }
@@ -78,6 +79,7 @@ class Engine extends EventEmitter {
     signal?.addEventListener('abort', stop, { once: true });
     if (signal?.aborted) own.abort();
     this.going = true;
+    this.stuck = this.look = null;
     let rest;
     this.idle = new Promise((r) => (rest = r));
     this.trouble = '';
@@ -136,6 +138,7 @@ class Engine extends EventEmitter {
     // Both at once: which of the two is not clear, they hear as soon as it is known.
     const [a, b] = await Promise.all([this.which('source', this.from, wish, signal), this.which('target', this.to, wish, signal)]);
     if (a.out || b.out) {
+      if (a.out?.failed && b.out?.failed) a.out.data.both = true; // neither of the two is anywhere: it may have been meant for somebody else
       if (a.out && b.out && b.out.code === 'which-target' && a.out.code !== 'which-source') this.waiting = null;
       const out = a.out || b.out;
       if (out.failed) this.trouble = '';
@@ -176,6 +179,7 @@ class Engine extends EventEmitter {
   }
 
   begin(wish, { signal } = {}) {
+    this.origin = wish; // as it was said, before it is known which paper and which sheet are meant
     return this.only(async (s) => {
       const got = await this.first(wish, s);
       return got.out || this.agree(s);
@@ -183,6 +187,7 @@ class Engine extends EventEmitter {
   }
   async first(wish, signal) {
     this.lastSent = [];
+    this.second = false;
     this.unasked = '';
     const got = await this.read(wish, signal);
     if (got.out) return got;
@@ -211,8 +216,9 @@ class Engine extends EventEmitter {
     return outcome('changed', {}, true);
   }
 
-  /** @returns null for a yes, else the outcome */
+  /** @returns null for a yes, else the outcome. A yes to entries that are all there already adds them. */
   async confirm(signal) {
+    this.unanswered = false;
     const { agent, settings } = this.ctx, mode = settings?.get?.('approval') || 'risky', { rows } = this.plan;
     const plain = this.plan.state === 'ready' && !this.plan.target.note && rows.every((r) => r.on && !r.twin && r.how === 'add' && r.cells.every((c) => !c.was));
     if (mode === 'never' && plain) return null;
@@ -224,10 +230,33 @@ class Engine extends EventEmitter {
     }).then(() => new Promise(setImmediate));
     signal.throwIfAborted();
     if (!agent.running) agent.halted = false; // an earlier stop is over
-    const card = this.card(), ask = this.question || lazy('./said', 'question') || ((c) => `Shall I put this into ${c.to}?`), each = (text) => this.heard(text);
-    const answer = agent.askApproval(ask(card), { items: [{ id: card.id, title: card.title, carry: card }], each }), id = agent.approval?.id;
+    // What they pick or type meanwhile changes the card, so a yes is about the card as it stands then.
+    for (let second = false, n = 0; n < ROUNDS; n++) {
+      this.second = second;
+      const no = await this.asks(signal);
+      if (no) return no;
+      const off = this.plan.rows.every((r) => !r.on) ? this.plan.rows.filter((r) => r.twin) : [];
+      for (const r of off) this.plan = Plan.change(this.plan, { act: 'twin', id: r.id, how: 'add' }).plan;
+      const open = Plan.open(this.plan), some = Plan.rowsToWrite(this.plan).length;
+      // Nothing but open boxes: a yes to that says nothing yet. More than one left open is worth a second look.
+      if (!open.length || (some && (second || open.length < 2))) return null;
+      second = !!some;
+    }
+    return outcome('asked', { to: this.plan.target.name });
+  }
+  /** The question that belongs to the card as it is now: also for who hears it again later, or has it read to them. */
+  words() { const ask = this.question || lazy('./said', 'question') || ((c) => `Shall I put this into ${c.to}?`); return legible(ask(this.card(), { second: !!this.second })); }
+  /** The card for the bar, with its question while that is open. */
+  deal() {
+    const { approval } = this.ctx.agent, ask = approval && this.asking && approval.id === this.asking.id ? (approval.question = this.words()) : '';
+    this.emit('card', { ...this.card(), ...(ask && { ask }) });
+  }
+  /** @returns null for a yes, else the outcome */
+  async asks(signal) {
+    const { agent } = this.ctx, card = this.card(), each = (text) => this.heard(text), twins = this.plan.rows.filter((r) => r.twin), all = twins.length && this.plan.rows.every((r) => !r.on);
+    const answer = agent.askApproval(this.words(), { items: [{ id: card.id, title: card.title, carry: card }], each }), id = agent.approval?.id;
     this.asking = { id };
-    this.emit('card', card);
+    this.deal();
     const gone = () => agent.answer(false, 'they pressed stop', id);
     signal.addEventListener('abort', gone, { once: true });
     try {
@@ -235,7 +264,8 @@ class Engine extends EventEmitter {
       if (yes) return null;
       if (signal.aborted || /pressed stop/.test(why)) return outcome('stopped', { in: 0 });
       // Something else that they say is no "no": the card stays on the page, with its button.
-      return REFUSED.has(why) ? outcome('kept', { to: this.plan.target.name }) : outcome('asked', { to: this.plan.target.name });
+      if (!REFUSED.has(why)) return (this.unanswered = true), outcome('asked', { to: this.plan.target.name });
+      return all && !this.plan.rows.some((r) => r.on) ? this.twins(twins) : outcome('kept', { to: this.plan.target.name });
     } finally {
       signal.removeEventListener('abort', gone);
       this.asking = null;
@@ -243,10 +273,12 @@ class Engine extends EventEmitter {
       this.tell();
     }
   }
+  twins(rows) { return outcome('twin', { at: rows[0].twin.at, same: rows[0].twin.same, what: this.plan.source.what, to: this.plan.target.name, count: rows.length }); }
   /** What is said while the card is open. @returns true when it was about the card, so that it is no answer to the question */
   heard(text) {
     const read = this.follow || (this.follow = lazy('./follow', 'read')), change = read?.(text, this.card());
     if (!change) return false;
+    if (change.act === 'hush') return true; // it was understood, and whoever read it does what is to be done
     const { data } = this.change(change);
     // It was meant as a correction, so it is no yes, even where nothing can be done about it.
     if (!data.changed && !data.said && change.act !== 'show') this.emit('said', outcome('asked', { changed: false, said: 'I can’t change that one.' }));
@@ -259,8 +291,12 @@ class Engine extends EventEmitter {
     if (act === 'show') { this.show(change.at).catch((e) => console.error('Carry over could not show it:', e.message)); return outcome('asked', { changed: false, said: '' }); }
     if (!this.plan || this.stage === 'writing') return outcome('asked', { changed: false, said: '' });
     const { plan, changed, said } = Plan.change(this.plan, act === 'over' && change.yes === undefined ? { ...change, act, yes: true } : { ...change, act, ...(how && { how }) });
+    const look = act === 'look' ? { id: change.id || this.plan.rows[0].id, key: change.key } : null, was = this.look;
+    this.look = look;
+    if ((look || was) && !changed && this.asking) this.deal();
     if (changed) {
       this.plan = plan;
+      this.second = false;
       this.hold();
       this.at('ready');
     }
@@ -271,12 +307,14 @@ class Engine extends EventEmitter {
   write({ signal } = {}) {
     // The button on the page while the bar asks the same thing is the answer to it.
     if (this.asking) { this.ctx.agent.answer(true, '', this.asking.id); return Promise.resolve(outcome('asked', { answered: true })); }
+    // The button of a card whose entries are all there already says "Add it".
+    if (this.plan?.rows.length && this.plan.rows.every((r) => !r.on && r.twin)) for (const r of this.plan.rows) this.plan = Plan.change(this.plan, { act: 'twin', id: r.id, how: 'add' }).plan;
     return this.only((s) => this.put(s), signal);
   }
   async put(signal) {
     if (!this.plan || !['look', 'ready'].includes(this.plan.state)) return outcome('nothing', { from: '', to: '' }, true);
-    const rows = Plan.rowsToWrite(this.plan), { target } = Plan.inner(this.plan), twins = this.plan.rows.filter((r) => r.twin);
-    if (!rows.length) return twins.length ? outcome('twin', { at: twins[0].twin.at, what: this.plan.source.what, to: target.name, count: twins.length }) : outcome('nothing', { from: this.plan.source.name, to: target.name }, true);
+    const rows = Plan.rowsToWrite(this.plan), { target } = Plan.inner(this.plan), twins = this.plan.rows.filter((r) => r.twin && !r.on);
+    if (!rows.length) return twins.length ? this.twins(twins) : outcome('nothing', { from: this.plan.source.name, to: target.name }, true);
     signal.throwIfAborted();
     const before = this.plan;
     this.plan = Plan.as(before, 'writing');
@@ -306,15 +344,17 @@ class Engine extends EventEmitter {
   }
   over(before, result) {
     const good = result.rows.filter((r) => r.ok), wrong = result.rows.filter((r) => !r.ok), label = (key) => before.rows.flatMap((r) => r.cells).find((c) => c.key === key)?.label || '', { target } = Plan.inner(before);
-    const written = Plan.rowsToWrite(before).filter((r) => good.some((g) => g.id === r.id)), data = { to: target.name, kind: target.kind, what: before.source.what, by: result.by, rows: good.length, of: result.rows.length, cells: written.reduce((n, r) => n + r.cells.length, 0), at: good[0]?.at ?? '', wrong: [...new Set(wrong.flatMap((r) => (r.wrong || []).map((w) => label(w.key))).filter(Boolean))], how: before.rows.find((r) => r.on)?.how || 'add', left: before.rows.filter((r) => !r.on).length, ...(result.stuck && { stuck: true }) };
+    const written = Plan.rowsToWrite(before).filter((r) => good.some((g) => g.id === r.id)), data = { to: target.name, kind: target.kind, what: before.source.what, by: result.by, rows: good.length, of: result.rows.length, cells: written.reduce((n, r) => n + r.cells.length, 0), at: good[0]?.at ?? '', wrong: [...new Set(wrong.flatMap((r) => (r.wrong || []).map((w) => label(w.key))).filter(Boolean))], how: before.rows.find((r) => r.on)?.how || 'add', left: before.rows.filter((r) => !r.on).length, open: [...new Set([...Plan.open(before).map((c) => c.label), ...(good.length ? Plan.card(before).missing : [])])], ...(result.stuck && { stuck: true }) };
     this.plan = Plan.written(before, result);
     if (good.length) {
       if (result.by !== 'none') this.learnt = this.ways.learn(this.plan);
       this.done = { plan: this.plan, at: this.now(), refs: this.refs, want: this.want, only: this.wish?.only || [] };
     }
     this.hold();
-    this.trouble = good.length ? '' : 'Nothing was written.';
-    this.at(good.length ? 'done' : 'trouble');
+    // What could not be taken out again stands there, and the page has to say so.
+    this.stuck = result.stuck ? { at: wrong.find((r) => r.at !== '' && r.at !== undefined)?.at ?? '' } : null;
+    this.trouble = result.stuck ? lazy('./said', 'said')?.(outcome('partly', data)).answer || '' : good.length ? '' : 'Nothing was written.';
+    this.at(good.length && !result.stuck ? 'done' : 'trouble');
     if (result.by === 'none') return outcome('cloud-sheet', data);
     return wrong.length ? outcome('partly', data, !good.length) : outcome('written', data);
   }
@@ -351,6 +391,7 @@ class Engine extends EventEmitter {
 
   // --- many ----------------------------------------------------------------------------------------------
   many(wish, { signal } = {}) {
+    if (!this.batch?.running) this.origin = wish;
     if (this.batch?.running) {
       this.later.push({ ...wish, like: wish.like || (this.fresh() ? this.done : null) });
       return Promise.resolve(outcome('busy', { name: this.batch.name }));
@@ -490,6 +531,14 @@ class Engine extends EventEmitter {
     this.batch.accept({ why, id });
     this.tell();
     return this.batch.count('ready');
+  }
+  /** "They are all day first": also for papers that were read before a restart. @returns how many that settles */
+  async settle(change) {
+    if (!this.batch) return 0;
+    for (const i of this.batch.items) if (i.state === 'look' && i.reasons.some((r) => r.kind === 'order')) await this.batch.look(i.id).catch(() => {});
+    const n = this.batch.settle(change);
+    this.tell();
+    return n;
   }
   retry(id) { return !!this.batch?.retry(id); }
   leave(id) { return !!this.batch?.leave(id); }

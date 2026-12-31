@@ -6,7 +6,7 @@
 .cc-value:hover { background: var(--fill-2); }
 .cc-value:focus-visible, .cc-option:focus-visible, .cc-act:focus-visible, .cc-link:focus-visible { outline: 2px solid var(--tint); outline-offset: 1px; }
 .cc-show { min-width: 0; overflow-wrap: anywhere; }
-.cc-value svg { opacity: 0; color: var(--dust); transition: opacity var(--d-quick); }
+.cc-value svg { opacity: 0.45; color: var(--dust); transition: opacity var(--d-quick); }
 .cc-value:is(:hover, :focus-visible) svg { opacity: 1; }
 .cc-none { color: var(--dust); font-weight: var(--w); }
 .cc-value[aria-busy='true'] { color: var(--dust); }
@@ -61,6 +61,7 @@
 .cc-from { overflow: hidden; font-size: var(--t-1); line-height: 1.4; color: var(--dust); white-space: nowrap; text-overflow: ellipsis; }
 .cc-box[data-state='doubt'], .cc-line[data-state='doubt'] { background: color-mix(in srgb, var(--amber) 9%, var(--fill)); box-shadow: inset 2.5px 0 0 var(--amber); }
 .cc-box[data-state='doubt'] { padding-left: 13px; }
+.cc-box[data-look], .cc-line[data-look] { outline: 2px solid var(--tint); outline-offset: -2px; } /* they asked about this one */
 .cc-box[data-wide] { grid-column: 1 / -1; }
 .cc-box:has(.cc-options) .cc-val { margin-top: 3px; }
 .cc-many { grid-template-columns: minmax(0, 1fr); gap: 4px; }

@@ -2,18 +2,22 @@
 // What is said about a card that is open: "the date is the fifth", "category is office", "leave out the VAT", "day first". A word is
 // taken for a correction only when it names a box of the card, a row of it, or the one doubt that it can be about; everything else
 // gives null and goes on its usual way. "Yes", "no", "stop" and "undo" alone are never a change; "yes, but the date is the fifth" is one.
-//   read(text, card, { near, values, show }) -> Change | null
+//   read(text, card, { near, values, show, asking }) -> Change | null
 //     near: today, for days without a year; values: [{ role, label, type, value }] as they stand on the paper, for "no, the net amount",
 //     show(key, value) -> how the target writes it. Both are private and stay in the main process
 //   Change = { act: 'set', key, text } | { act: 'pick', key, n } | { act: 'order', order } | { act: 'clear', key } | { act: 'swap', a, b }
 //          | { act: 'row', id, on } | { act: 'twin', id, how } | { act: 'over', key, yes } | { act: 'why', key } | { act: 'show', at }
+//          | { act: 'fine', key }           it is right as it is: a doubt is settled, and nothing is changed
+//          | { act: 'back', key }           as it was before they changed it; without a key the last change
+//          | { act: 'look', key }           a question about one box: it is marked on the card
+//          | { act: 'tell', text }          it is about the card, and what they want cannot be read out of it: he says what he needs
 //          | { act: 'which' }        it is about a box that several rows have, and does not say which row: nothing is changed
 //     `id` is the row where a card has several; `more` holds further changes out of the same sentence
-const { fold, roleOf } = require('./labels');
-const { readAmount } = require('./numbers');
+const { fold, roleOf, typeOfRole } = require('./labels');
+const { readAmount, figures } = require('./numbers');
 const dates = require('./dates');
 
-const LEAD = /^(?:(?:no+|nope|yes|yeah|yep|ok|okay|sure|right|good|well|(?:wait|stop)(?=[,.!:;])|sorry|oh|um+|uh+|and|but|also|so|then|now|actually|please|bob|hey|just|almost|fine|great|perfect|correct|hold on|hang on|one thing|not quite|except(?: that)?|(?:can|could|would) you(?: please)?|i think|i mean|i meant|that's wrong|that's not right)[,.!:;]*\s+)+/i;
+const LEAD = /^(?:(?:no+|nope|h+m+|yes|yeah|yep|ok|okay|sure|right|good|well|(?:wait|stop)(?=[,.!:;])|sorry|oh|um+|uh+|and|but|also|so|then|now|actually|please|bob|hey|just|almost|fine|great|perfect|correct|hold on|hang on|one thing|not quite|except(?: that)?|(?:can|could|would) you(?: please)?|i think|i mean|i meant|that's wrong|that's not right)[,.!:;]*\s+)+/i;
 const TAIL = /(?:[, ]+(?:please|bob|instead|thanks|thank you|for me|though|actually|then|now))+$/i;
 const clean = (text) => String(text).trim().replace(/[‘’`]/g, "'").replace(/["“”]/g, '"').replace(/\s+/g, ' ').replace(/[.!\s]+$/, '');
 const ALONE = /^(?:yes|yeah|yep|yup|sure|ok(?:ay)?|right|good|fine|great|perfect|correct|go ahead|do it|no|nope|nah|stop|cancel|undo|never ?mind|don't|wait|please|thanks|thank you|bob)(?:[, ]+(?:yes|please|do it|go ahead|thanks|thank you|bob|no|stop|that|it|sure|okay|ok))*$/i;
@@ -71,13 +75,14 @@ function find(words, card, strict = false) {
 }
 
 /** "Half past three" as a clock writes it. An appointment at "three" is in the afternoon; it stands on the card, to be seen before the yes. */
+const MINUTES = { five: 5, ten: 10, fifteen: 15, twenty: 20, 'twenty five': 25, thirty: 30, 'thirty five': 35, forty: 40, 'forty five': 45, fifty: 50, 'fifty five': 55 };
 function clock(text) {
   const s = text.trim().toLowerCase().replace(/^at /, '').replace(/ o'?clock\b/, ''), hour = (w) => NUM[w] || (/^\d{1,2}$/.test(w) ? Number(w) : NaN), late = / ?(?:in the (?:afternoon|evening)|at night|tonight|p\.?m\.?)$/.test(s), early = / ?(?:in the morning|a\.?m\.?)$/.test(s), t = s.replace(/ ?(?:in the (?:afternoon|evening|morning)|at night|tonight|[ap]\.?m\.?)$/, '');
   let h, min = 0, m;
   if (t === 'noon' || t === 'midday') return '12:00';
   if ((m = /^half past (\w+)$/.exec(t))) [h, min] = [hour(m[1]), 30];
   else if ((m = /^(?:a )?quarter (past|to|after|before) (\w+)$/.exec(t))) [h, min] = /past|after/.test(m[1]) ? [hour(m[2]), 15] : [hour(m[2]) - 1 || 12, 45];
-  else if ((m = /^(\w+)[ :.](\d\d|thirty|fifteen|forty[- ]five)$/.exec(t))) [h, min] = [/^0/.test(m[1]) ? NaN : hour(m[1]), { thirty: 30, fifteen: 15 }[m[2]] || Number(m[2]) || 45];
+  else if ((m = /^(\w+)[ :.](\d\d|(?:oh |o )?(?:five)|ten|fifteen|(?:twenty|thirty|forty|fifty)(?:[- ]five)?)$/.exec(t))) [h, min] = [/^0/.test(m[1]) ? NaN : hour(m[1]), MINUTES[m[2].replace(/^o[h]? /, '').replace('-', ' ')] ?? Number(m[2])];
   else h = hour(t);
   if (/[ :.]00$/.test(t)) min = 0;
   if (!(h >= 0 && h < 24 && min < 60)) return text;
@@ -101,13 +106,20 @@ function fitting(text, type, near) {
   if (type === 'code' && !/\d/.test(text)) return false;
   return !NO_VALUE.test(text) && text.split(' ').length <= 12;
 }
-function setTo(words, value, card, { near = '', strict = false, order = false } = {}) {
-  const found = find(words, card, strict), text = value.trim().replace(/^"|"$/g, '').replace(/,? not .+$/i, '').trim();
+/** "The category is a mess", "the supplier is bankrupt": something about it, and no value. */
+const REMARK = /^(?:an? |my |our |his |her |their |so |too |as |not |of |from |for )|^(?:bankrupt|broke|rude|slow|late|expensive|cheap|nice|kind|friendly|terrible|awful|horrible|great|amazing|important|interesting|strange|weird|funny|annoying|confusing|closed|new|old|different|unclear|useless|crazy|insane|ridiculous|a joke|trouble|lovely)$/i;
+function setTo(words, value, card, { near = '', strict = false, order = false, plain = false } = {}) {
+  const found = find(words, card, strict), text = figures(value.trim()).replace(/^"|"$/g, '').replace(/,? not .+$/i, '').trim();
   if (!found || !text || text.length > 200 || ONWARD.test(value) || /[{}<>]|\$\{/.test(text)) return null;
   if (found.which) return find(words, card, true) && !NO_VALUE.test(text) ? { act: 'which' } : null;
   const { cell } = found;
   if (WRONG.test(text)) return got({ act: 'why', key: cell.key }, found);
-  if (RIGHT.test(text)) return cell.show ? got({ act: 'set', key: cell.key, text: cell.show }, found) : null;
+  if (RIGHT.test(text)) return cell.show || cell.options.length ? got({ act: 'fine', key: cell.key }, found) : null;
+  if (/^(?:missing|not there|empty)$/i.test(text) && !cell.show && !NONE.test(text)) return got({ act: 'look', key: cell.key }, found);
+  if (/^(?:spelled|spelt|written) (?!as\b)/i.test(text)) return { act: 'tell', text: `Say or type the whole name for “${cell.label}”, and I put it in.` };
+  if (/^not (?!.*,)/i.test(value.trim())) return got({ act: 'look', key: cell.key }, found); // it says what it is not
+  if (/^=/.test(text)) return { act: 'tell', text: 'I put in values only, no formulas.' };
+  if (plain && ['text', 'name'].includes(cell.type) && REMARK.test(text)) return null;
   if (NONE.test(text)) return got({ act: 'clear', key: cell.key }, found);
   // "The first of the two", "the second reading".
   const n = cell.options.length && nth(/^the (\w+)(?: one| reading| of (?:the two|them|those))?$/i.exec(text)?.[1] || '');
@@ -120,16 +132,16 @@ function setTo(words, value, card, { near = '', strict = false, order = false } 
 }
 
 const ORDER = [
-  [/^(?:it's |it is |that's |they're |the dates? (?:is|are) |always |read (?:it|them) (?:as )?|take )?(?:the )?day(?: comes| goes| is)? (?:first|before (?:the )?month)$|^(?:(?:it's|it is|that's|they're) )?(?:day[, /-]+month|dd ?[/.-]?mm|(?:the )?(?:european|british|german)(?: way| order| style| date| dates| format)?)(?:[, /-]+(?:year|yy(?:yy)?))?$/i, 'dmy'],
-  [/^(?:it's |it is |that's |they're |the dates? (?:is|are) |always |read (?:it|them) (?:as )?|take )?(?:the )?month(?: comes| goes| is)? (?:first|before (?:the )?day)$|^(?:(?:it's|it is|that's|they're) )?(?:month[, /-]+day|mm ?[/.-]?dd|(?:the )?(?:american|us)(?: way| order| style| date| dates| format)?)(?:[, /-]+(?:year|yy(?:yy)?))?$/i, 'mdy'],
+  [/^(?:it's |it is |that's |they're |they are |these are |the dates? (?:is|are) |always |read (?:it|them) (?:as )?|take )?(?:all |both |always )?(?:the )?day(?: comes| goes| is)? (?:first|before (?:the )?month)$|^(?:(?:it's|it is|that's|they're) )?(?:day[, /-]+month|dd ?[/.-]?mm|(?:the )?(?:european|british|german)(?: way| order| style| date| dates| format)?)(?:[, /-]+(?:year|yy(?:yy)?))?$/i, 'dmy'],
+  [/^(?:it's |it is |that's |they're |they are |these are |the dates? (?:is|are) |always |read (?:it|them) (?:as )?|take )?(?:all |both |always )?(?:the )?month(?: comes| goes| is)? (?:first|before (?:the )?day)$|^(?:(?:it's|it is|that's|they're) )?(?:month[, /-]+day|mm ?[/.-]?dd|(?:the )?(?:american|us)(?: way| order| style| date| dates| format)?)(?:[, /-]+(?:year|yy(?:yy)?))?$/i, 'mdy'],
 ];
 
 /** Nothing but a day: "April 3rd", "the third of April", "2026-04-03". */
 const DAY = new RegExp(`^(?:(?:the|on|of|in|and|(?:mon|tues|wednes|thurs|fri|satur|sun)day|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|(?:twenty|thirty)(?:[- ]\\w+)?|(?:eleven|twelf|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twentie|thirtie)th|${NTHS}|\\d{1,4}(?:[./-]\\d{1,2}(?:[./-]\\d{2,4})?)?)[ ,.]*)+$`, 'i');
 
-function one(s, card, { near = '', values = [], show = null } = {}) {
+function one(s, card, { near = '', values = [], show = null, asking = false } = {}) {
   let m;
-  const live = card.rows.filter((r) => r.on), cells = (live.length ? live : card.rows).flatMap((r) => r.cells.map((cell) => ({ cell, row: r, id: card.rows.length > 1 ? r.id : '' }))), open = cells.filter((c) => c.cell.options.length), twin = card.rows.find((r) => r.twin);
+  const s0 = s, live = card.rows.filter((r) => r.on), cells = (live.length ? live : card.rows).flatMap((r) => r.cells.map((cell) => ({ cell, row: r, id: card.rows.length > 1 ? r.id : '' }))), open = cells.filter((c) => c.cell.options.length), twin = card.rows.find((r) => r.twin);
   for (const [re, order] of ORDER) if (re.test(s)) return { act: 'order', order };
 
   // --- an entry that is there already
@@ -159,6 +171,30 @@ function one(s, card, { near = '', values = [], show = null } = {}) {
     }
   }
 
+  // --- "Coming is yes for all of them"
+  if (live.length > 1 && (m = /^(.+?) (?:is|are|should be|must be|has to be) (.+?),? (?:for|with|on|in) (?:all|each|everyone|everybody|every one|all of them|each of them|all the rows|every row|both|both of them)$/i.exec(s) || /^(?:set|make|change|put) (.+?) to (.+?),? (?:for|with|on|in) (?:all|each|everyone|everybody|all of them|each of them|every row|both|both of them)$/i.exec(s))) {
+    const all = live.map((r) => { const cell = boxOf(m[1], r.cells), c = cell && setTo(m[1], m[2], { ...card, rows: [r] }, { near }); return c && { ...c, id: r.id }; });
+    if (all.every(Boolean)) return joined(all);
+  }
+  // --- as it was
+  if (/^(?:(?:change|put|set|turn|switch) (?:it|that|this|them) back(?: (?:again|to (?:how|what|the way) it was|the way it was|as it was|to before))?|(?:undo|take back|reverse) (?:that|the last|my last|this) (?:change|correction)|(?:it was|that was) (?:right|correct|fine|better) (?:before|the first time|as it was)|as it was(?: before)?|back to (?:how|what) it was)$/i.test(s)) return { act: 'back' };
+  if ((m = /^(?:change|put|set|turn) (.+?) back(?: (?:again|to (?:how|what|the way) it was|the way it was|as it was))?$/i.exec(s) || /^(.+?) was (?:right|correct|fine|better) (?:before|the first time|as it was)$/i.exec(s))) { const f = find(m[1], card); if (f?.cell) return got({ act: 'back', key: f.cell.key }, f); }
+  // "No wait, the 14th was right."
+  if (near && (m = /^(.+?) was (?:right|correct|fine|good)(?: after all)?$/i.exec(s)) && DAY.test(m[1])) { const d = cells.filter((c) => c.cell.type === 'date'); if (d.length === 1) return got({ act: 'set', key: d[0].cell.key, text: m[1] }, d[0]); }
+  // --- what is wrong, without what is right
+  if ((m = /^(?:that's|this is|that is|it's|you (?:have|got|took|picked)) (?:not|the wrong|a wrong|wrong) (.+)$|^(?:the )?wrong (.+)$/i.exec(s))) {
+    const f = find((m[1] || m[2]).replace(/^the (?:right )?/i, ''), card, !asking);
+    if (f?.cell) return { act: 'tell', text: `What should “${f.cell.label}” be? Say it, or type it on the card.` };
+  }
+  // --- a question about one box of the card
+  const about = asking ? ASKS.map((r) => find(r.exec(s)?.[1] || '', card)).filter(Boolean) : [], box = about.find((f) => f.cell);
+  if (box) return got({ act: 'look', key: box.cell.key }, box);
+  if (about.some((f) => f.which)) return { act: 'which' };
+  if (asking && /^(?:(?:can you |please )?(?:read|say) (?:it|them|that|the card|the values)(?: (?:out|aloud|to me|out loud|for me))*|what (?:have you got|did you (?:find|get|read)|does it say|is (?:on it|on the card)|do you have))\??$/i.test(s)) return { act: 'tell', text: `${listing(live.flatMap((r) => r.cells).filter((c) => c.show).map((c) => c.label))} stand on the card. I don’t read the values aloud.` };
+  if (asking && /^(?:what|which(?: ones?| boxes?)?) (?:are|were) you (?:not sure|unsure|in doubt|doubtful)(?: (?:of|about))?\??$|^(?:what|which(?: ones?)?) (?:do|should|must) i (?:have to |need to )?(?:look at|check)\??$|^what(?:'s| is) (?:wrong|yellow|orange|to look at)(?: with it)?\??$/i.test(s)) {
+    const d = [...new Set(live.flatMap((r) => r.cells).filter((c) => c.state === 'doubt').map((c) => c.label))];
+    return { act: 'tell', text: d.length ? `${listing(d)}. Why stands on the card.` : 'Nothing. They’re all proven by the paper.' };
+  }
   // --- where something comes from
   if (s.split(' ').length <= 9 && !/^how (?:many|much|long|often)\b/i.test(s) && /^why\b|\b(?:come|comes|came|from|get|got|find|found|know|take|took|have)\b/i.test(s) && (m = /^(?:where|how|why)\b.*?\b(?:does|do|did|is|are|have|has|was|were|you)\b(?: (?:you|come|get|have|got|know|find|found|take|took))* ?(?:up with )?(?:the |that |this )?(.+?)(?: (?:come|comes|from|come from|that|right|there|so|taken from|get|got|the way it is|marked|yellow|in doubt|unsure|not sure)|[ ?])*$/i.exec(s))) {
     for (let words = m[1]; words; words = words.includes(' ') ? words.slice(0, words.lastIndexOf(' ')) : '') { const f = find(words, card); if (f?.cell) return got({ act: 'why', key: f.cell.key }, f); if (f?.which) return { act: 'which' }; }
@@ -182,7 +218,7 @@ function one(s, card, { near = '', values = [], show = null } = {}) {
     if (a?.which || b?.which) return { act: 'which' };
     return a?.cell && b?.cell && a.cell !== b.cell && a.row === b.row ? got({ act: 'swap', a: a.cell.key, b: b.cell.key }, a) : null;
   }
-  if ((m = /^(?:leave out|leave off|skip|drop|remove|delete|clear|empty|without|no|not|take out|don't (?:put in|enter|write|fill in|add|take)|minus) (.+?)(?: out| empty| blank| in)?$/i.exec(s) || /^leave (.+?) (?:out|empty|blank|free|open)$/i.exec(s))) {
+  if ((m = /^(?:leave out|leave off|skip|drop|remove|delete|clear|empty|without|no|not|take out|don't (?:put in|put|enter|write|fill in|add|take)|minus|(?:i|we) (?:don't|do not) (?:need|want)) (.+?)(?: out| empty| blank| in)?$/i.exec(s) || /^leave (.+?) (?:out|empty|blank|free|open)$/i.exec(s) || /^(.+?) (?:can|should|may|must|has to) (?:stay|be|remain|be left) (?:empty|blank|out)$/i.exec(s))) {
     const all = list(m[1]).map((x) => find(x, card, /^(?:delete|remove|drop|clear|take|no|not|empty)\b/i.test(s)));
     if (all.length && all.every((f) => f?.cell)) return joined(all.map((f) => got({ act: 'clear', key: f.cell.key }, f)));
     // "Leave out the time" is about each of the rows.
@@ -194,8 +230,10 @@ function one(s, card, { near = '', values = [], show = null } = {}) {
   if ((m = /^(.+?) (?:is|are) (?:wrong|not right|incorrect|off)[,;:]? (?:and )?(?:it's|it is|it should be|it must be|should be|make it|that's|it has to be) (.+)$/i.exec(s))) return setTo(m[1], m[2], card, { near });
   for (const [re, box, val, how = {}] of [
     [/^(?:set|change|make|correct|fix) (.+?) (?:to|into|as|=) (.+)$/i, 1, 2, { order: true }],
+    [/^(?:put|move) (.+?) (?:to|on|at|as) (.+)$/i, 1, 2],
     [/^(?:put|write|enter|type|use|take|choose|pick) (.+?) (?:in|into|under|for|as|in for) (.+)$/i, 2, 1],
-    [/^(.+?) (?:is|are|was|should be|must be|has to be|needs to be|ought to be|should say|should read|says|reads|equals|=) (?:actually |really |just |supposed to be |meant to be )?(.+)$/i, 1, 2],
+    [/^(.+?) (?:is|are|was) (?!supposed to be |meant to be )(?:actually |really |just )?(.+)$/i, 1, 2, { plain: true }],
+    [/^(.+?) (?:(?:is|are|was) (?:supposed|meant) to be|should be|must be|has to be|needs to be|ought to be|should say|should read|says|reads|equals|=) (?:actually |really |just )?(.+)$/i, 1, 2],
     [/^(.+?) ?[:=] ?(.+)$/i, 1, 2, { strict: true }],
     [/^(.+?) (for|as|is|belongs (?:in|to|into)|goes (?:in|into|under)) (?:the )?(.+)$/i, 3, 1, { strict: true }],
   ]) {
@@ -207,6 +245,14 @@ function one(s, card, { near = '', values = [], show = null } = {}) {
     if (val === 1 && (m[1].split(' ').length > 5 || (!digits && / for /.test(m[0])))) continue;
     const change = setTo(m[box], m[val], card, { near, ...how, ...(val === 1 && digits && { strict: false }) });
     if (change) return change;
+  }
+  // "Make the supplier Harbour Print", "category office", "total 230": the name of the box, and at once what goes into it.
+  if ((m = /^(?:(make|set|change|correct|fix|put) )?(?:the )?([\p{L}].+)$/iu.exec(s)) && (m[1] || asking)) {
+    const words = m[2].split(' ');
+    for (let n = Math.min(words.length - 1, 5); n > 0; n--) {
+      const box = words.slice(0, n).join(' '), hit = cells.filter((c) => fold(c.cell.label) === fold(box)), value = words.slice(n).join(' ').replace(/^(?:to|into) /i, ''), one = hit.length === 1 ? hit[0] : !hit.length && live.length === 1 ? find(box, card, true) : null;
+      if (one?.cell && (!THING.test(value) || /^the \w+$/i.test(value)) && !REMARK.test(value) && value.split(' ').length <= 6 && !/^(?:in|on|at|for|and|or|of|with|out|up|down|away|back|please|too|is|are)\b/i.test(value)) return setTo(box, value, card, { near });
+    }
   }
   // "Make the total 300": where the name of the box ends is found by trying, the longest name first.
   if ((m = /^(?:make|set|change|correct|fix) (.+ [^a-z\s].*)$/i.exec(s))) {
@@ -230,10 +276,15 @@ function one(s, card, { near = '', values = [], show = null } = {}) {
     m = /^(?:the )?(\w+)(?: one| reading| option| date| amount| value)?(?: of (?:the two|them|those))?$/i.exec(bare);
     const n = m && (cell.type !== 'date' || !/^(?:the )?\w+$/i.test(bare) || /^(?:the )?(?:first|second|former|latter)$/i.test(bare)) ? (/^former$/i.test(m[1]) ? 1 : /^latter$/i.test(m[1]) ? 2 : nth(m[1])) : 0;
     if (n && n <= cell.options.length) return got({ act: 'pick', key: cell.key, n }, open[0]);
-    const shown = cell.options.filter((o) => low(o.show) === low(bare));
+    // "Take the 44.10", "it is at nine forty": the reading that says the same.
+    const said = bare.replace(/^(?:the|at|on) /i, ''), like = cell.type === 'time' ? clock(said) : figures(said), num = cell.type === 'amount' ? readAmount(like, {}).value : '';
+    const shown = cell.options.filter((o) => low(o.show) === low(bare) || low(o.show) === low(said) || (num && readAmount(o.show, {}).value === num) || (cell.type === 'time' && o.show === like));
     if (shown.length === 1) return got({ act: 'pick', key: cell.key, n: shown[0].n }, open[0]);
     if (cell.type === 'date' && near && DAY.test(bare)) { const day = dates.spoken(bare, { near }).value; if (day) return got({ act: 'set', key: cell.key, text: day }, open[0]); }
   }
+  // "It is at nine forty", where the card has one time.
+  const times = cells.filter((c) => c.cell.type === 'time'), hour = /^(?:it's |it is |it starts |make it |that's |should be )+(?:at )?(.+)$/i.exec(s)?.[1];
+  if (times.length === 1 && hour && hour.split(' ').length <= 5 && /^\d\d:\d\d$/.test(clock(hour))) return got({ act: 'set', key: times[0].cell.key, text: clock(hour) }, times[0]);
   // "It's the fifth of March", where the card has one date.
   const days = cells.filter((c) => c.cell.type === 'date');
   if (near && days.length === 1 && /^(?:it's|it is|that's|make it|it should be|it was)\s/i.test(s) && DAY.test(s.replace(/^(?:it's|it is|that's|make it|it should be|it was)\s+/i, '')) && /[a-z]{3}|[./-]/i.test(s.replace(/^\S+ (?:it |is |be |should be )?/i, ''))) {
@@ -243,11 +294,20 @@ function one(s, card, { near = '', values = [], show = null } = {}) {
   // "No, the net amount": another value of the paper for the one amount of the card.
   if (values.length && show && (m = /^(?:it's |it is |take |use |i want |put (?:in )?|i need )?(?:the )?(.+?)(?: (?:instead|in there|there))?$/i.exec(s)) && live.length === 1) {
     const { role } = roleOf(m[1]), fits = role ? values.filter((v) => v.role === role && v.value) : [], [v] = fits, into = v ? cells.filter((c) => c.cell.type === v.type) : [];
+    // "Use the due date instead", and the paper has none.
+    const type = !fits.length && role && typeOfRole(role), kin = type ? cells.filter((c) => c.cell.type === type) : [];
+    if (asking && kin.length === 1 && roleOf(kin[0].cell.label).role !== role && /^(?:use|take|i want|no\b)|instead/i.test(s0)) return { act: 'tell', text: `I find no ${m[1].toLowerCase()} on the paper.` };
     if (new Set(fits.map((x) => x.value)).size === 1 && into.length === 1 && roleOf(into[0].cell.label).role !== role) return got({ act: 'set', key: into[0].cell.key, text: show(into[0].cell.key, v) }, into[0]);
   }
   return null;
 }
 
+const listing = (all) => (all.length < 2 ? all.map((l) => `“${l}”`).join('') : `${all.slice(0, -1).map((l) => `“${l}”`).join(', ')} and “${all.at(-1)}”`);
+/** "What does the VAT say", "is that the right total" */
+const ASKS = [
+  /^(?:and )?(?:what|how much|how high)(?:'s| is| was| are)? (.+?)(?: (?:on it|on the card|there|here|say|says|come to))?\??$/i, /^what (?:does|did|do) (.+?) (?:say|come to|cost|read)\??$/i, /^what (?:did|do|have) you (?:put|take|have|find|got|get|write|read)(?: down)? (?:for|as|in|under) (.+?)\??$/i,
+  /^which (.+?) (?:did you|do you|have you|is (?:it|that|on)|was).*$/i, /^(?:is|was) (?:that|this|it) (?:the )?(?:right|correct) (.+?)\??$/i, /^(?:is|are) (.+?) (?:right|correct|ok|okay|fine|sure)\??$/i, /^(?:are you|you're) (?:sure|certain) (?:about|of) (.+?)\??$/i,
+];
 const list = (s) => s.split(/\s*,\s*(?:and |or )?|\s+and\s+|\s+or\s+|\s+plus\s+/i).map((x) => x.trim()).filter(Boolean);
 const joined = ([first, ...more]) => (first ? { ...first, ...(more.length && { more }) } : null);
 
@@ -264,4 +324,7 @@ function read(text, card, about = {}) {
   return one(s, card, about) || (s !== full ? one(full, card, about) : null);
 }
 
-module.exports = { read, clock };
+/** "They're all day first", where there is no card in front: for the papers of a folder that wait. @returns 'dmy' | 'mdy' | '' */
+const orderIn = (text) => { const s = clean(String(text ?? '').slice(0, 200)).replace(LEAD, '').replace(TAIL, '').trim(); return ORDER.find(([re]) => re.test(s))?.[1] || ''; };
+
+module.exports = { read, clock, find, orderIn };

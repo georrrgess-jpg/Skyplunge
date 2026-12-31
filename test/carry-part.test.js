@@ -16,7 +16,7 @@ test('one card, one yes, and it says where it is', async (t) => {
   const b = await bob(t), all = [];
   b.talk.on('caption', (c) => all.push(c));
   await b.tell(PUT);
-  assert.equal(b.agent.approval.question, 'Seven boxes for Expenses, one to look at. Shall I put them in?');
+  assert.equal(b.agent.approval.question, 'The invoice goes into Expenses: seven values, one to look at. Shall I put them in?');
   assert.equal(b.cards().length, 1);
   assert.equal(cells(b.cards()[0]).Total.replace(/\s/g, ' '), '226.10 EUR');
   assert.equal(b.w.rows.length, 4, 'nothing before the yes');
@@ -149,7 +149,7 @@ test('which one is meant is asked, and the answer goes on from there', async (t)
   assert.ok(!b.agent.approval);
   b.said();
   await b.tell('the travel one');
-  assert.match(b.agent.approval.question, /boxes for Expenses/);
+  assert.match(b.agent.approval.question, /goes into Expenses/);
 });
 
 test('what cannot be found is said, and nothing fails', async (t) => {
@@ -158,9 +158,9 @@ test('what cannot be found is said, and nothing fails', async (t) => {
   await b.tell(PUT);
   assert.deepEqual(b.said(), ['I can’t find a sheet called “expenses”. Open it, and I’ll use that one.']);
   b.w.targets = null;
-  b.w.sources = () => { throw new Trouble('nothing there', 'no-source'); };
+  b.w.sources = () => { throw new Trouble('That selection is gone. Select it again.', 'no-source'); };
   await b.tell(PUT);
-  assert.match(b.said().join(), /^What shall I take it from\?/);
+  assert.match(b.said().join(), /^That selection is gone\. Select it again\.$/);
   b.w.sources = () => { throw new Error('boom /secret/path 1043'); };
   const { error } = console;
   console.error = () => {};
@@ -170,10 +170,10 @@ test('what cannot be found is said, and nothing fails', async (t) => {
   assert.equal(b.talk.state, 'ready');
 });
 
-test('an entry that is there: he proposes to leave it out, and “add it anyway” is their word', async (t) => {
+test('an entry that is there: he asks whether to add it, and the answer to that is the answer', async (t) => {
   const b = await bob(t, { 'a.pdf': invoice(1033, { date: '03.02.2026', net: '10,00', tax: '1,90', total: '11,90' }) });
   await b.tell(PUT);
-  assert.match(b.agent.approval.question, /^This one is in row 5 already, so I’d leave it out\. Is that all right\?$/);
+  assert.match(b.agent.approval.question, /^This one is in row 5 already\. Add it anyway\?$/);
   b.said();
   await b.tell('leave it out');
   await sleep(40);
@@ -181,9 +181,6 @@ test('an entry that is there: he proposes to leave it out, and “add it anyway�
   assert.ok(!b.agent.approval);
   await b.tell(PUT);
   await b.tell('add it anyway');
-  assert.match(b.said().join(), /^I add it once more\. Shall I put them in\?$/);
-  assert.equal(b.w.rows.length, 4);
-  await b.tell('yes');
   await b.until(() => b.w.rows.length === 5);
 });
 

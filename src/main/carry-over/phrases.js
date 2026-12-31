@@ -6,7 +6,7 @@
 //     fresh: a card was confirmed a moment ago, so "do that for the rest" is about it; waiting: papers wait for a look;
 //     ready: a card stands on the page without a question on the bar, so "put them in" is the yes to it
 //   Wish = { act, from: { kind, name, what }, to: { kind, name, sheet }, want, only, folder, count }
-//     act: 'carry' 'many' 'go' 'stop' 'pause' 'open' 'forget' 'ways' 'write'
+//     act: 'carry' 'many' 'go' 'stop' 'pause' 'open' 'status' 'doubts' 'all' 'forget' 'ways' 'write'
 //     folder: 'this' for the one in front or what is selected in it, 'downloads' 'desktop' 'documents', else a name in the user's words
 //     to.same / from.same: "the same sheet": the target of the last card
 //   choose(text, options) -> the option of a "which one?" that they name, or null
@@ -50,7 +50,7 @@ const PLACES = { downloads: '(?:my |the )?downloads?(?: folder)?', desktop: '(?:
 const FOLDER = `(?:in|from|on|inside|out of|within) (?:(${Object.values(PLACES).join('|')})|((?:this|that|the|the open|the current|the same)(?: open| current| same)? (?:folder|directory|window))|(?:the |my |a )?(?:folder|directory) (?:called |named |with )?"?(${NAME})"?|(?:the |my )?"?(${NAME})"? (?:folder|directory))`;
 const FOLDER_END = re(` ${FOLDER}$`, 'iu');
 /** Words that are never the name of a paper or a table: then it is another sentence. */
-const NO_NAME = /\b(?:and|or|then|but|into|from|to|if|when|while|because|with|without|using|put|enter|add|copy|move|open|send|save|please|this|that|these|those|it|them|about|as|every|each|not|don't|new|folder|directory|archive|trash|bin|a|an|the|my|our|me|you)\b/i;
+const NO_NAME = /\b(?:tomorrow|tonight|today|later|at|on|monday|tuesday|wednesday|thursday|friday|saturday|sunday|next|daily|weekly|and|or|then|but|into|from|to|if|when|while|because|with|without|using|put|enter|add|copy|move|open|send|save|please|this|that|these|those|it|them|about|as|every|each|not|don't|new|folder|directory|archive|trash|bin|a|an|the|my|our|me|you)\b/i;
 const goodName = (s) => !s || (!NO_NAME.test(s) && s.length <= 60);
 
 function folderOf(m) {
@@ -128,7 +128,7 @@ const TO = '(?:the|my|our|this|that|his|her|their|an? existing)';
 const OPEN = '(?:open|current|existing|opened|same|right|usual|big|shared|online|other|new)';
 const LISTS = '(?:check ?)?list';
 const NEVER_NEW = /^(?:an?|another|some|one)\b(?! existing)|\bnew (?:spreadsheet|sheet|table|workbook|excel|file|list|document)\b/i;
-const LIST_NOT_NAMED = /^(?:to-?do|todo|task|tasks|reading|watch|play)$/i;
+const LIST_NOT_NAMED = /^(?:to-?do|todo|task|tasks|reading|watch|watching|play|wish|bucket|shopping|grocery|packing)$/i; // these lists hold things, and no values of a paper
 
 /** @returns { kind, name, sheet } or null */
 function target(text, { fresh = false } = {}) {
@@ -148,7 +148,7 @@ function target(text, { fresh = false } = {}) {
   if ((m = re(`^(?:${TO} )?(?:${OPEN} )?(?:"?(${NAME})"? )??(forms?|application(?: form)?|questionnaire|web form|boxes|fields)(?: (?:on|in|of) (?:the|this|that) (?:web page|page|website|site|window|screen|browser|left|right|program))?$`, 'iu').exec(s))) return goodName(m[1]) && !/s$/i.test(m[2].replace(/boxes|fields/i, '')) ? { kind: 'form', name: (m[1] || '').trim(), sheet } : null;
   if ((m = re(`^(?:${TO} )?(?:${OPEN} )?(?:"?(${NAME})"? )?(?:word )?(template|contract|agreement|letter template|word (?:document|file|template))$`, 'iu').exec(s))) return goodName(m[1]) ? { kind: 'document', name: [m[1], /template|word/i.test(m[2]) ? '' : m[2]].filter(Boolean).join(' '), sheet } : null;
   if ((m = re(`^(?:${TO} )?(?:${OPEN} )?${LISTS} (?:of |with |called |named |for )(?:the |my |our )?"?(${NAME})"?$`, 'iu').exec(s))) return goodName(m[1]) ? { kind: 'list', name: m[1].trim(), sheet } : null;
-  if ((m = re(`^(?:${TO} )?(?:${OPEN} )?(?:"?(${NAME})"? )?${LISTS}$`, 'iu').exec(s)) && /^(?:the|my|our|this|that|his|her|their)\b/i.test(s)) return goodName(m[1]) ? { kind: 'list', name: (m[1] || '').trim(), sheet } : null;
+  if ((m = re(`^(?:${TO} )?(?:${OPEN} )?(?:"?(${NAME})"? )?${LISTS}$`, 'iu').exec(s)) && /^(?:the|my|our|this|that|his|her|their)\b/i.test(s)) return goodName(m[1]) && !LIST_NOT_NAMED.test(m[1] || '') ? { kind: 'list', name: (m[1] || '').trim(), sheet } : null;
   if ((m = re(`^(?:(${TO}) )?(?:${OPEN} )*(?:"?(${NAME}?)"? )??(?:${OPEN} )?(${SHEET})(?: (?:called |named )?"?(${NAME})"?| (?:for|of|with|about) (?:the |my )?"?(${NAME})"?)?$`, 'iu').exec(s))) {
     const [, det, before = '', kind, called = '', about = ''] = m, name = called || [before, about].filter(Boolean).join(' ');
     if (![before, called, about].every(goodName)) return null;
@@ -178,6 +178,8 @@ function wish(from, to, verb, { fresh }) {
   if (!p) return null;
   const filling = verb === 'fill', details = !from.bare, meant = VALUES.test(verb), sheet = ['excel', 'sheet-file', 'paste'].includes(to.kind) || to.same;
   const copied = ['clipboard', 'selection'].includes(p.kind) && sheet && to.name; // that is never a thing by itself
+  if (/^(?:read|import)$/i.test(verb) && !details && !['paper'].includes(p.how) && !to.name) return null; // "import the csv file into Excel" is about opening it
+  if (/^read$/i.test(verb) && to.kind === 'form') return null; // "read the letter in the form"
   if (p.how === 'thing' && !details && !filling && !meant && !copied) return null; // "put this file into …" may as well be about the file itself
   if (p.how === 'thing' && !details && p.what === 'table' && to.kind !== 'form' && !to.name) return null; // tables and lists of a page have their own part
   if (p.how === 'sheet' && !details && !filling && !sheet && to.kind !== 'form') return null;
@@ -230,6 +232,7 @@ function carry(s, info) {
     return from ? wish(from, to, 'enter', info) : null;
   }
   // "Take the receipts and put them in my sheet".
+  if (/^(?:take|make|do|get) (?:an?|another|one) (?:new )?(?:screenshot|photo|picture|scan|copy)\b/i.test(s)) return null; // that has to be made first
   if ((m = AND.exec(s))) {
     const first = re(`^(${VERB}) (.+)$`).exec(m[1]), to = first && target(m[2], info), from = to && source(first[2]);
     if (from) return wish(from, to, 'enter', info);
@@ -249,8 +252,13 @@ function carry(s, info) {
 // --- right after a card, and about what waits --------------------------------------------------------------------------------------
 const PAPERS = '(?:invoices|bills|receipts|letters|e?mails|messages|pdfs|scans|photos|pictures|files|documents|papers|statements|orders|quotes|pages|tickets|forms|attachments|contracts|business cards|cvs)';
 const ONE = '(?:invoice|bill|receipt|letter|e?mail|message|pdf|scan|photo|picture|file|document|paper|statement|order|quote|page|ticket|contract|business card|cv)';
+const PAPERS_ = PAPERS;
 const AGAIN = '(?:do|repeat|and|same|the same|go on|carry on|continue|keep going|now|then)';
 const TOO = '(?:,? (?:too|as well|also|the same way|like that|in the same way|like this one))?';
+// "The rest of the folder", "the whole folder": the folder that the last one came from.
+const WHOLE = /^(?:(?:do|repeat|and|the same|same|go on with|carry on with|continue with|now|then|take|that) )*(?:(?:for|with|to) )?(?:(?:all )?the )?(?:(?:rest|others|other ones|remaining ones|whole|entire|remaining|everything else|everything|all) )?(?:(?:of|in|from) )?(?:the |this |that )?(?:whole |entire |same )?folder(?:,? (?:too|as well|also|the same way|like that))?$/i;
+// "Now February", "the ones in the February folder too".
+const FOLDERS = re(`^(?:(?:do|and|now|then|also|same|the same|take|that|it) )*(?:(?:for|with) )?(?:(?:the |all the |all )?(?:ones|others|${PAPERS_}) (?:in|from) )?(?:the folder "?(${NAME})"?|(?:the |my )?"?(${NAME})"? folder)(?:,? (?:too|as well|also|next|the same way))?$`, 'iu');
 const REST = re(`^(?:${AGAIN} )*(?:(?:that|this|it|the same|the same thing) )?(?:again )?(?:(?:for|with|to) )?((?:all |every one |everyone |each )?(?:of )?(?:(?:the|these|those|my) )?(?:rest|others|other ones|remaining ones|remaining|other ${PAPERS}|remaining ${PAPERS}|${PAPERS}|of them)(?: of (?:them|the ${PAPERS}|these ${PAPERS}))?|all of them|every(?: other)? ${ONE})$`);
 const THIS_ONE = re(`^(?:(?:do|and|now|then|also|same|the same|again) )*(?:(?:that|the same|it|this) )?(?:again )?(?:(?:for|with) )?(?:(this|that|the next(?! (?:one|page))|the last)(?: (one|${ONE}))|(this)(?= (?:too|as well)))${TOO}$`);
 const ADD_TOO = re(`^(?:add|put|enter|do|take|log|include) (?:in )?(this|that|the next) (one|${ONE})(?: in)?(?:,? (?:too|as well|also))(?: there| in there)?$`);
@@ -261,6 +269,11 @@ function next(s, info, text) {
   if (m) return made('carry', { from: { ...empty, ...kindOf(m[2]) }, to: { kind: '', name: '', sheet: '', same: true }, want: '' });
   m = re(`^(?:add|put|enter|log|copy) (this|that) (one|${ONE}) (?:in|into|to|on|onto|under) (.+)$`).exec(s);
   if (m && /one/i.test(m[2])) { const to = target(m[3], info); if (to) return made('carry', { to, want: '' }); }
+  const same = { kind: '', name: '', sheet: '', same: true };
+  if (/^(?:(?:do|and|now|then|take|go on with|the) )*(?:the )?next (?:one|invoice|receipt|bill|letter|mail|paper|file)$/i.test(s)) return made('carry', { from: { ...empty, ...kindOf(/(\w+)$/.exec(s)[1]) }, to: same, want: '' });
+  if (/^(?:the )?same (?:for|with) (?:this|that)(?: one)?$|^(?:the )?same again(?: for this(?: one)?)?$/i.test(s)) return made('carry', { from: { ...empty }, to: same, want: '' });
+  if (WHOLE.test(s) && /\b(?:do|repeat|same|and|now|too|also|as well|rest|go on|carry on|continue|like that|the same way)\b/i.test(text)) return made('many', { from: { ...empty }, folder: '', want: '' });
+  if ((m = FOLDERS.exec(s)) && /\b(?:do|same|and|now|too|also|as well|next)\b/i.test(text)) { const folder = (m[1] || m[2]).replace(/^(?:the|my) /i, ''); if (goodName(folder) && !/^(?:whole|entire|same|this|that|next|open|downloads?)$/i.test(folder)) return made('many', { from: { ...empty }, folder, want: '' }); }
   if ((m = THIS_ONE.exec(s)) && /\b(?:do|same|now|and|again|too|well|also|next|then)\b/i.test(text)) return made('carry', { from: { ...empty, ...kindOf(m[2]) }, to: { kind: '', name: '', sheet: '', same: true }, want: '' });
   const f = FOLDER_END.exec(s), folder = f ? folderOf(f) : '';
   if (f && !folder) return null;
@@ -274,7 +287,11 @@ function next(s, info, text) {
 }
 
 const BATCH = `(?:the |my |these |those )?(?:${PAPERS}|batch|rest|folder|carrying over|carry over)`;
+const DONE_ = '(?:finished|done|ready|through|complete|completed|in)';
 const WAITING = [
+  [re(`^(?:did you (?:finish|do|get through|complete|put in|enter)|have you (?:finished|done|completed|got through|put in|entered)|are you (?:finished|done|ready|through) with|how far are you(?: with)?|how is it going with|is|are|what(?:'s| is) (?:the state of|happening with|left of)) (?:all (?:of )?)?${BATCH}(?: ${DONE_})?(?: (?:yet|now|already))?\\??$|^how far (?:are you|did you get|have you got(?:ten)?)(?: with ${BATCH})?\\??$|^how many(?: ${PAPERS}| of them| papers)? (?:are|were|have|did|do|is)(?: (?:you|still|already|there|been|be|to))*(?: (?:in|done|left|missing|go|do|put in|entered|finished|waiting|to do))+(?: (?:now|yet|already|so far))?\\??$`), 'status'],
+  [/^(?:what|which(?: ones?| papers?)?) (?:are|were) you (?:still )?(?:not sure|unsure|in doubt)(?: (?:of|about))?\??$|^why (?:do|are) (?:they|those|the others|these)(?: \w+)? (?:wait|waiting|not in|need a look|left)\??$|^what(?:'s| is) (?:wrong|the matter) with (?:them|those|the others)\??$/i, 'doubts'],
+  [/^(?:(?:they|those|these)(?:'re| are) (?:all )?(?:fine|right|correct|ok|okay|good)[,.;]? (?:so |and |just )?)?(?:put|enter|write|add) (?:(?:them|those|these) all(?: in)?|all of (?:them|those|these)(?: in)?|(?:in )?all of (?:them|those)|everything in|the doubtful ones in|the others in)(?: (?:anyway|as they are|like that|now))*$/i, 'all'],
   [re(`^(?:carry on|go on|continue|keep going|resume|proceed)(?: (?:with|on))? ${BATCH}$`), 'go'],
   [re(`^(?:put in|enter|add|write|do|take) (?:all )?(?:the |those |these )?(?:ones?|${PAPERS}|\\w+)(?: (?:that|which))?(?: (?:are|is))? (?:ready|clear|settled|fine now|done now)(?: (?:in|now))?$|^put (?:the )?ready ones in$`), 'go'],
   [re(`^(?:stop|cancel|end|abort) (?:putting in |entering |with |doing |adding |carrying over |copying )?${BATCH}$`), 'stop'],
@@ -295,9 +312,10 @@ const PUT_IN = /^(?:(?:yes|okay|ok|all right|fine)[, ]+)?(?:put (?:it|them|that|
 function understand(text, { fresh = false, waiting = false, ready = false } = {}) {
   if (typeof text !== 'string' || text.length > 320 || /\n/.test(text)) return null;
   const s = tidy(text), info = { fresh, waiting };
+  const batch = waiting && WAITING.find(([is]) => is.test(s));
+  if (batch && !/^(?:show|open)(?: me)?(?: the| all(?: the)?)?(?: \w+)?$/i.test(s)) return made(batch[1]);
   if (!s || /\?$/.test(s) && !/^(?:which|what|show)\b/i.test(s)) return null;
   for (const [is, make] of NAMING) { const m = is.exec(s); if (m) return make(m); }
-  if (waiting) for (const [is, act] of WAITING) if (is.test(s) && !/^(?:show|open)(?: me)?(?: the| all(?: the)?)?(?: \w+)?$/i.test(s)) return made(act);
   if (ready && PUT_IN.test(s)) return made('write');
   // "Do that for the rest" has the last card as its example; without one it stays with whoever does the rest.
   return (fresh && next(s, info, text)) || carry(s, info);
@@ -315,4 +333,10 @@ function choose(text, options = []) {
   return near.length === 1 ? near[0] : null;
 }
 
-module.exports = { understand, choose, source, target, tidy };
+/** "Try again", "it's open now": after he could not find what was meant. @returns 'again' | 'open' | '' */
+function retry(text) {
+  const s = String(text ?? '').slice(0, 120).trim().replace(/[‘’]/g, "'").replace(/[.!\s]+$/, '').replace(/^(?:(?:ok|okay|now|so|there|right|done|bob|please)[ ,.!]+)+/i, '');
+  return /^(?:try (?:it |that |this )?(?:again|once more|now)|once more|again|do it again)(?: (?:please|now|bob))*$/i.test(s) ? 'again' : /^(?:it|that|the (?:sheet|file|list|form|document|folder|invoice|mail))(?:'s| is) (?:now )?(?:open|there|closed|selected|done)(?: now)?$|^i(?:'ve| have)? (?:just )?(?:opened|closed|selected|got) (?:it|that|the \w+)(?: (?:now|open))*$/i.test(s) ? 'open' : '';
+}
+
+module.exports = { retry, understand, choose, source, target, tidy };

@@ -16,7 +16,7 @@ let browser, reader;
 test.before(async () => { browser = launch(); reader = await browser.page(); });
 test.after(() => browser.close());
 
-const QUESTION = { sure: 'I read an invoice from Harbour Print: 226.10 euros, 14 March. Shall I put it in Expenses, below row 5?', dates: 'There are three dates on the picture. Shall I put them in your calendar?', twin: 'Invoice 1033 is in row 5 already. Shall I leave it out?' };
+const QUESTION = { sure: 'I read an invoice from Harbour Print: 226.10 euros, 14 March. Shall I put it in Expenses, below row 5?', dates: 'There are three dates on the picture. Shall I put them in your calendar?', twin: 'This one is in row 5 already. Add it anyway?' };
 
 async function open(t, { width = 620, height = 560, size = 100, theme = 'dark', motion = 'less' } = {}) {
   const p = await browser.page(t);
@@ -179,8 +179,10 @@ test('two readings of a date, a row that stays out, the other ways and the way t
   assert.deepEqual(await sent(p), [['island:carry', { act: 'row', id: 'd2', on: false }]]);
 
   await ask(p, all.twin, QUESTION.twin);
-  assert.equal(await p.evaluate(() => by('yes').innerText.trim()), 'Leave it out');
-  for (const [name, change] of [['Add it anyway', { act: 'twin:add', id: 'r1' }], ['Show row 5', { act: 'show', at: 5 }]]) {
+  assert.equal(await p.evaluate(() => by('yes').innerText.trim()), 'Add it');
+  assert.equal(await p.evaluate(() => by('no').innerText.trim()), 'Leave it out');
+  assert.ok(await p.evaluate(() => document.querySelector('.cc-others').getBoundingClientRect().bottom <= document.querySelector('.cc-box').getBoundingClientRect().top), 'the row that it is about can be seen without scrolling');
+  for (const [name, change] of [['Show row 5', { act: 'show', at: 5 }]]) {
     await press(p, name);
     assert.deepEqual(await sent(p), [['island:carry', change]]);
   }

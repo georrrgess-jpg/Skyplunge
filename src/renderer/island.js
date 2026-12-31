@@ -1271,7 +1271,7 @@ bobApi.on('approval', (a) => {
   if (a?.id !== approval?.id) carry.hide(!!a);
   approval = a && { ...a, at: performance.now() };
   clearTimeout(asksAgain);
-  if (a) asksAgain = setTimeout(() => approval?.id === a.id && say(`Still waiting for your answer. ${a.question}`, true), 20000);
+  if (a) asksAgain = setTimeout(() => approval?.id === a.id && say(`Still waiting for your answer. ${approval.question}`, true), 20000);
   if (a) hideCaption();
   if (a) say(`Is this okay? ${a.question}${typing ? ' Type yes or no, then press Enter.' : canHearNow() ? ' Say yes or no.' : ''}`, true); // the bar never takes the focus by itself
   text.setAttribute('aria-label', a ? 'Answer yes or no' : 'Message Bob');
@@ -1286,7 +1286,11 @@ bobApi.on('approval', (a) => {
   if (typing && !document.activeElement.offsetParent) text.focus();
 });
 const carry = carryCard($('approval'), { send: bobApi.send, changed: () => render(), keys: (on) => typing !== on && (bobApi.send('island:keys'), true) }); // what goes where, above the two answers
-bobApi.on('carry', (c) => (c ? carry.show(c) : carry.hide()));
+bobApi.on('carry', (c) => {
+  if (c?.ask && approval) approval.question = c.ask; // what was put right changes what a yes is said to
+  if (c) carry.show(c);
+  else carry.hide();
+});
 bobApi.on('level', (l) => {
   // Between sentences the room itself is never quite silent. That is not worth a single picture.
   const heard = hearing ? l : Math.max(0, l - 0.16);

@@ -126,21 +126,26 @@ test('"never ask": no card where everything is sure, and the card all the same w
   const w = world({ 'a.pdf': invoice(5, { who: 'Copper Kettle GmbH' }) }), sure = bob(w, { approval: 'never' });
   assert.equal((await sure.engine.begin(WISH)).code, 'written');
   assert.equal(sure.agent.asked, 0);
-  for (const t of [invoice(), invoice(1033, { date: '03.02.2026', net: '10,00', tax: '1,90', total: '11,90' })]) {
+  for (const [t, code] of [[invoice(), 'kept'], [invoice(1033, { date: '03.02.2026', net: '10,00', tax: '1,90', total: '11,90' }), 'twin']]) {
     const v = world({ 'a.pdf': t }), { engine, agent } = bob(v, { approval: 'never' }), going = engine.begin(WISH);
     await asked(agent);
     agent.hear('no');
-    assert.equal((await going).code, 'kept');
+    assert.equal((await going).code, code);
     assert.equal(v.rows.length, 4);
   }
 });
 
 test('an entry that is there already is left out', async () => {
   const w = world({ 'a.pdf': invoice(1033, { date: '03.02.2026', net: '10,00', tax: '1,90', total: '11,90' }) }), { engine, agent } = bob(w), going = engine.begin(WISH), q = await asked(agent);
-  assert.equal(q.items[0].carry.yes, 'Leave it out');
-  agent.hear('yes');
+  assert.deepEqual([q.items[0].carry.yes, q.items[0].carry.no], ['Add it', 'Leave it out']);
+  agent.hear('no');
   const out = await going;
   assert.deepEqual([out.code, out.data.at, w.rows.length], ['twin', 5, 4]);
+  // The question is whether to add it, so a yes adds it.
+  const b = bob(w), more = b.engine.begin(WISH);
+  await asked(b.agent);
+  b.agent.hear('yes');
+  assert.deepEqual([(await more).code, w.rows.length], ['written', 5]);
 });
 
 test('the sheet has changed meanwhile: the yes holds for the same card, and another card is asked about again', async () => {
@@ -157,8 +162,8 @@ test('the sheet has changed meanwhile: the yes holds for the same card, and anot
   await soon(20);
   assert.equal(b.agent.asked, 2);
   assert.deepEqual(b.said, ['changed']);
-  assert.equal(b.agent.approval.items[0].carry.yes, 'Leave it out');
-  b.agent.hear('yes');
+  assert.equal(b.agent.approval.items[0].carry.yes, 'Add it');
+  b.agent.hear('no');
   assert.equal((await again).code, 'twin');
   assert.equal(v.rows.length, 5);
 });

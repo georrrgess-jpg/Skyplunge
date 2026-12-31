@@ -193,7 +193,7 @@ export function titled(card) {
  */
 export function carryCard(root, { send, changed = () => {}, keys = () => {} }) {
   const boxes = new Map(), lines = new Map(); // by row and field; by row
-  let answers, yes, box = null, list, title, sub, notes, more, rest, others, yesWord;
+  let answers, yes, no, box = null, list, title, sub, notes, more, rest, others, yesWord, noWord, plainNo = '', looked = '';
   let now = null, held = null, open = null, opened = new Set(), mine = false, since = 0, elsewhere = false, waits = [], leaving = 0, giving = 0;
 
   const host = {
@@ -231,11 +231,13 @@ export function carryCard(root, { send, changed = () => {}, keys = () => {} }) {
     if (!yesWord) return;
     const text = open?.typed ? 'Keep it' : now?.yes || 'Put them in';
     if (yesWord.textContent !== text) yesWord.textContent = text;
+    if (noWord.data !== (now?.no || plainNo)) noWord.data = now?.no || plainNo;
   }
   /** Once, before the first card: whoever never carries anything over has nothing of it. */
   function ready() {
     answers = root.querySelector('.row');
     yes = root.querySelector('.yes');
+    no = root.querySelector('.no');
     root.addEventListener('input', word);
     root.addEventListener('pointerdown', (e) => { elsewhere = !open?.el.contains(e.target); }, true);
     root.addEventListener('click', (e) => {
@@ -256,6 +258,8 @@ export function carryCard(root, { send, changed = () => {}, keys = () => {} }) {
     box.addEventListener('scroll', fades, { passive: true });
     yesWord = h('span', { class: 'cc-yes' });
     yes.append(yesWord);
+    noWord = [...no.childNodes].findLast((n) => n.nodeType === 3);
+    plainNo ||= noWord.data;
     root.insertBefore(box, answers);
     root.classList.add('with-card');
   }
@@ -283,6 +287,7 @@ export function carryCard(root, { send, changed = () => {}, keys = () => {} }) {
     } else b.val.set(cell);
     b.el.dataset.state = row.on ? cell.state : 'sure'; // what stays out is not to be looked at
     b.el.toggleAttribute('data-wide', cell.options.length > 0);
+    b.el.toggleAttribute('data-look', now?.look?.id === row.id && now.look.key === cell.key);
     if (b.label.textContent !== cell.label) b.label.textContent = cell.label;
     const text = origin(cell);
     if (b.from.textContent !== text) b.from.textContent = b.from.title = text;
@@ -346,6 +351,8 @@ export function carryCard(root, { send, changed = () => {}, keys = () => {} }) {
     if (card.asked.lines) rest.append(h('button', { type: 'button', class: 'cc-link cc-sent', title: 'See which', onclick: () => send('island:home', 'carry-over') }, `${many(card.asked.lines, 'line')} went to OpenAI`));
     const keysOf = JSON.stringify(card.others);
     if (others.dataset.sig !== keysOf) (others.dataset.sig = keysOf), place(others, card.others.map((o) => h('button', { type: 'button', class: 'cc-act', onclick: () => host.send({ act: o.act, ...(o.id && { id: o.id }), ...(o.at !== undefined && { at: o.at }) }) }, o.text)));
+    // What may be done about an entry that is there already belongs beside the note that says so, and not below all values.
+    if (single && row.twin ? notes.nextSibling !== others : box.lastChild !== others) single && row.twin ? notes.after(others) : box.append(others);
     for (const el of [notes, more, rest, others]) el.hidden = !el.childNodes.length;
     sub.hidden = !words;
     word();
@@ -361,10 +368,15 @@ export function carryCard(root, { send, changed = () => {}, keys = () => {} }) {
     if (first) build();
     box.inert = false;
     now = card;
+    if (card.look) opened.add(card.look.key);
     if (first) draw(card);
     else move.flow(list, () => draw(card));
     for (const w of [...waits]) over(w, card.said || '');
     grown();
+    // They asked about one value: it comes into view, once.
+    const look = card.look ? `${card.look.id}|${card.look.key}` : '';
+    if (look && look !== looked) (boxes.get(look)?.el || lines.get(card.look.id)?.el)?.scrollIntoView({ block: 'nearest' });
+    looked = look;
     if (first) move.scene(box, [title.parentElement, ...list.children, more, rest, others].filter((el) => !el.hidden));
   }
   function away() {
@@ -375,12 +387,14 @@ export function carryCard(root, { send, changed = () => {}, keys = () => {} }) {
     if (mine) keys(false), own(false);
     box?.remove();
     yesWord?.remove();
+    if (noWord) noWord.data = plainNo;
     root.classList.remove('with-card');
     boxes.clear();
     lines.clear();
     opened.clear();
     for (const w of [...waits]) over(w, '');
-    box = yesWord = now = held = null;
+    box = yesWord = noWord = now = held = null;
+    looked = '';
   }
   /** The glass closes over the words first, as with every question. */
   function hide(atOnce = false) {

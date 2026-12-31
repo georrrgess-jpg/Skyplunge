@@ -38,6 +38,7 @@ test('an invoice as a PDF goes into the open sheet, above its total, and "undo t
   assert.deepEqual(got[3].slice(1), ['Harbour Print Ltd', 'HP-2041', 165.5, 33.1, 198.6], JSON.stringify(got));
   assert.match(JSON.stringify(got[3][0]), /2026-03-14/);
   assert.equal(got[4][0], 'Total');
+  d.answer = () => ({ yes: false, why: 'they said no' }); // he asks whether to add it all the same
   const again = await d.engine.begin(wish('excel', 'expenses'));
   assert.equal(again.code, 'twin', 'the same paper is not put in twice');
   await d.tell('undo that');

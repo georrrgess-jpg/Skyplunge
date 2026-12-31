@@ -6,6 +6,7 @@
 //   change(plan, change) -> { plan, changed, said }              change as follow.js gives it. `id` names the row where there are several;
 //                                                                `n` of a pick counts from 1, as on the card. said: what came of it, without values
 //   card(plan, { stage }) -> Card                                the only thing that leaves the main process
+//   open(plan) -> the cells that a yes would leave empty, though the paper has something for them
 //   counts(plan) -> { rows, cells, sure, doubt, empty, yours, twins }      of the rows that are on
 //   rowsToWrite(plan) -> [{ id, how, at, cells: [{ key, typed, put, value }] }]
 //   again(plan, target) -> Plan                                  the same source against a target that has changed; what they had set by hand stays set
@@ -13,7 +14,7 @@
 //   written(plan, result) -> Plan                                after writing: where the rows went and what did not arrive
 //   moved(result, taken) -> result              the row numbers after some were taken out again
 //   inner(plan) -> { source, found, target, way, changes }       what stays private; put(plan, id, cells, asked) for ask.js
-const { match, empty, infoOf } = require('./match');
+const { match, empty, infoOf, usual } = require('./match');
 const { check } = require('./check');
 const { shape, back, same, showDate } = require('./shape');
 const { fold, roleOf } = require('./labels');
@@ -38,6 +39,7 @@ function nameOfRow(cells, values, source) {
   return ([who, what].filter(Boolean).join(', ') || cells.find((c) => c.value)?.show || source.name || '').slice(0, 80);
 }
 
+const rowed = (at) => (/^\d+$/.test(String(at)) ? `row ${at}` : '');
 /** The rows as they are shown, out of what is known and what they have changed. */
 function build(p, more = {}) {
   const rows = [...p.rows].map(([id, r]) => {
@@ -45,7 +47,7 @@ function build(p, more = {}) {
     let cells = judged(r.base, against);
     if (update) cells = cells.map((c) => { const was = known?.cells[c.key] || ''; return c.value && was && !same(was, c.value, c.type) ? { ...c, was } : c; });
     if (p.held && cells.some((c) => c.state === 'yours')) notes.push({ kind: 'held', text: 'Private numbers stay in the document. Those boxes are yours.' });
-    if (twin) notes.unshift({ kind: 'twin', text: twin.same ? `It is there already, in row ${twin.at}.` : `Row ${twin.at} looks like the same entry, with other values.` });
+    if (twin) notes.unshift({ kind: 'twin', text: twin.text || (twin.same ? `It is there already${rowed(twin.at) && `, in ${rowed(twin.at)}`}.` : `${rowed(twin.at) ? `Row ${twin.at}` : 'One there'} looks like the same entry, with other values.`) });
     return { id, name: nameOfRow(cells, r.values, p.source), on: r.on ?? !(twin && !r.how), cells, notes, twin, how: update ? 'update' : 'add', at: update ? twin.at : r.at || '' };
   });
   const s = p.source, plan = {
@@ -83,7 +85,7 @@ function readAs(text, field, cell, now) {
   if (!s) return { value: '' };
   if (isPrivate(s) && !/^\d+$/.test(s)) return { no: 'Private numbers are yours to fill in.' };
   if (type === 'date') {
-    const got = dates.spoken(s, { near: cell.value || cell.options[0]?.value || new Date(now).toISOString().slice(0, 10), order: form.order || '' });
+    const got = dates.spoken(s, { near: cell.value || cell.options[0]?.value || new Date(now).toISOString().slice(0, 10), order: form.order || '', today: new Date(now).toISOString().slice(0, 10) });
     return got.value || got.options.length ? got : { no: 'That is no date that I can read.' };
   }
   if (type === 'time') {
@@ -137,6 +139,21 @@ function change(plan, what) {
       return done('Changed.');
     }
     case 'order': return order(p, what.order) ? done(what.order === 'dmy' ? 'Day first.' : 'Month first.') : none('No date here can be read in two ways.');
+    // "The total is right": a doubt is settled by that, and nothing else is changed.
+    case 'fine': {
+      if (!cell) return none();
+      if (cell.options.length) return none('It can be read in more than one way. Which one is right?');
+      const seen = plan.rows.find((r) => r.id === id)?.cells.find((x) => x.key === what.key);
+      if (!cell.value || seen?.state !== 'doubt') return none('Good.');
+      row.base[i] = { ...cell, state: 'sure', why: '', by: 'you' };
+      return done('Good.');
+    }
+    // "Change it back": the last thing they changed, or all that they changed in one box.
+    case 'back': {
+      const all = p.changes, gone = what.key ? all.filter((c) => [c.key, c.a, c.b].includes(what.key)) : all.slice(-1);
+      return gone.length ? { plan: again(plan, p.target, all.filter((c) => !gone.includes(c))), changed: true, said: 'It’s as it was.' } : none('You haven’t changed anything there yet.');
+    }
+    case 'tell': return none(String(what.text || ''));
     case 'clear': {
       if (!cell) return none();
       const no = his();
@@ -158,7 +175,7 @@ function change(plan, what) {
       if (!twin || !['leave', 'add', 'update'].includes(what.how)) return none();
       row.how = what.how === 'leave' ? '' : what.how;
       row.on = what.how !== 'leave';
-      return done(what.how === 'leave' ? 'Left out.' : what.how === 'add' ? 'I add it once more.' : `I change row ${twin.at}.`);
+      return done(what.how === 'leave' ? 'Left out.' : what.how === 'add' ? 'I add it once more.' : `I change ${rowed(twin.at) || 'the one there'}.`);
     }
     case 'over': {
       // Without a key it is for all boxes that hold something, as the button says.
@@ -167,9 +184,10 @@ function change(plan, what) {
       for (const k of some) row.base[k] = { ...row.base[k], over: !!what.yes, state: what.yes && /^Something else stands/.test(row.base[k].why) ? 'sure' : row.base[k].state, why: what.yes && /^Something else stands/.test(row.base[k].why) ? '' : row.base[k].why, ...(what.yes && { by: 'you' }) };
       return done(what.yes ? 'I replace it.' : 'It stays as it is.');
     }
+    case 'look':
     case 'why': {
       const c = plan.rows.find((r) => r.id === id)?.cells.find((x) => x.key === what.key);
-      return !c ? none() : none([c.from ? `It comes from ${c.from.where || 'the source'}.` : c.by === 'you' ? 'You set it.' : c.by === 'habit' ? 'It is as in the last three rows of this supplier.' : c.by === 'way' ? 'It is as last time.' : 'I found nothing for it.', c.state === 'doubt' && c.by !== 'habit' ? c.why : ''].filter(Boolean).join(' '));
+      return !c ? none() : none([what.act === 'look' && (c.value || c.options.length) ? `“${c.label}” is marked on the card.` : '', c.from ? `It comes from ${c.from.where || 'the source'}.` : c.by === 'you' ? 'You set it.' : c.by === 'habit' ? 'It is as in the last three rows of this supplier.' : c.by === 'way' ? 'It is as last time.' : 'I found nothing for it.', c.state === 'doubt' && c.by !== 'habit' ? c.why : ''].filter(Boolean).join(' '));
     }
     default: return none();
   }
@@ -228,7 +246,7 @@ function carriedOn(what, map) {
 const keyed = (o, map) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [map.has(k) ? map.get(k) : k, v]).filter(([k]) => k));
 const wayOn = (way, map) => (way && map ? { ...way, pairs: keyed(way.pairs, map), fixed: keyed(way.fixed, map) } : way);
 
-function again(plan, target) {
+function again(plan, target, changes = null) {
   const p = inner(plan), map = moves(p.target.fields, target.fields), at = (key) => (map ? map.get(key) : key);
   let next = make(p.source, p.found, target, { way: wayOn(p.way, map), now: p.now, only: p.only, id: p.id, blank: p.blank });
   // What a small model found has been paid for already.
@@ -236,7 +254,7 @@ function again(plan, target) {
     const found = Object.fromEntries(r.base.filter((c) => c.by === 'model' && next.rows.find((x) => x.id === id)?.cells.some((y) => y.key === at(c.key) && y.label === c.label && y.state === 'empty')).map((c) => [at(c.key), { ...c, key: at(c.key) }]));
     if (Object.keys(found).length) next = put(next, id, found);
   }
-  for (const c of p.changes) { const now = carriedOn(c, map); if (now) next = change(next, now).plan; }
+  for (const c of changes || p.changes) { const now = carriedOn(c, map); if (now) next = change(next, now).plan; }
   inner(next).asked = p.asked;
   next.asked = p.asked;
   return next;
@@ -247,6 +265,16 @@ const alike = (a, b) => {
   const seen = (plan) => JSON.stringify(plan.rows.map((r) => [r.on, r.how, r.how === 'update' ? r.at : '', r.twin?.at || '', r.cells.map((c) => [c.key, c.label, c.state, c.value, c.put, c.was, c.options.map((o) => o.value)])]));
   return seen(a) === seen(b);
 };
+
+/** The boxes that a yes would leave empty, though the paper has something for them: what counts most is asked about twice. */
+const open = (plan) => plan.rows.filter((r) => r.on).flatMap((r) => r.cells.filter((c) => c.options.length));
+/** What such an entry is told apart by, where the target usually has it and the paper gave nothing. */
+const MATTERS = new Set(['person', 'first', 'last', 'vendor', 'customer', 'number', 'date', 'total', 'mail', 'title']);
+function missing(plan) {
+  const p = inner(plan), [row] = plan.rows;
+  if (!p || plan.rows.length !== 1 || p.only.length) return [];
+  return row.cells.filter((c) => c.state === 'empty' && c.by !== 'you' && !c.why && MATTERS.has(infoOf(c.label).role) && !fieldOf(p, c.key).formula && usual(fieldOf(p, c.key), p.target)).map((c) => c.label);
+}
 
 /** Nothing was found in it, or nothing that fits. */
 const bare = (plan) => !plan.rows.some((r) => r.cells.some((c) => c.value || c.options.length));
@@ -289,9 +317,10 @@ function card(plan, { stage = '' } = {}) {
   if (!ended) {
     for (const r of twins.slice(0, 1)) {
       if (r.on) others.push({ act: 'twin:leave', id: r.id, text: 'Leave it out' });
-      if (!r.on || r.how === 'update') others.push({ act: 'twin:add', id: r.id, text: 'Add it anyway' });
-      if (r.how !== 'update' && !r.twin.same) others.push({ act: 'twin:update', id: r.id, text: `Update row ${r.twin.at}` });
-      others.push({ act: 'show', at: r.twin.at, text: `Show row ${r.twin.at}` });
+      // The one that is asked about is the button beside the question: "Add it", or "Leave it out".
+      if (r.how === 'update' || (!r.on && !single)) others.push({ act: 'twin:add', id: r.id, text: 'Add it as well' });
+      if (r.how !== 'update' && !r.twin.same && rowed(r.twin.at)) others.push({ act: 'twin:update', id: r.id, text: `Update row ${r.twin.at}` });
+      others.push({ act: 'show', at: r.twin.at, text: rowed(r.twin.at) ? `Show row ${r.twin.at}` : 'Show it' });
     }
     const filled = on.flatMap((r) => (r.how === 'update' ? [] : r.cells.filter((c) => c.was && c.value && !c.over && !same(back(c.was, { type: c.type, form: {} }), c.value, c.type))));
     if (filled.length) others.push({ act: 'over', text: filled.length === 1 ? 'Replace 1 box' : `Replace ${filled.length} boxes` });
@@ -302,10 +331,11 @@ function card(plan, { stage = '' } = {}) {
   }) }));
   return {
     id: plan.id, stage: stage || STAGE[plan.state] || 'ready', title: `${capital(who || plan.source.name || 'This')} → ${plan.target.name}`, from: plan.source.name, to: plan.target.name,
-    place: ended && single && one.at !== '' ? place(one.at) : single && one?.how === 'update' ? place(one.at) : plan.target.place, note: [plan.target.note, plan.source.cut && `I read ${plan.source.cut.replace(/^i read /i, '')}.`.replace(/\.\.$/, '.')].filter(Boolean).join(' '),
+    place: plan.state === 'undone' ? `Not in ${plan.target.name || 'it'} any more` : ended && single && one.at !== '' ? place(one.at) : single && one?.how === 'update' ? place(one.at) : plan.target.place, note: [plan.target.note, plan.source.cut && `I read ${plan.source.cut.replace(/^i read /i, '')}.`.replace(/\.\.$/, '.')].filter(Boolean).join(' '),
     rows, counts: { sure: all.sure, doubt: all.doubt, empty: all.empty, yours: all.yours }, asked: { lines: plan.asked.lines },
-    yes: !on.length && twins.length ? 'Leave it out' : single && one?.how === 'update' ? `Update row ${one.at}` : 'Put them in', others,
+    yes: !on.length && twins.length ? (twins.length > 1 ? 'Add them' : 'Add it') : single && one?.how === 'update' ? `Update row ${one.at}` : 'Put them in', no: !on.length && twins.length ? (twins.length > 1 ? 'Leave them out' : 'Leave it out') : '', others,
+    what: plan.source.what, kind: plan.target.kind, missing: ended ? [] : missing(plan), gone: plan.state === 'undone',
   };
 }
 
-module.exports = { make, change, card, counts, rowsToWrite, bare, again, alike, written, moved, as, put, inner, showDate, wanted, moves, carriedOn, keyed, wayOn };
+module.exports = { open, make, change, card, counts, rowsToWrite, bare, again, alike, written, moved, as, put, inner, showDate, wanted, moves, carriedOn, keyed, wayOn };

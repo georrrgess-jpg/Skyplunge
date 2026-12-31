@@ -28,6 +28,7 @@ const OPEN = new Set(['waiting', 'read', 'ready', 'writing']);
 const MUST = new Set(['total', 'date', 'vendor', 'title', 'person', 'mail']); // without these a row says nothing
 const senderOf = (plan) => vendorKey(plan?.rows[0]?.cells.find((c) => infoOf(c.label).role === 'vendor')?.value || Plan.inner(plan)?.rows.values().next().value?.values.find((v) => v.role === 'vendor')?.value || '');
 const TEXT = { order: 'dates that can be read in two ways', habit: 'values taken over from earlier rows', twin: 'entries that are there already with other values', empty: 'papers without a value that is needed', arrive: 'rows that did not arrive as they should', nothing: 'papers in which I found nothing that fits', sum: 'papers whose sums don’t add up', scan: 'values read off a picture', label: 'values whose label I don’t know', other: 'values to look at' };
+const ONLY = { order: 'date that can be read in two ways', habit: 'value taken over from earlier rows', twin: 'entry that is there already with other values', empty: 'paper without a value that is needed', arrive: 'row that did not arrive as it should', nothing: 'paper in which I found nothing that fits', sum: 'paper whose sum doesn’t add up', scan: 'value read off a picture', label: 'value whose label I don’t know', other: 'value to look at' };
 
 class Batch {
   constructor({ id = randomUUID(), files = [], items = null, plan = null, way = null, from, to, ref, ask = null, known = null, store = null, note = () => {}, now = Date.now, name = '', want = 'one', only = [], at = now(), confirmed = null, more = 0, heads = null }) {
@@ -441,7 +442,7 @@ class Batch {
     const result = this.result();
     return { id: this.id, name: this.name, to: this.ref.name, total: this.items.length, more: this.more, done: done.length, running: this.running, ...result, out: this.count('out'), undo: this.entries.length > 0,
       last: this.items.filter((i) => ['in', 'there', 'look', 'failed'].includes(i.state)).slice(-SHOWN).map((i) => ({ id: i.id, name: i.name, state: i.state, at: i.at })), ready: this.count('ready'),
-      waiting: [...groups.values()].map((g) => ({ ...g, text: `${g.items.length} ${g.items.length === 1 ? (TEXT[g.kind] || TEXT.other).replace(/^(dates|values|entries|papers|rows)/, (w) => (w === 'entries' ? 'entry' : w.slice(0, -1))).replace(/ that can\b/, ' that can').replace(/ that are\b/, ' that is') : TEXT[g.kind] || TEXT.other}` })), failed: this.items.filter((i) => i.state === 'failed').map((i) => ({ id: i.id, name: i.name, why: i.why })), broken: result.failed };
+      waiting: [...groups.values()].map((g) => ({ ...g, text: `${g.items.length} ${(g.items.length === 1 ? ONLY[g.kind] || ONLY.other : TEXT[g.kind] || TEXT.other)}` })), failed: this.items.filter((i) => i.state === 'failed').map((i) => ({ id: i.id, name: i.name, why: i.why })), broken: result.failed };
   }
 }
 
