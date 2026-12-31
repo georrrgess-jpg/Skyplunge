@@ -629,3 +629,39 @@ Section 9 leaves open what some page actions take and give. The page is built ag
 - The op `added` cannot be redone.
 
 **Not tried by anybody yet**: real Excel, Word and Outlook, real scans, a connected calendar or mailbox, the selection in the Explorer, sheets of many thousand rows. All of these were tried on the pretend desktop only. `test/windows-carry.js` drives Notepad, a closed list and two pages in Chrome; it has not run yet.
+
+## 18. Notes after the review: what is different from the sections above
+
+Three reviewers tried the finished feature with people's own words, odd papers and sheets that change meanwhile. Where they and a section above disagree, this one holds.
+
+**Files that came with it**: `carry-over/answers.js` (a yes, a no, "one moment" and another place, said to the card), `carry-over/paper.js` (what kind of paper it is and who has sent it), `carry-over/private.js` (what is never kept nor sent, line by line), `carry-over/to/file-rows.js` (taking rows out of a closed sheet of which no copy could be kept); `test/carry-{answers,papers,private}.test.js`.
+
+**Papers (sections 5 and 8)**
+- `Values.find(source, { want, near, skip }) -> { rows, what, held, all, skip, sort, parts }`. `sort` is `credit`, `offer`, `proforma`, `reminder` or empty. The amounts of a credit note go in with a minus and the card says so; the act `sign:plus` or `sign:minus` turns that. An offer, a pro forma and a reminder are said to be what they are, unless the target is made for such papers.
+- `parts`: how many invoices stand in one file. `all` and `skip`: a list longer than one go says "Only the first 200 of 500 fit into one go", and "do the rest" goes on where it stopped (`engine.further()`).
+- Two firms on a paper: the one that something speaks for is taken, otherwise both are offered. The first line alone settles nothing.
+- `from` and `until` are roles of their own: a start date is no date of the invoice, and a birthday is neither.
+- A bracket behind an amount ("45.00 (EUR 41.20)") is the same in other money. A bracket alone is a minus.
+- What opens a door or an account, and the numbers of a person, are looked for in every line and in the one after its label. What somebody types or says for a box goes through the same check.
+
+**The card (sections 4 and 10)** also has `what`, `kind`, `missing`, `no`, `gone`, `ask`, `look`, `short`, `sort` and `parts`. `gone` is true once it was taken back: no tick, grey values, "Not in … any more". A note can be of the kind `paper`.
+
+**What is said to the card (section 9)**
+- A yes has to be the whole sentence, with the polite words around it. "One moment" keeps the card open. Another place moves the same values there and shows a new card; the yes for the first one does not count for the second.
+- An entry that is there already is asked about ("Add it anyway?"), and there a yes adds it.
+- Neither the paper nor the place is found: `run` gives null and the skill has `passes: true`, so that somebody else gets the sentence. Without `passes` a null ends in silence when it is spoken to him.
+
+**Writing**
+- **Batch.** Each block belongs to the headings it was made for (`heads`). When these move, `Plan.moves` carries what was decided along; a value whose column is gone is read once more. After `TRIES` rounds with a sheet that keeps changing it stops and says so. `settle(change)` answers one question for every sender that waits for it.
+- `Trouble('changed')` with the same card as before is no new question, up to three times. With another form in front nothing is written: the stamp of a form has the title and the address of its page, and both are looked at before each box, when it is read back, and when it is taken out.
+- `view().stuck` is `{ at }`: something arrived wrong and could not be taken out. The page then offers "Show row 13" and "Undo", and no second try.
+- `rules/sheet` keeps "-120.00" a number in a text file and has `cutEnd`, which takes out the last rows only when they are still what he wrote.
+- `paste` gives people the columns name, mail and phone, and invoices theirs.
+
+**The page (section 10)**
+- A list has columns as wide as their values. What does not fit is reached sideways and fades there. "1 to look at" goes to the next one, and the two answers stay at the lower edge.
+- What was settled stays in its line until the card is closed, and the card keeps its height while it is written.
+- Papers whose sums do not add up have "Open" first; "Put in 2 as printed" is the quiet button.
+- The bar says once that a value can be pressed, or said again.
+
+**Left as it is**: a wish like "move it to the other sheet instead" after it has gone in, and "put it back in" after an undo, go to the model.
