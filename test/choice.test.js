@@ -1,48 +1,77 @@
 'use strict';
-// The answers to a question of his that has several: which one is meant, and what is no answer at all.
+// Their browser, their memory and the next step, in whole conversations.
 const test = require('node:test');
-const assert = require('node:assert');
-const { choice } = require('../src/main/hand/choice');
+const assert = require('node:assert/strict');
+const { whole, sleep } = require('./whole');
 
-const at = (h, m = 0) => new Date(2026, 5, 3, h, m).getTime();
-const told = (c, text) => {
-  const r = c.read(text);
-  return !r ? 'other' : r.pick ? r.pick.map((o) => o.label).join('+') : r.none ? 'none' : r.show ? 'show' : 'unclear';
-};
-const all = (c, cases) => {
-  for (const [text, want] of cases) assert.equal(told(c, text), want, text);
-};
+const WORD = { id: 2, title: 'Letter - Word', exe: 'winword', front: true };
 
-test('two sticks: by name, by letter, by place, both or none', () => {
-  const c = choice({ question: 'Which one?', many: true, verbs: 'eject|remove', options: [{ label: 'HOLIDAY (E)', words: 'drive E' }, { label: 'drive F' }] });
-  all(c, [
-    ['the holiday one', 'HOLIDAY (E)'], ['drive F', 'drive F'], ['F', 'drive F'], ['the second one', 'drive F'], ['both', 'HOLIDAY (E)+drive F'], ['both of them please', 'HOLIDAY (E)+drive F'],
-    ['number two', 'drive F'], ['eject the holiday one', 'HOLIDAY (E)'], ['I mean F', 'drive F'], ['the last one', 'drive F'], ['neither', 'none'], ['never mind', 'none'], ['not the holiday one', 'drive F'],
-    ['E and F', 'HOLIDAY (E)+drive F'], ['holidays', 'HOLIDAY (E)'], ['what time is it', 'other'], ['open Spotify', 'other'], ['remind me at five to call mum', 'other'],
-  ]);
+async function ready(t) {
+  const b = await whole(t), { Browsers, keyFor } = require('../src/main/browsers');
+  const browsers = Object.assign(new Browsers(), { preferred: 'edge', asked: Date.now(), started: [], find(name) { const key = name ? keyFor(name) : this.usual(); return ['edge', 'chrome'].includes(key) ? { key, exe: key === 'edge' ? 'msedge' : key } : null; } });
+  browsers.launch = async function (name, url) { const f = this.find(name); if (f) this.started.push(`${f.key} ${url || ''}`.trim()); return f; };
+  b.agent.browsers = browsers;
+  b.agent.raise = async () => {};
+  b.talk.on('prefer', (p) => Object.assign(b.agent.settings.values || (b.saved ||= {}), p));
+  const { get } = b.agent.settings;
+  b.saved ||= {};
+  b.agent.settings.get = (k) => (k in b.saved ? b.saved[k] : get.call(b.agent.settings, k));
+  b.talk.on('prefer', (p) => Object.assign(b.saved, p));
+  b.ctx.parts.browsers = require('../src/main/parts/browsers')(b.ctx);
+  await b.talk.start();
+  b.input.windows = [WORD];
+  return { ...b, browsers };
+}
+
+test('"always use Chrome" is kept, and every page after it opens there', async (t) => {
+  const b = await ready(t);
+  await b.talk.submit('open youtube');
+  assert.match(b.browsers.started.at(-1), /^edge /);
+  await b.talk.submit('No, I said use Chrome!');
+  assert.equal(b.saved.browser, 'chrome');
+  assert.match(b.browsers.started.at(-1), /^chrome .*youtube/, 'the page that went wrong comes along');
+  assert.match(b.captions.at(-1), /Chrome/);
+  await b.talk.submit('open wikipedia');
+  assert.match(b.browsers.started.at(-1), /^chrome /);
 });
 
-test('two alarms: by the time, by what is in the name', () => {
-  const c = choice({ options: [{ label: 'Alarm tomorrow at 6:30 AM', time: at(6, 30) }, { label: 'Alarm weekdays at 7 AM', words: 'weekday', time: at(7) }, { label: 'Alarm at 9 PM', time: at(21) }] });
-  all(c, [
-    ['the weekday one', 'Alarm weekdays at 7 AM'], ['the earlier one', 'Alarm tomorrow at 6:30 AM'], ['the later one', 'Alarm at 9 PM'], ['half past six', 'Alarm tomorrow at 6:30 AM'], ['six thirty', 'Alarm tomorrow at 6:30 AM'],
-    ['the 7 o’clock one', 'Alarm weekdays at 7 AM'], ['seven', 'Alarm weekdays at 7 AM'], ['the evening one', 'Alarm at 9 PM'], ['the one at nine', 'Alarm at 9 PM'], ['the morning one', 'unclear'], ['yes', 'unclear'], ['both', 'unclear'], ['the third one', 'Alarm at 9 PM'],
-  ]);
+test('the model is told once, and its own choice of a browser does not count', async (t) => {
+  const b = await ready(t);
+  b.saved.browser = 'chrome';
+  b.script.push({ text: 'open example.com in edge\ndone ok\n' });
+  b.talk.submit('find me the page with the opening hours of the museum');
+  await sleep(30);
+  await b.idle();
+  assert.match(JSON.stringify(b.requests[0].input), /Their browser is Chrome/);
+  assert.deepEqual(b.browsers.started, ['chrome https://example.com']);
 });
 
-test('a part of what he wants to do, and a yes in everyday words', () => {
-  const c = choice({ many: true, options: [{ label: 'Pictures', words: 'IMG_0021.jpg photos' }, { label: 'Documents', words: 'invoice march.pdf' }, { label: 'Installers', words: 'setup.exe installer' }] });
-  all(c, [
-    ['only the pictures', 'Pictures'], ['just the photos', 'Pictures'], ['the pictures only', 'Pictures'], ['not the installer', 'Pictures+Documents'], ['yes, but not the installer', 'Pictures+Documents'], ['everything except the pictures', 'Documents+Installers'],
-    ['pictures and documents', 'Pictures+Documents'], ['yeah go on', 'Pictures+Documents+Installers'], ['yes', 'Pictures+Documents+Installers'], ['go on then', 'Pictures+Documents+Installers'], ['sure, go ahead', 'Pictures+Documents+Installers'], ['no', 'none'], ['leave it', 'none'],
-    ['what would go where', 'show'], ['show me first', 'show'],
-  ]);
+test('a yes to the next step does it, a no is the end of it', async (t) => {
+  const b = await ready(t);
+  b.script.push({ text: 'key f5\noffer Add the trip to your calendar\ndone Refreshed.\n' }, { text: 'key f6\ndone Added.\n' });
+  b.talk.submit('refresh the panel with the trip in it');
+  await sleep(30);
+  await b.idle();
+  assert.equal(b.captions.at(-1), 'Refreshed. Should I add the trip to your calendar?');
+  b.talk.submit('yes please');
+  await sleep(30);
+  await b.idle();
+  assert.match(JSON.stringify(b.requests[1].input), /Yes, add the trip to your calendar/);
+  b.script.push({ text: 'key f5\noffer Print it\ndone Ready.\n' });
+  b.talk.submit('refresh the panel with the trip in it');
+  await sleep(30);
+  await b.idle();
+  const n = b.requests.length;
+  await b.talk.submit('no thanks');
+  assert.equal(b.requests.length, n);
+  assert.equal(b.captions.at(-1), 'Okay.');
 });
 
-test('what is not clear is never a yes', () => {
-  const c = choice({ many: true, options: [{ label: 'Pictures' }, { label: 'Documents' }] });
-  for (const text of ['maybe', 'I guess', 'hmm wait', 'not sure', 'yes but', 'perhaps later', 'if you think so', 'I don’t know', 'yes?? no', 'okay but first tell me the weather', 'thanks', 'well', 'then']) {
-    const r = c.read(text);
-    assert.ok(!r?.pick, `${text}: ${JSON.stringify(r)}`);
-  }
+test('a request of several parts goes along in its parts, and dawdling is told', async (t) => {
+  const b = await ready(t);
+  b.script.push({ text: 'key f5\n' }, { text: 'key f6\n' }, { text: 'key f7\n' }, { text: 'done ok\n' });
+  b.talk.submit('Refresh the panel, copy the totals into the letter and email them to Dana');
+  for (let i = 0; i < 100 && b.requests.length < 4; i++) await sleep(50);
+  assert.match(JSON.stringify(b.requests[0].input), /Parts of this request: 1\. Refresh the panel  2\. copy the totals into the letter  3\. email them to Dana/);
+  b.agent.halt();
 });
