@@ -122,7 +122,7 @@ export async function mount(el, { call, on, ui }) {
     const clear = ui.sure('Clear', 'After this, nothing in it can be taken back. Your files stay as they are.', 'Clear it all', () => call('clear').then(() => (toast('The history is empty.'), show()), failed));
     foot.replaceChildren(
       group('What is kept',
-        row({ mark: icon(...ICONS.lock), title: 'Keep this history', sub: kept ? `What you asked, which files changed, and copies of documents from before I changed them.${room(bytes)}` : 'Nothing is written down. I only know what I did until I am closed, and I make no copies of documents.', acts: [keep] }),
+        row({ mark: icon(...ICONS.lock), title: 'Keep this history', sub: kept ? `What you asked, which files changed, and copies of documents from before I changed them.${room(bytes)}` : 'Nothing is written down. I only know what I did until I am closed, and I make no copies of documents. The things I made for you stay.', acts: [keep] }),
         row({ mark: icon(...ICONS.bin), title: 'Clear the history', sub: 'What I did up to now, and the copies I made of documents.', acts: [jobs.length > 0 && clear].filter(Boolean) })),
       h('p', { class: 'note' }, 'All of this stays on this PC, in a folder of my own. Nothing on this page is sent anywhere.'));
   }
