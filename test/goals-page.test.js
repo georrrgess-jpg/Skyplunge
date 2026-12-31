@@ -407,3 +407,49 @@ test('the task list says until when a step of a goal is good, and to what it bel
   if (process.env.BOB_GOALS_SHOTS) await p.waitForTimeout(600), await p.screenshot({ path: `${process.env.BOB_GOALS_SHOTS}/tasks.png` });
   assert.deepEqual(errors, []);
 });
+
+test('the page over the real part: from the wish to the plan, the yes, a tick, a fact and the way back', { skip }, async (t) => {
+  const { hear } = require('./goals-heard'), b = await hear(t);
+  b.work.gate = new Promise(() => {}); // his steps begin, and are not over during the test
+  b.plans.ms = 1200;
+  const r = await open(t, { goals: [], api: b.page }), { p } = r;
+  const { tell } = b.ctx.home;
+  b.ctx.home.tell = (page, data) => { tell(page, data); if (page === 'goals') r.tell(data); };
+  await r.k('wish').fill('Get me ready for my trip to Lisbon in March');
+  await p.keyboard.press('Enter');
+  await r.k('answer').waitFor();
+  await r.k('answer').fill('the 9th');
+  await p.keyboard.press('Enter');
+  await r.k('begin').waitFor();
+  assert.match(await p.locator('.gl-due').innerText(), /19 days/);
+  assert.equal(await p.locator('.gl-bones').count(), 0);
+  await r.k('begin').click();
+  await r.k('pause').waitFor();
+  await p.locator('.gl-mine').waitFor();
+  const [g] = b.store.list();
+  assert.deepEqual([g.state, g.due.day], ['on', '2027-03-09']);
+  // One of theirs is ticked and opened again.
+  const mine = (await b.page.get(g.id)).next.yours;
+  await r.press(`Done: ${mine.title}`);
+  await p.waitForFunction(() => /1 of 1\d/.test(document.querySelector('.gl-how').innerText));
+  assert.equal(b.store.get(g.id).steps.find((s) => s.id === mine.id).state, 'done');
+  await r.k('undo').click();
+  await p.waitForFunction(() => /0 of 1\d/.test(document.querySelector('.gl-how').innerText));
+  // What a fact would touch comes from the same place as the change.
+  await r.k('fact/budget').click();
+  await r.k('edit/budget').fill('600 euros');
+  await p.waitForFunction(() => document.querySelector('.gl-touch').textContent.length > 5);
+  await r.k('keep/budget').click();
+  await p.waitForFunction(() => /600 euros/.test(document.querySelector('[data-k="fact/budget"]')?.innerText));
+  await r.k('say').fill('what is next');
+  await p.keyboard.press('Enter');
+  await p.waitForFunction(() => document.querySelector('[data-k=say]').value === '');
+  await r.press('Forget it', { exact: true });
+  await r.press('Forget it', { exact: true });
+  await p.getByText('Nothing planned yet').waitFor();
+  assert.equal(b.store.list().length, 0);
+  await r.press('Undo', { exact: true });
+  await p.waitForFunction(() => /Lisbon/.test(document.querySelector('h1').textContent));
+  assert.equal(b.store.get(g.id).facts.find((f) => f.key === 'budget').value, '600 euros');
+  r.fine();
+});

@@ -482,3 +482,14 @@ VOICE, as it is built. The heads of `says.js`, `ask.js`, `making.js` and `parts/
 - "The poster for the project" is made by the tool that "a poster" would get; what is only written (an invitation, a speech) needs none.
 - `api` has `change(name, text)` and `offerOf(wish)` for the pack, and `inside.plans`. `change` throws when no goal has that name. It does not take the only one that is open instead.
 - `self/pages.js`: "show me the goals", said without his window open, is for the match and not for his page.
+
+FACE, as it is built.
+
+**More files than section 1 names**: `goals-one.js` (one goal, block by block), `goals-made.js` (results as tiles and in full), `goals-moves.js` (the only place that moves anything; when `motion.js` gets more, it is changed here), `goals-words.js` (what is put together from numbers and days, without a page), and for the tests `test/goals-home.js` (the page over the real store and changes, with the task list too). Lines besides in `home.html`, `appearance.js` and `home/kit.css`.
+
+**What differs from section 6**
+- With only one goal that is not done, the page shows it at once, and the box for another wish stands below it.
+- A step whose question is still open is shown by its plain title and not with a gap filled by the question.
+- What a change touches names only steps that become late by it, not those that were late before.
+- "Not today" moves to the day after today, or after its own day if that is still to come.
+- Without a key the page leads to the settings; whatever is the user's works all the same.
