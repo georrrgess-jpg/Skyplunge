@@ -104,9 +104,10 @@ class Runner extends EventEmitter {
   }
 
   // --- reminders and timers ---------------------------------------------------
-  due(task, at) {
+  /** @param line what to say instead of its title */
+  due(task, at, line) {
     if (kindOf(task) === 'job') return this.run(task.id, { at });
-    this.ring(task, at);
+    this.ring(task, at, line);
   }
 
   /**
@@ -133,11 +134,10 @@ class Runner extends EventEmitter {
     })();
   }
 
-  ring(task, at = this.now()) {
+  ring(task, at = this.now(), line = timeFor(task)) {
     this.list.mark(task.id, { rang: at });
     this.set(task.id, { state: 'ringing', text: '', at, heard: 0 });
     this.chime(kindOf(task) === 'timer' ? 'timer' : 'reminder');
-    const line = timeFor(task);
     const rings = () => this.live.get(task.id)?.state === 'ringing' && this.live.get(task.id).at === at;
     const heard = (said) => said && rings() && this.set(task.id, { heard: this.now(), request: this.talk.request || 0 });
     const said = this.say(line, undefined, rings);
