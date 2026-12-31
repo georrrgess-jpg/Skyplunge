@@ -271,10 +271,10 @@ class Library extends EventEmitter {
     return this.ask('seen', { ...file, pages }, STUCK_MS);
   }
 
-  /** The words of one document of theirs, by its path. With the search switched off, nothing of it is kept anywhere. */
-  async words(file) {
+  /** The words of one document of theirs, by its path; with `lines` as they stand on the page, and its tables. With the search switched off, nothing of it is kept anywhere. */
+  async words(file, { lines = false } = {}) {
     if (this.closed) throw new Error(STOPPED);
-    if (this.wanted()) return this.ask('words', { file }, 30e3);
+    if (this.wanted()) return this.ask('words', { file, ...(lines && { lines }) }, 30e3);
     const child = this.spawn();
     let timer;
     try {
@@ -284,7 +284,7 @@ class Library extends EventEmitter {
         child.on('message', (m) => m.requestId === 1 && (m.error ? reject(new Error(m.error)) : resolve(m.value)));
         child.on('error', reject);
         child.on('exit', () => reject(new Error('I couldn’t read that one. It may be damaged.')));
-        child.postMessage({ requestId: 1, act: 'words', wish: { file } });
+        child.postMessage({ requestId: 1, act: 'words', wish: { file, ...(lines && { lines }) } });
       });
     } finally {
       clearTimeout(timer);

@@ -348,6 +348,20 @@ async function table(file, { sheet = '' } = {}) {
   };
 }
 
+/** All that stands in the sheets of a closed file, for reading only: [{ sheet, values, at: the number of each row, tables }] */
+async function sheetsOf(file, { most = 5 } = {}) {
+  if ((await fs.promises.stat(file)).size > LARGEST) throw new Error(`${path.basename(file)} is too large for this`);
+  const buf = await fs.promises.readFile(file).catch((e) => { throw HELD.has(e.code) ? held(file) : e; });
+  if (!/\.xls[xm]$/i.test(file)) { const { values, at } = tableOf(buf, file); return [{ sheet: '', values, at, tables: tablesIn(values) }]; }
+  const b = book(buf), names = [...b.get('xl/workbook.xml').matchAll(/<sheet\b[^>]*>/g)].map(([x]) => x).filter((x) => !/idden/.test(attr(x, 'state'))).map((x) => raw(attr(x, 'name'))), out = [];
+  for (const name of names.slice(0, most)) {
+    let g;
+    try { g = gridOf(b, name); } catch (e) { if (names.length === 1) throw e; continue; } // a chart that is a sheet of its own
+    out.push({ sheet: g.title, values: g.values, at: g.at, tables: tablesIn(g.values, g.formulas) });
+  }
+  return Object.assign(out, { left: Math.max(0, names.length - most) });
+}
+
 /**
  * Puts rows under the table, all of them in one writing.
  * @param rows cells in the order of the headings: a text, a number, { date }, { time } or nothing  @param hash from `table`: nothing may have changed since
@@ -397,4 +411,4 @@ async function addAll(file, rows, { hash = '', sheet = '' } = {}) {
   return { rows: out };
 }
 
-module.exports = { add, takeOut, table, addAll, isOpen, csvWith, xlsxWith, placed, serial };
+module.exports = { add, takeOut, table, sheetsOf, addAll, isOpen, csvWith, xlsxWith, placed, serial };

@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { Reader, passages } = require('./passages');
 const { docx, pptx, xlsx } = require('./office');
+const { Lines } = require('./lines');
 const { decode, text, markdown, csv, html, rtf, eml } = require('./texts');
 
 const MB = 1 << 20;
@@ -21,16 +22,17 @@ const canRead = (file) => Object.hasOwn(KINDS, kindOf(file));
 /**
  * @param pause called now and then in long ones, so that others get their turn
  * @param seen what the reader of pictures found: page to [{ text, head }]
+ * @param lines as it stands on the page, for who takes values out of it: `tables` as well, [{ where, rows }]
  * @returns { title, passages: [{ where, head, text }], scans: the pages without words that `seen` does not have }
  */
-async function extract(file, { pause, seen } = {}) {
+async function extract(file, { pause, seen, lines = false } = {}) {
   if (PICTURE.test(file)) {
     const out = new Reader();
     see(out, seen?.get(1));
     return { title: '', passages: passages(out.blocks), scans: seen ? [] : [1] };
   }
   const [read, most, whole] = KINDS[kindOf(file)];
-  const out = new Reader(), scans = [];
+  const out = lines ? new Lines() : new Reader(), scans = [];
   const { size } = await fs.promises.stat(file);
   if (whole && size > most * MB) return { title: '', passages: [], large: true };
   let buf;
@@ -46,6 +48,7 @@ async function extract(file, { pause, seen } = {}) {
   }
   if (buf.length) await read(whole ? buf : decode(buf), out, { pause, see: (n) => (seen ? see(out, seen.get(n)) : scans.push(n)) });
   if (out.privateForm) return { privateForm: true, title: '', passages: [], scans: [] };
+  if (lines) return { title: out.title.slice(0, 200), passages: out.pages(), tables: out.tables, scans };
   return { title: out.title.slice(0, 200), passages: passages(out.blocks), scans };
 }
 
