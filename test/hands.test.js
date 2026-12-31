@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { cases, play } = require('./hands-world');
 const { parseLine } = require('../src/main/parser');
 
-const DONE = ['drag', 'several', 'hover', 'press', 'aim', 'typing', 'set', 'words'];
+const DONE = ['drag', 'several', 'hover', 'press', 'aim', 'typing', 'set', 'words', 'list', 'fresh'];
 for (const group of DONE) {
   test(`the hands: ${group}`, async (t) => {
     for (const c of cases.filter((k) => k.group === group)) {
@@ -100,4 +100,12 @@ test('the order that changes words, and when the model hears of it', () => {
   assert.throws(() => parse('Tuesday', plain), /=>/);
   for (const t of ['change Tuesday to Thursday in the letter', 'replace the car with a bike', 'fix the typo in the second line', 'take out the word really']) assert.ok(pack.when.test(t), t);
   for (const t of ['open the mail from Anna', 'turn it up', 'what is the weather', 'write a letter to my landlord', 'remove the file from the desktop', 'play some music']) assert.ok(!pack.when.test(t), t);
+});
+
+test('times for boxes of their own', () => {
+  const { readTime } = require('../src/main/form-parts');
+  const say = (t, half) => { const d = readTime(t, half); return d && [d.hour, d.minute, ...(half ? [d.half] : [])].join(); };
+  assert.deepEqual(['14:30', '2:30 pm', '9 am', '14 Uhr', '9 o’clock', '0:15'].map((t) => say(t)), ['14,30', '14,30', '9,00', '14,00', '9,00', '0,15']);
+  assert.deepEqual(['14:30', '12 am', '0:15'].map((t) => say(t, true)), ['2,30,PM', '12,00,AM', '12,15,AM']);
+  for (const t of ['25:00', '14 pm', 'noon', '9:75']) assert.equal(say(t), null, t);
 });

@@ -7,6 +7,7 @@ const { split, choose, called, inARow, mark, anchor, texted, saying } = require(
 const { reference, resolve, position } = require('./relative');
 const { needless } = require('./needless');
 const { almost } = require('./almost');
+const { further, worth } = require('./further');
 const { runOK } = require('./active-field');
 const { watch } = require('./slipped');
 const { onTop: onTopOf } = require('./steps/box');
@@ -168,16 +169,19 @@ async function bring(bob, names, signal) {
       if (hit.away) await reach(bob, hwnd, hit, null, signal);
       return `“${name}” is in view${hit.away ? ' now' : ' already'}.`;
     }
-    if (Date.now() >= end) throw missing(`nothing here says ${quoted(names)}; it may be on another page, or only load further down`, { waited: true });
+    if (Date.now() < end) continue;
+    const { hit: found, told } = await further(bob, hwnd, names, () => uia.find(hwnd, names, { exact: true }).then((r) => (r?.away ? null : r)), { signal, list: await uia.outline?.(hwnd, { patience: 700 }), words: true });
+    if (found && !found.many) return `“${short(found.name, 60)}” is in view now.`;
+    throw missing(`nothing here says ${quoted(names)}; ${told || 'it may be on another page'}`, { waited: true });
   }
 }
 
 /**
  * The thing in the front window that goes by one of these names. Waits a moment for it to appear.
  * @param exact only the whole name counts  @param types only things of these kinds  @param again don't go by the last list
- * @param fits a test for where it has to be; then only what is in the list counts
+ * @param fits a test for where it has to be; then only what is in the list counts  @param on a list that makes only what is in view is turned further for it
  */
-async function locate(bob, names, signal, { exact = false, types = null, patience = PATIENCE_MS, again = false, fits = null } = {}) {
+async function locate(bob, names, signal, { exact = false, types = null, patience = PATIENCE_MS, again = false, fits = null, on = false } = {}) {
   const { uia } = bob, begun = Date.now();
   let list = null, tied = '', moved = false;
   for (let i = 0, end = Date.now() + patience; ; i++) {
@@ -235,6 +239,13 @@ async function locate(bob, names, signal, { exact = false, types = null, patienc
   if (tied) throw missing(tied, { waited: true });
   const way = types ? null : bob.knownWay?.(names);
   if (way) throw missing(`nothing called ${quoted(names)} is in view, but it was in a menu here before: \`menu ${way.join(' > ')}\``, { waited: true });
+  if (on && !again && !types && worth(list, names)) {
+    const hwnd = workIn(bob), { hit, told } = await further(bob, hwnd, names, () => uia.find(hwnd, names, { exact: true }).then((r) => (r?.away ? null : r)), { signal, list });
+    if (hit?.many) throw missing(`${hit.many} things here are called "${hit.wanted}"; press the right one by its position`, { waited: true });
+    const there = hit && (await atRest(bob, hwnd, hit, null, signal));
+    if (there) return { ...there, wanted: hit.wanted };
+    if (told) throw missing(`nothing called ${quoted(names)} was found by name; ${told}`, { waited: true });
+  }
   const close = list ? nearby(types ? list.items.filter((r) => types.has(r.type)) : list.items, names) : [];
   if (close.length) uia.numbered = list;
   throw missing(`nothing called ${quoted(names)} was found by name${close.length ? `; there is ${numbered(close)}. Press one of those by its number, or click it by its position instead` : '; click it by its position instead'}`);
@@ -316,7 +327,7 @@ async function uncover({ input }, p) {
 /** Clicks what goes by a name or a number: `press Save`, `press #14`, `double #3`. */
 async function press(bob, cmd, batch) {
   const byId = isNumber(bob, cmd);
-  const find = (again) => (byId ? byNumber(bob, cmd.id, batch.signal, { again }) : locate(bob, cmd.names, batch.signal, { again }));
+  const find = (again) => (byId ? byNumber(bob, cmd.id, batch.signal, { again }) : locate(bob, cmd.names, batch.signal, { again, on: true }));
   return hitIt(bob, find, cmd.how || 'click', batch, { mods: cmd.mods });
 }
 

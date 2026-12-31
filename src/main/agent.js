@@ -83,7 +83,7 @@ const INPUT_OPS = new Set([...POINTER_OPS, 'type', 'key', 'focus', 'open', 'pres
 const KEYBOARD_OPS = new Set(['type', 'key', 'cell', 'fill', 'write', 'paste', 'read', 'stroke']);
 const LOOKS = new Set(['expect', 'until', 'read', 'list']); // after these he knows which window is in front
 // What may bring another window to the front. Letters and moving about do not.
-const STAYS = new Set(['type', 'write', 'live', 'paste', 'fill', 'cell', 'scroll', 'move', 'wait']);
+const STAYS = new Set(['type', 'write', 'live', 'paste', 'fill', 'cell', 'change', 'scroll', 'move', 'wait']);
 const moves = (cmd) => (cmd.op === 'type' ? /\n/.test(cmd.text) : !STAYS.has(cmd.op) && (INPUT_OPS.has(cmd.op) || !!OPS.get(cmd.op)?.hands));
 const SHEETS = new Set(['excel', 'excelweb', 'gsheets', 'localc']);
 

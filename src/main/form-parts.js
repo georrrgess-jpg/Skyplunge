@@ -49,7 +49,8 @@ function withLabel(list, names) {
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 const ABROAD = [['januar', 'janvier', 'enero'], ['februar', 'fevrier', 'febrero'], ['marz', 'maerz', 'mars', 'marzo'], ['avril', 'abril'], ['mai', 'mayo'], ['juni', 'juin', 'junio'], ['juli', 'juillet', 'julio'], ['aout', 'agosto'], ['septembre', 'septiembre'], ['oktober', 'octobre', 'octubre'], ['novembre', 'noviembre'], ['dezember', 'decembre', 'diciembre']];
 const monthOf = (w) => { const i = MONTHS.findIndex((m, k) => m === w || (w.length >= 3 && m.startsWith(w)) || ABROAD[k].includes(w)); return i < 0 ? 0 : i + 1; };
-const PART = /^(?:(day|tag|jour|dia|dd|tt)|(month|monat|mois|mes|mm)|(year|jahr|annee|ano|yyyy|jjjj|yy))\b/;
+const PART = /^(?:(day|tag|jour|dia|dd|tt)|(month|monat|mois|mes|mm)|(year|jahr|annee|ano|yyyy|jjjj|yy)|(hours?|stunden?|heures?|horas?|hh)|(minutes?|minuten?|minutos?)|(am pm|a m p m|meridiem|ampm))\b/;
+const KINDS = ['day', 'month', 'year', 'hour', 'minute', 'half'];
 
 /** What a date is made of, or null. @param order of its boxes on the screen, which settles 3/4 */
 function readDate(text, order) {
@@ -64,33 +65,56 @@ function readDate(text, order) {
   const monthFirst = rest[1] > 12 || (rest[0] <= 12 && order.indexOf('month') < order.indexOf('day'));
   return check(monthFirst ? { month: rest[0], day: rest[1], year: year && +year } : { day: rest[0], month: rest[1], year: year && +year });
 }
+/** 14:30, 2.30 pm, 9 o'clock. @param half whether there is a box for am and pm, so that the hours go to twelve */
+function readTime(text, half) {
+  const m = /^\s*(?:at\s+)?(\d{1,2})(?:[:.h]\s*(\d{2}))?\s*(?:uhr|o['’]?clock)?\s*(?:([ap])\.?\s*m\.?)?\s*$/i.exec(text);
+  if (!m || +m[1] > 23 || +(m[2] || 0) > 59 || (m[3] && (+m[1] > 12 || +m[1] < 1))) return null;
+  const hour = m[3] ? (+m[1] % 12) + (/p/i.test(m[3]) ? 12 : 0) : +m[1];
+  return { hour: half ? hour % 12 || 12 : hour, minute: m[2] || '00', half: hour < 12 ? 'AM' : 'PM' };
+}
 const check = (d) => (d.month >= 1 && d.month <= 12 && d.day >= 1 && d.day <= 31 ? d : null);
 
 /** Whether there are boxes for the parts of a date at all. */
 const spread = (list) => list.items.filter((r) => BOXES.has(r.type) && PART.test(words(r.name))).length > 1;
 
+/** "Theme: Dark" where Dark is one of the round buttons under the word Theme. */
+function choiceOf(list, names, text) {
+  const all = list.items.filter((r) => r.type === RADIO && words(r.name) === words(text)), homes = [...labels(list, names), ...(list.spots || []).filter((r) => r.type !== RADIO && names.some((n) => words(n) === words(r.name)))];
+  const far = (r) => Math.min(...homes.map((h) => (r.y > h.y - Math.max(h.h, r.h) / 2 - 4 ? r.y - h.y + Math.abs(r.x - h.x) / 8 : Infinity)));
+  const some = homes.length ? all.map((r) => ({ r, d: far(r) })).filter((c) => c.d < 260).sort((a, b) => a.d - b.d) : [];
+  return some.length && (some.length === 1 || some[1].d > some[0].d * 1.5 + 20) ? { ...some[0].r, choice: true } : null;
+}
+
 /**
- * A date for boxes of their own. @returns [{ box, text }] from the left, { short: what is missing }, or null when there are no such boxes
+ * A date or a time for boxes of their own. @returns [{ box, text }] from the left, { short: what is missing }, or null when there are no such boxes
  */
 function dateParts(list, names, text) {
-  const wanted = names.map(words), kin = [];
+  const wanted = names.map(words);
+  let kin = [];
   const homes = [...labels(list, names), ...(list.spots || []).filter((r) => wanted.includes(words(r.name))), ...list.items.filter((r) => wanted.includes(words(r.name)))];
   if (homes.some((r) => BOXES.has(r.type))) return null; // one box takes all of it
   for (const r of list.items) {
     const m = BOXES.has(r.type) && PART.exec(words(r.name));
     if (!m) continue;
-    const kind = m[1] ? 'day' : m[2] ? 'month' : 'year', rest = words(r.name).slice(m[0].length).trim();
-    const near = homes.some((h) => Math.abs(h.y - r.y) <= Math.max(h.h, r.h) / 2 + 4 ? Math.abs(h.x - r.x) < 480 : r.y > h.y && r.y - h.y < 70 && left(r) < right(h) + 420 && right(r) > left(h) - 6);
-    if (wanted.includes(rest) || (near && !rest)) kin.push({ kind, box: r });
+    const kind = KINDS[m.slice(1).findIndex(Boolean)], rest = words(r.name).slice(m[0].length).trim();
+    const beside = homes.some((h) => Math.abs(h.y - r.y) <= Math.max(h.h, r.h) / 2 + 4 && Math.abs(h.x - r.x) < 480), under = homes.some((h) => r.y > h.y && r.y - h.y < 70 && left(r) < right(h) + 420 && right(r) > left(h) - 6);
+    if (wanted.includes(rest)) kin.push({ kind, box: r, at: 0 });
+    else if (!rest && (beside || under)) kin.push({ kind, box: r, at: beside ? 1 : 2 });
   }
+  const nearest = Math.min(...kin.map((k) => k.at)); // a row further down has words of its own
+  kin = kin.filter((k) => k.at === nearest);
   kin.sort((a, b) => a.box.x - b.box.x);
   if (kin.length < 2 || new Set(kin.map((k) => k.kind)).size !== kin.length) return null;
-  const date = readDate(text, kin.map((k) => k.kind));
-  if (!date) return { short: 'a date such as 14 March 1990' };
+  const clock = kin.some((k) => KINDS.indexOf(k.kind) > 2), dated = kin.some((k) => KINDS.indexOf(k.kind) < 3);
+  if (clock && dated) return { short: 'its boxes one by one, each by its own name' };
+  const date = clock ? readTime(text, kin.some((k) => k.kind === 'half')) : readDate(text, kin.map((k) => k.kind));
+  // A box of its own right beside the words is what is meant, and those of the date are for something else.
+  if (!date && list.items.some((r) => BOXES.has(r.type) && !PART.test(words(r.name)) && homes.some((h) => level(h, r) && left(r) >= right(h) - 6 && left(r) - right(h) < 420))) return null;
+  if (!date) return { short: clock ? 'a time such as 14:30' : 'a date such as 14 March 1990' };
   if (kin.some((k) => k.kind === 'year') && !date.year) return { short: 'the year as well' };
   return kin.map(({ kind, box }) => ({ box, text: kind === 'month' && box.type === LIST && !/^\d*$/.test((box.value || '').trim()) ? MONTHS[date.month - 1].replace(/^./, (c) => c.toUpperCase()) : String(date[kind]) }));
 }
 
 /** Whether it is switched and not typed into. One that has not said yet whether it is on is looked at again, see tick(). */
 const isSwitch = (r) => TICKS.has(r.type) || SWITCHES.has(r.type);
-module.exports = { switchOf, withLabel, halfNamed, dateParts, spread, readDate, isSwitch, ON, OFF };
+module.exports = { switchOf, withLabel, halfNamed, dateParts, spread, choiceOf, readDate, readTime, isSwitch, ON, OFF };

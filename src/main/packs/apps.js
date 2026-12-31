@@ -8,7 +8,7 @@ const { labelOf } = require('../which');
 const { tame } = require('../outside');
 const { Aborted, sleep } = require('../input');
 const { written, told: inPicture } = require('../menus/written');
-const { switchOf, withLabel, halfNamed, dateParts, spread, isSwitch, ON: SAYS_ON, OFF: SAYS_OFF } = require('../form-parts');
+const { switchOf, withLabel, halfNamed, dateParts, spread, choiceOf, isSwitch, ON: SAYS_ON, OFF: SAYS_OFF } = require('../form-parts');
 const { setSlider } = require('../slider');
 const { revise } = require('../reword');
 
@@ -58,6 +58,8 @@ async function field(bob, cmd, signal, again) {
   const nameless = async (all) => {
     const it = onOff && switchOf(all, cmd.names, all.scale);
     if (it) return it;
+    const round = !onOff && cmd.text && all.items.some((r) => r.type === RADIO && plain(r.name) === plain(cmd.text)) && (await bob.uia.surroundings?.(workIn(bob))), choice = round && choiceOf(round, cmd.names, cmd.text);
+    if (choice) return choice;
     // The words beside a box are only in the full list, so that is asked for when a box may need them.
     const wide = own && (onOff ? (all.spots || []).some((s) => !s.name && [0, 1].includes(s.toggle)) : halfNamed(all, cmd.names)) ? await bob.uia.surroundings?.(workIn(bob)) : null;
     return wide && (onOff ? switchOf({ ...wide, spots: all.spots }, cmd.names, all.scale) : withLabel(wide, cmd.names));
@@ -278,7 +280,7 @@ async function setBox(bob, cmd, batch, at) {
 /** A date that is spread over boxes for the day, the month and the year, one after the other. It is one question, and one Enter at the end. */
 async function dated(bob, cmd, parts, batch, at) {
   const name = short(cmd.names[0], 50);
-  if (parts.short) throw Object.assign(new Error(`"${name}" has a box each for the day and the month; it needs ${parts.short}`), { missing: true, waited: true });
+  if (parts.short) throw Object.assign(new Error(`"${name}" has several boxes; it needs ${parts.short}`), { missing: true, waited: true });
   const always = bob.settings.get('approval') === 'always' && !bob.granted;
   if (always) await bob.permit(`Filling in ${name} with “${short(cmd.text, 70)}”?`, batch.signal);
   for (const [i, { box, text }] of parts.entries()) {
@@ -301,7 +303,7 @@ async function slide(bob, box, cmd, name, batch, hit, agreed) {
 }
 
 async function tick(bob, box, cmd, name, batch, hit) {
-  const want = ON.test(cmd.text.trim()) ? true : OFF.test(cmd.text.trim()) ? false : null, word = want ? 'on' : 'off';
+  const want = box.choice || ON.test(cmd.text.trim()) ? true : OFF.test(cmd.text.trim()) ? false : null, word = want ? 'on' : 'off';
   if (want === null) throw new Error(`"${name}" is a checkbox; set it to on or off`);
   if (box.type === RADIO && !want) throw new Error(`"${name}" goes off when another one is chosen; set that one to on`);
   const on = box.on ?? (await field(bob, cmd, batch.signal, true)).on;

@@ -80,11 +80,11 @@ function partOf(label, under, spots) {
 }
 
 /** The star, the bell or the arrow of the row that a label names: "star of Landlord rent", with the point on the star of the row above it. */
-async function ofRow(bob, hwnd, label, spots, p, ratio) {
+async function ofRow(bob, hwnd, label, spots, p, ratio, level = false) {
   const some = among(label, spots), where = some.length ? besides(label.replace(doing(label).re, ' '), '') : '';
   const all = where ? await bob.uia.surroundings?.(hwnd) : null, many = all ? all.items.filter((r) => some.some((s) => s.type === r.type && s.name === r.name)) : [];
   const one = many.length ? choose(bob, hwnd, many, all, { where }) : null;
-  return one && beside(one.item, p) <= ROW * ratio ? { ...one.item, mark: one.mark } : null;
+  return one && (beside(one.item, p) <= ROW * ratio || (level && Math.abs(one.item.y - p.y) <= one.item.h / 2 + 6 * ratio)) ? { ...one.item, mark: one.mark } : null;
 }
 
 /** Something that is there several times: whether the one that was aimed at is the one that is meant. @param doubt whether it need not be, as the picture is old or the point between two of them */
@@ -177,6 +177,11 @@ async function aim(bob, cmd, p, anew = false) {
       if (it !== under && !same(it)) return (await there(bob, it, it, scale, true)) || asIs;
     }
     return { ...(middle(under, { name: under.name }) || { ...asIs, hit: under }), ...(it.mark ? { mark: it.mark } : {}) };
+  }
+  // On the words of a row, and it is the button at the end of that row which is meant: "remove Ben Berg" on the name.
+  if (plainClick && !insists(bob, label, p, ratio) && under?.type === 50020 && doing(label) && !doing(label).lax && named(label.replace(doing(label).re, ' '), under.name)) {
+    const it = await ofRow(bob, hwnd, label, (await seen())?.spots || [], p, ratio, true), to = it && (await there(bob, it, it, scale, true));
+    if (to) return to;
   }
   if (!on && fit) return asIs; // the words of a button
   if (under?.type === FIELD && stands(label, under.name) !== 'other') return { ...asIs, hit: under };
