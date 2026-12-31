@@ -49,6 +49,21 @@ test('what was found for one sentence is not used once something has changed', a
   assert.equal(find(), 3, 'and the next sentence begins anew');
 });
 
+test('he gets ready only while nobody types, and gives up once he is spoken to', async (t) => {
+  const { talk } = await everyone(t, { real: true, budget: 1e6 }), seen = counted(talk);
+  let still = false, waits = 0;
+  const done = warm(talk, { said: SAID.slice(0, 1), still: () => still, pause: () => (waits++, new Promise((r) => setImmediate(r))) });
+  while (waits < 20) await new Promise((r) => setImmediate(r));
+  assert.equal(seen.calls, 0, 'they are typing');
+  still = true;
+  assert.ok(await done >= talk.skills.length);
+  still = false;
+  const other = warm(talk, { said: SAID.slice(0, 1), still: () => still, pause: () => new Promise((r) => setImmediate(r)) });
+  talk.asked = true;
+  assert.equal(await other, 0);
+  talk.asked = null;
+});
+
 test('he gets ready before the first sentence and leaves nothing behind', async (t) => {
   const b = await everyone(t, { real: true, budget: 1e6 }), { talk } = b;
   const seen = counted(talk), before = [b.log.length, b.captions.length, b.requests.length], heard = [];

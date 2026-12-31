@@ -14,13 +14,15 @@ const SLICE_MS = 6; // what is on the screen must not stutter
 
 /**
  * Before he has been spoken to, and only then: some parts take note of what they were last asked.
- * @param pause how to let others go first  @returns how many looks it took
+ * @param pause how to let others go first  @param still whether nobody types or clicks right now. While he is busy with this he is slow to see that
+ *   somebody has gone to another field, and the first letters there, such as a mark of a template, would be lost on him.
+ * @returns how many looks it took
  */
-async function warm(talk, { said = SAID, pause = (ms = 4) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+async function warm(talk, { said = SAID, still = () => true, pause = (ms = 4) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   let from = performance.now(), looks = 0;
   const begun = () => !!(talk.request || talk.asked || talk.agent.running);
   const look = async (find) => {
-    while (talk.speaking && !begun()) await pause(200);
+    while ((talk.speaking || !still()) && !begun()) await pause(200);
     if (begun()) return;
     try {
       find();
