@@ -122,7 +122,7 @@ const THAT = /\bthat\b(?! (?:i|i'm|i'll|we|we're|we'll|he|she|they|it|you|the|my
 const ON_SCREEN = /\b(?:open|opened|screen|windows?|tabs?|pages?|website|(?:spread)?sheet|table|document|doc|slides?|presentation|form|app|program|browser|word|excel|gmail|outlook)\b/i; // may be in front already
 const IT = /\b(?:it|them|him|her)\b/i, OWN = /\b(?:write|find|search|look up|create|make|start|draft)\b.{8,}\b(?:it|them)\b/i; // "write a report and save it"
 const A_NEW_ONE = /\b(?:new|blank|empty|fresh) (?:(?:google|word|excel|powerpoint) )?(?:doc|document|sheet|spreadsheet|workbook|slide deck|presentation|slides|e-?mail|browser window)\b/i;
-const TO = /^(?:open|launch|start|go to|visit|head to|bring up) (?:up )?(?:the |my )?([\w.' -]{2,30}?)(?= (?:and|then|to)\b|[,.]|$)/i;
+const TO = /^(?:open|launch|start|go to|go on|visit|pay a visit to|head to|head over to|bring up) (?:up )?(?:the |my )?([\w.' -]{2,30}?)(?= (?:and|then|to)\b|[,.]|$)/i;
 const SEEKS = /^(?:find|search|look|play|get|buy|order|compare|book|check|write|send|create|make|start|open|draft|watch|put on)\b/i;
 
 /**

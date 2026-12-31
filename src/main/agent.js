@@ -42,6 +42,7 @@ const direct = require('./direct');
 const { readAhead } = require('./read-ahead');
 const { openWindows, tabsThere, nearApps, stillEmpty } = require('./whats-there');
 const { startsElsewhere, untold, unwritten } = require('./asked');
+const { outward, trusts, learn } = require('./outward');
 const check = require('./check');
 const worded = require('./worded');
 const privateView = require('./private-view');
@@ -1438,8 +1439,10 @@ class Agent extends EventEmitter {
    * had the names listed. It gets one when it asks, or when something went wrong.
    */
   async sees(shot, texts) {
-    const wants = this.wantsAll || this.stuck > 0 || this.failed;
-    if (texts.length && !this.underWay && !wants && (this.unseen?.(texts) || startsElsewhere(texts.join(' '), { front: this.input.foregroundTitle(), known: (n) => !!siteFor(n) || !!this.apps?.find?.(n), byWords: (t) => PACKS.some((p) => p.noScreen?.test(t) && p.when.test(t)) }))) {
+    const wants = this.wantsAll || this.stuck > 0 || this.failed, front = this.input.foregroundTitle();
+    this.wished = texts.length && !this.underWay && !wants ? outward(texts.join(' '), { front }) : ''; // a flight, a dentist: not on the screen, see outward.js
+    const outside = this.wished && trusts(this.wished, this.thrift.goesOn);
+    if (texts.length && !this.underWay && !wants && (outside || this.unseen?.(texts) || startsElsewhere(texts.join(' '), { front, known: (n) => !!siteFor(n) || !!this.apps?.find?.(n), byWords: (t) => PACKS.some((p) => p.noScreen?.test(t) && p.when.test(t)) }))) {
       return { kind: 'none', items: [{ type: 'input_text', text: '[No screenshot, as this seems to start somewhere else. If you need the screen, `look`.]' }] };
     }
     return this.view(shot, !wants && !texts.length && !!this.previousId);
@@ -1672,6 +1675,8 @@ class Agent extends EventEmitter {
   /** Keep the original object with its exact frame, including after a reconnect. */
   async modelShot(signal) {
     if (this.assistPrivate?.()) throw new Error('Administrator windows cannot be captured.');
+    const had = await this.early?.(signal); // from the moment before they were certainly done, see talk/head-start.js
+    if (had) return had;
     const front = this.inFrontNow(), at = Date.now();
     try {
       const shot = await this.screen.grab({ defer: true, signal });
@@ -1939,6 +1944,8 @@ class Agent extends EventEmitter {
     // “OK” and “Done” send nothing, but they do close a box that was filled in.
     const closes = batch.committed && !batch.sentOff && this.pressed?.hit?.front && this.pressed.hit.name;
     this.sentOff = (batch.sentOff || closes) && !batch.stopped ? { name: batch.sentOff || closes, before: batch.before?.look, closes: !!closes } : null;
+    if (this.wished) learn(this.wished, !this.blind ? 'seen' : this.wantsAll && !batch.acts.length ? 'looked' : 'blind', thrift.goesOn);
+    this.wished = '';
     this.named = !batch.stopped && worded.byName(batch.lines);
     this.byWords = !!batch.worded || (!batch.stopped || batch.saidNo) && (['read', 'list'].includes(batch.last) || !!OPS.get(batch.last)?.words);
     this.failed = batch.failed || false;
@@ -2044,7 +2051,13 @@ class Agent extends EventEmitter {
     // Never type into Bob's own text box.
     if (this.composer.focused()) {
       this.composer.close();
-      await sleep(90);
+      // The program behind it gets the keyboard back, mostly within a few ms: seen twice in a row is enough.
+      for (let end = Date.now() + 90, was = null; Date.now() < end; ) {
+        await sleep(12);
+        const w = this.composer.focused() ? null : this.front(), now = w && !this.input.raw?.ownWindow?.(w.bubble || w.id) ? this.inFrontNow() : null;
+        if (now && now === was) break;
+        was = now;
+      }
     }
     return waited;
   }
@@ -3455,8 +3468,8 @@ class Agent extends EventEmitter {
       if (copied) text = this.clip ? await this.copyAll(app, selection, signal) : '';
       else {
         const page = isBrowser(this.front() || {}), end = Date.now() + (page ? 4000 : 0);
-        for (let i = 0; (i < 3 || Date.now() < end) && !text && !signal.aborted; i++) {
-          if (i) await sleep(300); // a browser prepares this when first asked
+        for (let i = 0; (i < 4 || Date.now() < end) && !text && !signal.aborted; i++) {
+          if (i) await sleep(Math.min(300, 100 * i)); // a browser prepares this when first asked
           hwnd = readable(this.input.foreground(), since);
           text = await this.uia.text(hwnd, { tail: newest, page });
         }

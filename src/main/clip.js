@@ -133,12 +133,13 @@ class Clip {
 
   async fetched(copy, mark, { patience, signal }) {
     await copy();
+    const from = Date.now();
     // Interrupted, it still waits a moment: a copy that lands later would pass for the user's own.
     for (let end = Date.now() + patience, cut = false; Date.now() < end; ) {
       if (signal?.aborted && !cut) [end, cut] = [Math.min(end, Date.now() + 400), true];
       await new Promise((r) => setTimeout(r, 25));
       const now = await this.clipboard.readText().catch(() => mark);
-      if (now && now !== mark) return (this.mine = now);
+      if (now && now !== mark) return (this.took = Date.now() - from), (this.mine = now);
     }
     return '';
   }

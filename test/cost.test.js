@@ -82,7 +82,7 @@ test('later steps send no instructions, but a changed preference reaches the mod
   const own = { instructions: '', budget: 1, approval: 'risky' };
   r.agent.settings.get = (k) => own[k];
   r.script.push({ text: 'click 5 5 | A\n' }, { text: 'done ok\n' }, { text: 'done ok\n' });
-  r.agent.send('book a table for two and tell me');
+  r.agent.send('add a table for two and tell me');
   await r.idle();
   assert.equal(opening(r.requests[1]).length, 0);
   own.instructions = 'Be brief.';
@@ -205,7 +205,7 @@ test('a typed request does not wait to get ready, nor pay for it', async (t) => 
 test('the first reply is fast and the steps after it are not', async (t) => {
   const r = desk(t);
   r.script.push({ text: 'click 5 5 | A\n' }, { text: 'click 6 6 | B\n' }, { text: 'done ok\n' }, { text: 'done ok\n' });
-  r.agent.send('book a table for two and tell me');
+  r.agent.send('add a table for two and tell me');
   await r.idle();
   r.agent.send('now cancel it');
   await r.idle();
@@ -437,7 +437,7 @@ test('after a small change only that part of the screen is sent', async (t) => {
   r.input.click = async (x) => (n++ === 1 ? r.paint(0, 0, 1, 1) : r.paint(0.5, 0.5, 0.1, 0.05), click(x));
   let spent;
   r.agent.on('spent', (s) => (spent = s));
-  r.agent.send('book a table for two and tell me');
+  r.agent.send('add a table for two and tell me');
   await r.idle();
   assert.deepEqual(r.kinds(), ['full', 'part', 'full', 'part']);
   const [p] = r.parts;
@@ -452,7 +452,7 @@ test('says in words where each part is', async (t) => {
   const { click } = r.input;
   r.input.click = async (x) => (r.paint(0.1, 0.45, 0.05, 0.05), r.paint(0.8, 0.8, 0.05, 0.05), click(x));
   r.script.push({ text: 'click 5 5 | A\n' }, { text: 'done ok\n' });
-  r.agent.send('book a table for two and tell me');
+  r.agent.send('add a table for two and tell me');
   await r.idle();
   assert.equal(r.parts.length, 2);
   r.parts.forEach((p, i) => assert.ok(r.lastText().includes(`Part ${i + 1} shows x ${p.x} to ${p.x + p.w}, y ${p.y} to ${p.y + p.h}`), r.lastText()));
@@ -474,7 +474,7 @@ test('a click aimed with the pixels of a part does not land in the corner of the
     r.parts.length = 0;
     r.agent.forget();
     r.script.push({ text: 'click 900 5 | A\n' }, { text }, { text: 'done ok\n' });
-    r.agent.send('book a table for two and tell me');
+    r.agent.send('add a table for two and tell me');
     await r.idle();
     [aim] = r.parts;
     return r.log.filter((l) => l.startsWith('click')).length - 1;
@@ -503,7 +503,7 @@ const twoParts = (t) => {
   };
   r.go = async (...replies) => {
     r.script.push({ text: 'click 900 5 | A\n' }, ...replies.map((text) => ({ text })), { text: 'done ok\n' });
-    r.agent.send('book a table for two and tell me');
+    r.agent.send('add a table for two and tell me');
     await r.idle();
     assert.equal(r.parts.length, 2);
     return r.log.filter((l) => l.startsWith('click')).length - 1;
@@ -563,7 +563,7 @@ test('a part that can no longer be cut out becomes a full picture', async (t) =>
   const { click } = r.input;
   r.input.click = async (x) => (r.paint(0.5, 0.5, 0.1, 0.05), click(x));
   r.script.push({ text: 'click 5 5 | A\n' }, { text: 'done ok\n' });
-  r.agent.send('book a table for two and tell me');
+  r.agent.send('add a table for two and tell me');
   await r.idle();
   assert.deepEqual(r.kinds(), ['full', 'full']);
 });
@@ -645,7 +645,7 @@ test('a new request leaves a long page behind, unless it leans on it', async (t)
   const run = async (text, tokens, idle = 0) => {
     const r = desk(t);
     r.script.push({ text: 'done ok\n', tokens }, { text: 'done ok\n' });
-    r.agent.send('book a table for two and tell me');
+    r.agent.send('add a table for two and tell me');
     await r.idle();
     r.agent.repliedAt -= idle;
     r.agent.send(text);
@@ -687,7 +687,7 @@ test('a stop while he gets ready sends nothing, and costs nothing', async (t) =>
   const { click } = r.input;
   r.input.click = async (x) => (r.paint(0.5, 0.5, 0.1, 0.05), click(x));
   r.script.push({ text: 'click 5 5 | A\n' }, { text: 'done ok\n' });
-  r.agent.send('book a table for two and tell me');
+  r.agent.send('add a table for two and tell me');
   await r.idle();
   assert.equal(r.requests.length, 1);
   halt = false;
@@ -765,7 +765,7 @@ test('"how much did that cost?" is answered here, for jobs, answers and what was
   await r.talk.start();
   r.talk.cost = 0.04;
   r.script.push({ text: 'click 5 5 | A\n' }, { text: 'done ok\n' });
-  r.agent.send('book a table for two and tell me');
+  r.agent.send('add a table for two and tell me');
   await r.idle();
   const { usd } = part.last();
   assert.ok(Math.abs(usd - (0.02 + 0.01)) < 0.0001); // the first at the fast speed, the second not
@@ -794,7 +794,7 @@ test('the total is told during a job too, without disturbing it', async (t) => {
   await r.talk.start();
   r.talk.cost = 0.04;
   r.script.push({ text: 'click 5 5 | A\n', ms: 600 }, { text: 'done ok\n' }); // long enough that a busy computer still asks during it
-  r.agent.send('book a table for two and tell me');
+  r.agent.send('add a table for two and tell me');
   await sleep(20);
   r.say('How much have I spent so far?');
   await sleep(10);
@@ -816,7 +816,7 @@ test('"how much did that cost?" is answered during a job too, and the job goes o
     }
     const from = r.requests.length;
     r.script.push({ text: 'click 5 5 | A\n', ms: 60 }, { text: 'done ok\n' });
-    r.agent.send('book a table for two and tell me');
+    r.agent.send('add a table for two and tell me');
     await sleep(20);
     r.say('How much did that cost?');
     await sleep(10);
@@ -863,7 +863,7 @@ test('a question about cost that only the model can place always comes with the 
     spending({ talk: r.talk, agent: r.agent });
     await r.talk.start();
     r.script.push({ text: 'ask Which of the two shall I take?\n' });
-    r.agent.send('book a table for two and tell me');
+    r.agent.send('add a table for two and tell me');
     await r.idle();
     r.say(q);
     await r.answered();

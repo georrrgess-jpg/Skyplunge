@@ -77,7 +77,7 @@ function desktop(t) {
 test('three unchanged model turns compare three fresh greys and carry only one JPEG', async (t) => {
   const d = desktop(t);
   d.script.push({ text: 'note first\n' }, { text: 'note second\n' }, { text: 'done ok\n' });
-  d.agent.send('book a table for two and tell me');
+  d.agent.send('add a table for two and tell me');
   await d.idle();
   assert.deepEqual(d.requests.map(images), [[1], [], []]);
   assert.match(d.lastText(), /exactly as in the last screenshot/);
@@ -98,7 +98,7 @@ test('large and small changes keep the same full and ruled views, without discar
     return click(x);
   };
   d.script.push(...['click 5 5 | A', 'click 5 6 | B', 'click 5 7 | C', 'done ok'].map((line) => ({ text: line + '\n' })));
-  d.agent.send('book a table for two and tell me');
+  d.agent.send('add a table for two and tell me');
   await d.idle();
   assert.deepEqual(d.requests.map(images), [[1], [2], [3], [4]]);
   assert.deepEqual(d.full, [1, 3]);
