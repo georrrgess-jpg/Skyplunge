@@ -18,17 +18,17 @@ Before is 9.2, measured with the same scripts on the same machine. "Model" is a 
 
 | | before | now |
 |---|---|---|
-| Two wishes of which the first takes words along (26) | 13 right, 3 model, 10 wrong | @greedy@ |
+| Two wishes of which the first takes words along (26) | 13 right, 3 model, 10 wrong | 25 right, 0 model, 1 "wrong" (see below) |
 | Pairs of wishes, joined in seven ways (220) | 161 both, 48 model, 11 lost one | 219 both, 1 model, 0 lost |
 | Orders said to him directly (40) | 26 right, 12 model, 2 wrong | 28 right, 12 model, 0 wrong |
-| Everyday sentences (150) | 108 right, 28 model, 5 chat, 4 wrong, 5 not judged | @cases@ |
-| A second set of them (109) | 66 right, 35 model, 2 chat, 1 wrong, 5 not judged | @more@ |
+| Everyday sentences (150) | 108 right, 28 model, 5 chat, 4 wrong, 5 not judged | 120 right, 19 model, 5 chat, 1 wrong, 5 not judged |
+| A second set of them (109) | 66 right, 35 model, 2 chat, 1 wrong, 5 not judged | 72 right, 28 model, 3 chat, 1 wrong, 5 not judged |
 | Sentences that hang on the one before (69) | 25 right, 37 model, 2 chat, 4 wrong | 28 right, 35 model, 2 chat, 3 wrong, 1 not judged |
 | Corrections of a named timer and the like (20) | 8 right, 5 model, 7 wrong | the same: that belongs to "thread" |
 | Plain sentences changed by mistake (880) | 4 | 0 |
 | The daily bench (76) | 20 | 33 |
 | of these: notes, lists, meeting | 0 of 4, 1 of 6, 1 of 3 | 4 of 4, 6 of 6, 3 of 3 |
-| `test/meaning-bench.js`, known (360) and unseen (200) | @mb@ | 97.5 % and 97.5 % wholly right |
+| `test/meaning-bench.js`, known (360) and unseen (200) | 98.3 % and 97.0 % wholly right | 98.1 % and 97.5 % wholly right (no real difference) |
 | Time to understand a sentence, middle / slowest tenth | 42 / 142 ms | 42 / 143 ms |
 
 The one of the 26 counted as wrong is music with the volume: the pretend music never reports that it has begun, so the volume comes late there.
@@ -42,12 +42,12 @@ Said once, counted at the first try, and mended only afterwards:
 | Set 2 (12) | 9 | 3 | 0 | | 8 |
 | Set 3 (12) | 8 | 3 | 0 | 1 | about 5 |
 | Set 4 (10) | 8 | 1 | 0 | 1 | 4 |
-| Set 5 (10), at the very end | 8 | 0 | 2 | | 5 |
+| Set 5 (10), at the very end | 8 | 0 | 2 | | 4 |
 
 Set 5 found two real faults, one of them new in this branch: "not tonight, tomorrow" gave the reminder another name instead of another day, and a named timer swallowed a question. Both are mended and have tests. That a last look still found a fault says that there are more of them.
 
 ## Tokens
-No new line for the model. Fewer trips to it: of the sentences above, those that went to the model without need are about a third to a half fewer in the pairs and notes, and about the same for sentences that hang on the one before. In an ordinary day that is a handful of requests less and none more.
+No new line for the model, so no request got longer. Needless trips to it: pairs 48 → 1, everyday sentences 28 → 19, the second set 35 → 28, sentences that hang on the one before 37 → 35. How many that is on an ordinary day was not measured; it is some requests less and none more.
 
 ## Not reached
 - Corrections of a named timer ("make the rice 12 minutes") are with "thread", and "how long is left on the rice" goes to the quick model ("helpful").
@@ -56,6 +56,7 @@ No new line for the model. Fewer trips to it: of the sentences above, those that
 - A reminder with a second wish that can be meant either way, beside a running job: he still asks what the sentence is for.
 - Things that only read are done one after the other, not side by side.
 - A timer "called read and write" loses its name, as in 9.2.
+- "Go to the mail tab, no the calendar" and "put it all in my calendar once I've said it's okay" go to the model on purpose.
 - Real Windows, a real microphone and a real model were not tried.
 
 ## For whoever joins the branches
@@ -75,4 +76,10 @@ No new line for the model. Fewer trips to it: of the sentences above, those that
 - `test/understood.test.js`: one case added.
 
 ## Tests run
-@tests@
+In groups on copies of this folder, two processes at a time, on a machine that was very busy with other work (load 15 to 50). Not the whole suite.
+
+- The files of this branch and their neighbours (understood, plainer, mended, meaning, widgets, sense, calendar, session, tasks, dinner, queue, together, dialect, answers, crew, jobs, connect, visual, handy, dictation, everyday, saved, review and the new ones): 1719 tests, 1716 passed. Two of the three failures were real and are mended.
+- After the last change, those that it could touch: 1073 tests, 1072 passed.
+- The one that stayed is `connect-oauth.test.js`, "background checks stay quiet ...". It is not from this branch: next to other tests on a loaded machine it failed 5 times of 6 on 9.2 and 2 of 6 here, and alone it passed 3 of 3 on both.
+- An earlier, larger run found what the splitter had taken from others: "next track and then turn the volume up" was no longer stopped as one thing, and "add a hat to the fox and make the beat slower" was cut before the coordinator heard it. Both are mended.
+- `review-time.test.js` measures seconds. It failed once under load and passed in the later runs.
