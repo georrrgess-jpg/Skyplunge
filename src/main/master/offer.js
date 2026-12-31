@@ -13,6 +13,9 @@ const told = (p) => !p.made;
 /** Whether one of the values has swallowed what belongs to others: "a board meeting on January 28th, in the blue room" as the purpose. */
 function crowded(skill, values) {
   const open = skill.params.filter((p) => told(p) && values[p.key] === undefined);
+  // "low priority" as the subject, and another thing as the priority: they were said in another order.
+  const named = (p, o) => o !== p && !['date', 'file'].includes(o.kind) && o.label.length > 3 && ` ${keyOf(values[p.key])} `.includes(` ${keyOf(o.label)} `) && !` ${keyOf(p.value || '')} `.includes(` ${keyOf(o.label)} `);
+  if (skill.params.some((p) => p.kind !== 'file' && typeof values[p.key] === 'string' && values[p.key].length < 60 && skill.params.some((o) => told(o) && named(p, o)))) return true;
   if (!open.length) return false;
   const must = open.some((p) => p.ask);
   return skill.params.some((p) => {
@@ -32,6 +35,11 @@ function crowded(skill, values) {
  */
 function fitted(shown, said) {
   // "milk, bread and tea" for a list that stood one below the other
+  // "opening at 9:00" where "8:30" was: the time is meant, and not the words around it.
+  const form = (w) => w.replace(/\d+/g, '0');
+  if (/^\d[\d:.,/-]*$/.test(shown.trim()) && /\s/.test(said.trim())) { const like = said.trim().split(/\s+/).filter((w) => form(w) === form(shown.trim())); if (like.length === 1) return like[0]; }
+  // The same words without their line breaks are the shown text, passed on by somebody who saw it on one line.
+  if (/\n/.test(shown) && !/\n/.test(said) && shown.trim().split(/\s+/).join(' ') === said.trim().split(/\s+/).join(' ')) return shown;
   const lines = shown.split('\n').filter((l) => l.trim());
   if (lines.length > 1 && lines.every((l) => l.length < 40 && !/[.!?,]$/.test(l.trim())) && !/\n/.test(said) && /,/.test(said)) return said.split(/\s*,\s*(?:and\s+)?|\s+and\s+/).filter(Boolean).map((x) => (/^\p{Lu}/u.test(lines[0]) ? x.charAt(0).toUpperCase() + x.slice(1) : x)).join('\n');
   const a = shown.trim().split(/\s+/), b = said.trim().split(/\s+/), bare = (w) => w.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');

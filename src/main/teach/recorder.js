@@ -3,6 +3,7 @@
 // not "a click at 412, 230" but "a click on the button Save". What is typed into
 // a password box is never kept, and neither is anything where Bob can't tell what
 // kind of box it is. Everything stays in memory until the user saves the skill.
+const path = require('path');
 const EventEmitter = require('events');
 const { pageTitle } = require('../guides');
 const { isBrowser } = require('../apps');
@@ -87,8 +88,14 @@ class Recorder extends EventEmitter {
   files() {
     if (this.filing) return this.filing;
     return (this.filing = this.effects.news().then((news) => {
-      const last = news.length && this.acts.findLast((a) => !['hint', 'screen'].includes(a.k));
-      if (last) (last.files ||= []).push(...news);
+      const done = news.length ? this.acts.filter((a) => !['hint', 'screen'].includes(a.k)) : [];
+      for (const n of news) {
+        // On a busy PC the news comes late. Who has clicked a file already did not make it with that click.
+        const name = n.what === 'changed' || n.what === 'gone' ? '' : path.basename(n.to || '');
+        let i = done.length - 1;
+        while (name && i > 0 && done[i].k === 'click' && done[i].name === name) i--;
+        if (done[i]) (done[i].files ||= []).push(n);
+      }
     }).catch(() => {}).finally(() => (this.filing = null)));
   }
 
