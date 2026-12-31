@@ -3,6 +3,10 @@
 const { FEATURES, understand, helpFor } = require('../features');
 const { voice } = require('../daily/common');
 const pack = require('../packs/features');
+const { fitting } = require('../packs/abilities');
+
+// What only the user may ask for in their own words: a page or a mail that the model has read must not get at it this way.
+const THEIRS = /(?:^|\b(?:and|then|please|also)\s+|,\s*)(?:delet\w*|remov\w*|eras\w*|forget|clear|empty|wipe|trash|bin|get rid|throw|cancel|send|e?-?mail|text|call|share|invite|buy|pay|order|book|sign|log ?in|password|install|uninstall|turn off|shut ?down|restart|format|reset|undo|move|rename|copy)\b/i;
 
 module.exports = (ctx) => {
   const { talk, home, agent } = ctx;
@@ -59,6 +63,27 @@ module.exports = (ctx) => {
     if (!f?.page) throw new Error(`there is no page "${key}". There are: ${FEATURES.filter((x) => x.page).map((x) => x.page).join(', ')}`);
     open(f);
     return f;
+  };
+  let done = null; // the job that spoke, and what it has said: once each, and never in circles
+  /** One plain sentence of the model's, for the quick ways of this PC. @returns a note for the model */
+  pack.say = async (sentence) => {
+    const goal = agent.wish || '', at = done?.of === talk.request && done?.goal === goal ? done : (done = { of: talk.request, goal, said: new Set() }), key = sentence.toLowerCase();
+    if (THEIRS.test(sentence) || !fitting(sentence).length) throw new Error('bob say is only for what stands in its list, and never deletes, sends or pays. Do it the usual way');
+    if (at.said.has(key) || at.said.size > 3 || at.busy) throw new Error('that was tried already. Do it another way');
+    at.said.add(key);
+    at.busy = true;
+    try {
+      for (const skill of talk.skillsFor(sentence, { running: false, wasAsked: false, spoken: false, brought: true })) {
+        const told = await skill.run();
+        if (!told) continue;
+        const line = told === true ? '' : String(told.answer || told.given || '').replace(/\s+/g, ' ').slice(0, 500);
+        if (/^Ask me directly/.test(line)) break;
+        return line ? `Your own tool did it and says: “${line}”` : 'Your own tool has it now.';
+      }
+    } finally {
+      at.busy = false;
+    }
+    throw new Error('none of your own tools understood that sentence. Do it the usual way');
   };
   return { open };
 };

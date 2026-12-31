@@ -30,7 +30,7 @@ function toKeep(t) {
 const REMEMBER_LAST = /^(.{8,}?)[,.;]+ (?:please )?(?:remember|keep) (?:that|this)(?: in mind)?$/i;
 // "Remember to buy milk" is a task, "remember this page" is about the screen, "remember when we..." is talk.
 const OTHER = /^(?:to|when|how|what|where|who|which|why|whether|if|the (?:last|next|first)|me|it|this|these|those|here|there|he|she|they|you|your|(?:i|we) (?:said|told|asked|mentioned|was|were))\b/i;
-const HAS_VERB = /\b(?:leaves?|arrives?|gets? up|finish(?:es)?|closed|visits?|hosts?|comes?|stays?|enjoys?|collects?|park|parked|moved|born|married|graduated|switched|quit|stopped|started|met|bought|got|study|teach|walk|run|play|watch|read|wear|own|cook|train|commute|is|are|was|am|has|have|likes?|loves?|hates?|prefers?|wants?|needs?|go(?:es)?|belongs?|lives?|works?|uses?|flies|fly|drives?|eats?|drinks?|speaks?|sits?|starts?|ends?|opens?|closes?|costs?|pays?|calls?|call|means?|gets?|takes?|puts?|saves?|keeps?|sends?|signs?|writes?|always|never|usually|don't|doesn't|can't|cannot|won't|should|must|only)\b|\b\w+'(?:s|m|re|ve)\b/i;
+const HAS_VERB = /\b(?:lent|borrowed|gave|owes?|left|hid|lands?|falls?|runs?|expires?|leaves?|arrives?|gets? up|finish(?:es)?|closed|visits?|hosts?|comes?|stays?|enjoys?|collects?|park|parked|moved|born|married|graduated|switched|quit|stopped|started|met|bought|got|study|teach|walk|run|play|watch|read|wear|own|cook|train|commute|is|are|was|am|has|have|likes?|loves?|hates?|prefers?|wants?|needs?|go(?:es)?|belongs?|lives?|works?|uses?|flies|fly|drives?|eats?|drinks?|speaks?|sits?|starts?|ends?|opens?|closes?|costs?|pays?|calls?|call|means?|gets?|takes?|puts?|saves?|keeps?|sends?|signs?|writes?|always|never|usually|don't|doesn't|can't|cannot|won't|should|must|only)\b|\b\w+'(?:s|m|re|ve)\b/i;
 const ABOUT_THEM = /^(?:i|i'm|i've|i'd|we|we're|my|our|call me|always|never)\b/i;
 // An order hidden in the sentence, or something that takes a clock and not a memory.
 const ORDER = /(?:\band\b|\bthen\b|,|\bso\b)\s+(?:then |please |also |now )*(?:open|send|e-?mail|write|call (?!me\b)|make|create|put|add|book|find|search|remind|set|tell|show|start|close|play|draw|move|delete|print|message|reply|schedule|order|buy|check)\b/i;
@@ -59,7 +59,7 @@ const ASKS = [
 // "Where's the spare key?" An answer only when they have told him so, in one plain fact. See recall().
 const QUESTION = /^(?:(?:do you (?:know|remember) |remind me |tell me )(?=who|where|when|how))?(who(?:'s| is)|where(?:'s| is| are| did i (?:say|tell you|put|leave|park))|when (?:does|do|is|did i say)|how do i (?:take|like|have)) (?:(?:the|my|our) )?(?!(?:it|this|that|he|she|they|you|here|there)\b)([\p{L}\d][\p{L}\d' -]{1,50}?)(?: (?:is|was|are|were|again|run out|runs out|end|expire|start|finish))*$/u;
 const PLACED = /\b(?:(?:in|on|at)(?! (?:the |a )?(?:(?:mon|tues|wednes|thurs|fri|satur|sun)days?|january|february|march|april|may|june|july|august|september|october|november|december|mornings?|afternoons?|evenings?|weekends?|weekdays?|noon|night|\d{1,2}(?::\d\d)? ?(?:[ap]m|o)))|under|behind|by|beside|next to|inside|with|above|below|near)\b/i;
-const DATED = /\b(?:january|february|march|april|may|june|july|august|september|october|november|december|(?:mon|tues|wednes|thurs|fri|satur|sun)day|20\d\d|\d{1,2}(?::\d\d)? ?[ap]m|at \d|the \d{1,2}(?:st|nd|rd|th))\b/i;
+const DATED = /\b(?:january|february|march|april|may|june|july|august|september|october|november|december|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|20\d\d|\d{1,2}(?::\d\d)? ?[ap]m|at \d|the \d{1,2}(?:st|nd|rd|th))\b/i;
 const canon = (w) => (CANON.get(w) || w).replace(/\b(favo|colo)r/g, '$1ur');
 
 const list = (texts) => texts.map((t) => toYou(t)).join('. ').replace(/(^|\. )(\p{Ll})/gu, (_, a, b) => a + b.toUpperCase());
@@ -78,6 +78,16 @@ const MOVED = /^[Ii](?:'ve| have)? (?:just |recently )?moved to \p{Lu}/u;
 const MISTAKEN = /^(?:you(?:'ve| have)? (?:got |have )?)?(?:my|our) ([\p{L} -]{3,30}?) (?:is |are )?wrong[,.;:! ]+(?:(?:it(?:'s| is| should be)|they are) )(.{2,60})$/iu;
 const NEW = /^my new ((?:home |work |office |e-?mail |mail )?(?:address|e-?mail|(?:phone |mobile |cell )?number|manager|boss|job|doctor|dentist|landlord)) is \S/i;
 
+// “Remember the bins go out on Thursdays”: how something is, always or for a while. What happens on one day belongs in the calendar.
+const STATE = /^(?:the|our|\p{Lu}[\p{L}'-]+(?:'s)?)\b.{1,60}?\b(?:is|are|go(?:es)?|opens?|closes?|costs?|belongs?|lives?|works?|likes?|loves?|hates?|has|have|needs?|wants?|runs?|expires?|owes?)\b/u;
+const ONE_DAY = /\b(?:meeting|appointment|event|call|flight|train|bus|deadline|party|game|match|today|tonight|tomorrow|this (?:morning|afternoon|evening|week)|now|next (?:week|month|\w+day))\b/i;
+// “Remember where I put the passport: in the desk”
+const WHERE_PUT = /^where (i|we) (?:have |'ve )?(parked|put|left|keep|kept|hid)( [^,:;]{2,40}?)?(?: ?[:;,]| -) ?(?:it(?:'s| is) |they(?:'re| are) )?((?:in|on|at|under|behind|by|beside|next to|inside|above|below) .{2,60})$/i;
+// What is asked of a thing they have told him of, in the forms that name neither a place nor a day.
+const WHO_HAS = /^who(?: has|'s| is| did i| did we| borrowed)(?: got| lend| give| gave)? (?:(?:the|my|our) )?([\p{L}\d][\p{L}\d' -]{1,40}?)(?: to| from)?$/u;
+const CALLED = /^(?:what|who)(?:'s| is| are) (?:(?:the|my|our) )?([\p{L}\d][\p{L}\d' -]{1,40}?)(?:'s? name| called)$/u;
+const NAMED = /\b\p{Lu}[\p{L}'’-]+/u;
+
 // Said plainly and about nothing else, these are told to be known: a name, a number, a taste, a habit.
 const TELLS = [
   /^(?:my|our) (?:(?!(?:file|folder|document|slide|sheet|page|project|program|game|product|band|channel|class|method|repo|branch|database|computer|screen|title|variable|function|app|table|column|report|presentation|character|chapter|essay|story)\b)[\p{L}'-]+ ){1,3}(?:name is|is (?:called|named)|are (?:called|named)) (?!(?:the|a|an|on|off|not|wrong|by|away|back|in|out|up|to|for|after|about|this|that)\b)\p{L}[\p{L}' -]{1,40}$/iu,
@@ -88,6 +98,7 @@ const TELLS = [
   /^\p{Lu}[\p{L}'-]+(?: \p{Lu}[\p{L}'-]+)? is (?:my|our) (?:(?:best|old|new|older|younger|big|little) )?(?:wife|husband|partner|girlfriend|boyfriend|son|daughter|brother|sister|mother|father|mom|mum|dad|aunt|uncle|cousin|niece|nephew|grand\p{L}+|boss|manager|assistant|colleague|co-?worker|neighbou?r|landlord|doctor|dentist|teacher|coach|friend|roommate|flatmate|accountant|lawyer|vet|dog|cat)(?:[ -]in[ -]law)?$/u,
   /^i (?:always |usually )?(?:take|drink|like|have) my (?:coffee|tea|eggs|steak|toast|matcha|latte|espresso|burgers?) (?!(?:at|on|now|today|here|back|away)\b).+$/i,
   /^i (?:work from home|work remotely|work late|go to (?:the )?\p{L}+|have \p{L}+(?: (?:practice|class|lessons?))?) (?:on|every) (?:mon|tues|wednes|thurs|fri|satur|sun)days?(?: and (?:(?:on|every) )?(?:mon|tues|wednes|thurs|fri|satur|sun)days?)*$/iu,
+  /^my (?:dentist|doctor|gp|vet|landlord|landlady|plumber|electrician|gardener|cleaner|hairdresser|barber|accountant|lawyer|therapist|tutor|coach|teacher|manager|boss|professor|mechanic|nanny|babysitter|neighbou?r|roommate|flatmate) is (?:(?:dr|mr|mrs|ms|miss|prof(?:essor)?)\.? )?(?!(?:The|A|An|In|On|At|Not|So|Very|Really|Mine|Here|There)\b)\p{Lu}[\p{L}'-]+(?: \p{Lu}[\p{L}'-]+)?$/u,
 ];
 const telling = (t) => TELLS.some((r) => r.test(t)) && !(/^i have .* on \w+day$/i.test(t)); // "I have football on Friday" is this Friday's
 
@@ -153,7 +164,8 @@ function meant(raw, items, last) {
   }
   // "My dog is called Max now": the same one under another name.
   if (!old && slot && / now$/i.test(t) && shape(valueOf(plain)) === 'name') {
-    const alike = items.filter((f) => slotOf(f.text)?.slot === slot.slot);
+    // “My sister is Anna” and “my sister’s name is Beth” speak of one person.
+    const whom = (s = '') => s.replace(/^(?:my|our) /, '').replace(/'s name$/, ''), alike = items.filter((f) => slotOf(f.text) && whom(slotOf(f.text).slot) === whom(slot.slot));
     if (alike.length === 1 && shape(valueOf(alike[0].text)) === 'name') old = alike[0];
   }
   if (old) return { text: plain, old };
@@ -191,13 +203,15 @@ function understand(text) {
   const plain = toKeep(t);
   const last = !plain && REMEMBER_LAST.exec(t);
   m = plain ? [t, 'that', plain] : !last && REMEMBER.exec(t);
+  const put = m && WHERE_PUT.exec(m[2]);
+  if (put) return { act: 'add', text: `${put[1] === 'i' ? 'I' : put[1]} ${put[2].toLowerCase()}${put[3] || ''} ${put[4]}` };
   const fact = (last ? last[1] : m?.[2] || '').replace(/^(?:that|the fact that) /i, '');
   if (!fact || OTHER.test(fact) || ORDER.test(fact) || DUE.test(fact) || !HAS_VERB.test(fact) || fact.split(/\s+/).length < (/^i'm /i.test(fact) ? 2 : 3)) return null;
   // "... is Karen, no, Carol": what is left of it after a second thought, the model can tell.
   if (secondThought(fact.replace(/\brather\b/gi, 'sooner')) || takenBack(fact) || IN_FRONT.test(fact)) return null;
   if (isSecret(fact)) return { act: 'add', text: fact }; // which says why not
   // "Remember that" makes it plain. Without it, it has to be about them, or the kind of thing one knows.
-  if (!m?.[1] && !ABOUT_THEM.test(fact) && !slotOf(fact)) return null;
+  if (!m?.[1] && !ABOUT_THEM.test(fact) && !slotOf(fact) && !(STATE.test(fact) && !ONE_DAY.test(fact))) return null;
   return { act: 'add', text: fact };
 }
 
@@ -228,6 +242,20 @@ function memorySkill({ memory, on, own = () => true, open, routines, request = (
     // What is asked for has to be in it, besides the words of the question.
     const more = fits.filter((f) => terms(f.text).length > want.length || /^(?:do|does|am|is|are|have|has)\b/.test(low));
     return more.length === 1 && fits.length === 1 && !(/^when\b/.test(low) && !DATED.test(more[0].text)) && !(/^where\b/.test(low) && !PLACED.test(more[0].text)) ? more[0] : null;
+  };
+
+  /** What they have told him of a thing, in whatever words: only when one fact alone has it, and has what is asked for. The car is where it was left last. */
+  const heardOf = (low) => {
+    if (LIVE.test(low)) return null;
+    if (PARK_ASKED.test(low.replace(/^where's /, 'where is '))) {
+      return memory.items.findLast((f) => /\b(?:car|parked)\b/i.test(f.text) && PLACED.test(f.text) && !/\b(?:wash|insurance|keys?|papers|seat|service|dealer|repair)\b/i.test(f.text)) || null;
+    }
+    const who = WHO_HAS.exec(low), name = CALLED.exec(low), said = (who || name)?.[1];
+    const want = said ? [...new Set(terms(said))].filter((w) => !VAGUE.has(w)) : [];
+    if (!want.length) return null;
+    const fits = memory.meant(want.join(' ')).filter((f) => !isOver(f, Date.now()));
+    const right = (t) => (who ? /\b(?:lent|gave|has|have|borrowed|got|keeps?|with|is|are|looks after)\b/i.test(t) : /\b(?:is|are|called|named)\b/i.test(t)) && NAMED.test(t.replace(/^\S+\s*/, ''));
+    return fits.length === 1 && right(fits[0].text) ? fits[0] : null;
   };
 
   const add = (text) => {
@@ -277,6 +305,8 @@ function memorySkill({ memory, on, own = () => true, open, routines, request = (
       if (own() && on() && !wasAsked && !running) {
         const name = /^(?:what(?:'s| is) my (?:first )?name|who am i|do you (?:know|remember) my name)$/i.test(plain) && !memory.about('my name') && memory.about('call me');
         if (name) return does(`You’re ${name.text.slice(8)}.`);
+        const known = !answerTo(lower(plain)) && heardOf(lower(plain));
+        if (known) return does(() => ({ answer: `${cap(toYou(speak(known).text))}.` }));
         if (PARK_ASKED.test(plain.replace(/^where's /i, 'where is ')) && !memory.about('i parked') && !answerTo(lower(plain))) return does('You haven’t told me where you parked. Say “I parked on level 3” next time and I’ll remember it.');
       }
       if (!want && own() && on() && !wasAsked && !running && memory.items.length + 1) {

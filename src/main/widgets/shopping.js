@@ -84,7 +84,7 @@ function listSkill({ skill, dinner = () => null, now = Date.now }) {
   function has(what, w) {
     const want = words(what), hit = w.data.items.find((i) => ((have) => want.every((x) => have.includes(x)))(words(i.text)));
     show(w);
-    return { answer: hit ? (hit.done ? `${cap(small(hit.text))} is on ${skill.name(w)}, ticked already.` : `Yes, ${small(hit.text)} is on ${skill.name(w)}.`) : `No, ${skill.name(w)} has no ${small(what)}. Say “add it” and I put it there.` };
+    return { answer: hit ? (hit.done ? `${cap(small(hit.text))} is on ${skill.name(w)}, ticked already.` : `Yes, ${small(hit.text)} ${/[^su]s$/i.test(hit.text) ? 'are' : 'is'} on ${skill.name(w)}.`) : `No, ${skill.name(w)} has no ${small(what)}. Say “add it” and I put it there.` };
   }
 
   return {

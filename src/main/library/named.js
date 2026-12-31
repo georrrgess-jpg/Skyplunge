@@ -91,14 +91,14 @@ function understand(text) {
   return null;
 }
 
-/** Everything in their own folders, a few levels down, for as long as there is time. */
-async function walk(dirs, { until = Date.now() + LOOK_MS } = {}) {
+/** Everything in their own folders, a few levels down, for as long as there is time. `cut` on the list: there was more than that. */
+async function walk(dirs, { ms = LOOK_MS, until = Date.now() + ms } = {}) {
   const out = [], seen = new Set();
   let level = dirs;
   for (let i = 0; i < DEEP && level.length; i++) {
     const next = [];
     for (const d of level) {
-      if (Date.now() > until || out.length > 20000) return out;
+      if (Date.now() > until || out.length > 20000) return Object.assign(out, { cut: true });
       if (seen.has(d)) continue;
       seen.add(d);
       for (const f of await inside(d).catch(() => [])) {
@@ -182,7 +182,8 @@ function namedSkills({ library, source, tools, journal, talk, open, reveal }) {
     }
     if (!file && wish.what.words) {
       const known = where.known(), { home: _, ...own } = known, roots = wish.what.in ? [known[wish.what.in]] : [...new Set([...Object.values(own), ...where.cloud])];
-      const all = called(await walk(roots), wish.what).filter((f) => dir !== f.file), away = all.filter((f) => wish.do !== 'shift' || path.dirname(f.file) !== dir), hits = away.length ? away : all; // what lies there already is not meant
+      // Opening is only delayed by a look that finds nothing, so it is a short one.
+      const there = await walk(roots, wish.do === 'open' ? { ms: 400 } : {}), all = called(there, wish.what).filter((f) => dir !== f.file), away = all.filter((f) => wish.do !== 'shift' || path.dirname(f.file) !== dir), hits = away.length ? away : all; // what lies there already is not meant
       // “Delete the logo” with a document in front is about what is in it, unless a file is called just that or they say where it lies.
       if (wish.do === 'bin' && !wish.what.in && !wish.what.ext && !wish.what.folder && !/^explorer$/i.test(errands.found.front()?.exe || '') &&
           !hits.some((f) => f.has.filter((w) => !/^\d+$/.test(w)).length <= wish.what.words.length)) return null;
@@ -193,6 +194,7 @@ function namedSkills({ library, source, tools, journal, talk, open, reveal }) {
         return { answer: `${hits.length > 4 ? 'Several' : ['', '', 'Two', 'Three', 'Four'][hits.length]} files fit: ${say.slice(0, -1).join(', ')} and ${say.at(-1)}. Which one?`, voice: `${hits.length > 4 ? 'Several' : ['', '', 'Two', 'Three', 'Four'][hits.length]} files fit. Which one?` };
       }
       file = hits[0]?.file;
+      guessed = !!file && !!there.cut && wish.do !== 'open'; // others of that name may lie where there was no time to look
       if (!file && !wish.what.folder && !['bin', 'open'].includes(wish.do) && library) {
         const got = await look({ act: 'open', what: `the ${wish.what.said}` }, (q, o) => library.search(q, o)).catch(() => null);
         if (got?.open && await fs.promises.stat(got.open.path).catch(() => null)) [file, guessed] = [got.open.path, true];
@@ -207,8 +209,8 @@ function namedSkills({ library, source, tools, journal, talk, open, reveal }) {
     }
     const to = wish.to?.fresh ? { fresh: true, dir: wish.to.fresh } : { to: dir };
     return tool.work(text, { shift: wish.how === 'copy' ? 'Copying it' : 'Moving it', rename: 'Renaming it', double: 'Copying it', bin: 'To the Recycle Bin' }[wish.do], async (job) => {
-      // Found by what is written in it and not by its name: they hear which one it is before anything happens to it.
-      if (guessed && !(await job.ask(`Do you mean “${name}”, ${errands.at(path.dirname(file))}?`, { always: true }))) return null;
+      // Found by what is written in it and not by its name, or not all could be looked at: they hear which one it is before anything happens to it.
+      if (guessed && wish.do !== 'bin' && !(await job.ask(`Do you mean “${name}”, ${errands.at(path.dirname(file))}?`, { always: true }))) return null;
       let got;
       if (wish.do === 'shift') got = await hands.do_shift({ how: wish.how, ...to }, job);
       else if (wish.do === 'double') got = await hands.do_double({}, job);
@@ -256,4 +258,4 @@ function namedSkills({ library, source, tools, journal, talk, open, reveal }) {
   }];
 }
 
-module.exports = { namedSkills, understand, called };
+module.exports = { namedSkills, understand, called, walk };

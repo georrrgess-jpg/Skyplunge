@@ -56,6 +56,13 @@ test('said to Bob: moved, renamed, copied and looked into, all without a model',
   assert.notEqual(r.calls, 0, 'one that is not there is for the model');
 });
 
+test('where there was no time to look everywhere, it is said so', async () => {
+  const { walk } = require('../src/main/library/named');
+  bench.furnish();
+  assert.equal((await walk([path.join(HOME, 'Documents')])).cut, undefined);
+  assert.equal((await walk([path.join(HOME, 'Documents')], { until: 0 })).cut, true);
+});
+
 test('the last of three ways to open: by the name alone, when the search in documents has nothing', async () => {
   bench.furnish();
   const { namedSkills } = require('../src/main/library/named'), opened = [], shown = [], known = { home: HOME, desktop: path.join(HOME, 'Desktop'), documents: path.join(HOME, 'Documents'), downloads: path.join(HOME, 'Downloads') };
@@ -82,6 +89,9 @@ test('a day in a name comes before the day of saving, and what they worked on is
   assert.equal(first.name, 'Notes from Monday.txt');
   const got = await worked({ words: [], label: 'yesterday', from: +new Date('2027-01-06T00:00'), to: +new Date('2027-01-07T00:00') }, search, { now });
   assert.match(got.answer, /^Yesterday you changed “Essay draft”/);
+  assert.match((await worked({ words: [], kind: 'file', label: 'this week', from: +new Date('2027-01-04T00:00'), to: now }, search, { now })).answer, /^This week you changed “Essay draft” and “Trip plan”/);
+  const asked = require('../src/main/rewind/skill').understand('which documents did I change yesterday', now);
+  assert.deepEqual([asked.act, asked.kind, asked.words], ['find', 'file', []]);
   assert.equal(await worked({ words: [], kind: 'page', label: 'yesterday' }, search, { now }), null, 'a page is in no file');
   index.close?.();
 });

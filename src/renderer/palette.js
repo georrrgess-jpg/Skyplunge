@@ -1,7 +1,9 @@
 // What one can ask of Bob, as a list to pick from while typing. "/" shows all of it.
 // A line either says something as it stands (`say`, with `review` for an editable draft), begins a sentence for the user to finish (`fill`),
 // or opens something (`send`). `page` names the part of Bob's window that it needs.
-export const COMMANDS = [
+import { ABILITIES } from './abilities.js';
+
+const OWN = [
   { group: 'Do', icon: 'review', text: 'Show me first', fill: 'Show me first, ', words: 'review preview changes before approve plan', page: 'review' },
   { group: 'Do', icon: 'camera', text: 'Ask about a photo', send: 'island:home', data: 'camera', words: 'webcam camera picture scan receipt circuit homework snapshot', page: 'camera' },
   { group: 'Do', icon: 'quick', text: 'Side panel', send: 'island:home', data: 'quick', words: 'desktop tools pin widgets side panel voice steps everyday guide quick access', page: 'quick' },
@@ -109,6 +111,9 @@ export const COMMANDS = [
   { group: 'Bob', icon: 'photos', text: 'Your photos', send: 'island:home', data: 'photos', words: 'photo search find pictures album duplicates people', page: 'photos' },
   { group: 'Bob', icon: 'rewind', text: 'Rewind', send: 'island:home', data: 'rewind', words: 'timeline yesterday history', page: 'rewind' },
 ];
+// Under each heading what has no page of its own comes last: a tool that has one goes before it.
+const HEADINGS = [...new Set(OWN.map((c) => c.group))];
+export const COMMANDS = HEADINGS.flatMap((group) => [...OWN, ...ABILITIES].filter((c) => c.group === group));
 // What to see first in an empty box, before anything is typed
 const FIRST = ['What’s on my screen?', 'Open an app or a site', 'Remind me', 'Draw a flowchart', 'Look something up while I work', 'Summarize this page'];
 
