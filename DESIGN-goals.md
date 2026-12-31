@@ -494,3 +494,40 @@ FACE, as it is built.
 - What a change touches names only steps that become late by it, not those that were late before.
 - "Not today" moves to the day after today, or after its own day if that is still to come.
 - Without a key the page leads to the settings; whatever is the user's works all the same.
+
+MENDED, after three reviews. Where this differs from what stands above, this holds.
+
+**What he hears**
+- `goals/yes.js`: every question of his has its own words for yes, no and "no, but …". "Yes, begin", "try again", "go with yours" and "no wait, the 10th" are answers to it. An answer counts only for the question that is open, never for one of another part of Bob.
+- After a word about a goal, a sentence without its name changes it only when it is plainly a part of it. `CHANGE` may answer `{ "other": true }`: then the sentence goes the ordinary way (`passes`), and nothing is noted.
+- A day is taken near the one that is known: "the 9th" after "in June" is 9 June. `deadlineIn` takes `near` for it. "We fly back on the 14th" and "we stay until the 14th" set the end (`last`), not the day.
+- "The wedding is on the 9th" is not taken for somebody's birthday. When it may be about a goal but does not say so, he asks once (`do: 'sure'`).
+- Days, facts, what it has cost and what was found are told without the model (`do: 'tell'`).
+- Money that they may spend is the budget. What Bob himself may spend changes only when they speak of his limit, his part or what he costs.
+- "Forget that" means the goal only while nothing else has been said since.
+- Card, account, passport and insurance numbers and passwords are left out before a wish is kept or sent. A telephone number stays.
+- `maybe`: a large wish in words that nothing here knows, with a day a week or more ahead, reaches the model with the pack, and it may offer a goal.
+
+**What he says**
+- The day comes first: "Planned for 9 March: …". A guess, and a day read from strange words, is called one.
+- `need.steps[].lack` and `made[].missing` are whole sentences, the same that he speaks (`tell.missing`, `tell.trouble`). The page adds nothing to them.
+- Page, list and voice count the same things. On the page Bob is "I" and "me", the user "you".
+- A wish without a plan is kept until Bob is closed, and he says so.
+
+**Days and steps**
+- Steps that others wait for come early, those with `latest` of 3 or less in the last days, and what is left is spread over the time there is. When the event moves away, those of the last days go with it.
+- A missed step is late when it is `fixed` or its last day is less than seven days away. Otherwise it gets another day at once.
+- `cut` names only steps with `extra`: never a booking, a passport or anything others wait for.
+- A goal whose day is over is `over` in `need.other`; he offers to put it away (op `end`), by voice, on the page and on the start page, and it is late no more.
+- Booking something settles the choice before it (`settledBy`). Options that came from a result which is out of date are not offered until it has been done again.
+- An answer from the page carries the `label` that was seen. It is refused when another one stands there now.
+- What needs their own hands or papers (`hands`) is not given to Bob.
+- A name that came from a web page is never part of an order: "Do it with me" and what the model is told say "what came of …", or have it between marks.
+
+**What it costs**
+- A step asks before each request whether there is money left (`enough` in `run.js`, one line in `src/main/jobs.js`). Steps run side by side only while the limit would hold three times what they are thought to cost. A request that is under way is paid for, so a limit can be passed by the end of that one at most; none of the scripted runs did.
+
+**Outside of goals**
+- `src/main/tasks/skill.js`: "What do I need to do today?" names only what is for today or late, and for all else its day.
+
+**In the tests**: step `s14` of the example is `fixed`, so that it still has a late one. `test/goals-mended.test.js` has a conversation for each kind of fault.
