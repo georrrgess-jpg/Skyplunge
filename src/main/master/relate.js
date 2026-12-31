@@ -12,6 +12,8 @@ const sameKind = (a, b) => a.toLowerCase() === b.toLowerCase() || SAME[a.toLower
 /** What a value of a choice says about the ending of a file: "PNG", "PNG (*.png)", "JPEG picture". */
 const endingIn = (v) => (/\.([a-z0-9]{2,5})\b/i.exec(v)?.[1] || /\b(png|jpe?g|webp|gif|bmp|tiff?|pdf|docx?|xlsx?|csv|txt|svg|heic|avif|mp3|wav|mp4)\b/i.exec(v)?.[1] || '').toLowerCase();
 
+const whole = (v) => new RegExp(`(?<![\\p{L}\\p{N}])${safe(v)}(?![\\p{L}\\p{N}])`, 'u'), within = (text, v) => whole(v).test(text);
+
 /** Marks what follows from what. @param params as settle() gives them, in the order in which they are used */
 function relate(params) {
   const out = params.map((p) => ({ ...p }));
@@ -27,6 +29,9 @@ function relate(params) {
       const as = new RegExp(safe(v), 'i').exec(p.value)[0]; // "garden.png" became "Garden web"
       Object.assign(p, { of: src.key, like: p.value.replace(as, '{}'), ...(as !== v && as.charAt(0) !== v.charAt(0) && as.slice(1) === v.slice(1) ? { cap: true } : {}), ask: false, ...(p.ask && !src.source ? { was: true } : {}) });
       if (p.was) { src.ask = true; delete p.was; } // what was surely another one each time is told by the one that it follows from
+      // The town of the form stands in the greeting as well: both change in it.
+      const and = out.slice(0, i).filter((o) => o !== src && !o.of && o.kind === 'text' && !o.source && (o.value || '').length > 3 && !within(src.value, o.value) && within(p.like, o.value));
+      if (and.length) { p.and = and.map((o) => o.key); for (const o of and) p.like = p.like.replace(whole(o.value), `{${o.key}}`); }
       break;
     }
   });
@@ -57,7 +62,7 @@ function follows(params, given) {
   const out = { ...given };
   for (const p of params) {
     const src = p.of && params.find((x) => x.key === p.of);
-    if (src && out[p.key] === undefined && out[src.key] !== undefined) out[p.key] = p.like.replace('{}', () => { const v = src.kind === 'file' ? base(out[src.key]) : String(out[src.key]); return p.cap ? v.charAt(0).toUpperCase() + v.slice(1) : v; });
+    if (src && out[p.key] === undefined && out[src.key] !== undefined) out[p.key] = (p.and || []).reduce((t, k) => t.replace(`{${k}}`, () => String(out[k] ?? params.find((x) => x.key === k)?.value ?? '')), p.like).replace('{}', () => { const v = src.kind === 'file' ? base(out[src.key]) : String(out[src.key]); return p.cap ? v.charAt(0).toUpperCase() + v.slice(1) : v; });
     const f = p.ends && params.find((x) => x.key === p.ends);
     if (!f) continue;
     const v = out[p.key] ?? p.value, now = endingIn(out[f.key] ?? f.value);

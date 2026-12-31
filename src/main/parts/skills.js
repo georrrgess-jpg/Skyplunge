@@ -87,7 +87,7 @@ module.exports = (ctx) => {
   skillPack.stages = { play: master.play, called: (line) => master.called(line) };
   const skillTalk = new SkillTalk({ store, teacher, talk, agent, about, master, page: () => home?.open('skills') });
   talk.use(skillTalk);
-  agent.taught = (text) => skillTalk.offer(text);
+  agent.taught = (text) => (master.play.telling(), skillTalk.offer(text));
 
   /** The model gives values in their order, or as "Label: value". */
   function given(skill, values) {

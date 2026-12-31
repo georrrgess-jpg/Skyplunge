@@ -57,6 +57,35 @@ function fitted(shown, said) {
   return [...a.slice(0, best), ...b.slice(0, -1), b.at(-1).replace(/[.,;:!?]+$/, '') + end, ...a.slice(best + b.length)].join(' ');
 }
 
+const SMALL = /^(?:for|with|on|at|from|to|till|until|and|by|in|of|the|a|an|is|starting|beginning|as|please|now|new|next|name|number|date|time|times|mail|email|hours|it|s)$/;
+const nth = (p) => ['time', 'second time', 'third time'].indexOf(p.label.toLowerCase());
+const SHAPES = [
+  ['mail', /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, (p) => /@/.test(p.value || '')],
+  ['date', null, (p) => p.kind === 'date'],
+  ['time', /(?<![\d:.,/])\d{1,2}:\d{2}(?![\d:])/g, (p) => /^\d{1,2}:\d{2}$/.test(p.value || '')],
+  ['name', /\p{Lu}[\p{L}'’-]+(?:\s+\p{Lu}[\p{L}'’-]+){0,2}/gu, (p) => p.kind === 'text' && /^\p{Lu}[\p{L}'’-]+(?: \p{Lu}[\p{L}'’-]+){0,2}$/u.test(p.value || '')],
+];
+/**
+ * "My job interview with Kim Baker, kim@example.com, on 01/19/2027 at 14:30": each value tells by its shape where it belongs,
+ * and nothing else was said. @returns { skill, values }, or null as soon as anything is left over or could go to two places
+ */
+function shaped(text, skills) {
+  const plain = String(text).replace(/\s+/g, ' '), skill = [...skills].sort((a, b) => b.name.length - a.name.length).find((s) => plain.toLowerCase().includes(s.name.toLowerCase()));
+  if (!skill) return null;
+  let rest = plain.slice(plain.toLowerCase().indexOf(skill.name.toLowerCase()) + skill.name.length);
+  const values = {}, open = skill.params.filter((p) => told(p) && !p.of);
+  for (const [kind, re, fits] of SHAPES) {
+    const said = re ? [...rest.matchAll(re)].map((m) => m[0]) : dates(rest).map((d) => d.text), places = open.filter((p) => values[p.key] === undefined && fits(p));
+    if (kind === 'time') places.sort((a, b) => nth(a) - nth(b));
+    if (!said.length) continue;
+    // Two names could be either way round; the hours of a day are said in their order.
+    if (said.length !== places.length || (said.length > 1 && kind !== 'time')) return null;
+    said.forEach((v, i) => { values[places[i].key] = v; rest = rest.replace(v, ' '); });
+  }
+  if (!Object.keys(values).length || keyOf(rest).split(' ').filter(Boolean).some((w) => !SMALL.test(w))) return null;
+  return { skill, values };
+}
+
 const short = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 /** The lines of a text in their order. */
 const ordered = (params) => { const lines = params.filter((p) => /^Line \d$/.test(p.label)).sort((a, b) => a.label.localeCompare(b.label)); return params.map((p) => (lines.includes(p) ? null : p)).flatMap((p) => p || lines.splice(0, 1)); };
@@ -86,4 +115,4 @@ function offer(text, skills, { latest = null } = {}) {
   ].filter(Boolean).join('\n');
 }
 
-module.exports = { crowded, fitted, offer };
+module.exports = { crowded, fitted, offer, shaped };

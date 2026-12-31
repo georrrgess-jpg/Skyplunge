@@ -84,7 +84,8 @@ test('“do my weekly invoice for Baker” does all of it without the model, wit
   assert.equal(typed[2], 'type 120.00');
   await sleep(90); // the last page is still loading
   assert.equal(b.w.at, 'saved');
-  assert.match(b.captions.at(-1), /weekly invoice for Baker: done/i);
+  // Nothing in this lesson shows what it looks like when it has worked, so he doesn’t say that it has.
+  assert.match(b.captions.at(-1), /weekly invoice for Baker: I did it, but couldn’t check/i);
   assert.equal(b.part.store.items[0].runs, 1);
 });
 

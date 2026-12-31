@@ -54,6 +54,13 @@ function tidy(all) {
       out.pop();
       continue;
     }
+    // A new name for a file that was typed and given up with Esc never became one.
+    if (/^esc\b/.test(key) && before?.k === 'text' && !before.secret && at === out.length - 1 && /\bf2$/.test(combo(out[at - 1]))) {
+      out.pop();
+      if (/\bf2$/.test(key)) continue; // straight on with the next try
+      if (combo(out.at(-1)) === 'f2') out.pop(); else out.push(act);
+      continue;
+    }
     // Double-clicking what takes one click.
     if (act.k === 'click' && act.double && !LISTED.has(act.type) && !EMPTY.has(act.type)) act.double = false;
     if (act.k === 'text' && !act.secret && before?.k === 'text' && !before.secret && at === out.length - 1 && sameBox(before.field, act.field)) {
@@ -138,6 +145,13 @@ class Distiller {
     return this.acts[i + 1];
   }
 
+  /** The file in a window that no step has opened and that was clicked in a list just before, or ''. */
+  unopened(s, i) {
+    const file = s.browser ? '' : s.title.replace(/^[*●\s]+/, '').split(/\s[-–—]\s/)[0].trim();
+    if (!FILE.test(file) || this.steps.some((x) => x.text === file || x.line === `file ${file}`)) return '';
+    return this.acts.slice(0, i).some((a) => a.k === 'click' && a.name === file && LISTED.has(a.type)) ? file : '';
+  }
+
   /** Gets to a screen that nothing within the last one led to. */
   enter(s, i) {
     const known = this.seen.has(s.exe);
@@ -147,6 +161,10 @@ class Distiller {
       // An address says best where that is. A new, empty tab says nothing, and what is typed next will.
       this.put(SEARCH_PAGE.test(s.url) ? '' : `open ${s.url}`, { nav: true, url: s.url });
       (this.visited ||= new Set()).add(s.url);
+    } else if (known && this.unopened(s, i)) {
+      // A second file in a program that has one open: going to the program would write into the first.
+      const file = this.unopened(s, i);
+      this.put(`file ${flat(file)}`, { text: flat(file), kind: 'file', field: 'File' });
     } else if (known) this.put(`focus ${lasting(s.title) || app}`, {});
     else if (s.browser) this.put(this.typesAddress(i) ? '' : `open ${app || 'browser'}`, { nav: true });
     else if (app) this.put(`open ${app}`, { nav: true });

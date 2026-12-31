@@ -19,10 +19,14 @@ const { PRIVATE } = require('../undo/where');
 const wants = require('./wants');
 const { fitted } = require('./offer');
 const rows = require('./rows');
+const { loose, places, changes } = require('./account');
 
 const MOST = 300, MOST_BY_MOUSE = 60, QUICK = 6; // files in one go; with the mouse; so many are done before he has answered
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1), count = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const list = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
+
+/** “Projector does not turn on” is one, “Interview Dana Miller” is a name for something. */
+const sentence = (s) => { const w = String(s || '').trim().split(/\s+/); return w.length > 3 && w.length < 16 && w.slice(1).filter((x) => /^\p{Ll}{2,}/u.test(x)).length > 2; };
 
 class Master {
   /**
@@ -80,6 +84,9 @@ class Master {
     const { skill } = hit, src = skill.params.find((p) => p.source) || skill.params.find((p) => p.kind === 'file' && !p.of && !p.made) || null;
     let given = { ...hit.values }, all = [{}];
     for (const p of skill.params) if (p.kind === 'text' && !p.of && p.value && typeof given[p.key] === 'string') given[p.key] = fitted(p.value, given[p.key]);
+    // A whole sentence stood there, “Projector does not turn on”, and now there is only “the coffee machine”: that is no sentence to send.
+    const thin = !hit.told && !hit.list && skill.params.find((p) => p.kind === 'text' && !p.of && typeof given[p.key] === 'string' && sentence(p.value) && !/["“]/.test(given[p.key]) && given[p.key].replace(/^(?:the|a|an|my|our)\s+/i, '').split(/\s+/).length < 3);
+    if (thin) return { missing: thin, values: { ...given, [thin.key]: undefined } };
     if (src && !hit.list && !hit.told) given = await this.meant(skill, src, given);
     const it = hit.list;
     if (it?.rows !== undefined) {
@@ -217,7 +224,9 @@ class Master {
     if (how.trial) items = await this.copies(skill, items.slice(0, 1));
     const own = how.without ? { ...skill, master: { ...skill.master, stages: skill.master.stages.map((s) => (s.id === how.without ? { ...s, skip: true } : s)) } } : skill;
     const run = this.play.begin({ ...own, grade: level.grade }, items, { trial: !!how.trial, first: !level.tried });
-    Object.assign(run, { id: skill.id, text, by: talk.by || null });
+    Object.assign(run, { id: skill.id, wish: text, by: talk.by || null });
+    const news = !level.tried && !run.trial && changes(skill, items);
+    if (news) talk.emit('caption', { kind: 'say', text: `${cap(skill.name)}: ${news}.`, voice: '' });
     if (this.whole(own, how)) {
       const work = async (signal) => {
         if (!(await this.room(own, items))) return `${run.trial ? 'I stopped' : 'Okay'}${run.trial ? ': ' : ', '}${items.length === 1 ? items[0].why : 'they all stay as they were'}.`;
@@ -244,6 +253,7 @@ class Master {
       if (items.length > MOST_BY_MOUSE) return { answer: `That needs the mouse, and ${items.length} are too many for one go. Try ${MOST_BY_MOUSE} at most.` };
       if (this.straight.plan?.() && !(await this.room(own, items))) return { answer: `Okay, ${items[0].why}.` };
     }
+    if (items.length === 1) run.base = await this.play.base(items[0]);
     talk.emit('caption', { kind: 'clear' });
     agent.screen?.followCursor?.();
     talk.jobs.begin(text, { known: true });
@@ -270,10 +280,17 @@ class Master {
     const got = await this.prepare({ skill, values, told: true }, about);
     if (got.missing) throw new Error(`the skill needs “${got.missing.label}”: skill ${skill.name} | ${skill.params.map((p) => p.label).join(' | ')}. If you don't know it, ask`);
     if (got.answer) throw new Error(got.answer);
+    // What they said and what the model made of it have to be the same things.
+    const { goal } = this.agent, lost = goal?.raised && goal.text ? loose(goal.text, skill, got.items[0].values).filter((x) => !goal.raised.has(`place ${x}`)) : [];
+    if (lost.length) {
+      for (const x of lost) goal.raised.add(`place ${x}`);
+      const free = places(lost[0], skill, given(values)).map((p) => p.label);
+      throw new Error(`Nothing was done yet: they said ${lost.map((x) => `“${x}”`).join(' and ')}, and that is not in the line. ${free.length ? `It may belong to ${free.map((l) => `“${l}”`).join(' or ')}. ` : ''}Write the skill line again with it where it belongs. If it has no place there, ask them`);
+    }
     const { items } = got, [it] = items, run = this.play.begin({ ...skill, grade: grade(skill.master.runs).grade }, items, { first: !grade(skill.master.runs).tried });
-    Object.assign(run, { id: skill.id, text: `do my ${skill.name}` });
+    Object.assign(run, { id: skill.id, wish: `do my ${skill.name}` });
     // One wish, one mail: a check that has a doubt afterwards is no reason to send, buy or delete the same thing again.
-    const { goal } = this.agent, key = JSON.stringify([skill.id || skill.name, it.values]), had = (goal && this.over.get(goal)) || new Set();
+    const key = JSON.stringify([skill.id || skill.name, it.values]), had = (goal && this.over.get(goal)) || new Set();
     if (had.has(key) && skill.master.stages.some((x) => x.risky)) throw new Error(`“${skill.name}” was done a moment ago with just these values. It is not done twice for one request. Tell the user with done`);
     const over = () => { if (it.ok && goal) { this.over.set(goal, had.add(key)); this.covered(goal, skill, it); } return batch.notes.push(this.told(run, skill)); };
     if (!(await this.room(skill, items))) return void (this.agent.refused = true);
@@ -333,6 +350,7 @@ class Master {
     if (items.length === 1) {
       const [it] = items;
       if (it.kept) return `Okay, ${it.why}.`;
+      if (it.ok && !run.saw && !run.looked.size && skill.grade !== 'mastered') return `${name}${it.name ? ` for ${it.name}` : ''}: I did it, but couldn’t check whether it worked.${more}`.slice(0, 260);
       if (it.ok) return `${name}${it.name ? ` for ${it.name}` : ''}: done.${it.file ? ` It’s “${path.basename(it.file)}” in ${path.basename(path.dirname(it.file))}.` : ''}${more}${doubt}`.slice(0, 260);
       return `${name} didn’t work: ${it.why || 'I couldn’t see that it did'}`.replace(/\.?$/, '.');
     }
@@ -386,8 +404,10 @@ class Master {
    * @returns what is to be said; throws once, so that it has another go
    */
   async owed(text, signal) {
+    if (this.agent.trail?.unseen) return 'I did it, but couldn’t check what was in the boxes when it was sent.';
     const { run } = this.play;
     if (!run?.following || !run.gaveUp || run.items.length > 1 || this.agent.refused || this.agent.halted) return text;
+    if (run.held) { run.items[0].why = `${run.held}, so I didn’t send it`; return `I couldn’t finish it: ${run.items[0].why}.`; }
     const owes = this.play.stages().filter((s) => !s.skip).flatMap((s) => run.items[0].owes?.[s.id] ? [run.items[0].owes[s.id]] : []);
     for (const { proofs, was } of owes) {
       const files = proofs.map((p, i) => ({ p, w: was[i] })).filter((x) => x.p.file && x.p.is !== 'nofile'), seen = await shown(files.map((x) => x.p), files.map((x) => x.w), { ms: 1200, signal });
@@ -397,6 +417,11 @@ class Master {
       run.items[0].why = `it isn’t so that ${lost}`;
       return `I couldn’t finish it: it isn’t so that ${lost}.`;
     }
+    // The model may have done the stages after that as well, each in its own way. They have to look as they did, too.
+    const { lost, blind } = await this.play.after(run.items[0], signal);
+    if (lost && !run.owed) { run.owed = true; throw Object.assign(new Error(`Not said to the user yet: it is not so that ${lost}, and that is how it looks when it has worked. Something may have been in the way. Put it right; if that can't be done, say so`), { pushedBack: true }); }
+    if (lost) { run.items[0].why = `it isn’t so that ${lost}`; return `I couldn’t finish it: ${run.items[0].why}.`; }
+    if (blind) return `I did it, but couldn’t check ${blind}.`;
     return text;
   }
 
