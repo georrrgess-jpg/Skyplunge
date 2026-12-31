@@ -12,8 +12,7 @@ Bob makes 3D things in the user's own Blender, out of sight, from one sentence. 
 - Their own `.blend`, GLB, FBX, OBJ, STL, PLY or USD is worked on as a copy. Bob sees names, sizes, holes, wrong normals and scale before he starts, and can mend them.
 - “Let me watch” opens a Blender window in which each version appears. If they change something there, it is left alone and the next version comes in another window.
 - In Blender's own window Bob knows shortcuts and ways by editor and task.
-
-Try: “make a low poly island with a hut”, “make a phone stand I can 3D print”, “model a sci-fi crate for my game as fbx with 5000 faces”, “animate a rocket taking off”, “make a 3D logo that says Northwind in gold”.
+- Try: “make a low poly island with a hut”, “make a phone stand I can 3D print”, “model a sci-fi crate for my game as fbx with 5000 faces”, “animate a rocket taking off”, “make a 3D logo that says Northwind in gold”.
 
 ## How it is built
 
@@ -29,7 +28,6 @@ Try: “make a low poly island with a hut”, “make a phone stand I can 3D pri
 | Ways out of the allow-list tried | – | 118, all refused; 22 honest sources run |
 | Wishes for `wants` | – | 141 that are for it, 199 that are not, all right |
 | Follow-ups | – | 99 and 115, all right |
-| Building a meadow / letting nine fruits fall | 127 s / 48 s | 3.6 s / under 1 s |
 
 **Blind test, first round.** Sixteen wishes, written from the brief alone: 8 good at the first try.
 
@@ -41,7 +39,11 @@ Try: “make a low poly island with a hut”, “make a phone stand I can 3D pri
 | 8 others that the kit was not made for: teapot, lighthouse, guitar, ice cream, campsite, trophy, octopus, helicopter | 2 | 4 | 2 |
 | 8 new ones at the end: cat asleep on a sofa, cupcake, astronaut, gift box, “something cute”, windmill, reading corner, treasure chest | 1 | 3 | 4 |
 
-**The 20 flatters.** Those wishes showed what was missing, and whole things were then built for them; 17 were good in the first run with the new kit, and dragon, plant and snowman only after one more mend and a fresh start. The other two lines are what to expect of a wish that nobody has thought of. Guitar, ice cream, tent and campfire became whole things only afterwards. The last eight also showed two faults, both put right: a moved campfire left its flames behind, and a cat “on the sofa” sat on its back instead of the seat.
+**The 20 flatters.** Those wishes showed what was missing, and whole things were then built for them; 17 were good in the first run with the new kit, and dragon, plant and snowman only after one more mend and a fresh start. The other two lines are what to expect of a wish that nobody has thought of. Guitar, ice cream, tent and campfire became whole things only afterwards.
+
+**Ten more, all unknown to the kit** (camera, grand piano, submarine, wishing well, telescope, hot dog cart, cuckoo clock, coffee machine, catapult, birdhouse), to find a general remedy. As Bob stands: 1 good, 7 passable, 2 weak. With a brief a fifth longer (a written plan of parts and measures, three sizes of detail, a richer example): 0 good, 5 passable, 5 weak. More parts came, but not in the right places, so that brief was left out. So was a measured finding “only 8 parts, it looks like toy blocks”: the one test of it failed for another reason, so its use is not shown.
+
+The last eight also showed two faults, both put right: a moved campfire left its flames behind, and a cat “on the sofa” sat on its back instead of the seat.
 
 What helped most: whole things that are right as they are; reading `bob.` words without `bob.`, questions like `hasattr(bob, …)`, moods and views by other names; and pieces that hang a little off are put against what they belong to (Bob tells the maker so).
 
@@ -63,7 +65,7 @@ What helped most: whole things that are right as they are; reading `bob.` words 
 
 ## Open points
 
-- What the small model builds freely, from single solids, is still often plain or crooked. More whole things help more than more rules. Next in line after the last eight: windmill, treasure chest, cupcake, space suit, and a sleeping pose for animals.
+- What the small model builds freely is still often plain or crooked. What is wrong is mostly where parts sit, not how many there are: a next try could be words that place a part by its neighbour (on top of, in front of, between) instead of by numbers. More rules did not help. Next in line after the last eight: windmill, treasure chest, cupcake, space suit, and a sleeping pose for animals.
 - That a Blender is too old shows only when the first source is run, after one request was paid.
 - Cars have dark, closed windows, and doors that do not open; the bus is plain. Under a vest or dress the shirt stretches when an arm goes up; a coat on a sitting figure ends open on the lap.
 - An endless loop in a source is only ended by the time limit of six minutes.
@@ -72,7 +74,7 @@ What helped most: whole things that are right as they are; reading `bob.` words 
 ## Changes outside my own files, and decisions
 
 - `parts/craft.js`: `covered()` asks `visual/about.js` what is up and since when; what was opened from the shelf counts as shown. Test in `test/craft.test.js`.
+- `craft/source.js`: “done: no” at the end of an answer is no longer taken for done.
 - `craft/maker.js`, `craft/index.js`: two optional hooks. `prepare` looks at their file before a word is written; `finish` does once, for the best version, what takes long.
 - `parts/craft.js`: a tool with `sure: true` decides alone whether a follow-up is meant. Before, 38 of 99 good ones (“export it for Unity”, “can you make the ears bigger”) were shut out by their first word.
-- “Make a 3D model of the heart” and other school subjects stay a hologram unless Blender, a file, a game, a render or a print is named. Brackets, gears and housings in millimetres stay with the solid-model maker.
 - A source may not read or write files, use add-ons or start scripts; the live window opens no port and takes only jobs that carry a secret word of that start.

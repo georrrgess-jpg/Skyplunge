@@ -76,7 +76,7 @@ def camera(view='three quarter', lens=None, fill=0.82, focus=None, blur=0.0, tur
   if isinstance(view, str) and view.lower().replace('-', ' ').replace('_', ' ') not in VIEWS:
     raise ValueError(f'view is one of {", ".join(VIEWS)}, or two angles')
   a = VIEWS[view.lower().replace('-', ' ').replace('_', ' ')] if isinstance(view, str) else tuple(view)
-  NOTE['camera'] = dict(angle=(a[0] + turn, a[1] + up), lens=lens or (110 if view == 'iso' else 65), fill=clamp(fill, 0.2, 0.97), focus=base.flat(focus) or None, blur=blur, follow=base.flat(follow)[0].name if follow else None)
+  NOTE['camera'] = dict(angle=(a[0] + turn, a[1] + up), lens=lens or (110 if view == 'iso' else 65), fill=clamp(fill, 0.2, 0.97), focus=[o for o in base.flat(focus) if hasattr(o, 'name')] or None, plain=view == 'three quarter' and not turn, blur=blur, follow=base.flat(follow)[0].name if follow else None)
 
 
 def turntable(seconds=6):
@@ -253,6 +253,8 @@ def build(ratio=4 / 3, live=False):
   pts = _points(objs)
   b = base.Bounds(pts)
   R = max(b.size.length / 2, 1e-6)
+  if c['plain'] and b.size.y > 4 * max(b.size.x, b.size.z) and not any(o.get('bob_ready') or o.parent and o.parent.get('bob_ready') for o in objs):
+    c['angle'] = (62, c['angle'][1])  # a boat or a pencil that points at the viewer is seen more from its side
   cam = sc.camera
   if not cam or not cam.get('bob_own'):
     cam = base.link(bpy.data.objects.new('Camera', bpy.data.cameras.new('Camera')))
