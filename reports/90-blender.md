@@ -49,9 +49,9 @@ What helped most: whole things that are right as they are; reading `bob.` words 
 
 - Blender as a Python module, 5.3.1, 5.0.1 and 4.2.23, on Linux without a graphics card: pictures on all three, films on all three, the escapes on all three. Exports were read back: STL (4.2), GLB, FBX, OBJ, PLY and USD (5.3), GLB and STL (5.0).
 - The real Blender 4.0.2 from Ubuntu: 12 samples, the escapes, all whole things and the live script out of sight. That build has no denoiser, so its pictures take more samples and stay a little grainy. Older than 4.0, Bob says which version there is and that he needs 4.0 (the sentence was tried with a pretended 3.6).
-- The real Blender 5.3.0 from Chocolatey on Windows (`programs.yml`, `only=blender`): found by itself, escapes refused, crate as FBX and GLB, stand to print, fox, island, fruit, film, the live script out of sight. All passed; a crate with its textures took about 100 seconds there.
+- The real Blender 5.3.0 from Chocolatey on Windows (`programs.yml`, `only=blender`): found by itself, escapes refused, crate as FBX and GLB, stand to print, fox, island, fruit, film, the live script out of sight. All passed, also with the kit of the second job; a crate with its textures took about 100 seconds there.
 - `test/blender.test.js`, `blender-guard.test.js`, `blender-wish.test.js`. Set `BOB_BPY` to a Python with `bpy` to run the real part; without it that part is skipped.
-- `npm test` on Linux, first job: 2,177 of 2,200 pass. 22 failures are the spreadsheet detective's, whose lock this PC's SQLite is too old for (checked: it fails the same before this stream). One, about how far a job is, missed by 0.0001 while the PC was busy and passes alone.
+- `npm test` on Linux: besides the 22 of the spreadsheet detective, whose lock this PC's SQLite is too old for, five failed at first. Four were put right here or in the joined branch; the arrow keys in the settings ran out of time while the PC was busy, and pass alone. After the last merge only the files concerned were run again, not the whole suite.
 - Every picture in `docs/90/blender` was looked at. Their sources, and more, are in `test/programs/blender`.
 
 ## Not tried
