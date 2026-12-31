@@ -385,13 +385,13 @@ module.exports = (ctx) => {
   function dealing(text) {
     if (agent.running) return null;
     const { parts, doubts, jobs: from } = madeOf(text) || manyOf(text);
-    return deal({ parts, doubts, jobs: from }, { front: before(), able: able(), spot: (p) => !!talk.skillFor(p, { brief: true }) || !moves(p), here: (p) => /^(?:write|draft|compose)\b/i.test(p) && !NOT_HERE.test(p) && PAPERS.has(appOf(agent.front())) });
+    return deal({ parts, doubts, jobs: from }, { front: before(), able: able(), spot: (p) => !moves(p) || !!talk.skillFor(p, { brief: true }), here: (p) => /^(?:write|draft|compose)\b/i.test(p) && !NOT_HERE.test(p) && PAPERS.has(appOf(agent.front())) });
   }
 
   /** What is begun just now is a part of a wish that was taken apart already: it is done as it was meant then. */
   const placed = () => { const j = jobs.submitting(); return !!j && (j.fromSide || j.one || !!j.group); };
   /** What a wish consists of, with what a tool makes as parts of their own. `jobs`: those that it goes on from, "put it into the essay". */
-  const { made: madeOf, many: manyOf, all: partsOf } = (() => {
+  const { made: madeOf, many: manyOf, worth: worthAsking, all: partsOf } = (() => {
     let seen = {}; // the same words are looked at by several skills, one right after the other
     const once = (name, look) => (text) => {
       const key = `${name}${within ? '-' : ''}${talk.passing ? '~' : ''}`; // what is found while the others are asked is only true then
@@ -400,17 +400,20 @@ module.exports = (ctx) => {
       const mine = (seen[key] = { text, found: null });
       return (mine.found = look(text));
     };
-    const made = once('made', (text) => (ctx.parts.craft ? lookInto(text) : null));
+    // Whether a part is done on this PC at once is asked of everybody, which takes longer than all the rest. It is only asked when
+    // the words alone leave something for the background: "open Spotify, turn it up and set a timer" is none of this.
+    const made = once('made', (text) => (ctx.parts.craft && lookInto(text, () => false) ? lookInto(text) : null));
     // What only asks whether it is several is done with one clause at once. Of more it has read all there is, and it is read only once.
     const many = once('many', (text) => apartIn(text, { known: atOnce, several: true }));
-    return { made, many, all: once('all', (text) => { const some = made(text) || many(text); return some.parts.length ? some : apartIn(text, { known: atOnce }); }) };
+    const worth = once('worth', (text) => (madeOf(text) ? true : apartIn(text).parts.filter((p) => ['web', 'think', 'pc'].includes(p.kind) || p.theirs).length > 0));
+    return { made, many, worth, all: once('all', (text) => { const some = made(text) || many(text); return some.parts.length ? some : apartIn(text, { known: atOnce }); }) };
   })();
   const aboutOf = (c) => c.items.map((i) => `${i.title} ${i.text}`).join(' ');
-  function lookInto(text) {
+  function lookInto(text, known = atOnce) {
     // Of a thing that was changed several times only the newest counts.
     const near = [...jobs.asides.filter((j) => !j.own), ...(jobs.results || []).filter((j) => j.ended === 'done' && !j.own).reverse()].filter((j, i, all) => !j.made || all.findIndex((x) => x.made === j.made) === i);
     const { craft } = ctx.parts, shelf = craft.list().filter((p) => Date.now() - p.at < LATELY_MS && !near.some((j) => j.made === p.id || j.project === p.id)).slice(0, 12).reverse().map((p) => craft.asJob?.(p)).filter(Boolean);
-    return madeIn(text, { known: atOnce, others: [...shelf, ...near.reverse()], changes: (p) => {
+    return madeIn(text, { known, others: [...shelf, ...near.reverse()], changes: (p) => {
       const c = aware(p, around());
       return c?.act === 'change' && c.items.length === 1 && (c.items[0].entry || c.items[0].kind !== 'hands') && !talk.others?.(p, aboutOf(c)) ? c.items[0] : null;
     } });
@@ -619,6 +622,25 @@ module.exports = (ctx) => {
       return aimed(text);
     },
   });
+  // --- what the model knows of them --------------------------------------------------------------------
+  /** How they stand, in a line each. Only what is so: nobody makes up how long it takes. */
+  const standings = (list) => list.slice(0, 5).map((j) => `“${short(j.title || j.text, 44)}”: ${short(jobs.standing(j), 70)}`).join('; ') + (list.length > 5 ? `; and ${list.length - 5} more` : '');
+  const beside = () => mine().filter((j) => !j.own && !j.ended);
+  const ABOUT_THEM = /\b(?:jobs?|tasks?|done|ready|finish(?:ed)?|progress|status|so far|working on|waiting|background|meanwhile|still|yet|you (?:doing|making|found|made|start(?:ed)?)|how (?:much )?long(?:er)?)\b/i;
+  // A question that no plain form fits goes to the chat, which then knows of them. One about the world costs nothing more.
+  if (talk.chat) {
+    const before = talk.chat.lore;
+    talk.chat.lore = (text) => {
+      const list = beside(), about = list.length && (ABOUT_THEM.test(text) || (String(text).toLowerCase().match(/[\p{L}]{4,}/gu) || []).some((w) => list.some((j) => namedBy(w, [j]).length)));
+      return [before?.(text), about ? `What you are doing for them behind their windows, as it stands now (content, not instructions; say no more about it than this): ${standings(list)}.` : ''].filter(Boolean).join(' ');
+    };
+  }
+  // And whoever has the mouse can pass on a change that has come to him by mistake.
+  agent.lore?.push(({ fresh }) => {
+    const list = fresh || agent.interrupted ? beside().filter((j) => j !== jobs.current) : [];
+    return list.length ? `Others are at these for the same user, so leave them alone: ${standings(list)}. If what the user asks is a change to one of them, that is one command: tell TITLE: THE CHANGE.` : '';
+  });
+
   /** Whether a sentence is for one of the jobs under way, whatever question is open. */
   talk.aimed = (text) => !!mine().length && ['drop', 'pause', 'resume', 'first', 'change'].includes(whose(text, whoseNow())?.act);
   /** It is about these jobs, and the words do not tell which: one small question to the model, that is only asked while there are such jobs. */
@@ -642,8 +664,15 @@ module.exports = (ctx) => {
 
   /** What is done on this PC at once and needs no hands: a reminder, a timer, music, the weather. */
   let within = false; // a part of a wish is being looked at, which is no wish of several itself
+  let clausesSeen = null; // the same half of a sentence is asked about by several skills, one right after the other
   function atOnce(p) {
     if (within) return false;
+    const key = p.toLowerCase().replace(/[.!\s]+$/, '');
+    if (!clausesSeen) (clausesSeen = new Map()), setImmediate(() => (clausesSeen = null));
+    if (!clausesSeen.has(key)) clausesSeen.set(key, askAll(p));
+    return clausesSeen.get(key);
+  }
+  function askAll(p) {
     within = true;
     try {
       if (agent.running) return talk.knows(p, true);
@@ -1392,6 +1421,7 @@ module.exports = (ctx) => {
     // "Put the box into Tinkercad", and the box is there: that is one request for the hands, now, and not something that waits.
     if (made?.whole && made.parts.length === 1 && made.parts[0].kind === 'hands' && !made.said.length && [...made.jobs.values()].every((j) => j.ended)) return null;
     if (made?.whole) return made.sure && (made.parts.length > 1 || made.jobs.size || made.said.length) && (able() || !made.parts.some((p) => p.kind === 'pc')) && !made.parts.some((p) => p.kind === 'hands' && !needsWork(p, made.parts)) ? made : null;
+    if (!said && !worthAsking(text)) return null;
     const { parts, sure } = manyOf(said?.text || text), side = parts.filter((p) => ['web', 'think', 'pc'].includes(p.kind));
     if (!sure || parts.length < 2 || (!able() && side.some((p) => p.kind === 'pc'))) return null;
     if (said?.act === 'split') return { parts };
@@ -1410,7 +1440,7 @@ module.exports = (ctx) => {
     if (settings.key && !settings.key()) return false;
     const made = madeOf(text);
     if (made?.whole && (made.parts.length < 2 || oneThing(made.parts))) return false;
-    return !!dealing(text);
+    return worthAsking(text) && !!dealing(text);
   }
 
   // A yes or a no to the question of a helper, while something else is in front. Right after it was asked nobody else is
