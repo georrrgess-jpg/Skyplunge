@@ -285,7 +285,7 @@ test('two files of one name both survive, and the files of a software project st
 
 test('map requests take the private voice route with the other parts installed', async (t) => {
   const { route, opened } = await require('./all-parts').everyone(t);
-  for (const text of ['open maps', 'map a folder', 'map all my notes', 'map a code project', 'map my manuscript', 'map my research']) {
+  for (const text of ['open the map', 'open your maps', 'map a folder', 'map all my notes', 'map a code project', 'map my manuscript', 'map my research']) {
     const result = await route(text, { direct: 'spoken' });
     assert.deepEqual(result.all, ['map'], text);
     assert.equal(opened.at(-1), 'map');

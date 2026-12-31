@@ -135,7 +135,7 @@ module.exports = (ctx) => {
     const said = text.trim().replace(/[?.!]$/, '');
     const m = /^(?:search|look in|find in) (?:my )?google drive(?: for)? (.+)$/i.exec(said)
       || /^(?:find|open|read|edit|show me) (.+?) (?:in|on|from) (?:my )?google drive$/i.exec(said);
-    if (!m && !/^(?:open|show me|search) (?:my )?google drive$/i.test(said)) return null;
+    if (!m && !/^(?:(?:show me|search) (?:my )?|(?:open|show me) your )google drive(?: page)?$/i.test(said)) return null; // “open Google Drive” is the site
     return { care: 'certain', run() {
       const action = /^(?:open|read|edit) /i.test(said) ? said.split(' ')[0].toLowerCase() : 'search';
       show(m?.[1] || '', action);
