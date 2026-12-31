@@ -42,7 +42,7 @@ Filmed at sixty pictures a second with the clock stopped, `test/motion-film-home
 |---|---|---|---|
 | pops up, vanishes, jumps, cut | 707 | 86 | 38 |
 
-Most of what is left is Settings opened and left again within a fifteenth of a second: the names in the list at the side come in from nothing instead of from where they were.
+Most of what is left is Settings opened and left again within a fifteenth of a second: the names in the list at the side, which are just on their way back or out, vanish at once and leave only the signs for about 50 ms.
 
 **The analyst's rig, 25 changes in the window**
 
@@ -54,7 +54,7 @@ Most of what is left is Settings opened and left again within a fifteenth of a s
 | jumps | 189 | 49 |
 | changes size at once | 24 | 15 |
 
-"Vanishes" stays because that rig follows elements, and what leaves is a picture of the element: the element is gone at once, the picture fades. On the sheets nothing is seen to vanish. Of the 49 jumps and 66 pops all but a few are in one change, the opening of Settings. `100-motion.md` found that this rig's clock runs on for a moment after a change; with the clock stopped my films show no jump there. What is true in its complaint: the buttons in the list take their narrow width at once. Only the chosen one has a ground on which that can be seen.
+"Vanishes" stays because that rig follows elements, and what leaves is a picture of the element: the element is gone at once, the picture fades. My own count, which follows the picture too, says 40 instead of 795 for its 54 changes. Of the 49 jumps and 66 pops all but a few are in one change, the opening of Settings. `100-motion.md` found that this rig's clock runs on for a moment after a change; with the clock stopped my films show nine shifts of 6 to 7 pixels there and nothing larger. What is true in its complaint: the buttons in the list take their narrow width at once. Only the chosen one has a ground on which that can be seen.
 
 **What it costs.** Time from the press until the window has the next page ready, on a computer that did other things at the same time (load 7 to 40 on 4 processors). Middle value of five or six runs, with the lowest and highest:
 
@@ -65,7 +65,7 @@ Most of what is left is Settings opened and left again within a fifteenth of a s
 | Start, when Bob's state changes | 1.0 | 2.8 |
 | Start, when a job takes a step | 1.7 | 3.9 |
 
-**So Settings is ready later than in 9.2**, by about a fortieth of a second here. It is the hardest change, as the list at the side and the page both take another size. This has to be felt on a real, slow PC.
+**So Settings is ready later than in 9.2**, by about 28 thousandths of a second here. It is the hardest change, as the list at the side and the page both take another size. This has to be felt on a real, slow PC.
 
 ## Tests
 - New: `motion-film-home.test.js`, 43 tests. 36 films with limits for each change; less motion; a press counts at once; private pages leave without words; a question does not take a press in its first moment.
