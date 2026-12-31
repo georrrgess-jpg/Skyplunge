@@ -104,6 +104,15 @@ const USUAL = [
   [/^what date is (?:it )?(next .+|this .+)$/i, (m) => `what's the date ${m[1]}`],
   [/^(.*\bto )([\w-]+)[\s,.]+(?:(?:no|actually|wait|sorry|i mean)[\s,.]+)+(?:make (?:it|that) )?([\w-]+)$/i, (m) => (/\d|^(?:ten|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|a hundred)/i.test(m[3]) ? `${m[1]}${m[3]}` : null)],
   [/^mute it(?: (?:again|back))?$/i, () => 'mute'],
+  [/^(un)?mute (?:that|this)$/i, (m) => `${m[1] ? 'un' : ''}mute`],
+  // The thing and what it should be, without a verb: "dark mode on", "the sound off". Whoever has such a switch knows its name.
+  [/^(?!(?:go|come|hold|carry|move|keep|log|sign|get|take|put|turn|switch|shut|set|cut|call|back|play|leave|day|time|what|is|are|how|why|who|not|no|i|we|you)\b)((?:[\w'-]+ ){1,3})(on|off)(?: please)?$/i, (m) => `turn ${m[2]} ${m[1].trim()}`],
+  // Words at the end that say nothing more: "how much space do I have left on this thing", "lock this thing".
+  [/^(.{8,}?) (?:on|of|in) (?:this|the) (?:thing|machine|box)$/i, (m) => m[1]],
+  [/^((?:lock|restart|reboot|shut down|turn off|switch off|clean up|speed up) )(?:this|the) (?:thing|machine)$/i, (m) => `${m[1]}this computer`],
+  [/^(.{6,}?),? (?:but|and) only (on|at|in|for|until|during) (.+)$/i, (m) => `${m[1]} ${m[2]} ${m[3]}`],
+  [/^(play|put on) (?:something|anything) (?!(?:else|new|different|on|from|by|for|like|similar|good|nice|that|to|about|i)\b)([a-z][a-z-]{2,20})(?: (?:and|&) ([a-z-]{3,20}))?(?: please| for me| now)?$/i, (m) => `${m[1]} some ${m[2]}${m[3] ? ` ${m[3]}` : ''} music`],
+  [/^(?:open|show(?: me)?|get|bring up) (?:the |my )?(?:(?:last|latest|newest|most recent) (?:thing|file|one|document) (?:that )?i(?:'ve| have)? (?:just )?(?:downloaded|got)|(?:thing|file|document) (?:that )?i(?:'ve| have)? just downloaded|(?:last|latest|newest|most recent) download)$/i, () => 'open the last file i downloaded'],
   [/^(?:kill|cut) the (?:sound|audio|noise)$/i, () => 'mute'],
   [/^(?:get|come|go|take (?:me|it)|bring (?:me|it)) out of full ?screen(?: mode)?$/i, () => 'exit full screen'],
   // "Chrome." "Spotify now." "Downloads folder.": a name and nothing else is a wish to see it.

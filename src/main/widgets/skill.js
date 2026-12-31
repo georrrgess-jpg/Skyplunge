@@ -3,6 +3,7 @@
 const { understand, answers, mentions, named, FRESH_MS } = require('./phrases');
 const { lookWords, change } = require('./look');
 const { cap, spanText } = require('../tasks/when');
+const { isShopping, which, offer, join } = require('./shopping');
 
 const ASK_MS = 45000; // how long an answer to his question is an answer
 
@@ -21,7 +22,7 @@ function timeSaid(ms) {
 }
 
 // What can be taken back with "undo that", and for how long. Not the five setups: they start things.
-const UNDONE = new Set(['list', 'put', 'tick', 'all', 'drop', 'sweep', 'empty', 'move', 'word', 'note', 'jot', 'counter', 'count', 'zero', 'habits', 'habit', 'clock', 'countdown', 'look', 'place', 'monitor', 'name', 'show', 'fold', 'close', 'remove', 'hideAll', 'showAll']);
+const UNDONE = new Set(['list', 'join', 'dinner', 'put', 'tick', 'all', 'drop', 'sweep', 'empty', 'move', 'word', 'note', 'jot', 'counter', 'count', 'zero', 'habits', 'habit', 'clock', 'countdown', 'look', 'place', 'monitor', 'name', 'show', 'fold', 'close', 'remove', 'hideAll', 'showAll']);
 const UNDO_MS = 45e3;
 
 class WidgetSkill {
@@ -98,12 +99,12 @@ class WidgetSkill {
       store.edit(there.id, { open: true, ...(look ? { look } : {}) });
       const added = store.put(there.id, texts);
       this.touch(there.id);
-      return added.length ? `Added ${say(added.map((i) => small(i.text)))} to ${this.name(there)}.` : `Here’s ${this.name(there)}, ${this.count(there)}.`;
+      return added.length ? this.also(there.id, `Added ${say(added.map((i) => small(i.text)))} to ${this.name(there)}.`) : `Here’s ${this.name(there)}, ${this.count(there)}.`;
     }
     const w = store.add({ kind: 'list', key, title: title || 'Checklist', look, data: { items: texts, daily } });
     this.touch(w.id);
     if (!texts.length) this.write(w.id), this.ask(w.id);
-    return texts.length ? `Here’s ${title ? this.name(w) : 'your checklist'} with ${things(texts.length)} on it.` : `Here you go. What should go on it?`;
+    return texts.length ? this.also(w.id, `Here’s ${title ? this.name(w) : 'your checklist'} with ${things(texts.length)} on it.`) : `Here you go. What should go on it?`;
   }
   /** "your shopping list", "“Launch day”" */
   name(w) {
@@ -118,7 +119,7 @@ class WidgetSkill {
     this.store.edit(id, { open: true });
     const added = this.store.put(id, texts);
     this.touch(id);
-    return added.length ? `Added ${say(added.map((i) => small(i.text)))}.` : `${cap(say(texts.map(small)))} ${texts.length > 1 ? 'are' : 'is'} already on ${this.name(w)}.`;
+    return added.length ? this.also(id, `Added ${say(added.map((i) => small(i.text)))}.`) : `${cap(say(texts.map(small)))} ${texts.length > 1 ? 'are' : 'is'} already on ${this.name(w)}.`;
   }
   do_tick({ id, items, done }) {
     const w = this.store.get(id), names = w.data.items.filter((i) => items.includes(i.id)).map((i) => i.text);
@@ -170,11 +171,41 @@ class WidgetSkill {
     this.touch(id);
     return `Changed to ${small(text)}.`;
   }
+  /** Two lists for the shop: he asks once whether they should be one. */
+  also(id, answer) {
+    const question = isShopping(this.store.get(id)?.title) && this.offer && offer(this.store, id);
+    if (question) this.offer(question, 'join my shopping lists');
+    return question ? `${answer} ${question}` : answer;
+  }
+  do_join() {
+    const done = join(this.store);
+    if (!done?.more) return done ? 'There is only the one list.' : 'You have no shopping list yet.';
+    this.touch(done.id);
+    return `It’s all on ${this.name(this.store.get(done.id))} now, ${things(left(this.store.get(done.id)).length)}.`;
+  }
+  /** "What do I need to buy?", and there is no list. */
+  do_buy() {
+    const n = this.dinner?.().length || 0;
+    if (!n) return 'Nothing yet: you have no shopping list. Say “add milk to my shopping list” to begin one.';
+    const question = `Your dinner plan needs ${things(n)}. Should I put them on a shopping list?`;
+    this.offer?.(question, 'add the dinner groceries to my shopping list');
+    return question;
+  }
+  /** What the week's dinners need, on the list they shop with. */
+  do_dinner() {
+    const texts = this.dinner?.() || [], shop = which(this.store.items);
+    if (!texts.length) return 'There is nothing to buy for your dinner plan.';
+    if (!shop) return this.do_list({ title: 'Shopping list', texts });
+    const added = this.store.put(shop.id, texts);
+    this.store.edit(shop.id, { open: true });
+    this.touch(shop.id);
+    return added.length ? `Added ${things(added.length)} for your dinners to ${this.name(shop)}.` : `It’s all on ${this.name(shop)} already.`;
+  }
   do_left({ id }) {
-    const w = this.store.get(id), open = left(w);
+    const w = this.store.edit(id, { open: true }), open = left(w);
     this.touch(id);
     if (!w.data.items.length) return 'It’s empty.';
-    return open.length ? `${open.length === 1 ? 'Just' : `${cap(things(open.length))}:`} ${say(open.map((i) => small(i.text)), 8)}.` : 'Nothing, it’s all done.';
+    return open.length ? `${open.length === 1 ? 'Just' : `${cap(things(open.length))}:`} ${say(open.map((i) => small(i.text)), open.length > 7 ? 6 : 7)}.` : 'Nothing, it’s all done.';
   }
 
   // --- the stopwatch ----------------------------------------------------------------------

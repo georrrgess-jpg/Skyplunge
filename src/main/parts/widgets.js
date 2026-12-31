@@ -296,6 +296,7 @@ module.exports = (ctx) => {
     arrange: (side) => each((o) => o.up && tell(o, 'arrange', { side })),
     store, h24: !h12, monthFirst: MONTH_FIRST(), zoneOf, front,
     note: (text) => agent.note(text), gallery: () => home.open('widgets'),
+    offer: (question, request) => (agent.offered = { question, request, at: Date.now() }), dinner: () => ctx.parts.dinner?.groceries?.() || [],
     plans: (text) => plan(text, talk.env).complete,
     own: () => !talk.jobs?.starting || talk.jobs.starting.said, turn: () => talk.request || 0,
     write: (id) => (writing = talk.stt?.wanted ? '' : id), // by keyboard, so the keyboard goes there

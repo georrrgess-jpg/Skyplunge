@@ -100,6 +100,9 @@ function verdict(kind, sort, tail, { strong, stop }, own) {
   return 'cut';
 }
 
+/** "Scratch that, open Notepad" is one wish: the first half only takes back what was said before it. */
+const TAKES_BACK = /^(?:(?:no|oh|wait|actually|sorry)[\s,]+)*(?:scratch|strike|forget|never ?mind|ignore|leave)(?: (?:that|it|this|about (?:that|it)))?\s*[,.;]/i;
+
 /** The places where a sentence may be cut, with what is said there. */
 function joints(text) {
   const plain = unquoted(text), out = [];
@@ -124,7 +127,7 @@ function wishes(text, { known }) {
   const at = joints(t);
   if (!at.length || at.length > MOST) return null;
   const HANG = /^(?:if|when|whenever|once|unless|after|before|as soon as|until)\b/i;
-  if (HANG.test(t.replace(POLITE, ''))) return null;
+  if (HANG.test(t.replace(POLITE, '')) || TAKES_BACK.test(t.replace(POLITE, ''))) return null;
   const ends = [...at, { from: t.length, to: t.length }], asks = [];
   const plain = (s) => s.replace(POLITE, '').replace(TAIL, '').trim();
   const understood = (s) => { const p = plain(s); return p && (known(p) || (p !== s.trim() && known(s.trim())) || ''); };

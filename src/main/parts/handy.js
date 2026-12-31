@@ -147,6 +147,12 @@ module.exports = (ctx) => {
       const all = input.listWindows?.() || [];
       return all.length && !hidden(all) && !all.some((w) => fits(w, who)) ? say(`${known(who) || who.charAt(0).toUpperCase() + who.slice(1)} isn’t open.`) : null;
     },
+    /** "Is Spotify still open?" Only of what is a program here or stands on the screen: whether the library is open is another question. */
+    isOpen({ who }) {
+      const mine = (input.listWindows?.() || []).filter((w) => w.title && fits(w, who)), name = known(who) || who.charAt(0).toUpperCase() + who.slice(1);
+      if (!mine.length) return say(`No, I see no window of ${name}.`);
+      return say(mine.length === 1 ? `Yes, ${name} is open.` : `Yes, with ${mine.length} windows: ${list(mine.slice(0, 5).map((w) => `“${pageTitle(w.title).replace(/\s[-–—|]\s[^-–—|]+$/, '').slice(0, 44).trim()}”`))}${mine.length > 5 ? ` and ${mine.length - 5} more` : ''}.`, mine.length > 2 ? { voice: `Yes, with ${mine.length} windows.` } : {});
+    },
     async mail() {
       const w = (input.listWindows?.() || []).find((x) => MAILS.test(x.title));
       if (w) {
@@ -253,7 +259,11 @@ module.exports = (ctx) => {
       if (wasAsked || agent.approval) return null;
       const r = understand(unwrapped(straight(text)).replace(/[.!?\s]+$/, ''), { browser: isBrowser(front() || {}), folder: /^explorer$/i.test(front()?.exe || '') });
       // What presses keys waits until his own hands are free; what only looks does not.
-      if (!r || (running && !['clipIs', 'windows', 'tabCount'].includes(r.act))) return null;
+      if (!r || (running && !['clipIs', 'windows', 'tabCount', 'isOpen'].includes(r.act))) return null;
+      if (r.act === 'isOpen') {
+        const all = input.listWindows?.() || [], name = known(r.who).toLowerCase().replace(/^(?:microsoft|google) /, ''), said = plain(r.who).replace(/^(?:microsoft|google) /, '');
+        if (!all.length || (!all.some((w) => fits(w, r.who)) && (name !== said || hidden(all)))) return null;
+      }
       // With their mail connected, to "check" it is to hear what is new. Without, it is to look at it.
       if (r.act === 'mail' && /\bcheck\b/i.test(text) && ctx.parts?.connections?.has?.('mail')) return null;
       return { care: ['kill', 'closeTabs', 'own', 'write', 'discard', 'closeDesktop'].includes(r.act) ? 'certain' : 'soon', run: () => DO[r.act](r) };

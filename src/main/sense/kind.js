@@ -20,6 +20,7 @@ const { clean } = require('../local');
 const { readSpan, spanIn, readWhen, toNumber, NUMBER, cap } = require('../tasks/when');
 const { dayOf } = require('../facts');
 const { rxi } = require('../patterns');
+const { mended } = require('../mended');
 
 const SURE = 0.8;
 const DAY = 864e5;
@@ -122,6 +123,9 @@ const NOISE = /\b(?:an?|the|my|me|it|its|it's|is|be|should|will|to|for|of|with|t
 
 const nameOf = (s) => cap(s.trim().replace(/^(?:the|my|our|an?|some|making|doing) (?=\w)/i, '').replace(/\s+/g, ' ').slice(0, 40).trim());
 
+/** A name holds a word: "5 and one" is what was left over of two lengths. */
+const real = (name) => name.toLowerCase().split(/[^\p{L}\p{N}']+/u).some((w) => /\p{L}/u.test(w) && !rxi`^(?:${NUMBER}|ones?|and|or|no|not|then|other|another|first|second|third|timers?|minutes?|mins?|hours?|seconds?|wait|sorry|actually)$`.test(w));
+
 /** Everything a sentence says about a timer. @returns { ms: [..], name, later, loop, corner, big, left } where `left` are the words nobody has understood */
 function timerWords(body) {
   let s = ` ${halves(body)} `, name = '';
@@ -166,12 +170,14 @@ function timerWords(body) {
     s = s.replace(front[1], ' ');
   }
   out.left = s.replace(NOISE, ' ').replace(/[^\p{L}\p{N}' ]/gu, ' ').replace(/\s+/g, ' ').trim();
-  out.name = name && !spanIn(name) ? nameOf(name.replace(LOOK_WORDS, ' ')) : '';
+  out.name = name && !spanIn(name) && real(name) ? nameOf(name.replace(LOOK_WORDS, ' ')) : '';
   return out;
 }
 
 // ------------------------------------------------------------ work and breaks in turn ---
 const POMODORO = /\b(?:pomodoros?|pomo|focus (?:timer|session|block|clock|mode)|(?:study|work|homework|revision|reading|writing) (?:session|block|sprint)|deep work(?: session| timer)?)\b/i;
+/** "Block an hour tomorrow at 3 for deep work" belongs in the calendar: a timer would start now. */
+const ANOTHER_TIME = /\b(?:tomorrow|tonight|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|next week|this weekend|every (?:day|morning|week))\b|\bat \d{1,2}(?::\d\d| ?[ap]\.?m\b| o'clock)|^(?:block|book|reserve|schedule|set aside)\b.*\bat (?:\d{1,2}\b|noon)/i;
 const BREAKS = /\b(?:breaks?|rests?)\b/i;
 function pomodoro(t) {
   const s = halves(t);
@@ -381,8 +387,16 @@ const SHORTER = [
 // "5 and 8 minutes" are two lengths; "while I do my essay" says what the timer is for.
 const EACH = new RegExp(`\\b(${NUMBER})((?:, ?${NUMBER})*),? and (${NUMBER}) (minutes?|hours?|seconds?)\\b`, 'i');
 const WHILE = /,? (?:while|as) (?:i|we)(?:'m|'re| am| are)? (?:do(?:ing)?|(?=(?:writ|mak|cook|bak|study|read|clean|work|revis|exercis|stretch|practic|nap|rest)))(?: |(?=\w))([^,]{2,40})$/i;
+// "One for 5 and one for 10 minutes", "the first 5, the second 10 minutes": the number before has the same unit.
+const LENT = new RegExp(`\\b(?!(?:one|an?|half)\\b)(${NUMBER})(?=(?:,? and|,|,? then|,? or)? (?:(?:an?|another|one|the (?:other|second|third|next)(?: one)?)(?: timer)? )?(?:for |of |at |is |with )?(?:the [\\w ]{2,20} )?(?:${NUMBER}) (minutes?|mins?|hours?|seconds?|secs?)\\b)(?! (?:minutes?|mins?|hours?|seconds?|secs?|timers?)\\b)`, 'gi');
 function shorter(t) {
   let s = SHORTER.reduce((all, [re, to]) => all.replace(re, to), t);
+  if (/\btimers?\b/i.test(s) && !/\band a half\b/i.test(s)) {
+    s = mended(s); // "for 20, no, 25 minutes": 20 is neither a time nor a name
+    if (/\btimers\b|\bone\b.*\bone\b|\b(?:another|other|second)\b/i.test(s)) for (let n = 0, was = ''; was !== s && n < 5; n++) (was = s), (s = s.replace(LENT, '$1 $2'));
+    const unit = /\b(minutes?|mins?|hours?|seconds?|secs?)\b/i.exec(s)?.[1]; // "12 minutes for the rice and one for the fish 20"
+    if (unit && rxi`\\b(?:and|also|plus)(?: then)? (?:one|another)\\b.{0,30} ${NUMBER}$`.test(s)) s += ` ${unit}`;
+  }
   if (/\btimers\b/i.test(s)) s = s.replace(EACH, (_, a, more, z, unit) => [a, ...more.split(',').map((x) => x.trim()).filter(Boolean), z].map((n) => `${n} ${unit}`).join(' and '));
   if (/\b(?:timer|count ?-?down)\b/i.test(s) && !/\b(?:open|play|close|send|search|start) \w/i.test(s.replace(/^\w+ /, ''))) s = s.replace(WHILE, ' for $1');
   return s;
@@ -485,6 +499,7 @@ function clockish(t, verb, body, span, c) {
     if (short || /\b(?:tabata|hiit|interval)/i.test(t)) return { thing: 'interval', ...d, name: /tabata/i.test(t) ? 'Tabata' : /hiit/i.test(t) ? 'HIIT' : /work ?-?out|exercise|training|gym|circuit/i.test(t) ? 'Workout' : 'Intervals', corner: placeIn(body).corner, sure: 0.92 };
   }
   const breaks = BREAKS.test(t) && /\b(?:study|studying|work|working|focus|homework|revis\w+|reading|writing)\b/i.test(t) && span.length > 0 && !/\bbreak (?:timer|time)\b/i.test(t);
+  if (POMODORO.test(t) && ANOTHER_TIME.test(t)) return null;
   if (POMODORO.test(t) || (breaks && /\b(?:with|and|then|between|in between|plus)\b/i.test(t))) {
     if (!/\b(?:stop|end|pause|skip|resume|cancel|finish|quit|leave)\b/i.test(t)) {
       const named = /\bpomo/i.test(t), d = pomodoro(t), other = /\b(?:meeting|record|zoom|open|website|app|music|playlist)\b/i.test(t);
@@ -560,8 +575,11 @@ function timers(body, t, drew, c) {
     const at = got.when?.type === 'at' ? got.when.at : got.when?.type === 'once' ? new Date(`${got.when.day}T00:00:00`).getTime() + (got.when.times?.[0] || 0) * 60e3 : 0, ms = at - (c.now ?? Date.now());
     if (fits(ms)) return { thing: 'timer', ms, until: till[1], ...one(timerWords(body.replace(till[0], ' ')), ms), sure: 0.88 };
   }
+  // "Two timers", and one length was heard: better asked than half done.
+  const counted = rxi`\\b(${NUMBER}) (?:[\\w-]+ )?timers\\b`.exec(body), wanted = counted ? toNumber(counted[1]) : 0;
   const w = timerWords(body), base = { later: w.later, corner: w.corner, big: w.big, small: w.small, here: w.here };
   if ((w.loop || w.every) && w.ms.length === 1) return { thing: 'interval', work: w.ms[0], rest: 0, rounds: 99, loop: true, name: w.name || 'Repeating timer', corner: w.corner, sure: w.left ? 0.6 : 0.92 };
+  if (wanted > 1 && w.ms.length && w.ms.length !== wanted) return { thing: 'timer', make: true, sure: 0.6, ...base };
   if (w.ms.length > 1) {
     // Two of them, each with its own name: "one for 10 minutes for the rice and one for 5 minutes".
     if (!/\btimers\b|\b(?:and|also|plus)\b.*\b(?:an?|another|one)\b|\bone\b.*\bone\b/i.test(body) || w.ms.length > 6) return { thing: 'timer', make: true, sure: 0.6, ...base };
@@ -585,9 +603,9 @@ function parts(body, lengths) {
     const at = s.toLowerCase().indexOf(x.said, from), next = found[i + 1] ? s.toLowerCase().indexOf(found[i + 1].said, at + x.said.length) : s.length;
     const between = s.slice(at + x.said.length, next), cutAt = found[i + 1] ? /,? (?:and|also|plus)\b|,/i.exec(between) : null;
     const after = (cutAt ? between.slice(0, cutAt.index) : between), before = s.slice(from, at);
-    const named = /^ ?(?:timer )?(?:for|called|named|to) (.+)$/i.exec(after.trim() ? ` ${after.trim()}` : '')?.[1] || /\b(?:one |timer )?(?:for|called) (?:the |my )?([\p{L}' ]+?),? (?:for|at)? ?$/iu.exec(before)?.[1] || /(?:^|\b(?:an?|one) )([\p{L}']+)(?: timer)?(?: for)? ?$/iu.exec(before)?.[1] || '';
+    const named = /^ ?(?:timer )?(?:for|called|named|to) (.+)$/i.exec(after.trim() ? ` ${after.trim()}` : '')?.[1] || /\b(?:one |timer )?(?:for|called) (?:the |my )?([\p{L}' ]+?),? (?:for|at)? ?$/iu.exec(before)?.[1] || /(?:^|\b(?:an?|one|the) )([\p{L}']+)(?: timer)?(?: for)? ?$/iu.exec(before)?.[1] || '';
     const name = named.replace(/\b(?:timers?|minutes?|one|for|and|an?|the|another|two|three|set|of|with|other)\b/gi, ' ').replace(/\s+/g, ' ').trim();
-    all.push({ ms: lengths[i], name: nameOf(name) });
+    all.push({ ms: lengths[i], name: real(name) ? nameOf(name) : '' });
     from = at + x.said.length + (cutAt ? cutAt.index + cutAt[0].length : 0);
   });
   return all;
@@ -683,4 +701,4 @@ const vague = (raw) => {
 const taught = { read: null };
 const meant = (text) => (taught.read || sense)(text);
 
-module.exports = { taught, meant, begins, vague, sense, plainly, wish, lengthOf, correction, wording, lineFor, rightNotes, names, countdownTo, placeIn, SURE };
+module.exports = { ANOTHER_TIME, taught, meant, begins, vague, sense, plainly, wish, lengthOf, correction, wording, lineFor, rightNotes, names, countdownTo, placeIn, SURE };

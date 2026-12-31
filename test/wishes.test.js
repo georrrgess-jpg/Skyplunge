@@ -31,6 +31,11 @@ test('where both can be meant nothing is cut, and he knows what to ask', () => {
   assert.deepEqual(wishes('remind me at 5 to stretch and open Excel', { known }), { whole: 'remind me at 5 to stretch and open Excel', ask: 'open Excel' });
 });
 
+test('“scratch that, …” takes back what came before, and is no wish of its own', () => {
+  assert.equal(wishes('scratch that, open notepad', { known }), null);
+  assert.deepEqual(cut('undo that and open Word'), ['undo that', 'open Word']);
+});
+
 test('a piece that nobody here understands goes nowhere on its own', () => {
   const some = (p) => (/^(?:mute|set)/.test(p) ? p : '');
   assert.equal(wishes('mute the sound and find me a better chair', { known: some }), null);

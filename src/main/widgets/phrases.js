@@ -5,6 +5,8 @@ const { clean } = require('../local');
 const { readWhen, readSpan, spanIn, toNumber, NUMBER, cap } = require('../tasks/when');
 const { readLook, COLOUR, FONT, fontOf, colourOf } = require('./look');
 const { rx, rxi } = require('../patterns');
+const { ANOTHER_TIME } = require('../sense/kind');
+const { isShopping, which, understand: shopping } = require('./shopping');
 
 const FRESH_MS = 120000; // for this long "it" may be the widget they just talked about
 const BARE_MS = 45000; // ...and "make it blue", which could be about a document, only for this long
@@ -86,6 +88,10 @@ function refer(said, c, { put = false, kinds = null } = {}) {
   if (/^(?:it|that|this|that one|this one|(?:the|that|this) (?:widget|card))$/.test(r)) return last ? [last.id] : /widget|card/.test(r) && pool.length === 1 ? [pool[0].id] : null;
   const called = pool.filter((w) => w.title.toLowerCase() === r.replace(/^(?:the|my|our|that|this) /, ''));
   if (called.length === 1) return [called[0].id];
+  if ((!kinds || kinds.includes('list')) && isShopping(r)) {
+    const shop = which(pool, r);
+    if (shop) return [shop.id];
+  }
   const kind = kindIn(r), want = tokens(r.replace(KIND_WORDS.find(([k]) => k === kind)?.[1] || /$^/, ' '));
   const fit = pool.filter((w) => !kind || w.kind === kind || (kind === 'list' && w.kind === 'habits' && /habit/.test(r)));
   if (!want.length) {
@@ -137,11 +143,27 @@ const zoneWords = { utc: 'UTC', gmt: 'UTC', eastern: 'America/New_York', pacific
 function understand(raw, c) {
   const text = clean(String(raw).replace(/[‘’]/g, "'")).replace(/[“”]/g, '"');
   if (!text || text.length > 600) return null;
-  for (const read of [setup, tickOff, stopwatch, counting, sticky, picks, clocks, habits, days, countdown, shelf, list, looks, screens]) {
+  const buy = shopping(text), shop = buy && which(c.items);
+  if (buy && (buy.act !== 'join' || shop)) return buy.act === 'buy' && shop ? { act: 'left', id: shop.id, care: care.soon } : { ...buy, care: buy.act === 'buy' ? care.soon : care.certain };
+  const asked = /^(?:(?:tell me |show me )?what(?:'s| is| do i have| have i got) (?:still )?on|read(?: me)?(?: out)?(?: what(?:'s| is) on)?|go through) (?:the|my|our) ((?:[\w'-]+ ){0,4}?(?:check ?list|list)|groceries)(?: (?:out|to me|aloud|out loud|now|again))?$/i.exec(text), ids = asked && !/^(?:to-?do|task|check) ?list$|^list$/i.test(asked[1]) && refer(asked[1], c, { put: true, kinds: ['list'] });
+  if (ids?.length === 1) return { act: 'left', id: ids[0], care: care.soon };
+  for (const read of [meeting, setup, tickOff, stopwatch, counting, sticky, picks, clocks, habits, days, countdown, shelf, list, looks, screens]) {
     const got = read(text, c);
     if (got) return { care: care.certain, ...got };
   }
   return null;
+}
+
+/** With a meeting open, "note that ...", "we agreed ..." and "action item for Dana: ..." are for its own notes and list, and not for his memory. */
+const TAKEN_DOWN = /^(?:(?:please |also |and )*(?:(?:note|write|jot|take)(?: (?:this|that|it))? down(?: that)?|(?:note|minute|record)(?: that)?|(?:take|make|add) a note(?: that)?|(?:for|add (?:to|this to)|put in) the (?:notes|minutes|record)(?: that)?)(?:\s*[:,]\s*|\s+))(?!(?:it|this|that|down)$)(\S.{2,300})$/i;
+const SETTLED = /^(?:(?:so|okay|ok|right|and),? )*((?:we(?:'ve| have)? (?:all )?(?:agreed|decided|settled)|(?:it (?:is|was)|that's) (?:agreed|decided)|(?:the )?(?:decision|agreement)(?: is|:)?)\b.{4,300})$/i;
+const TO_DO = /^(?:(?:please |also |and )*(?:add |note |new |put down )?(?:an? |the |another )?(?:action(?: item| point)?|follow[ -]?up|next step)(?: for ([\p{L}'-]+(?: and [\p{L}'-]+)?))?(?: is)?)\s*[:,]?\s+(?:that |to )?(\S.{2,200})$/iu;
+function meeting(text, c) {
+  const at = (key) => c.shown.find((w) => w.key === `meeting-${key}`), notes = at('notes'), actions = at('actions');
+  let m = actions && TO_DO.exec(text);
+  if (m) return { act: 'put', id: actions.id, texts: [cap(m[1] ? `${cap(m[1])}: ${m[2]}` : m[2])], care: care.certain };
+  m = notes && (TAKEN_DOWN.exec(text) || SETTLED.exec(text));
+  return m ? { act: 'jot', id: notes.id, text: cap(m[1]), whole: true } : null;
 }
 
 // --------------------------------------------------------------- five daily things ---
@@ -159,7 +181,7 @@ function setup(text, c) {
   }
   if (/^(?:wrap up|end|finish|close|stop|conclude) (?:the |my |this )?meeting(?: mode| board)?$/i.test(text) && c.shown.some((w) => /^meeting/.test(w.key))) return { act: 'setup', which: 'meeting-end' };
   m = /^(?:help me (?:to )?(?:focus|concentrate)|(?:start|begin|set up|give me|do|let's do|i need)(?: an?| my| the)?(?: new)? (?:(.{2,30}?) )?(?:focus (?:session|time|timer|block|mode)|pomodoro(?: timer| session)?|deep work(?: session)?|work sprint)|(?:focus|pomodoro|focus mode)(?: time| session)?|(?:it's )?time to focus)(?:,? (?:on|for|to|with|of|about) (.+))?$/i.exec(text);
-  if (m) {
+  if (m && !ANOTHER_TIME.test(text)) {
     const said = [m[1], m[2]].filter(Boolean).join(' '), span = spanIn(said);
     const goal = strip((span ? said.toLowerCase().replace(span.said, ' ') : said).replace(/\s+/g, ' ').trim().replace(/^(?: ?(?:for|on|to|of|and|with|a|an|new|quick|long|short)\b)+/gi, '').replace(/(?: (?:for|on|of|and|about))+$/gi, ''));
     if (goal.length < 80 && !(span && span.ms > 4 * 3600e3)) return { act: 'setup', which: 'focus', ms: span?.ms || 0, goal: goal ? cap(goal) : '' };
@@ -484,8 +506,9 @@ function list(text, c) {
   // "Add milk" straight after the list came up
   const last = c.recent && c.now - c.recent.at < FRESH_MS && c.shown.find((w) => w.id === c.recent.id && w.kind === 'list');
   if (last && c.now - c.recent.at < BARE_MS) {
-    if (/^(?:what(?:'s| is) on (?:it|there|the list)|read (?:it|that|the list|them)(?: out| back| to me| out loud)*)(?: now| again)?$/i.test(rest)) return { act: 'read', id: last.id, care: care.now };
-    m = /^(?:put|stick|add) (?!(?:it|this|that|them)\b)(.{2,60}) (?:on|to) (?:it|there)$/i.exec(rest);
+    if (/^what(?:'s| is) on (?:it|there|the list)(?: now| again)?$/i.test(rest)) return { act: 'left', id: last.id, care: care.now };
+    if (/^(?:read (?:it|that|the list|them)(?: out| back| to me| out loud)*)(?: now| again)?$/i.test(rest)) return { act: 'read', id: last.id, care: care.now };
+    m = /^(?:put|stick|add) (?!(?:it|this|that|them)\b)(.{2,60}) (?:on|to) (?:it|there)(?:,? (?:as well|too|also))?$/i.exec(rest);
     if (m) return { act: 'put', id: last.id, texts: things(m[1]) };
     m = /^(?:remove|delete|scrap|drop|take out) (?:the )?(.+)$/i.exec(rest);
     const e = m && entry(m[1], { ...c, shown: [last] }, { sure: true });

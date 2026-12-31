@@ -24,6 +24,7 @@ const SIGN = one(`${WRITE} (?:an? |the )(.{2,28}?)(?: (?:emoji|sign|symbol|chara
 
 const APP = "([a-z0-9][\\w .+&'-]{1,28}?)";
 const FORMS = [
+  ['isOpen', one(`is (?:my |the )?${APP} (?:still |already |currently )?(?:open|running)(?: somewhere| anywhere| right now| at the moment| on (?:my|the|this) (?:pc|computer|laptop))?`, `(?:do i|have i) (?:still )?(?:have|got) (?:my |the )?${APP} (?:still )?(?:open|running)`), (who) => ({ who })],
   ['clipIs', one("(?:what(?:'s| is| do i have)|show me what(?:'s| is)|read(?: me)? what(?:'s| is)) (?:on|in) (?:my|the) clipboard", 'what (?:did i|have i) (?:just |last )?cop(?:y|ied)(?: last)?', 'read (?:me )?(?:my|the) clipboard')],
   ['clipClear', one('(?:clear|empty|wipe|delete) (?:my |the )?clipboard')],
   ['clipOld', one('paste (?:the )?(?:thing|text|one|picture|stuff|what) (?:that )?i (?:had )?copied (?:before(?: that| this)?|earlier|previously)', '(?:show me|open) (?:the |my )?(?:last )?(?:things|stuff|texts) (?:that )?i(?:\'ve| have)?(?: last)? copied', 'paste (?:the|an) (?:older|earlier|previous) (?:copy|one|thing)')],

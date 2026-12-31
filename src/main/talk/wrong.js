@@ -6,6 +6,7 @@
 const { objection } = require('../learned/phrases');
 const { amended, straight } = require('../language');
 const { inPlace } = require('./changed');
+const { swap } = require('./swap');
 const { keyFor } = require('../browsers');
 
 const FRESH_MS = 2 * 60e3; // so long "wrong one" is about what he has just done
@@ -13,6 +14,7 @@ const NO_MS = 20e3; // and a bare "no"
 const INSTEAD = /^(?:no+[\s,.]+)?(?:i (?:said|meant)[\s,]+)?not (?:the |my )?([\p{L}\d][\p{L}\d' ]{1,29}?)[\s,.]*[,.](?: but| i (?:said|meant)| it'?s)*(?: the| my)? ([\p{L}\d][^,.]{1,40})$/iu;
 const SURE = /^(?:are you (?:really |quite |absolutely |very )?(?:sure|certain)(?: about (?:that|this|it))?|(?:is )?(?:that|it) (?:really )?(?:right|correct|true)|sure|really)$/i; // after an exact answer
 const REPLY_MS = 90e3;
+const AIM = /^(to|for|in|from|at|with|near|by) \S/i;
 
 const START = /^(?:(?:no+|nope|nah|hey|oh|oops|whoops|ugh|bob|but|sorry|wait|hang on|um+|uh+)[\s,.!]+)*/i;
 const flat = (text) => straight(text).replace(/[.!?…\s]+$/, '').replace(START, '').trim();
@@ -65,18 +67,33 @@ class Wrong {
   /** The first way to do what they now say that somebody here understands. */
   way(did, to) {
     const { talk } = this, t = only(to);
+    this.slip = false;
     if (!t) return '';
     const known = (s) => talk.knows(s);
     const heard = straight(did.text).replace(/[.!?\s]+$/, '');
     // A reminder that is there is changed. What it was about need not stand at the end, so there "almond milk" only gives way to "oat milk".
     const last = (s) => s.split(' ').at(-1).toLowerCase();
     const tries = [t, ...(did.how === 'said' ? [`make it ${t}`, inPlace(heard, t), last(heard) === last(t) && amended(heard, t)[0]] : [inPlace(heard, t), ...amended(heard, t)])].filter(Boolean);
-    // "Search Amazon for blue shoes", "I meant red shoes", or only "no, red ones": what was looked for gives way, and the rest stays.
-    const { query } = did.step || {}, at = query ? heard.toLowerCase().indexOf(query.toLowerCase()) : -1;
-    if (at >= 0) tries.unshift(`${heard.slice(0, at)}${t.replace(/\bones?$/i, query.split(' ').at(-1))}${heard.slice(at + query.length)}`);
+    // "Search Amazon for blue shoes", "I meant red shoes", or only "no, red ones": what was looked for gives way, and the rest stays. See ./swap.js.
+    const { query } = did.step || {}, at = query ? heard.toLowerCase().indexOf(query.toLowerCase()) : -1, slips = [], aim = AIM.exec(t)?.[1];
+    const bare = (x) => x.replace(/^(?:the|my) /i, ''), trip = /^((?:.* )?directions (?:from .+ )?to )(?:the |my )?\S.*$/i.exec(heard);
+    if (at >= 0) {
+      const better = swap(query, t), all = (x) => `${heard.slice(0, at)}${x}${heard.slice(at + query.length)}`;
+      if (better === null) return ''; // which of the words was wrong takes more than a rule, and searching for the one word alone is no use to anybody
+      slips.push(...(better ? [all(better)] : []), all(t.replace(/\bones?$/i, query.split(' ').at(-1))));
+    } else if (did.how === 'instant' && trip && (!aim || /^to$/i.test(aim))) slips.push(trip[1] + t.replace(/^to /i, ''), trip[1] + bare(t.replace(/^to /i, '')));
+    else if (did.how === 'instant' && aim && new RegExp(` ${aim} `, 'i').test(heard)) slips.push(swap(heard, t));
+    // What plays or stands on a list since a moment ago: another song instead, and the same line with other words.
+    if (did.how === 'said' && /^(?:play|put on) /i.test(heard)) slips.push(aim ? swap(heard, t) : `play ${t}`);
+    const line = did.how === 'said' && /^(?:add|put) ((?:(?! and |,).)+) (?:to|on) (?:my|the) .*\blist$/i.exec(heard);
+    if (line && t.split(' ').length < 6) slips.push(`change ${line[1]} to ${t}`);
+    if (/^(?:open|close|play|set|turn|mute|pause|stop|go to|remind me)\b/i.test(t)) tries.splice(1, 0, ...slips); // "no, open Word" is another wish
+    else tries.unshift(...slips), line || /^(?:play|put on) /i.test(heard) ? tries.splice(tries.indexOf(t), 1) : 0; // "no, Clocks" is a song here, and not the clocks for the screen
     // "Open notepad", "I meant Word": one word may stand for all that he had taken for the name.
     if (did.step?.kind === 'open' && !/^(?:the|a|an|my) /i.test(t)) tries.push(`open ${t}`);
-    return tries.find((s) => s.toLowerCase() !== heard.toLowerCase() && known(s)) || '';
+    const way = tries.find((s) => s && s.toLowerCase() !== heard.toLowerCase() && known(s)) || '';
+    this.slip = way !== t && slips.includes(way);
+    return way;
   }
 
   /** What he had heard and made of it, in one sentence. */
@@ -144,7 +161,8 @@ class Wrong {
     if (did.how === 'said' && about && !about.bare && talk.knows(text)) return null;
     if (about && !about.bare && !unasked) {
       const way = this.way(did, about.to);
-      if (way) return { text: way, teaches: did.how !== 'instant' || (['open', 'tab'].includes(did.step?.kind) && !named(did)) };
+      // One word of a search put right is a slip of that moment, and no lesson.
+      if (way) return { text: way, teaches: !this.slip && (did.how !== 'instant' || (['open', 'tab'].includes(did.step?.kind) && !named(did))) };
       if (did.how === 'instant') agent.note(`Bob had heard “${did.text.slice(0, 160)}” and did this on the spot: ${did.notes.join('; ')}. They say that it was wrong`);
       return null;
     }

@@ -79,11 +79,15 @@ function entry(words, now, color, length = 60) {
     until: when.until ? dayKey(new Date(when.until)) : '' });
 }
 
+// "Block an hour tomorrow at 3 for deep work". A connected calendar has its own way with it.
+const BLOCK = /^(?:block|set aside|reserve)(?: off| out)? ((?:an?|half an|\w+)(?: and a half)? (?:minutes?|hours?)) ((?:(?:on|this|next) )?(?:today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day),? at [\w:.' ]{1,12}?) (?:for|to) (.{2,60})$/i;
+
 // Short replies are meaningful only during a recent, still open private visit.
 // A provider name, guest action or a different app always belongs to its own route.
 function command(text, { connected = false, recent = false, now = Date.now() } = {}) {
   if (typeof text !== 'string' || text.length > 600) return;
   let words = tidy(text).replace(/[?!.]+$/, '').trim().replace(/^whats /i, "what's ");
+  if (!connected) words = words.replace(BLOCK, 'add $3 to my calendar $2 for $1');
   if (elsewhere.test(words) || task.test(words) || /\b(?:and then|then (?:add|open|go)|on (?:google|outlook|icloud)|in (?:outlook|icloud|google))\b/i.test(words)) return;
   const explicitLocal = /\b(?:local|bob'?s|own|private) calendar\b|\bcalendar (?:in bob|on this pc)\b/i.test(words);
   words = words.replace(/\b(?:local|bob'?s|own|private) calendar\b|\bcalendar (?:in bob|on this pc)\b/ig, 'calendar');
