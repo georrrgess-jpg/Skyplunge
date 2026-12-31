@@ -22,6 +22,8 @@ const count = (s) => (/^\d+$/.test(s || '') ? Number(s) : NUMBER[String(s || '')
 const re = (s, flags = 'i') => new RegExp(s, flags);
 
 const ABOUT = re(`\\b(?:in|from|of|on|during|by) (?:${THIS})\\b|\\b${THIS}\\b`);
+/** Theirs, still to come or in a room: "what should I ask at my interview tomorrow" is about no recording. */
+const OWN = /\bmy (?:own |next |first |big |job |driving |phone |\w+day(?:'s)? )?(?:interview|speech|talk|presentation|course|lesson|lecture|podcast)\b/gi;
 const FOLLOW = [
   re(`^(?:do|make|repeat|copy|replicate|recreate|perform|carry out) (?:exactly |all |everything |just )?(?:of )?(?:what|whatever|the things?|the same(?: thing)?(?: as)?|the steps?|all the steps?|it|this|that|everything)(?: that)?(?: (?:is )?(?:shown|done|happening|happens|you see))?(?: (?:${WHO})(?: (?:is|was))?(?: (?:does|do|did|doing|shows?|showing|explains?|teaches|says?))?)?(?: like| as| just like)?(?: (?:in|from|of|on))? (?:${THIS}|LINK)(?: (?:does|do|did|is doing|shows?|showed|is showing|teaches|explains|says|tells(?: (?:me|you))?(?: to do)?|demonstrates|describes))?(?: (?:to|with|on|for|in|using) (?<file>.+))?$`),
   re(`^(?:follow|work through|go through|complete|apply|execute|run)(?: along)?(?: (?:with|to))?(?: the (?:steps|instructions)(?: (?:in|from|of))?)? (?:${THIS}|LINK)(?: (?:step by step|for me|to the end))*(?: (?:to|with|on|using) (?<file>.+))?$`),
@@ -72,7 +74,7 @@ const subject = (s) => straight(s).replace(re(`^(?:in|from|on) ${THIS}[, ]+`), '
 function read(text, { fresh = false, alert = false, words = () => 0 } = {}) {
   const link = linkIn(text), raw = straight(link ? text.replace(/(?:https?:\/\/|www\.)\S+|\b(?:youtu\.be|(?:m\.)?youtube\.com|vimeo\.com)\/\S+/i, 'LINK') : text);
   if (!raw || raw.length > 400) return null;
-  const s = plain(raw), about = ABOUT.test(s) || !!link, near = about || fresh, more = link ? { link } : {};
+  const s = plain(raw), about = ABOUT.test(SAYS.test(s) ? s : s.replace(OWN, 'mine')) || !!link, near = about || fresh, more = link ? { link } : {};
   let m;
   for (const f of FOLLOW) if ((m = f.exec(s))) return { act: 'follow', ...more, ...(m.groups?.file ? { file: m.groups.file } : {}) };
   if (fresh && FOLLOW_OPEN.test(s)) return { act: 'follow', ...more };
