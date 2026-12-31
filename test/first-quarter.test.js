@@ -19,6 +19,7 @@ test('“show me what you can make” leads to the Studio', () => {
 
 test('a program that is missing is said before the work, not promised', async (t) => {
   const b = await everyone(t, { real: true }), { craft } = b.parts.craft, lines = [];
+  craft.finder.where = async () => null; // whatever is on this computer
   craft.there.set('blender', false);
   b.talk.on('caption', (c) => c.text && lines.push(c.text));
   await b.talk.submit('write an essay about foxes and make a 3D fox');
