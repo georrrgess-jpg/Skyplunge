@@ -260,3 +260,48 @@ test('one mark glides from what was chosen to what is, and starts from where it 
   assert.deepEqual([xs[0], xs.at(-1)], [40, 80]);
   steady(xs, 160 * 0.16);
 });
+
+test('a place that closes with other things in it is seen as it was, until it is opened again', async (t) => {
+  const p = await page(t);
+  if (!p) return;
+  const r = await p.evaluate(async () => {
+    const f = m.flows($('list'), { rows: () => [...$('list').children] });
+    f.go({ still: true });
+    const stood = y('r4');
+    f.hold(); $('r1').remove(); f.close();
+    const shut = [y('r4'), ...await go(5, () => y('r4'))];
+    f.hold(); f.go();
+    return { stood, shut, back: [y('r4'), ...await go(26, () => y('r4'))] };
+  });
+  assert.deepEqual([...new Set(r.shut)], [r.stood]);
+  steady([r.stood, ...r.back], 40 * 0.17);
+  assert.equal(r.back.at(-1), r.stood - 40);
+});
+
+test('what leaves while something in it moves, leaves as it looks just then', async (t) => {
+  const p = await page(t);
+  if (!p) return;
+  const r = await p.evaluate(async () => {
+    m.flow($('list'), () => $('list').prepend(row(8, 90)));
+    await go(5);
+    const before = y('r2'), from = m.held($('box'));
+    $('box').remove();
+    m.shared(from, document.body.appendChild(Object.assign(document.createElement('div'), { textContent: 'New', style: 'position:absolute;left:40px;top:40px;width:300px;height:300px' })));
+    return { before, copy: Math.round(document.querySelector('.parting #r2').getBoundingClientRect().top * 10) / 10 };
+  });
+  assert.ok(Math.abs(r.before - r.copy) < 1, JSON.stringify(r));
+});
+
+test('a box that has other corners than before gets them on the way, and they are round in every picture', async (t) => {
+  const p = await page(t);
+  if (!p) return;
+  const all = await p.evaluate(async () => {
+    const b = Object.assign(document.body.appendChild(document.createElement('div')), { style: 'position:absolute;left:0;top:0;width:80px;height:20px;border-radius:0 0 14px 14px;transform-origin:0 0' });
+    m.stretch(b, { w: 80, h: 20 }, { x: 0, y: 0, w: 320, h: 100 }, null, { corners: [24, 24, 24, 24] });
+    const see = () => { const g = getComputedStyle(b), s = new DOMMatrix(g.transform), [x, y] = g.borderBottomRightRadius.split(' ').map(parseFloat); return [x * s.a, (y ?? x) * s.d, parseFloat(g.borderTopLeftRadius) * s.a]; };
+    return [see(), ...await go(22, see)];
+  });
+  for (const [x, y] of all) assert.ok(Math.abs(x - y) < 1 && x > 13 && x < 25, JSON.stringify(all));
+  assert.ok(Math.abs(all[0][2] - 24) < 1 && all.at(-1)[2] === 0);
+  steady(all.map((c) => c[2]), 24 * 0.17);
+});
