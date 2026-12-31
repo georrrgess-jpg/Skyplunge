@@ -29,6 +29,7 @@ const REPLY = 3 * 60e3, SPEAK = 60e3, FRESH = 2 * 60e3; // how long a question i
 const TOLD = 80, SHORT = 1500, SEEN = 30e3, WIDE = 640; // ms between two words to the page, for a plan that is nearly there, for the calendar of an open page; and the width of a picture there
 const NONSENSE = /\bzorply\b/; // ../sense/covers.js asks this way whether all of a sentence has been read
 const WRITTEN = /^\W*(?:(?:please|bob|can you|could you),? )*(?:write|draft|prepare) (?:an?|the|my|our) (?:\w+ )?(?:invitation|speech|toast|handout|leaflet|flyer|programme|program|welcome|talk)\b/i;
+const NO_PLAN = /\bno (?:goal|plan)\b|\b(?:don['’]t|do not) plan\b|\bnot as a goal\b/i;
 const LET_GO = /^(?:forget (?:it|that|about it)|never ?mind|stop(?: (?:it|that|planning(?: (?:it|that))?))?|cancel (?:it|that|the plan)|no goal)$/i;
 
 module.exports = function goals(ctx, { now = Date.now, ask = null, times } = {}) {
@@ -351,7 +352,8 @@ module.exports = function goals(ctx, { now = Date.now, ask = null, times } = {})
         const got = answers(text, waits.rows);
         if (got) return { care: 'soon', got, run: () => go(() => (got.list.length ? decide(got.list, got.open) : (pending = null, answer(tell.WAIT))), text) };
       }
-      if (mine && text.trim().split(/\s+/).length < 5 && classifyAnswer(text) !== 'other') return null; // the session hears a yes or no to his question
+      // “Just do it” is a yes to “Shall I begin?”; “no plan, just do it” is none.
+      if (mine && !NO_PLAN.test(text) && text.trim().split(/\s+/).length < 5 && classifyAnswer(text) !== 'other') return null; // the session hears a yes or no to his question
       const lately = spokenLast(), near = alive(lately, FRESH), of = near && get(near.id), step = (x) => (x && of && x.id === of.id ? stepOf(of, x.step) : null);
       const intent = understand(text, { goals: list, lost, current: lately, pending: waits && waits.kind !== 'batch' ? waits : null, last: alive(last, FRESH) && last.request === talk.request ? last : null, now: now(), vetoed, maker: (t) => !!toolFor(t),
         trouble: step(alive(troubled, FRESH)), yours: of ? step({ id: of.id, step: whole(of, { now: now() }).next?.yours?.id }) : null });

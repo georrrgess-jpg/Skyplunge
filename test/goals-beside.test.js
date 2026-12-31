@@ -117,3 +117,35 @@ test('His page opens by its name, and “the goals” of a match are not his', (
   for (const said of ['show me the goals', 'show me the goals of the match', 'show me the goals from last night']) assert.equal(pageFor(said), null, said);
   assert.equal(pageFor('show me the goals', { here: true })?.page, 'goals');
 });
+
+test('In a private session nothing of a goal is written down or remembered, and he says so', async (t) => {
+  const r = await hear(t);
+  r.agent.assistPrivate = () => true;
+  const before = JSON.stringify(r.agent.history || []);
+  await r.say('Get me ready for my trip to Lisbon on the 9th of March.');
+  assert.match(await r.planned(), /I’ll keep it only until I’m closed\./);
+  const [g] = r.store.list();
+  assert.deepEqual([g.private, r.store.kept], [true, false]);
+  assert.equal(JSON.stringify(r.agent.history || []), before);
+});
+
+test('“Just do it” is a yes to “Shall I begin?”', async (t) => {
+  const r = await hear(t);
+  r.work.gate = new Promise(() => {});
+  await r.say('Get me ready for my trip to Lisbon on the 9th of March.');
+  await r.planned();
+  await r.say('Just do it.');
+  assert.equal(r.store.list()[0]?.state, 'on');
+});
+
+test('“No plan, just do it” drops the draft and does the wish as any other', async (t) => {
+  const r = await hear(t), sent = [];
+  await r.say('Get me ready for my trip to Lisbon on the 9th of March.');
+  await r.planned();
+  const submit = r.talk.submit;
+  r.talk.submit = async (text, how) => (text.startsWith('Get me ready') ? (sent.push(text), r.talk.daily.goals.match(text, { direct: 'typed' })) : submit.call(r.talk, text, how));
+  await r.say('No plan, just do it.');
+  await sleep(50);
+  assert.deepEqual([r.store.list().length, sent.length], [0, 1]);
+  assert.match(sent[0], /^Get me ready for my trip to Lisbon/);
+});
