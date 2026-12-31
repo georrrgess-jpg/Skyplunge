@@ -25,9 +25,13 @@ If "backups stay local" and "push so that others can see it" pull in different d
 | | |
 | --- | --- |
 | Published version | 9.0.0, from commit `11167328` (Windows run 52883732194, 66 of 66, four jobs only when repeated) |
-| Version in this checkout | 9.0.0, as published; later commits change only notes |
+| Version in this checkout | 9.1.0, pending Windows checks and publication |
 | Shared branch | `claude/dazzling-ritchie-sf1bvx` (also the default branch) |
 | Download | <https://github.com/georrrgess-jpg/skyplunge/releases/latest/download/Bob-Setup.exe> |
+
+### Changes in 9.1.0
+
+See [taught jobs, Blender and music editors](reports/90-goals-and-editors.md) for the new checks, examples and limitations. The browser extension stays at 9.0.0.
 
 ### Changes in 9.0.0
 

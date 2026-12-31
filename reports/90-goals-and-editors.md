@@ -1,6 +1,6 @@
 # Taught jobs, Blender and music editors
 
-Windows check on 30 December 2026, starting at Bob 9.0.0 (`4faf1a86`). This is a development update. The installed application and public release are unchanged.
+Windows check on 30 December 2026, starting at Bob 9.0.0 (`4faf1a86`). These checks cover the changes in Bob 9.1.0.
 
 ## Taught jobs
 

@@ -4,6 +4,14 @@ Bob lives at the top of your Windows screen. Press **Ctrl+Shift+Space**, say wha
 
 ![Bob's own window while he looks for a flight: the step he is on, what comes next, today's tasks and what he did lately](assets/screenshot.png)
 
+## Bob 9.1
+
+- **Taught jobs** check the result you demonstrated. Bob can recover document focus or repeat a search after an interruption. If he can’t confirm a send, check the app’s history before trying again.
+- **Blender** can start eight editable models locally, from a telescope to a grand piano. Try *“Make a teal film camera in Blender.”* Bob checks geometry and warns about missing exports.
+- **Music and menus** give priority to the editor in front and check exported projects. Try *“Where is the mixer in FL Studio?”* or *“Where is export in Ableton Live?”*
+
+See the [test results and limits](reports/90-goals-and-editors.md), including when to teach an old job again.
+
 ## Bob 9.0
 
 Bob makes whole things now, in the programs people really use, and he works in several of them at once while the mouse stays yours.

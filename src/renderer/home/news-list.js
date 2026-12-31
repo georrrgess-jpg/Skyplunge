@@ -2,6 +2,14 @@
 //   { icon: from icons.js, title, text: a sentence or two, page: the page it lives on | say: what he does when it is tried, does: the word on the button }
 // `small` ones stand below them, to be read only. What needs a page that is not there is left out.
 export const NEWS = [
+  { icon: 'teach', page: 'skills', title: 'I check how a job ended', text: 'I look for the result you showed me, like the value in a cell or a confirmation after sending. If I can’t verify it, I tell you.', does: 'See taught jobs' },
+  { icon: 'spark', page: 'studio', title: 'Eight new Blender models', text: 'Try “Make a teal film camera in Blender”. I can start with editable parts on this PC and check the geometry before showing you the result.', does: 'Open Studio' },
+  { icon: 'sound', say: 'Where is the mixer in FL Studio?', title: 'Find your way around an editor', text: 'Ask where to find the mixer in FL Studio, export in Ableton Live or modifiers in Blender. I can give directions right away.', does: 'Find the mixer' },
+  { icon: 'flow', small: true, title: 'Back on track after a notice', text: 'If a notice gets in the way, I can find the document again or repeat the search you taught me.' },
+  { icon: 'check', small: true, title: 'Music project checks', text: 'I check exported projects for missing or broken parts and give priority to the editor in front when you ask for a change.' },
+];
+
+export const NINE = [
   { icon: 'studio', page: 'studio', title: 'I make whole things for you', text: 'Say “Make a 3D fox with a red scarf” or “Make a trap beat”. I make it out of sight, look at it, improve it and show you each version.', does: 'Open Studio' },
   { icon: 'spark', page: 'studio', title: 'Blender, from one sentence', text: 'Models, scenes, animations, and parts to print or for a game. Then say “Make the tail longer” or “Export it for Unity”. Blender has to be on your PC.', does: 'Make something' },
   { icon: 'sound', page: 'studio', title: 'Beats and songs', text: 'A finished mix, every track on its own and MIDI, ready for FL Studio, Ableton Live or BandLab. Then try “Make the drums harder”.', does: 'Make a beat' },
