@@ -71,9 +71,14 @@ async function bob(t, { fetch = A.world(), zotero, copied = '', yes = true, only
 }
 
 test('found, said, cited and copied; what goes out is said once', async (t) => {
-  const { say, board, api, fetch } = await bob(t);
+  const { say, board, api, fetch, talk } = await bob(t);
+  const told = [];
+  talk.on('caption', (c) => /search words/.test(c.text) && told.push({ text: c.text, sent: fetch.asked.length }));
   let r = await say('find papers about naps and memory');
-  assert.match(r.voice, /^I found one paper about naps and memory\. The first is “Naps and memory: a trial” by Berg and Ali, 2019\. Only your search words go to those sites\.$/);
+  assert.match(told[0].text, /^I’m looking in Crossref, OpenAlex, arXiv, PubMed and Semantic Scholar\. Only your search words go to those sites\.$/);
+  assert.equal(told[0].sent, 0, 'said before anything goes out');
+  assert.ok(fetch.asked.length, 'and then he looks, without waiting for an answer');
+  assert.match(r.voice, /^I found one paper about naps and memory\. The first is “Naps and memory: a trial” by Berg and Ali, 2019\.$/);
   assert.match(r.answer, /1\. \*\*Naps and memory: a trial\*\*, Berg and Ali \(2019\), Journal of Sleep & Health, cited 55 times\n   https:\/\/doi\.org\/10\.1111\/jsr\.10001/);
   r = await say('cite it in APA');
   assert.equal(board.text, 'van der Berg, I., & Ali, O. (2019). Naps and memory: A trial. Journal of Sleep & Health, 28(2), e12801. https://doi.org/10.1111/jsr.10001'.replace('A trial', 'a trial'));
@@ -81,6 +86,7 @@ test('found, said, cited and copied; what goes out is said once', async (t) => {
   await say('and in IEEE');
   assert.match(board.text, /^I\. van der Berg and O\. Ali, “Naps/);
   assert.ok(!/search words/.test((await say('find papers about memory sleep')).answer));
+  assert.equal(told.length, 1, 'and only once');
   assert.match((await say('find papers about memory sleep')).voice, /Careful: one of them was retracted/);
   assert.match((await say('find papers about underwater basket economics')).answer, /^I found no papers/);
   assert.equal(api.last().length > 0, true);

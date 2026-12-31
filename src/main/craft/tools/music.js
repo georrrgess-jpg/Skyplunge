@@ -75,7 +75,7 @@ const ALSO = {
   orchestral: /\bstrings?\b|\bsymphon\w*|\bbattle\b|\bboss\b|\bheroic\b|\bfantasy\b|\bfilm\b|\bwaltz\w*|\bviolins?\b|\bcello\b|\bchoir\b|\bhorror\b|\bdramatic\b|\badventure\b|\bsad\b|\bpiano\b|\bwedding\b|\bvideo ?game|\bgame\b/,
   rock: /\belectric guitars?\b|\bband\b|\bdistort\w*|\briffs?\b|\bcountry\b/, funk: /\bfunk\w*|\bgroov\w*|\bslap\b|\br ?(?:&|and|n) ?b\b/, jazz: /\bbossa\w*|\bswing\w*|\blounge\b|\bsax\w*|\bwalking bass\b|\bbig band\b|\bblues\w*/,
 };
-const chapterOf = (g) => ({ genre: g.key, when: new RegExp(`${g.is.source}|${ALSO[g.key].source}`, 'i'), text: `How ${g.key} is made: ${g.tempo[0]} to ${g.tempo[1]} bpm${g.swing ? `, swing ${g.swing}` : ''}; ${g.chords[0]}; ${g.sounds}.` });
+const chapterOf = (g) => ({ genre: g.key, when: new RegExp(`${g.is.source}|${ALSO[g.key].source}`, 'i'), text: `Usual in ${g.key}, though nobody asked for each of it: ${g.tempo[0]} to ${g.tempo[1]} bpm${g.swing ? `, swing ${g.swing}` : ''}; ${g.chords[0]}; ${g.sounds}.` });
 /** The chapters that only some wishes need, see `doing` in ../../parts/craft.js. */
 const more = [
   ...Object.values(GENRES).map(chapterOf),
@@ -92,7 +92,9 @@ const more = [
 const wants = (o) => { const s = String(o.give || 'all').toLowerCase(), all = /all|^$/.test(s); return { mix: all || /mix|wav|master|song|beat/.test(s), stems: all || /stem/.test(s), midi: all || /midi/.test(s), projects: all || /project|ableton|fl|reaper|lmms|daw/.test(s) }; };
 const time = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-async function make({ source, title, options = {}, dir, signal, step }) {
+async function make({ source, title, options = {}, dir, project = null, signal, step }) {
+  // Each version has a folder of its own: whoever has the stems of the first one in a project must not find others under their names.
+  const folder = project ? `Stems v${project.version + 1}` : 'Stems';
   const { piece, wrong } = compile(source, { title });
   if (!piece) throw no(wrong.join('\n'));
   if (piece.own) {
@@ -102,22 +104,25 @@ async function make({ source, title, options = {}, dir, signal, step }) {
   }
   const give = wants(options), name = title.replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').trim().slice(0, 50) || 'Song', picture = path.join(dir, 'look.png');
   let played;
-  try { played = await render({ piece, dir, name, picture, signal, step }); } finally { if (piece.own) drop(piece.own.path); }
-  const { mix, stems, heard, moved, held } = played;
+  try { played = await render({ piece, dir, name, picture, pack: options.stems !== 'wav', folder, signal, step }); } finally { if (piece.own) drop(piece.own.path); }
+  const { mix, stems, heard, moved, held, small } = played;
   step?.('Writing the MIDI and project files');
-  const files = give.mix ? [{ path: mix.path, what: `the finished ${piece.seconds > 45 ? 'track' : 'loop'}, mixed and mastered` }] : [], notes = [];
+  const files = give.mix ? [{ path: mix.path, what: `the finished ${piece.seconds > 45 ? 'track' : 'loop'}, mixed and mastered` }, ...(small ? [{ path: small, what: 'the same in a small file, also without loss', stay: true }] : [])] : [], notes = [];
   if (give.projects || give.midi) {
     // Something for another program must never cost the user the music itself.
     try {
-      const more = await require('../music/programs').exportAll({ piece, stems, mix, dir });
+      const more = await require('../music/programs').exportAll({ piece, stems, mix, dir, whole: /dawproject|bitwig|studio ?one|cubase/i.test(options.give || '') });
       files.push(...more.filter((f) => give.projects || /\.mid$/i.test(f.path)).map((f) => f));
       if (more.skipped?.length) notes.push(`Not written: ${more.skipped.map((x) => `${x.what} (${x.why.slice(0, 80)})`).join('; ')}.`);
     } catch (e) { console.error('Music, projects:', e); notes.push(`The files for other programs could not be written: ${e.message.slice(0, 120)}`); }
   }
   // Projects point at the stems, so these come along with them.
   if (piece.arranged) notes.push(told(piece.arranged));
-  if (give.stems || give.projects) for (const s of stems) files.push({ path: s.path, what: s.sound, folder: 'Stems' });
+  if (give.stems || give.projects) for (const s of stems) files.push({ path: s.path, what: s.sound, folder });
   if (!give.mix) files.sort((a, b) => !!b.folder - !!a.folder);
+  // These stay in their places when a newer version comes. What is large comes from the score again at any time, so ../shelf.js may
+  // take it away when they ask for that; not where a recording of theirs is in it, which may be gone by then.
+  for (const f of files) if (f.folder === folder || /\.(?:wav|dawproject|rpp)$/i.test(f.path)) f[piece.own ? 'stay' : 'again'] = true;
   const melody = piece.tracks.filter((t) => !t.drum && t.group !== 'fx').map((t) => { const p = t.notes.map((x) => x.pitch); return `${t.name} ${nameOf(Math.min(...p), piece.key.flats)}-${nameOf(Math.max(...p), piece.key.flats)}`; });
   notes.push(`Ranges: ${melody.join(', ')}.`, `The master moved 40 Hz, 100, 250, 1 k, 3.5 k and 10 k by ${moved.join(', ')} dB and held the peaks back by up to ${held} dB; much of that means that the balance of the tracks is off there.`);
   return {

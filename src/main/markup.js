@@ -13,13 +13,21 @@ function inline(text) {
   };
   return put(escapeHtml(text.replace(/\u0001/g, ''))
     .replace(/`([^`]+)`/g, (_, c) => keep(`<code>${c}</code>`))
-    .replace(/\[([^\]]+)\]\(((?:https?:\/\/|mailto:)[^\s)]+)\)/g, (_, label, url) => keep(`<a href="${url}">${label}</a>`))
+    .replace(/\[([^\]]{1,500})\]\(((?:https?:\/\/|mailto:)[^\s)]+)\)/g, (_, label, url) => keep(`<a href="${url}">${label}</a>`))
     .replace(/\*\*(?=\S)(.+?\S|\S)\*\*/g, '<b>$1</b>')
     .replace(/(^|[^\w*])\*(?=[^\s*])([^*]*[^\s*])\*(?![\w*])/g, '$1<i>$2</i>'));
 }
 
-const plainInline = (t) => t.replace(/`([^`]+)`/g, '$1').replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1 ($2)').replace(/\*\*(?=\S)(.+?\S|\S)\*\*/g, '$1').replace(/(^|[^\w*])\*(?=[^\s*])([^*]*[^\s*])\*(?![\w*])/g, '$1$2');
+const plainInline = (t) => t.replace(/`([^`]+)`/g, '$1').replace(/\[([^\]]{1,500})\]\(([^)]+)\)/g, '$1 ($2)').replace(/\*\*(?=\S)(.+?\S|\S)\*\*/g, '$1').replace(/(^|[^\w*])\*(?=[^\s*])([^*]*[^\s*])\*(?![\w*])/g, '$1$2');
 const cells = (row) => row.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+/** "## Title ##" as [, '##', 'Title']. The end is taken off by hand: as one pattern, a long row of # held Bob up for seconds. */
+function headingOf(line) {
+  const m = /^(#{1,6})\s+(.*)$/.exec(line);
+  if (!m) return null;
+  let end = m[2].length;
+  while (end && m[2][end - 1] === '#') end--;
+  return [m[0], m[1], m[2].slice(0, end).trimEnd()];
+}
 const RULE = /^\s*\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?\s*$/;
 const ITEM = /^(\s*)(?:([-*•])|(\d{1,3})[.)])\s+(.*)$/;
 
@@ -58,7 +66,7 @@ function toRich(source) {
       text.push(...body.map((r) => r.map(plainInline).join('\t')));
       continue;
     }
-    const h = /^(#{1,6})\s+(.*?)\s*#*$/.exec(line);
+    const h = headingOf(line);
     if (h) html.push(`<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`);
     else if (/^\s*(?:-{3,}|\*{3,})\s*$/.test(line)) html.push('<hr>');
     else if (/^>\s?/.test(line)) html.push(`<blockquote>${inline(line.replace(/^>\s?/, ''))}</blockquote>`);
@@ -88,7 +96,7 @@ function toMarks(line) {
 function toBlocks(source) {
   const out = [], lines = source.replace(/\r/g, '').split('\n');
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i], item = ITEM.exec(line), h = /^(#{1,6})\s+(.*?)\s*#*$/.exec(line), last = out.at(-1);
+    const line = lines[i], item = ITEM.exec(line), h = headingOf(line), last = out.at(-1);
     if (item) {
       const level = Math.floor(item[1].replace(/\t/g, '  ').length / 2) + 1, tag = item[2] ? 'ul' : 'ol';
       out.push({ kind: 'li', tag, level, first: !(last?.kind === 'li' && (last.tag === tag || level > 1)), ...toMarks(item[4]) });
@@ -108,7 +116,7 @@ function toBlocks(source) {
 
 /** Rows for a spreadsheet: tabs between cells, or | when there are no tabs. */
 function toCells(source) {
-  const rows = source.replace(/\r/g, '').replace(/\n+$/, '').split('\n').filter((r) => !(r.includes('|') && RULE.test(r)));
+  const rows = source.replace(/\r/g, '').replace(/(?<!\n)\n+$/, '').split('\n').filter((r) => !(r.includes('|') && RULE.test(r)));
   return rows.map((r) => (r.includes('\t') || !/\s\|\s|^\|.*\|$/.test(r) ? r : cells(r).join('\t'))).join('\n');
 }
 

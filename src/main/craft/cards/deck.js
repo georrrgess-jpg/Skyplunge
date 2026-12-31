@@ -124,7 +124,7 @@ function read(source) {
     last = '';
   };
   lines.forEach((raw, i) => {
-    const line = raw.replace(/\s+$/, ''), n = i + 1, m = KEY.exec(line);
+    const line = raw.trimEnd(), n = i + 1, m = KEY.exec(line);
     if (!line.trim()) { if (now && (now.a !== undefined || now.c !== undefined) && !maths) close(); return; }
     if (/^\s*(?:#|---+$|```)/.test(line) && !last) return; // a remark
     if (/^(?:#|---+$)/.test(line)) { close(); return; }

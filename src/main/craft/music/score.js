@@ -158,10 +158,13 @@ function progression(text, key, where) {
 
 /** @returns { piece, wrong: ['what is not right'] }: all that is wrong at once, as each round costs something */
 function compile(source, { title = 'Song' } = {}) {
-  const wrong = [], tell = (f, or) => { try { return f(); } catch (e) { if (!e.mend) throw e; wrong.push(e.message); return or; } };
-  let score, arranged = null;
+  let arranged = null;
+  const wrong = [], tell = (f, or) => { try { return f(); } catch (e) { if (!e.mend) throw e; const bare = (t) => t.replace(/pattern “[^”]*”/, ''); if (!arranged || !wrong.some((w) => bare(w) === bare(e.message))) wrong.push(e.message); return or; } };
+  let score;
   try { score = typeof source === 'string' ? parse(source) : source; } catch (e) { return { piece: null, wrong: [e.message] }; }
   if (!isMap(score)) return { piece: null, wrong: ['The score has to be one JSON object.'] };
+  // Parts with what plays in them are sections, whatever they are called.
+  if (!score.sections && Array.isArray(score.form) && score.form.some((f) => isMap(f?.play))) score = { ...score, sections: score.form, form: undefined };
   if (isSketch(score)) { const full = tell(() => arrange(score, { line, progression, title }), null); if (!full) return { piece: null, wrong }; score = full; arranged = full; }
   const genre = genreOf(score.genre), tempo = num(score.tempo, genre.usual, 30, 240), [n, d] = String(score.meter || '4/4').split('/').map(Number), perBar = (n * 4) / d || 4;
   if (![2, 2.5, 3, 3.5, 4, 5, 6].includes(perBar)) wrong.push(`The meter “${score.meter}” is not possible; use 4/4, 3/4 or 6/8.`);

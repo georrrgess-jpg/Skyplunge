@@ -6,16 +6,17 @@ const { isCard, isIban } = require('../memory/secrets');
 
 /** What stands behind a “=” in code that works with keys, and is none. */
 const CODE = /^[a-z_$][\w$]*(?:\.[a-z_$][\w$]*)+$|[()[\]{}<>]|^(?:process\.|os\.|env\.|config\.|req\.|this\.|self\.|response\.)|^(?:null|none|true|false|undefined|string|str|await|new)\b/i;
+// The blanks are counted, or thousands of them in a row would keep Bob busy for minutes.
 const KEYS = [
   ['a key', /\b(?:sk|pk|rk)[-_](?:proj-|ant-|live_|test_)?[\w-]{16,}\b/g], ['a key', /\b(?:gh[opsur]|github_pat|glpat|npm|xox[abeprs]|hf|AIza|A[KS]IA|ya29)[-_.]?[\w-]{14,}\b/g], ['a key', /\bSG\.[\w-]{16,}\.[\w-]{16,}/g],
   ['a private key', /-----BEGIN [A-Z ]*PRIVATE KEY-----[^]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g],
   ['a sign-in token', /\beyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{5,}\b/g],
-  ['a password', /(?<=\b(?:password|passwort|passwd|pwd|passcode|api[_ -]?key|secret|token)["']?\s*[:=]\s*["']?)(?!\s)[^\s"',;]{4,}/gi, (s) => !CODE.test(s)],
-  ['a password', /(?<=\b[A-Z][A-Z0-9_]*(?:KEY|SECRET|TOKEN)["']?\s*[:=]\s*["']?)(?!\s)[^\s"',;]{8,}/g, (s) => !CODE.test(s) && (/\d/.test(s) || /[a-z][A-Z]{2}/.test(s)) && /[a-z]/i.test(s)],
-  ['a password', /(?<=\b[A-Z][A-Z0-9_]*(?:PASSWORD|PASSWD|PWD)["']?\s*[:=]\s*["']?)(?!\s)[^\s"',;]{4,}/g, (s) => !CODE.test(s)],
-  ['a PIN', /(?<=\bpin(?: code)?\s*(?:is|was|:|=)\s*)\d{4,8}\b/gi],
+  ['a password', /(?<=\b(?:password|passwort|passwd|pwd|passcode|api[_ -]?key|secret|token)["']?\s{0,9}[:=]\s{0,9}["']?)(?!\s)[^\s"',;]{4,}/gi, (s) => !CODE.test(s)],
+  ['a password', /(?<=\b[A-Z][A-Z0-9_]*(?:KEY|SECRET|TOKEN)["']?\s{0,9}[:=]\s{0,9}["']?)(?!\s)[^\s"',;]{8,}/g, (s) => !CODE.test(s) && (/\d/.test(s) || /[a-z][A-Z]{2}/.test(s)) && /[a-z]/i.test(s)],
+  ['a password', /(?<=\b[A-Z][A-Z0-9_]*(?:PASSWORD|PASSWD|PWD)["']?\s{0,9}[:=]\s{0,9}["']?)(?!\s)[^\s"',;]{4,}/g, (s) => !CODE.test(s)],
+  ['a PIN', /(?<=\bpin(?: code)?\s{0,9}(?:is|was|:|=)\s{0,9})\d{4,8}\b/gi],
   // “The password is rejected” names none; “the password is hunter22” does.
-  ['a password', /(?<=\b(?:password|passwort|passwd|passcode|api[_ -]?key|secret|token)\s+(?:is|was|ist|lautet)\s*:?\s*["'“]?)[^\s"'”,;]{4,}/gi, (s) => !/^[a-z\d]+-[a-z]+$/.test(s.replace(/[.!?]+$/, '')) && /\d|[a-z][A-Z]|[!#$%&*@^]/.test(s.replace(/[.!?]+$/, ''))],
+  ['a password', /(?<=\b(?:password|passwort|passwd|passcode|api[_ -]?key|secret|token)\s{1,9}(?:is|was|ist|lautet)\s{0,9}:?\s{0,9}["'“]?)[^\s"'”,;]{4,}/gi, (s) => !/^[a-z\d]+-[a-z]+$/.test(s.replace(/[.!?]+$/, '')) && /\d|[a-z][A-Z]|[!#$%&*@^]/.test(s.replace(/[.!?]+$/, ''))],
   ['a password in an address', /(?<=\b[a-z][\w+.-]*:\/\/[^\s:/@]+:)[^\s@/]+(?=@)/gi],
 ];
 const luhn = (s) => { let sum = 0; [...s.replace(/\D/g, '')].reverse().forEach((c, i) => { let n = Number(c); if (i % 2) n = n * 2 > 9 ? n * 2 - 9 : n * 2; sum += n; }); return sum % 10 === 0; };
@@ -23,7 +24,7 @@ const PERSONAL = [
   ['card', 'card numbers', /\b(?:\d[ -]?){12,18}\d\b/g, luhn],
   ['iban', 'bank account numbers', /\b[A-Z]{2}\d{2}(?: ?[A-Z\d]{4}){3,7}(?: ?[A-Z\d]{1,3})?\b/g],
   ['ssn', 'social security numbers', /\b\d{3}-\d{2}-\d{4}\b/g],
-  ['mail', 'email addresses', /\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/g, (s) => !/@(?:example|test)\.|^(?:info|support|hello|contact|noreply|no-reply)@/i.test(s)],
+  ['mail', 'email addresses', /(?<![\w.+-])[\w.+-]{1,80}@[\w-]{1,80}(?:\.[\w-]{1,80})+\b/g, (s) => !/@(?:example|test)\.|^(?:info|support|hello|contact|noreply|no-reply)@/i.test(s)],
   ['phone', 'phone numbers', /(?<![\w.,-])(?:\+\d{1,3}[ .-]?)?(?:\(\d{2,5}\)|\d{2,5})(?:[ .-]\d{2,5}){2,4}(?![\w-]|[.,]\d)/g, (s) => { const n = s.replace(/\D/g, '').length; return n >= 9 && n <= 15 && !/^(?:19|20)\d\d[-. ]\d\d?[-. ]\d\d?/.test(s); }],
   ['address', 'a street address', /\b\d{1,5}[a-z]? (?:[A-Z][\w'’]+ ){1,3}(?:Street|St|Road|Rd|Avenue|Ave|Lane|Ln|Drive|Dr|Boulevard|Blvd|Court|Way)\b\.?|\b[A-ZÄÖÜ][\wäöüß-]*(?:straße|strasse|weg|platz|gasse) \d{1,4}[a-z]?\b/g],
   ['birth', 'a date of birth', /\b(?:born(?: on)?|date of birth|dob|birthday)\b:?\s*(?:is |on )?\d{1,4}[-./ ]\w{1,9}[-./ ,]+\d{2,4}/gi],

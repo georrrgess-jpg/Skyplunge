@@ -69,7 +69,7 @@ function html({ piece, files = {} }) {
     ['FL Studio', `Set ${tempo} and drag the files of <b>Stems</b> into the Playlist at bar 1.${files.midi ? ` Notes: File &gt; Import &gt; MIDI file, ${file(files.midi)}` : ''}${files.flstudio ? `; or the script in <b>FL Studio</b>, which goes to Documents\\Image-Line\\FL Studio\\Settings\\Piano roll scripts.` : '.'}`],
     ['BandLab', `Make a new project in the browser, set ${tempo}, and drag the files of <b>Stems</b> or <b>MIDI</b> into it, all at the beginning.`],
     ['Reaper', files.reaper ? `Open ${file(files.reaper)}: everything is in its place, with the notes in a muted folder below.` : 'File &gt; Open project, or drag the stems in.'],
-    ...(files.dawproject ? [['Bitwig, Studio One, Cubase', `Open ${file(files.dawproject)} (Bitwig Studio 5, Studio One 6.5, Cubase 14 or later).`]] : []),
+    ...(files.dawproject ? [['Bitwig, Studio One, Cubase', `Open ${file(files.dawproject)} (Bitwig Studio 5, Studio One 6.5, Cubase 14 or later).`]] : [['Bitwig, Studio One, Cubase', 'Say “open it in Bitwig” (or Studio One, or Cubase) to Bob, and he makes the project for it. Or drag the stems in.']]),
     ...(files.lmms ? [['LMMS', `Open ${file(files.lmms)}. It plays the notes with LMMS’s own sounds, so it sounds different from the mix.`]] : []),
   ].map(([name, how]) => `<tr><th>${name}</th><td>${how}</td></tr>`).join('');
   return `<!DOCTYPE html>

@@ -37,6 +37,8 @@ test('length, form, only, without and parts do what they say', () => {
   assert.deepEqual(names(made({ genre: 'pop', form: 'hook 8, verse 8, hook 8' })), ['Hook', 'Verse', 'Hook']);
   assert.deepEqual(names(made({ genre: 'jazz', form: 'intro 4, head 8, wandering 8, head 8, coda 4' })), ['Intro', 'Theme', 'Solo', 'Theme', 'Outro']);
   assert.equal(made({ genre: 'lofi', form: 'loop' }).sections.length, 1);
+  const long = made({ genre: 'pop', tempo: 100, length: '2:40', form: 'intro 4, verse 8, hook 8, verse 8, hook 8, outro 4' }).seconds;
+  assert.ok(long > 125 && long < 175, `asked for 160 s, got ${long}`);
   const piano = made({ genre: 'orchestral', only: 'piano' });
   assert.ok(piano.tracks.filter((t) => t.group !== 'fx').every((t) => t.sound === 'piano'), piano.tracks.map((t) => t.sound).join());
   assert.ok(!made({ genre: 'lofi', without: 'drums' }).tracks.some((t) => t.drum));
@@ -79,4 +81,11 @@ test('what they leave open is drawn by lot, and only for a new song', async () =
   assert.doesNotMatch(tool.lot('a dark techno loop', () => 0), /genre/);
   assert.match((await tool.prepare({ request: 'make music' })).given, /by lot/);
   assert.deepEqual(await tool.prepare({ request: 'a bit faster', project: { source: '{}', title: 'x' } }), {});
+});
+
+test('one section in a sketch makes that part special and leaves the song whole', () => {
+  const p = made({ genre: 'funk', key: 'G major', seed: 'porch', length: 90, form: 'verse 8, hook 8, bridge 4, hook 8', tracks: { bass: { vol: 2 }, hat: { vol: -2 } }, sections: [{ name: 'Bridge', play: { bass: 'auto walking' } }] });
+  assert.ok(p.sections.length >= 4 && p.seconds > 60, `${p.sections.length} parts, ${p.seconds} s`);
+  const b = p.sections.find((x) => x.name === 'Bridge');
+  assert.ok(of(p, 'bass').notes.filter((x) => x.at >= b.beat && x.at < b.beat + b.beats).length >= b.beats - 1, 'the bass walks there');
 });

@@ -14,7 +14,7 @@ const { tame } = require('../outside');
 const { isSecret } = require('../memory/secrets');
 
 const FRESH_MS = 20 * 60e3; // so long “the second one” is about the last list
-const WHERE = 'Crossref, OpenAlex, arXiv, PubMed and Semantic Scholar', TOLD = 'Only your search words go to those sites.';
+const WHERE = 'Crossref, OpenAlex, arXiv, PubMed and Semantic Scholar', TOLD = `I’m looking in ${WHERE}. Only your search words go to those sites.`;
 const list = (all) => (all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`);
 const count = (n, one, many = `${one}s`) => `${n === 1 ? 'one' : n} ${n === 1 ? one : many}`;
 
@@ -28,20 +28,26 @@ module.exports = (ctx) => {
   const remember = (works, about = '') => { last = { works, about, at: Date.now(), one: works[0], style: last?.style }; };
   const copy = async (text) => { try { await ctx.clipboard.writeText(text); return true; } catch { return false; } };
   const signal = () => talk.stopped?.signal;
-  /** The first time it is said what goes out. */
-  const once = () => { if (settings.get('scholarTold')) return ''; settings.set({ scholarTold: true }); return ` ${TOLD}`; };
+  /** What goes out is said once, before the first search and not after it. It is no question: he looks at the same time. */
+  const seek = (words, how) => {
+    if (!settings.get('scholarTold')) {
+      settings.set({ scholarTold: true });
+      talk.emit('caption', { kind: 'say', text: TOLD, stock: true, aside: true });
+    }
+    return look().search(words, how);
+  };
   const away = (failed = []) => (failed.length && failed.every((f) => f.kind === 'offline') ? 'I can’t reach the catalogues. Are you online?' : 'The catalogues don’t answer right now. Try again in a minute.');
   const line = (w, i) => `${i + 1}. **${title(w)}**${who(w) ? `, ${who(w)}` : ''}${yearOf(w) ? ` (${yearOf(w)})` : ''}${w['container-title'] ? `, ${w['container-title']}` : ''}${w.custom?.cited ? `, cited ${w.custom.cited} times` : ''}${w.custom?.retracted ? '. RETRACTED' : ''}${w.URL ? `\n   ${w.URL}` : ''}`;
   const kindly = (e) => { if (e.kind === 'stopped') return { answer: '' }; if (e.kind) return { answer: away([e]) }; if (e.state || e.said) return { answer: e.message }; throw e; };
 
   async function search({ query, since, until, limit, places }) {
-    const r = await look().search(query, { since, until, limit: limit || 8, places, signal: signal() });
+    const r = await seek(query, { since, until, limit: limit || 8, places, signal: signal() });
     if (r.offline) return { answer: away(r.failed) };
     const when = since && until ? (since === until ? ` from ${since}` : ` from ${since} to ${until}`) : since ? ` since ${since}` : until ? ` up to ${until}` : '';
-    if (!r.works.length) return { answer: `I found no papers about ${query}${when}${r.failed.length ? `, but ${list(r.failed.map((f) => f.name))} didn’t answer` : ''}.${once()}` };
+    if (!r.works.length) return { answer: `I found no papers about ${query}${when}${r.failed.length ? `, but ${list(r.failed.map((f) => f.name))} didn’t answer` : ''}.` };
     remember(r.works, query);
-    const top = r.works[0], off = r.works.filter((w) => w.custom?.retracted).length, first = `The first is “${title(top)}”${who(top) ? ` by ${who(top)}` : ''}${yearOf(top) ? `, ${yearOf(top)}` : ''}.`, found = `I found ${count(r.works.length, 'paper')} about ${query}${when}.`, warn = off ? ` Careful: ${off === 1 ? 'one of them was' : `${off} of them were`} retracted.` : '', told = once();
-    return { answer: `${found}${warn}${told}\n\n${r.works.map(line).join('\n')}\n\nLooked in ${list(r.asked)}.${r.failed.length ? ` No answer from ${list(r.failed.map((f) => f.name))}.` : ''} You can say “cite the first one in APA” or “make a table of them”.`, voice: `${found} ${first}${warn}${told}` };
+    const top = r.works[0], off = r.works.filter((w) => w.custom?.retracted).length, first = `The first is “${title(top)}”${who(top) ? ` by ${who(top)}` : ''}${yearOf(top) ? `, ${yearOf(top)}` : ''}.`, found = `I found ${count(r.works.length, 'paper')} about ${query}${when}.`, warn = off ? ` Careful: ${off === 1 ? 'one of them was' : `${off} of them were`} retracted.` : '';
+    return { answer: `${found}${warn}\n\n${r.works.map(line).join('\n')}\n\nLooked in ${list(r.asked)}.${r.failed.length ? ` No answer from ${list(r.failed.map((f) => f.name))}.` : ''} You can say “cite the first one in APA” or “make a table of them”.`, voice: `${found} ${first}${warn}` };
   }
 
   /** The works that are meant: by number, from the last list, or by what was copied. missing: numbers nobody knows. */
@@ -66,7 +72,7 @@ module.exports = (ctx) => {
   async function cite(q) {
     let w = null;
     if (q.title) {
-      const r = await look().search(q.title, { signal: signal(), limit: 5, places: ['crossref', 'openalex', 'arxiv'] });
+      const r = await seek(q.title, { signal: signal(), limit: 5, places: ['crossref', 'openalex', 'arxiv'] });
       if (r.offline) return { answer: away(r.failed) };
       const { likeness, titleOf } = require('../scholar/lookup');
       w = r.works.map((x) => ({ x, ...likeness(q.title, x) })).filter((y) => y.title >= 0.85 && titleOf(q.title)).sort((a, b) => b.title - a.title)[0]?.x;
@@ -107,12 +113,12 @@ module.exports = (ctx) => {
     let works, about = q.query;
     if (q.pick) ({ works, about } = fresh() || { works: [] });
     else {
-      const r = await look().search(q.query, { since: q.since, until: q.until, limit: q.limit || 15, signal: signal() });
+      const r = await seek(q.query, { since: q.since, until: q.until, limit: q.limit || 15, signal: signal() });
       if (r.offline) return { answer: away(r.failed) };
       works = r.works;
       if (works.length) remember(works, q.query);
     }
-    if (!works.length) return { answer: `I found no papers about ${q.query}, so there’s nothing to put in a table.${once()}` };
+    if (!works.length) return { answer: `I found no papers about ${q.query}, so there’s nothing to put in a table.` };
     const undo = ctx.parts.undo?.inside, book = undo?.beside?.(`Literature table about ${about || 'papers'}`), go = () => s().table.save(works, { title: about || 'the papers you found', home: home() });
     let made = null;
     try {
@@ -120,7 +126,7 @@ module.exports = (ctx) => {
       if (book) for (const to of made.files) await undo.journal.step(book.job, { op: 'made', how: 'scholar', time: Date.now(), to, stamp: await require('../undo/hands').stamp(to) });
     } finally { book?.over({ said: made ? 'Made a literature table' : '', outcome: made ? 'done' : 'failed', usd: 0, turns: 0 }); }
     const none = works.filter((w) => !w.abstract).length, said = `The table has ${count(works.length, 'paper')}. It’s in Documents, in Bob\\${path.basename(made.folder)}, with a .bib file next to it.`;
-    return { answer: `${said}${once()}\n\nWhat was done and found is taken word for word from the abstracts.${none ? ` ${count(none, 'paper has', 'papers have')} no abstract, and the table says so.` : ''} Read the papers themselves before you rely on it.`, voice: said };
+    return { answer: `${said}\n\nWhat was done and found is taken word for word from the abstracts.${none ? ` ${count(none, 'paper has', 'papers have')} no abstract, and the table says so.` : ''} Read the papers themselves before you rely on it.`, voice: said };
   }
 
   async function own(q) {
@@ -191,7 +197,7 @@ module.exports = (ctx) => {
   });
 
   const api = {
-    search: (text, o) => look().search(text, o), find: (id, o) => look().find(id, o), verify: (r, o) => look().verify(r, o), last: () => fresh()?.works || [], run, understand,
+    search: seek, find: (id, o) => look().find(id, o), verify: (r, o) => look().verify(r, o), last: () => fresh()?.works || [], run, understand,
     forWriting: (request, o) => s().forWriting({ request, ...o, lookup: look() }), // shares the line of each site with everything else
     get lookup() { return look(); }, get zotero() { return zot(); }, remember,
   };

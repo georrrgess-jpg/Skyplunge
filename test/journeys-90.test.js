@@ -171,7 +171,7 @@ test('a beat, darker and slower, into FL Studio, and a cover that knows its name
 test('somebody new without Blender and LaTeX hears what is missing, and what there is', { timeout: 90000 }, async (t) => {
   const b = await journey(t, { finder: { where: async () => null }, settings: { approval: 'risky', budget: 1, pace: 'smart', version: '8.3.0' } });
   b.answers.push({ tool: 'latex', make: maker({ title: 'Free fall', source: '\\documentclass{article}\n\\begin{document}\n\\title{Free fall}\\maketitle\nA stone falls.\n\\end{document}' }) }, essay('foxes', 100));
-  assert.equal(await b.tell('build a low-poly fox in Blender'), 'Blender isn’t on this PC. It’s free at blender.org; once it’s there I can make that.');
+  assert.equal(await b.tell('build a low-poly fox in Blender'), 'Blender isn’t on this PC. It’s free at blender.org. Shall I show it as a hologram?');
   assert.deepEqual([b.asked.length, b.requests.length], [0, 0], 'and that costs nothing');
   for (const s of ['which programs can you use?', 'what can you make?']) assert.match(await b.tell(s), /^I can make .*With Blender.* on this PC I could make more/, s);
   assert.match(await b.tell('what programs do you work with?'), /^I can make .*With Blender.* on this PC I could make more/);
@@ -190,9 +190,13 @@ test('somebody new without Blender and LaTeX hears what is missing, and what the
   assert.equal(b.craft.list()[0].score ?? null, null);
   const listed = new Set();
   b.ctx.talk.on('jobs', ({ items }) => items.forEach((j) => listed.add(j.id)));
-  await b.tell('write an essay about foxes and build a fox in Blender');
+  // The one thing is asked, the other goes on.
+  assert.equal(await b.tell('write an essay about foxes and build a fox in Blender'), 'Blender isn’t on this PC. It’s free at blender.org. I’ll do the rest: “Essay about foxes”. Shall I show a fox as a hologram?');
   await b.over();
-  assert.match(b.said().at(-1), /Essay about foxes.*ready\..*Blender isn’t on this PC/);
+  assert.match(b.said().at(-1), /essay about foxes is ready\./i);
+  b.answers.push(box(), essay('foxes', 100));
+  await b.tell('write an essay about foxes and make a box with a lid, 80 by 50 by 30 mm');
+  await b.over();
   const both = b.story.findLast((x) => x.card?.type === 'jobs').card.items;
   assert.equal(both.length, 2);
   assert.ok(both.every((i) => listed.has(i.id)), 'the card says which jobs it shows, so that the bar need not list them again');

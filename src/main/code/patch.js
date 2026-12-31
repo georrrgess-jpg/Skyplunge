@@ -8,6 +8,7 @@ const path = require('path');
 const vm = require('vm');
 const os = require('os');
 const { read, amend } = require('../craft/source');
+const { fenced } = require('../critic/fenced');
 const { place, open, bytes, hash, said } = require('./files');
 const { GONE, hide } = require('./hidden');
 const safe = require('../safe-file');
@@ -18,7 +19,7 @@ const HEAD = /^[ \t]*(?:#+[ \t]*|\*\*)?file:[ \t]*[`"]?([^\n`"*]+?)[`"]?(?:\*\*)
 
 /** @returns [{ file, change: [[old, new]], whole }] of an answer */
 function parse(reply) {
-  const text = String(reply).replace(/\r\n/g, '\n'), blank = text.replace(/^[ \t]*(`{3,})[^]*?^[ \t]*\1[ \t]*$/gm, (b) => b.replace(/[^\n]/g, ' ')); // a "file:" inside a block is part of that file
+  const text = String(reply).replace(/\r\n/g, '\n'), blank = fenced(text, (b) => b.replace(/[^\n]/g, ' ')); // a "file:" inside a block is part of that file
   const heads = [...blank.matchAll(HEAD)].map((m) => ({ at: m.index, end: m.index + m[0].length, file: m[1].trim() })), out = new Map();
   for (const [i, h] of heads.entries()) {
     const r = read(text.slice(h.end, heads[i + 1]?.at)), had = out.get(h.file) || { file: h.file, change: [], whole: '' };

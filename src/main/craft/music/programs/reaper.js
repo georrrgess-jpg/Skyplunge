@@ -44,7 +44,7 @@ function rpp({ piece, stems = [], dir }) {
   const add = (...a) => lines.push(...track(...a).map((l) => `  ${l}`));
   for (const s of stems) {
     const of = piece.tracks.find((t) => t.id === s.id), own = (what) => id('stem', s.id, what), file = path.relative(dir, s.path).split(path.sep).join('\\');
-    add({ id: own('track'), name: s.name, tint: colour(of) }, item({ id: own, name: s.name, seconds: s.seconds, source: ['<SOURCE WAVE', `  FILE ${quoted(file)}`, '>'] }));
+    add({ id: own('track'), name: s.name, tint: colour(of) }, item({ id: own, name: s.name, seconds: s.seconds, source: [`<SOURCE ${/\.flac$/i.test(file) ? 'FLAC' : 'WAVE'}`, `  FILE ${quoted(file)}`, '>'] }));
   }
   const played = piece.tracks.filter((t) => t.notes.length);
   if (played.length) add({ id: id('folder'), name: 'MIDI for your own sounds', tint: '7d8794', folder: 1 });
