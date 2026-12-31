@@ -43,7 +43,7 @@ module.exports = (ctx) => {
   });
   skill = new ToolSkill({ errands, toolkit, found, talk, agent, files, shell, get journal() { return inside().journal; }, takeBack: () => inside().takeBack(), changed: () => home?.tell('history', {}) });
   talk.use(skill);
-  listen(() => ctx.windows?.().island, 'island:files', ({ paths, alone } = {}) => Array.isArray(paths) && skill.given(paths, !!alone));
+  listen(() => ctx.windows?.().island, 'island:files', ({ paths, alone } = {}) => Array.isArray(paths) && (ctx.parts.lacking?.dropped(paths) || skill.given(paths, !!alone)));
 
   // --- for the model ------------------------------------------------------------------------------------
   /**

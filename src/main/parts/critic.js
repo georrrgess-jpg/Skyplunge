@@ -164,12 +164,15 @@ module.exports = (ctx) => {
   const working = () => jobs.asides.filter((j) => !j.ended && j.state === 'background' && (j.kind === 'craft' || j.polishing));
 
   async function judged(text, wish) {
-    const p = wish.name || wish.noun === 'text' ? null : lastMade(wish.bare ? '' : wish.kind), near = p && (!wish.bare || Date.now() - p.p.at < JUST_MS) ? p : null;
+    const p = wish.file || wish.name || wish.noun === 'text' ? null : lastMade(wish.bare ? '' : wish.kind), near = p && (!wish.bare || Date.now() - p.p.at < JUST_MS) ? p : null;
     const made = near && { id: near.p.id, title: near.p.title, kind: near.kind, pictures: near.p.picture ? [near.p.picture] : [], words: near.p.picture ? '' : String(near.p.source || ''), facts: near.p.facts, files: near.p.files, request: near.p.brief || near.p.request, file: near.p.files?.[0]?.path || '' };
     const signal = AbortSignal.timeout(20e3);
     let thing;
     try { thing = await find(wish, { made, signal }); }
-    catch (e) { return { answer: e.plain ? e.message : 'I couldn’t get a proper look at it. Select the words, or drop the file on me.' }; }
+    catch (e) {
+      if (e.which && ctx.parts.lacking) return ctx.parts.lacking.file(ctx.parts.lacking.kindFor(wish.kind), ([file]) => judged(text, { ...wish, name: '', file }), wish.name ? `I couldn’t find “${wish.name}”. Which file is it?` : 'What shall I judge?');
+      return { answer: e.plain ? e.message : 'I couldn’t get a proper look at it. Select the words, or drop the file on me.' };
+    }
     // How they write is learned from their own work only, and only as figures.
     if (wish.mine && thing.kind === 'text' && thing.where !== 'made' && settings.get('learning') !== false && wordsOf(thing.words).length >= OWN) kept.write(manner(thing.words));
     const job = jobs.aside(text, { title: `Verdict: ${thing.title}`, kind: 'think', work: (j, s) => judging(j, thing, wish, s) });

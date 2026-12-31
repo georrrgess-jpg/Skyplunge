@@ -1465,7 +1465,7 @@ class Session extends EventEmitter {
       if (epoch !== this.epoch || request !== this.request || !this.active) return interrupted();
       if (unsuccessful(result)) outcome = interrupted('I couldn’t confirm the result of that local request.');
       if (kind === 'lens' && result?.answer) this.emit('local-caption', { kind: 'done', text: result.answer, read: skill.read });
-      else if (result?.answer) this.emit('caption', { kind: 'done', text: result.answer, voice: result.voice });
+      else if (result?.answer) this.emit('caption', { kind: 'done', text: result.answer, voice: result.voice, ...(result.acts?.length && { acts: result.acts }) });
     } catch {
       if (epoch !== this.epoch || request !== this.request || !this.active) return interrupted();
       outcome = interrupted('I couldn’t complete that local request.');

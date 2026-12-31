@@ -409,7 +409,10 @@ module.exports = (ctx) => {
   }
   async function begin(tool, text, project = null, title = '') {
     if (settings.key && !settings.key()) return { answer: 'I need your OpenAI key before I can make anything. You add it in Settings; it takes about three minutes.' };
-    try { await craft.program(tool); } catch (e) { return { answer: e.message }; }
+    if (project) { try { await craft.program(tool); } catch (e) { return { answer: e.message }; } }
+    // One question before any promise: for a program that is not here, or a file that he can't tell.
+    const lacking = !project && (await ctx.parts.lacking?.before(tool, text, title));
+    if (lacking) return lacking;
     text = text.replace(/^(?:and )?(?:meanwhile|in the meantime|at the same time|while you(?:’|')re at it)[, ]+/i, '');
     // "And also a flyer": for what, stands in the wish before.
     const near = !project && ALSO.test(text) && last(), context = near ? short(`Just before that they asked for: ${near.request || near.title}`, 300) : '';
