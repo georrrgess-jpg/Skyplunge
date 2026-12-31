@@ -30,7 +30,7 @@ const { busyMap, wordsAt } = require('./busy');
 const { Files } = require('./files');
 const { appOf, IDEAS } = require('./guides');
 const { loadParts } = require('./parts');
-const { warm } = require('./talk/warm');
+const { warm, betweenKeys } = require('./talk/warm');
 const { makeHome } = require('./home');
 const { trayTip, trayMenu, barMenu } = require('./tray');
 const { barBounds } = require('./bar-place');
@@ -836,7 +836,7 @@ app.whenReady().then(async () => {
     eyes.covered = require('./game-display').gameDisplay(input.raw, (w) => parts.sidekick.isGame(w));
     speaker.muted = () => typingInMatch || (parts.sidekick.isGame() && parts.sidekick.competitive());
   }
-  setTimeout(() => void warm(talk, { still: () => powerMonitor.getSystemIdleTime() >= 2 }), 3000); // when the windows are up, and before they wake him with the first sentence
+  setTimeout(() => void warm(talk, { still: betweenKeys(input.raw, () => powerMonitor.getSystemIdleTime() >= 1) }), 1500); // when the windows are up, and before they wake him with the first sentence
   let nextFocusCheck = 0;
   // Less often while he rests and the pointer is far from his bar, as this is all that goes on then.
   const track = () => {
