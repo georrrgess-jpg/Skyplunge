@@ -57,5 +57,7 @@ that never ran (no Python) no longer get the 8.6 their writer gave them.
 - A real model, a real Windows, real Blender, FL Studio, Tinkercad, Photoshop, Google Docs. In the tests Blender, the beat and the
   notebook are replaced where the real making takes long; beat and notebook also ran for real by hand.
 - "No Python on the PC" was only pretended: this container has one.
-- The whole suite ran once, before the last merge: apart from `detective` (no worker here) it left seven failures, all looked into and
-  gone since. After the last merge these ran: journeys, crew, together, craft, LaTeX, times, office, during, blind, addressed.
+- The whole suite did not run to its end: it was stopped after about 3,400 passing tests, as the files changed under it. Apart from
+  `detective` (fails here on the shared branch as well) seven tests had failed. One was a real fault (Critic mode twice in Settings).
+  All seven pass when run again; four of them were only run again, not looked into. After the last merge these are green: journeys,
+  crew, together, craft, LaTeX, scholar, ops, times, office, saved, during, blind, code-precise, home-pages, addressed.
