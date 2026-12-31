@@ -71,3 +71,12 @@ test('the example in the instructions is a song, and nonsense is named', () => {
   assert.match(compile({ genre: 'pop', key: 'H sharp', mood: 'x' }).wrong.join(), /no key/);
   assert.match(compile({ genre: 'pop', sounds: { lead: 'kazoo orchestra' }, mood: 'x' }).wrong.join(), /kazoo/);
 });
+
+test('what they leave open is drawn by lot, and only for a new song', async () => {
+  const tool = require('../src/main/craft/tools/music');
+  assert.match(tool.lot('make me a song', () => 0), /key is on C, the genre pop/);
+  assert.match(tool.lot('a beat', () => 0.99), /key is on B, the genre lofi/);
+  assert.doesNotMatch(tool.lot('a dark techno loop', () => 0), /genre/);
+  assert.match((await tool.prepare({ request: 'make music' })).given, /by lot/);
+  assert.deepEqual(await tool.prepare({ request: 'a bit faster', project: { source: '{}', title: 'x' } }), {});
+});
