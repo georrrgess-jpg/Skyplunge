@@ -158,8 +158,23 @@ test('20: a letter goes into his calendar with the whole time away, and what is 
   assert.equal(d.asked[0].rows.find((r) => /concert/i.test(r.name)).cells.find((c) => c.type === 'date').why, 'That day is over already.');
 });
 
+test('each example on his page is understood, and "these dates" are the ones that they have selected', async (t) => {
+  const said = [...fs.readFileSync(require.resolve('../src/renderer/home/carry-over.js'), 'utf8').matchAll(/ui\.say\(sign\('\w+'\), '([^']+)'/g)].map((m) => m[1]);
+  assert.equal(said.length, 3);
+  for (const s of said) assert.ok(understand(s), s);
+  const d = await whole(t);
+  d.parts.calendar = require('../src/main/parts/calendar')({ ...d.ctx, electron: { safeStorage: { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from(s), decryptString: (b) => b.toString() } } });
+  d.windows({ id: 5, exe: 'chrome', title: 'School news - Google Chrome', front: true });
+  d.set.selected = { text: 'Rehearsal on 12 March 2031 at 18:00\nConcert on 20 March 2031 at 19:30', editable: false };
+  const out = await d.engine.begin(understand('put these dates in my calendar'));
+  assert.equal(out.code, 'written', JSON.stringify(out));
+  assert.deepEqual(d.parts.calendar.items().map((x) => [x.title, x.day]).sort(), [['Concert', '2031-03-20'], ['Rehearsal', '2031-03-12']]);
+});
 test('sentences that nobody had listed, and what only sounds like them', () => {
   for (const [s, kind] of [['grab the dates out of this letter for my calendar', 'calendar'], ['jot the invoice details into my accounts sheet', 'excel'], ['this bill needs to go in the household spreadsheet', 'excel'], ['pop this receipt into the travel sheet will you', 'excel'], ['get everyone in this mail onto the guest list', 'list']]) assert.equal(understand(s)?.to.kind, kind, s);
+  for (const s of ['put these dates in my calendar', 'add all those appointments to my calendar please', 'enter the selected events into my work calendar']) assert.deepEqual([understand(s)?.to.kind, understand(s)?.want], ['calendar', 'dates'], s);
+  assert.equal(understand('enter the selected events into my calendar').from.kind, 'selection');
+  for (const s of ['put these people into my guest list', 'put this date in my calendar', 'put these dates into bold', 'delete these events from my calendar', 'read me the events in my calendar', 'move these appointments to Friday']) assert.equal(understand(s), null, s);
   for (const s of ['paste it into Word', 'save this invoice as a PDF', 'take a note: the invoice is late', 'put this picture into the letter', 'add a reminder to pay this invoice', 'copy the table and paste it into PowerPoint', 'fill in my address here', 'type this for me: the total is 40', 'remember this receipt', 'put the invoice numbers in bold', 'jot down my new address', 'add this page to my bookmarks']) assert.equal(understand(s), null, s);
   assert.ok(pack.when.test('grab what matters from the letter for the form'));
 });

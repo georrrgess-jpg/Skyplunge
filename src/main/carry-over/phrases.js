@@ -108,6 +108,7 @@ function detail(text) {
   return only ? { want: '', only } : null;
 }
 
+const SEEN = /^(?:all )?(?:(?:of )?(?:these|those)(?: selected| highlighted| marked)?|the (?:selected|highlighted|marked)) (?:exam |due |important |key )?(?:dates|deadlines|appointments|events)(?: here| on (?:the|my) screen)?$/i;
 /** A source as a whole. @returns { paper, want, only } or null */
 function source(text) {
   // "The invoice details" are the details of the invoice.
@@ -115,6 +116,8 @@ function source(text) {
   if (whole) return { paper: whole, want: '', only: [], bare: true };
   if (/^(?:what|everything|all)(?:'s| is| that's| that is)? (?:in|on|written in|written on|printed on) /i.test(s)) { const p = paper(s.replace(/^.*?\b(?:in|on) /i, '')); return p && { paper: p, want: '', only: [] }; }
   if (/^(?:everything|all) i(?:'ve| have)?(?: just)? copied$/i.test(s)) return { paper: paper('what I copied'), want: '', only: [] };
+  // "These dates" are the ones in front of them, or those that they have selected.
+  if (SEEN.test(s)) return { paper: { kind: /selected|highlighted|marked/i.test(s) ? 'selection' : '', what: '', name: '', how: 'paper', many: false, count: 0, folder: '', pointed: true }, want: 'dates', only: [], seen: true };
   // "The rows of the table in this PDF": every cut is tried, the first that reads on both sides is it.
   for (const m of s.matchAll(/ (?:from|out of|in|on|of|at|inside|mentioned in|listed in|named in|written on|given in) /gi)) {
     const d = detail(s.slice(0, m.index)), p = d && paper(s.slice(m.index + m[0].length));
@@ -194,6 +197,7 @@ function wish(from, to, verb, { fresh }) {
   if (to.kind === 'calendar') want = 'dates';
   else if (from.single) want = 'one';
   if (to.kind === 'calendar' && from.want === 'people') return null;
+  if (from.seen && to.kind !== 'calendar') return null; // names and numbers without a paper are a list that they have copied, see parts/many.js
   if (p.many) {
     // One paper can be called by its many: "the numbers in these tables". Several need a place where they lie, or are pointed at.
     if (!p.folder && !p.count && !p.pointed && !(p.kind === 'mail' && p.name) && !(p.bare && fresh)) return null;

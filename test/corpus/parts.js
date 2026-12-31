@@ -80,7 +80,7 @@ exports.SAID = {
     'underline what is important', 'highlight the risks in this contract', 'mark the numbers and dates in this document', 'mark everything about the deposit', 'read me the marks', 'copy the marks with the link', 'clear the marks',
     'save the marks in a copy', 'next mark', 'fewer marks', 'show only the marks about risks'],
   'self|desktop tools': ['open mark what matters'],
-  'carry-over': ['put this invoice into my expenses sheet', 'enter this bill in the expenses spreadsheet please', 'um can you put the names in this mail on my guest list', 'fill in this form from that PDF', 'take the dates from this letter into my calendar',
+  'carry-over': ['put this invoice into my expenses sheet', 'enter this bill in the expenses spreadsheet please', 'um can you put the names in this mail on my guest list', 'fill in this form from that PDF', 'take the dates from this letter into my calendar', 'put these dates in my calendar',
     'copy the total from this receipt into the costs table', 'add the people in this mail to my members list', 'enter all the receipts in the March folder into my expenses sheet', 'transfer the data from this scan to the customers sheet',
     'open the carry over page', 'show me the remembered ways'],
   webtable: ['make a table out of this page', 'scrape this list into a spreadsheet', 'turn this website into a table', 'extract the table from this website', 'can you turn this page into a spreadsheet please', 'make a table from this website', 'scrape this page', 'get all the jobs on this page into a table', 'collect all the prices on this site',

@@ -28,6 +28,9 @@ test('it is not asked for a category or a remark, which stand on no paper', () =
   const list = { ...sheet(), ...fieldsOf({ heads: ['Date', 'Supplier', 'Total', 'Category', 'Notes'], rows: [1, 2, 3].map((n) => ({ n: n + 1, cells: [{ date: `2026-02-0${n}` }, 'Willow Garden Ltd', 10 * n, 'Office', 'by post'] })) }) }, ask = (body) => { const s = text(body); return Ask.unclear(plan(s, list, { blank: true }), s); };
   assert.equal(ask('Fern Stationery Ltd\nInvoice 7\nDate 3 May 2026\nPaper and two pens for the front desk\nTotal 12.00'), null);
   assert.deepEqual(ask('Fern Stationery Ltd\nInvoice 7\nDate 3 May 2026\nPaper for the front desk\nThe whole comes to 12.00').fields.map((f) => f.label), ['Total']);
+  // A project is no judgement: a paper may name it in passing.
+  const jobs = { ...list, fields: list.fields.map((f) => (f.label === 'Category' ? { ...f, label: 'Project' } : f)) }, s = text('Fern Stationery Ltd\nInvoice 7\nDate 3 May 2026\nFor the garden shed project\nTotal 12.00');
+  assert.deepEqual(Ask.unclear(plan(s, jobs, { blank: true }), s).fields.map((f) => f.label), ['Project']);
 });
 test('it is not asked when the labels say it all, nor for a source a second time, nor for what only they may fill in', () => {
   assert.equal(packet(invoice()).k, null);

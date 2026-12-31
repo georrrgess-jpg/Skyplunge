@@ -669,7 +669,7 @@ Three reviewers tried the finished feature with people's own words, odd papers a
 - A period ("from 20 July to 31 July", "20.–22. Juni 2026") is one row: `date` is its first day, `until` its last, and `note` holds the words of the paper. The calendar gets the first day, with the period in its notes. "On 5 and 12 June at 18:00" gives two rows with the same title and time.
 - A date in a letter is the letter's own only when a greeting follows or it is not in the future. A day that is over is one to look at when it goes into a calendar.
 - A sheet with a price for one and a sum for the line gets each where it belongs. A column for the currency is filled when the paper names exactly one.
-- The model is not asked for a category or a remark: no paper names them, and it was asked for 59 of the 86 test papers instead of 37.
-- "The invoice details" are the details of the invoice, in every sentence.
+- The model is not asked for a category or a remark: no paper names them, and it was asked for 59 of the 86 test papers instead of 37. A project is different: a paper may name it in passing.
+- "The invoice details" are the details of the invoice, in every sentence. "These dates" into a calendar are the ones that are selected or in front; "these people" and "these numbers" into a list still belong to `parts/many.js`.
 
 **Left as it is**: a wish like "move it to the other sheet instead" after it has gone in, and "put it back in" after an undo, go to the model.
