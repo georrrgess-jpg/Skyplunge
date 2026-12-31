@@ -2465,6 +2465,10 @@ class Agent extends EventEmitter {
         break;
       case 'confirm': {
         await this.heed(signal);
+        if (this.namedYes.heard(this, cmd.text)) { // each press is still held against the names in it
+          batch.notes.push('They have said yes to that already, so they were not asked again.');
+          break;
+        }
         await this.lookFirst(cmd.text || '', signal);
         this.drafts.before(cmd.text || '');
         const { yes, why, did } = this.settings.get('approval') === 'never' ? { yes: true } : await this.consent(this.drafts.warn(this.qualms.ask(cmd.text || 'Go ahead?', this.doneSoFar)), batch.going, { next: true });
@@ -2576,6 +2580,8 @@ class Agent extends EventEmitter {
       else if (missing.length) out.push(`they also asked “${missing.join('” and “')}”, and nothing you did looks like that. If it is done after all, or cannot be done, say so with done. Otherwise do it now.`);
     }
     if (this.stuck < GIVE_IN && !GIVING_UP.test(words.replace(/’/g, "'"))) {
+      const due = this.namedYes.left(this);
+      if (due.length) out.push(`they have said yes to ${due.map((n) => `“${n}”`).join(' and ')} as well, and nothing was pressed for that. If it is done after all, repeat the done. Otherwise do it now; they need not be asked again.`);
       const open = await this.unsaved.open(this, words, this.goal.words());
       out.push(...(await this.fit.open(this, words, this.goal.words())).map((l) => `${l}.`));
       if (open) out.push(`${open}. If they want it saved or sent, do that now and look at what comes. If it is done after all, repeat the done.`);
@@ -2625,8 +2631,9 @@ class Agent extends EventEmitter {
       return yes;
     };
     // Here it is only waited for: a press that shows nothing is no failure when the ones before it did show.
-    if (batch.from) {
-      const from = { title: batch.from.title, look: await batch.from.look };
+    const last = batch.from || (batch.moves > 1 && batch.sentOff && batch.before);
+    if (last) {
+      const from = { title: last.title, look: await last.look };
       if (from.look) return void (await this.stirs(batch, () => signal.aborted, EFFECT_MS, undefined, from));
     }
     for (;;) {
@@ -2657,12 +2664,17 @@ class Agent extends EventEmitter {
     throw Object.assign(new Error(`Not said to the user yet, as you have not seen what came of the last steps. They asked for: ${list}. Is each of it there now, and nothing else changed? If so, repeat the done. Otherwise do what is missing.`), { pushedBack: true });
   }
 
+  /** Whether the screen is still as it was then. @param before { title, look } or nothing, and then nobody can say */
+  async unmoved(before) {
+    const was = await before?.look;
+    return !!was && this.input.foregroundTitle() === before.title && difference(was, await this.glimpse().catch(() => null)) < SAME;
+  }
+
   /** Nobody has looked since the last button was pressed: whether what is there now says that it went wrong. */
   async wasAccepted(words, batch, signal) {
     if (!(batch.committed || batch.series) || batch.proof || this.refused || this.stuck >= GIVE_IN || this.objections.size >= 2) return;
     // A box takes a moment to come up. Where something has changed already, it is only a matter of coming to rest.
-    const { before } = batch, was = await before?.look, passed = () => Date.now() - this.actedAt;
-    const still = async () => was && this.input.foregroundTitle() === before.title && difference(was, await this.glimpse().catch(() => null)) < SAME;
+    const { before } = batch, passed = () => Date.now() - this.actedAt, still = () => this.unmoved(before);
     while (!signal.aborted && passed() < ANSWER_MS && (passed() < SOON_MS || (await still()))) await sleep(30);
     await this.settle({ quiet: 110, max: 900 }, signal);
     let wrong = await aftermath.look(this, words, { was: batch.shot.front });

@@ -9,6 +9,8 @@ const DAYS = /^(?:mon|tues|wednes|thurs|fri|satur|sun)day$/, MONTHS = /^(?:janua
 // Then a neighbour may be just what they want.
 const LOOSE = /\b(?:similar|something like|or (?:so|similar)|the (?:next|one) (?:after|before|below|above|beside)|day (?:after|before)|instead|other than|not the|except|every ?(?:one|thing)?|all|each|any|between)\b/i;
 const SHIFTS = /\b(?:later|earlier|tomorrow|next day)\b/i; // then the day is not the one that they named
+// "Three nights from May 5" ends on May 8, and "14:00 for half an hour" at 14:30: such an end is reckoned and not misread.
+const LASTS = /\b(?:nights?|days|weeks?|months?|fortnight|weekend|hours?|minutes?|mins?|hrs?)\b/i, DATED = /\d{1,2}[:.]\d{2}|\d[/.-]\d/;
 const PLURAL = /^(?:s|es|ed|ing|d|er)$/;
 
 const tokens = (s) => plain(String(s)).split(/[^\p{L}\p{N}]+/u).filter(Boolean).map((w) => COUNT[w] ?? w);
@@ -37,6 +39,7 @@ function near(name, request) {
   if (!name || !request || LOOSE.test(request)) return null;
   const own = tokens(head(name)), all = tokens(request);
   if (!own.length || own.length > 6 || inside(own, all)) return null;
+  if (LASTS.test(request) && (DATED.test(name) || own.some((w) => DAYS.test(w) || MONTHS.test(w)))) return null;
   if (own.length > 1) for (let i = 0; i + own.length <= all.length; i++) {
     const there = all.slice(i, i + own.length), odd = own.map((w, k) => [w, there[k]]).filter(([a, b]) => a !== b);
     if (odd.length !== 1) continue;

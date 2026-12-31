@@ -407,7 +407,7 @@ test('a numbered text box is filled in right after the yes, without a whole new 
   const lists = r.asked.outline;
   await r.runAndAgree('set #1: Oslo');
   assert.deepEqual(r.things.map((e) => e.value), ['Oslo', '']);
-  assert.equal(r.asked.outline, lists);
+  assert.equal(r.asked.outline, lists + 1); // that one is the look before "done", whether a button for the form was left out
 });
 
 test('a second look into a browser counts the time the first one took', async () => {

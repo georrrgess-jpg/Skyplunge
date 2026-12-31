@@ -180,3 +180,21 @@ test('what was held against his “done” is told when he insists and has done 
   looks.raise('The visibility says Public, not private.', 5);
   assert.match(looks.honest('It is private.', 5), /I could not confirm one thing: The visibility says Public, not private\.$/);
 });
+
+test('a yes to two things is not done with one of them', async () => {
+  const names = ['Garden Weekly', 'Deal Hunter'], task = { ask: 'get me off Garden Weekly and Deal Hunter', start: 'l', state: { off: [] }, screens: { l: (d) => ({ title: 'Lists', exe: 'lists', id: 8, text: `Lists\nLeft: ${d.s.off.join(', ') || 'none'}`, items: names.filter((n) => !d.s.off.includes(n)).map((n) => ['button', `Unsubscribe ${n}`, { ms: 900, does: (x) => (x.s.off.push(n), x.version++) }]) }) } };
+  const r = await scene(task, ['confirm Unsubscribe from Garden Weekly and Deal Hunter?\npress Unsubscribe Garden Weekly', 'done You are off both.', 'press Unsubscribe Deal Hunter', 'done You are off both.']);
+  assert.match(r.told[2], /they have said yes to “deal hunter” as well, and nothing was pressed for that/);
+  assert.deepEqual(r.d.s.off, names);
+  assert.equal(r.asked.length, 1);
+});
+
+test('the same question is not put to them twice for what it has named, and a thing that it did not name is asked about', async () => {
+  const names = ['Garden Weekly', 'Garden Club', 'Deal Hunter'], task = () => ({ ask: 'take me off the lists that I told you about', start: 'l', state: { off: [] }, screens: { l: (d) => ({ title: 'Lists', exe: 'lists', id: 8, text: `Lists\nLeft: ${d.s.off.join(', ') || 'none'}`, items: names.filter((n) => !d.s.off.includes(n)).map((n) => ['button', `Unsubscribe ${n}`, { does: (x) => (x.s.off.push(n), x.version++) }]) }) } });
+  const q = 'confirm Unsubscribe from Garden Weekly and Deal Hunter?';
+  const r = await scene(task(), [`${q}\npress Unsubscribe Garden Weekly\n${q}\npress Unsubscribe Deal Hunter`, 'done You are off both.']);
+  assert.deepEqual([r.asked.length, r.d.s.off], [1, ['Garden Weekly', 'Deal Hunter']]);
+  const other = await scene(task(), [`${q}\npress Unsubscribe Garden Weekly\n${q}\npress Unsubscribe Garden Club`, 'done You are off both.', 'done You are off both.']);
+  assert.equal(other.asked.length, 2);
+  assert.match(other.asked[1].question || other.asked[1], /Unsubscribe Garden Club/);
+});

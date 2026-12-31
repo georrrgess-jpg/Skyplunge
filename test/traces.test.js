@@ -23,6 +23,8 @@ test('and what is not is let through', () => {
   for (const [name, wish] of [
     ['Misty Lake', 'set the wallpaper to Misty Lake'], ['Thursday', 'move it from Tuesday to Thursday'], ['Wednesday', 'the day after Tuesday'], ['4 PM', 'lunch at 3 PM'], ['Photos', 'open the photo of the lake'],
     ['Fri 3:20 PM', 'to Thursday afternoon, after three'], ['Next', 'fill in the form'], ['Save changes', 'change my name to Sam'], ['Settings', 'turn on dark mode'], ['Monday', 'show me the weather'],
+    ['May 8', 'book a room for three nights from May 5'],
+    ['Monday', 'a room from Friday for 3 nights'],
   ]) assert.equal(near(name, wish), null, name);
 });
 

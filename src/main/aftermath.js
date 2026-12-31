@@ -7,10 +7,10 @@ const { appOf } = require('./guides');
 const { isBrowser } = require('./apps');
 
 // What only these begin can fail in a way that has to be read. "The blue button" goes without.
-const COMMITS = /\b(?:save|submit|send|sign|register|pay|buy|book|reserve|order|apply|confirm|continue|next|finish|done|ok|yes|publish|post|add|create|upload|download|export|import|update|install|join|check ?out|rename|delete|remove|move|copy to|print|log ?in|place|request|transfer|share|reply|speichern|senden|absenden|weiter|anmelden|bestellen|enregistrer|envoyer|continuer|valider|guardar|enviar|continuar|salva|invia|avanti|opslaan|verzenden|verder|salvar)\b/i;
+const COMMITS = /\b(?:save|submit|send|sign|register|pay|buy|book|reserve|order|apply|confirm|continue|next|finish|done|ok|yes|publish|post|add|create|upload|download|export|import|update|install|join|check ?out|rename|delete|remove|move|copy to|print|log ?in|place|request|transfer|share|unsubscribe|renew|extend|archive|approve|reply|speichern|senden|absenden|weiter|anmelden|bestellen|enregistrer|envoyer|continuer|valider|guardar|enviar|continuar|salva|invia|avanti|opslaan|verzenden|verder|salvar)\b/i;
 
 // Of these the ones that save, send or make something: done a second time, there are two. "Next" and "OK" only lead on.
-const LASTS = /\b(?:save|submit|send|register|pay|buy|book|reserve|order|apply|confirm|publish|post|add|create|upload|download|export|import|update|delete|remove|print|place|request|transfer|share|speichern|senden|bestellen|enregistrer|envoyer|guardar|enviar|salva|invia|opslaan|verzenden|salvar)\b/i;
+const LASTS = /\b(?:save|submit|send|register|pay|buy|book|reserve|order|apply|confirm|publish|post|add|create|upload|download|export|import|update|delete|remove|print|place|request|transfer|share|unsubscribe|renew|extend|archive|approve|speichern|senden|bestellen|enregistrer|envoyer|guardar|enviar|salva|invia|opslaan|verzenden|salvar)\b/i;
 
 const FAILED = new RegExp([
   "something (?:went|has gone) wrong", "(?:an?|this|unexpected|unknown|server|network) error (?:has )?(?:occurred|happened)", "^error\\b", "(?:could ?n[o']t|could not|cannot|can't|unable to|failed to|was(?: not|n't)|were(?: not|n't)|has(?: not|n't) been) (?:be )?(?:sav|sen[dt]|submit|upload|download|process|complet|creat|connect|load|open|deliver|add|print|cop|mov|renam|delet|install|updat|export|publish|post)\\w*",

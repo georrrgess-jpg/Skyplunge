@@ -27,7 +27,7 @@ const words = (s) => plain(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean); // every
 function named(question) {
   const text = question.replace(/[’]/g, "'").replace(/(?: now| please)?\s*\?.*$/s, '').trim(), m = VERB.exec(text), kind = m && KINDS.find((k) => k.ask.test(m[1].toLowerCase()));
   if (!kind) return null;
-  let rest = text.slice(m[0].length);
+  let rest = text.slice(m[0].length).replace(/^unsubscribe/i.test(m[1]) ? /^(?:you |me )?from / : /^$/, '');
   const quotes = [...rest.matchAll(/[“"]([^”"]{1,80})[”"]/g)].map((q) => q[1]);
   if (MORE.test(rest.replace(/[“"][^”"]*[”"]/g, ' '))) return null;
   if (/^move$/i.test(m[1]) && !/\b(?:trash|recycle bin|bin)\b/i.test(rest)) return null;
@@ -55,11 +55,28 @@ class Agreed {
   /** They have said yes to this question. */
   yes(bob, question) {
     const about = bob.settings.get('approval') === 'risky' ? named(question || '') : null;
-    this.now = about && { ...about, at: Date.now(), said: bob.goal?.said.length || 0, app: this.where(bob) };
+    this.now = about && { ...about, text: question, names: about.items.length, at: Date.now(), said: bob.goal?.said.length || 0, app: this.where(bob) };
   }
 
   no() {
     this.now = null;
+  }
+
+  /** The very question that they have just said yes to, before the next of its things. Then they need not hear it again. */
+  heard(bob, question) {
+    const { now } = this;
+    return !!now && now.text === question && now.items.length < now.names && Date.now() - now.at < LIVES_MS && (bob.goal?.said.length || 0) === now.said && this.where(bob) === now.app;
+  }
+
+  /**
+   * "Unsubscribe from Garden Weekly and Deal Hunter?" Yes, then one of them, and "done". What has not had its turn, said once.
+   * Only when one of them has gone this way: all of them at a stroke, with a key, is a way of its own.
+   */
+  left(bob) {
+    const { now } = this;
+    if (!now || now.told || now.items.length === now.names || (bob.goal?.said.length || 0) !== now.said) return [];
+    now.told = true;
+    return now.items.map((i) => i.join(' '));
   }
 
   where(bob) {
