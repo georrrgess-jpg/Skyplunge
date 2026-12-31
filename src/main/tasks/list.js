@@ -265,6 +265,10 @@ class TaskList extends EventEmitter {
     if (!t) throw new Error('a task needs a title');
     if (when && !t.when) throw new Error('that time makes no sense');
     const twin = this.twin(t);
+    if (twin?.goal && !t.goal) {
+      delete twin.goal; // now they want it themselves, so it stays when the goal goes
+      this.changed();
+    }
     if (twin) return twin;
     if (this.items.length >= MOST) throw new Error(`the list is full (${MOST} tasks)`);
     this.keepLocal(t);
