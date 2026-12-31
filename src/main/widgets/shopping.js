@@ -55,14 +55,10 @@ function listSkill({ skill, dinner = () => null, now = Date.now }) {
   const { store } = skill, lists = () => store.items.filter((w) => w.kind === 'list');
   const shops = () => lists().filter((w) => isShopping(w.title)).sort((a, b) => /shopping/i.test(b.title) - /shopping/i.test(a.title));
   let offered = false, offer = null; // what “put them together” and “put them on it” stand for
-  const show = (w) => {
-    if (!w.open) store.edit(w.id, { open: true });
-    skill.touch(w.id);
-  };
+  const tell = (w, words) => skill.act({ act: 'tell', id: w.id, say: words });
   const isNew = () => offer && now() - offer.at < MINUTES ? offer : null;
 
   function read(w) {
-    show(w);
     let more = '';
     const both = shops();
     if (isShopping(w.title) && both.length === 2 && !offered) {
@@ -71,20 +67,19 @@ function listSkill({ skill, dinner = () => null, now = Date.now }) {
       offer = { at: now(), join: true };
       more = ` ${cap(skill.name(other))} has ${n || 'no'} more. Say “put them together” to make them one.`;
     }
-    return { answer: told(w, skill.name(w)) + more };
+    return tell(w, told(w, skill.name(w)) + more);
   }
-  function buy() {
+  async function buy() {
     const [w] = shops(), needs = dinner(), n = needs?.count || 0;
     if (n) offer = { at: now(), dinner: true };
     const extra = n ? `${w ? ' And for your dinners' : 'For your dinners'} you need ${n} thing${n === 1 ? '' : 's'}. Say “put them on my shopping list” to have all in one place.` : '';
     if (!w) return { answer: extra || 'There is no shopping list yet. Say “add milk to my shopping list” and I start one.' };
-    const got = read(w);
-    return { answer: got.answer + extra };
+    const got = await read(w);
+    return { ...got, answer: got.answer + extra };
   }
   function has(what, w) {
     const want = words(what), hit = w.data.items.find((i) => ((have) => want.every((x) => have.includes(x)))(words(i.text)));
-    show(w);
-    return { answer: hit ? (hit.done ? `${cap(small(hit.text))} is on ${skill.name(w)}, ticked already.` : `Yes, ${small(hit.text)} ${/[^su]s$/i.test(hit.text) ? 'are' : 'is'} on ${skill.name(w)}.`) : `No, ${skill.name(w)} has no ${small(what)}. Say “add it” and I put it there.` };
+    return tell(w, hit ? (hit.done ? `${cap(small(hit.text))} is on ${skill.name(w)}, ticked already.` : `Yes, ${small(hit.text)} ${/[^su]s$/i.test(hit.text) ? 'are' : 'is'} on ${skill.name(w)}.`) : `No, ${skill.name(w)} has no ${small(what)}. Say “add it” and I put it there.`);
   }
 
   return {
@@ -102,8 +97,8 @@ function listSkill({ skill, dinner = () => null, now = Date.now }) {
       if ((m = HAS.map((re) => re.exec(t)).find(Boolean))) {
         const [w, ...rest] = called(m[2], lists()), what = m[1];
         if (!w || rest.length || /^(?:anything|something|nothing|everything|what|left)$/i.test(what)) return null;
-        return does(() => {
-          const got = has(what, w);
+        return does(async () => {
+          const got = await has(what, w);
           offer = /^No,/.test(got.answer) ? { at: now(), add: what, id: w.id } : offer;
           return got;
         });

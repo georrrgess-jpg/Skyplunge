@@ -17,7 +17,7 @@ test('an everyday word after “open” is no page of Bob’s', () => {
 });
 
 test('the browser, the maps and the videos of the user are opened, and Bob’s own by name', async (t) => {
-  const { route, opened, log, captions } = await everyone(t);
+  const { route, opened, log, captions } = await everyone(t), until = async (re) => { for (let i = 0; i < 300 && !re.test(log.join()); i++) await new Promise((r) => setTimeout(r, 10)); };
   for (const [said, said2] of [['open my browser', /your browser/], ['open the internet', /your browser/], ['switch to my browser', /your browser/], ['take me to the web', /your browser/], ['open maps', /Google Maps/], ['open google drive', /Google Drive/], ['open my videos', /your videos/]]) {
     await route(said, { direct: 'spoken' });
     assert.match(captions.at(-1), said2, said);
@@ -25,8 +25,10 @@ test('the browser, the maps and the videos of the user are opened, and Bob’s o
   assert.deepEqual(opened, []);
   log.length = 0;
   await route('open the browser and go to youtube', { direct: 'spoken' });
+  await until(/^browser|,browser/);
   assert.deepEqual(log.filter((l) => /^browser/.test(l)), ['browser usual https://www.youtube.com'], 'one page, not two');
   await route('open the browser and search for cheap flights', { direct: 'spoken' });
+  await until(/cheap/);
   assert.match(log.join(), /search\?q=cheap%20flights/);
   await route('open your maps page', { direct: 'spoken' });
   assert.equal(opened.at(-1), 'map');

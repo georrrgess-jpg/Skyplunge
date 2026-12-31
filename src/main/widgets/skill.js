@@ -85,7 +85,7 @@ class WidgetSkill {
   async act(r) {
     const was = UNDONE.has(r.act) ? { at: this.now(), turn: this.turn(), items: this.store.kept() } : null;
     const done = await this[`do_${r.act}`](r);
-    if (r.act !== 'left') this.before = was;
+    if (!['left', 'tell'].includes(r.act)) this.before = was;
     return typeof done === 'string' ? { answer: done } : done;
   }
 
@@ -352,6 +352,12 @@ class WidgetSkill {
     this.store.edit(id, { title });
     this.touch(id);
     return `It’s called “${title}” now.`;
+  }
+  /** What stands on a list, in the words of ./shopping.js: it comes up, and “it” is that list. */
+  do_tell({ id, say: words }) {
+    if (!this.store.get(id).open) this.store.edit(id, { open: true });
+    this.touch(id);
+    return words;
   }
   do_show({ ids }) {
     const w = this.store.edit(ids[0], { open: true, folded: false });

@@ -11,7 +11,7 @@ const { pick, look, title } = require('./find');
 const { thing: kindOf } = require('../toolkit/errands');
 
 const no = (message) => Object.assign(new Error(message), { said: true });
-const LOOK_MS = 1200, DEEP = 4, MADE_MS = 10 * 60e3;
+const LOOK_MS = 1200, PEEK_MS = 60, DEEP = 4, MADE_MS = 10 * 60e3;
 const RUNS = /\.(?:exe|msi|msix|bat|cmd|com|ps1|vbs|js|jar|reg|scr|lnk|url)$/i; // is shown and never started like this
 const COMING = /\.(?:crdownload|part|tmp|partial|opdownload)$/i;
 const FOLDERS = '(?:desktop|documents|downloads?|pictures|photos|music|videos)', OWN = '(?:(?:the|my|our|that|this) )*';
@@ -107,6 +107,28 @@ async function walk(dirs, { ms = LOOK_MS, until = Date.now() + ms } = {}) {
         if (f.link || COMING.test(f.name)) continue;
         out.push(f);
         if (f.dir && !/^(?:node_modules|appdata|venv|\..*)$/i.test(f.name)) next.push(f.file);
+      }
+    }
+    level = next;
+  }
+  return out;
+}
+
+/** The same at once and only two levels deep, to know whether a sentence is about a file at all before anybody else reads it. */
+function peek(dirs, ms = PEEK_MS) {
+  const until = Date.now() + ms, out = [];
+  let level = dirs;
+  for (let i = 0; i < 2; i++) {
+    const next = [];
+    for (const d of level) {
+      if (Date.now() > until) return out;
+      let all = [];
+      try { all = fs.readdirSync(d, { withFileTypes: true }); } catch {}
+      for (const f of all) {
+        if (f.isSymbolicLink() || COMING.test(f.name) || f.name.startsWith('.')) continue;
+        const dir = f.isDirectory();
+        out.push({ name: f.name, file: path.join(d, f.name), dir, time: 0 });
+        if (dir && next.length < 80) next.push(path.join(d, f.name));
       }
     }
     level = next;
@@ -227,6 +249,18 @@ function namedSkills({ library, source, tools, journal, talk, open, reveal }) {
     });
   }
 
+  /** Whether there is a file of that name: “open the sums thing” is for whoever knows what they call their programs. */
+  const there = (what) => {
+    const { errands } = tools() || {};
+    if (!errands) return false;
+    const known = errands.where.known(), { home: _, ...own } = known;
+    return called(peek(what.in ? [known[what.in]] : [...new Set([...Object.values(own), ...errands.where.cloud])]), what).length > 0;
+  };
+  /** “Send the letter to Ana”, “rename the layer to sky”: said in the same form, and about no file or folder of theirs. Nobody has to wait for a search to find that out. */
+  const ours = ({ what, to }) => {
+    if (to?.name && !/^new(?: one)?$/.test(to.name) && !there({ words: split(to.name), folder: true })) return false;
+    return !what?.words || !!to || !!(what.in || what.ext || what.folder) || there(what);
+  };
   const does = (text, wish, chosen) => ({ care: wish.do === 'bin' ? 'certain' : 'soon', files: true, run: () => act(text, wish, chosen) });
   const idle = ({ wasAsked, running } = {}) => !wasAsked && !running;
   return [{
@@ -235,7 +269,7 @@ function namedSkills({ library, source, tools, journal, talk, open, reveal }) {
     match(text, info = {}) {
       if (!idle(info) || info.practice) return null;
       const doc = source(), wish = doc && request() - doc.at <= 1 && understand(text);
-      return wish && wish.what?.it ? does(text, wish) : null;
+      return wish && wish.what?.it && ours(wish) ? does(text, wish) : null;
     },
   }, {
     order: 61.9, brief: true,
@@ -248,14 +282,14 @@ function namedSkills({ library, source, tools, journal, talk, open, reveal }) {
         if (one) return { ...does(text, wish, one.file), run: () => ((asked = null), act(text, wish, one.file)) };
       }
       const wish = understand(text);
-      return wish && !wish.what?.it && wish.do !== 'open' ? does(text, wish) : null;
+      return wish && !wish.what?.it && wish.do !== 'open' && ours(wish) ? does(text, wish) : null;
     },
   }, {
     order: 62.1, brief: true,
     /** “Open the trip plan”, when the search in documents has nothing of it, is not ready yet or is switched off: the name is enough. */
     match(text, info = {}) {
       const wish = idle(info) && understand(text);
-      return wish && wish.do === 'open' && !wish.what.it ? does(text, wish) : null;
+      return wish && wish.do === 'open' && !wish.what.it && there(wish.what) ? does(text, wish) : null;
     },
   }];
 }

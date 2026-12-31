@@ -73,7 +73,7 @@ test('the last of three ways to open: by the name alone, when the search in docu
   assert.deepEqual(opened, ['Trip plan.docx']);
   await say('open the setup zoom file');
   assert.deepEqual([opened.length, shown], [1, ['Setup Zoom.exe']], 'a program is shown and never started like this');
-  assert.equal(await say('open the settings'), null);
+  assert.equal(say('open the settings'), undefined, 'no file is called that, so others are asked');
   assert.equal(say('open the trip plan', { running: true }), undefined, 'nothing comes up in the middle of a job');
   fs.writeFileSync(path.join(HOME, 'Documents', 'Trip plan.docx'), 'x');
   const two = await say('delete the trip plan');
