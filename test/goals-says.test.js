@@ -168,3 +168,16 @@ test('a journey on foot is a trip, and who comes along is not its title', () => 
   assert.equal(titled(text), 'Hiking the West Highland Way');
   for (const other of ['I am walking the dog, get everything organised', 'My sister and I are hiking']) assert.notEqual(understand(other, { goals: [], now: +new Date(2027, 1, 18, 9, 30) })?.kind, 'trip', other);
 });
+
+test('“the flight” is the day that they leave and not the step of booking it, and a step is known by all of its words', () => {
+  const now = +new Date(2027, 1, 18, 9, 30), one = (id, title, day) => ({ id, title, who: 'you', state: 'open', needs: [], uses: [], options: [], what: '', day });
+  const goals = [{ id: 'a', title: 'Trip to Lisbon', names: ['lisbon', 'trip'], kind: 'trip', state: 'on', due: { day: '2027-03-09', sure: true, from: 'said', is: 'flight' }, facts: [{ key: 'budget', label: 'Budget', value: '900 euros', type: 'money', from: 'said' }], steps: [one('s1', 'Book the flight', '2027-02-22'), one('s2', 'Book the hotel', '2027-02-23')] }];
+  const said = (text) => understand(text, { goals, current: { id: 'a', at: now - 1000 }, now })?.ops?.map((o) => [o.op, o.step || o.key || '', o.day || o.value]);
+  assert.deepEqual(said('Push the flight to the 12th'), [['due', '', '2027-03-12']]);
+  assert.deepEqual(said('Push the flight back a week'), [['due', '', '2027-03-16']]);
+  assert.deepEqual(said('I’ll book the flight on Saturday'), [['move', 's1', '2027-02-20']]);
+  assert.deepEqual(said('Move booking the flight to Saturday'), [['move', 's1', '2027-02-20']]);
+  assert.deepEqual(said('Our budget went up to 1200 euros'), [['set', 'budget', '1,200 euros']]);
+  assert.equal(understand('Put the Lisbon thing on hold', { goals, now })?.do, 'pause');
+  assert.equal(understand('Put the thing on hold', { goals, now }), null);
+});

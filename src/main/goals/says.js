@@ -2,11 +2,11 @@
 // What is said about large things: a wish that takes days, or a word about one that is under way. By words alone, on this PC and
 // free; in doubt it is none, and the sentence goes its usual way. Pure: `now` and all that it knows are given.
 //
-//   understand(text, { goals, current, pending, last, now, vetoed, named, asked }) → null | intent
+//   understand(text, { goals, current, pending, last, now, vetoed, named }) → null | intent
 //       goals:   as the store has them, and those in the making as { state: 'planning' }; only those that are not done can be
 //                meant, but for opening, forgetting, telling and bringing back
 //       current: { id, at } the goal spoken of last;  last: { id } one whose change was the last thing that happened at all
-//       named:   the step that Bob has just spoken of, for “done” and “not today”;  asked: the kind of question of his that is open
+//       named:   the step that Bob has just spoken of, for “done” and “not today”
 //       pending: { kind: 'due'|'about'|'which'|'change', id, which?, then? } a question of Bob's about a goal that is open
 //       vetoed(text): whether one of his other abilities takes it. Asked last, as it is the dear part
 //   intent = { do, id?, … }
@@ -200,7 +200,7 @@ const COMMON = new Set('new get big plan plans home house work ready best first 
 
 /** Whom a phrase means, when nothing in it is about something else: { ids, by: 'name' | 'sort' | 'goal' | 'it' }, else null. */
 function meant(phrase, { goals, current, now }) {
-  const said = tokens(phrase), all = said.filter((w) => !SMALL.has(w)).map(one), near = (ms) => !!current && now - current.at <= ms && goals.some((g) => g.id === current.id);
+  const said = tokens(phrase), all = said.filter((w) => !SMALL.has(w) && w !== 'thing').map(one), near = (ms) => !!current && now - current.at <= ms && goals.some((g) => g.id === current.id);
   const own = all.filter((w) => !CALLED.has(w) && !SORTS[w]), sorts = all.filter((w) => SORTS[w]), called = said.some((w) => CALLED.has(w));
   if (own.length) {
     const ids = goals.filter((g) => { const w = wordsOf(g); return own.every((x) => w.has(x)) && sorts.every((x) => w.has(x) || SORTS[x] === g.kind); }).map((g) => g.id);
@@ -324,10 +324,12 @@ function read(clause, about) {
   // Days: of a step, or of the goal itself.
   const near = nearOf(spot), when = (g) => deadlineIn(c, now, { near: nearOf(g) });
   const day = dayIn(c, now, { near: near && (about.stepDay || near) });
+  // “The flight” is the day itself when that is what they leave by, and not the step of booking it.
+  const itself = (words) => !!spot?.due?.is && tokens(words).filter((w) => !SMALL.has(w)).join(' ') === spot.due.is.toLowerCase();
   // “Push the project back a week”, and the same of a step.
   const pushed = /^(?:push|move|put|bring|shift|postpone|delay) (.+?)(?: (back|forward|off|up|out))?(?: by)? (a|an|one|two|three|four|five|six|\d{1,2}) (days?|weeks?)(?: (later|earlier|back|forward))?$/i.exec(c);
   if (pushed) {
-    const n = (NUMBERS[pushed[3].toLowerCase()] || Number(pushed[3]) || 1) * (/week/i.test(pushed[4]) ? 7 : 1) * (/forward|up|earlier/i.test(`${pushed[2]} ${pushed[5]}`) ? -1 : 1), it = /^(?:it|that|this|everything|the (?:date|day|deadline|due date))$/i.test(pushed[1]), who = it ? null : meant(pushed[1], { goals, current: about.current, now }), g = it ? spot : who?.ids.length === 1 && !steps(pushed[1], { who: ['you'] }) && at(who.ids[0]), step = !it && !g && steps(pushed[1], { who: ['you', 'decide'] });
+    const n = (NUMBERS[pushed[3].toLowerCase()] || Number(pushed[3]) || 1) * (/week/i.test(pushed[4]) ? 7 : 1) * (/forward|up|earlier/i.test(`${pushed[2]} ${pushed[5]}`) ? -1 : 1), it = itself(pushed[1]) || /^(?:it|that|this|everything|the (?:date|day|deadline|due date))$/i.test(pushed[1]), who = it ? null : meant(pushed[1], { goals, current: about.current, now }), g = it ? spot : who?.ids.length === 1 && !steps(pushed[1], { who: ['you'] }) && at(who.ids[0]), step = !it && !g && steps(pushed[1], { who: ['you', 'decide'] });
     if (g?.due) return { id: g.id, ops: [{ op: 'due', day: add(g.due.day, n), from: 'said' }], sure: true };
     if (step && step.found[0].day) return { id: step.id, ops: [{ op: 'move', step: step.found[0].id, day: add(step.found[0].day, n) }], sure: true };
   }
@@ -337,7 +339,8 @@ function read(clause, about) {
     return { id: here, ops: [{ op: 'due', day: to, from: 'said' }], sure: true };
   }
   const found = when(spot);
-  m = day && (/^(?:move|push|put|shift|do) (.+?) (?:to|on|until|back to|forward to|off (?:to|until)) .+$/i.exec(c) || /^(?:i|we)(?:'ll| will| can only| can)(?: do)? (.+?) (?:on|by|next|tomorrow|the) ?.*$/i.exec(c));
+  m = day && (/^(?:move|push|put|shift|do) (.+?) (?:to|on|until|back to|forward to|off (?:to|until)) .+$/i.exec(c) || /^(?:i|we)(?:'ll| will| can only| can)(?: do)? (.+?) (?:on|by|next|tomorrow) ?.*$/i.exec(c) || /^(?:i|we)(?:'ll| will| can only| can)(?: do)? (.+?) the ?.*$/i.exec(c));
+  if (m && itself(m[1]) && found) return { id: here, ops: [{ op: 'due', day: found.day, from: 'said' }], sure: true };
   if (m) {
     const hit = steps(m[1], { who: ['you', 'decide', 'bob'] }), s = hit?.found[0];
     if (hit) return { id: hit.id, ops: [{ op: 'move', step: s.id, day: dayIn(c, now, { near: (s.day && { day: s.day }) || nearOf(at(hit.id)) }) || day }], sure: true };
@@ -380,7 +383,7 @@ function read(clause, about) {
   const NOW = '(?: (?:now|instead|only|just|actually|about|around|up to|at most|in total|in all|altogether))*';
   const some = new RegExp(`^(?:we|there)(?:'re| are|'ll be| will be)${NOW} ${N}(?: (?:people|persons|guests|adults|friends))?(?: of us)?${NOW}(?: (?:for|on|at|in) (?:the |my |our )?(.+))?$`, 'i').exec(c);
   m = some && (/\b(?:people|persons|guests|adults|of us|friends)\b/i.test(c) || here) ? [c, '#people', some[2], some[1]] : null;
-  m ||= new RegExp(`^(?:(?:the|my|our|a) )?([\\p{L} ]{2,30}?)(?: (?:for|of) (?:the |my |our )?(.+?))?${NOW} (?:is|are|=|should be|can be|has gone (?:up|down) to|goes (?:up|down) to|(?:has )?changed to|has to be)${NOW} (.{1,60}?)${NOW}$`, 'iu').exec(c)
+  m ||= new RegExp(`^(?:(?:the|my|our|a) )?([\\p{L} ]{2,30}?)(?: (?:for|of) (?:the |my |our )?(.+?))?${NOW} (?:is|are|=|should be|can be|(?:has gone|went) (?:up|down) to|goes (?:up|down) to|(?:has )?changed to|has to be)${NOW} (.{1,60}?)${NOW}$`, 'iu').exec(c)
     || new RegExp(`^(?:make|set|change|raise|lower|cut|put|increase|reduce) (?:(?:the|my|our) )?([\\p{L} ]{2,30}?)(?: (?:for|of) (?:the |my |our )?(.+?))?(?: (?:to|at))?${NOW} (.{1,60}?)${NOW}$`, 'iu').exec(c)
     || new RegExp(`^(budget) (?:(?:for|of) (.+?) )?(.{1,40}?)${NOW}$`, 'iu').exec(c);
   if (m) {
