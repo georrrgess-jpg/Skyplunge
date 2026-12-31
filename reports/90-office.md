@@ -68,8 +68,11 @@ Two parts of 9.0 had a command `cite`; the joint branch had settled that already
 
 ## Tried, and how
 
-- All of `test/*.test.js` on the merged code: 7,366 tests, 7,318 pass, 23 fail, 20 are cancelled, 5 skipped. The same 43 do not pass on 2c679feb here either: 22 in `detective*.test.js` (the SQLite of this Node), 20 in `proof-live` and `proof-worker-lifetime`, 1 in `self`.
-- The Chromium checks of the link and the extension: `extension-63-ui` 10 of 10, `extension-70-ui` 8 of 8, `browser-link-63-ui` 4 of 4. The other UI scripts (`npm run test:home`) and the Windows run were not started.
+- All of `test/*.test.js` with the joint branch (fbeeb60f) merged in: 8,569 tests, 8,451 pass, 37 fail, 20 are cancelled, 61 skipped. Not from this stream: 22 in `detective*` (the SQLite of this Node) and the 20 cancelled in `proof-live`, as on 2c679feb; **14 fail on the joint branch by itself too**: `aftermath`, `blind-wishes`, `blind`, `during`, `jobs` (3), `learned`, `many`, `music-critic`, `call`, `together*` (3). One in `pdf-page` ran over midnight and passes alone. The last change to `office/landed.js` came during that run; `landed`, `essay`, `quiet` and two of the essays in Docs were run again after it.
+- Windows, last state (7186af27): `windows-office`, `windows-extension`, `windows-write` green. Two faults had shown there: the second of two tables was not put in when the sheet changed its own title (mended), and the check of Reload did not wait for an answer (the test, mended; green three times since).
+- Windows, everything, one state earlier (45d0e72a), looked at before it was over: `windows-master-more` and all four logic parts red as well, not looked into beyond the names above; `windows-music` red there, green twice after.
+- The Chromium checks of the link and the extension: `extension-63-ui` 10 of 10, `extension-70-ui` 8 of 8, `browser-link-63-ui` 4 of 4. The other UI scripts (`npm run test:home`) were not started.
+
 ## Not tried
 
 - The real Google Docs, Gmail, Outlook, Canvas and so on, Firefox, a restart of the browser with the extension in it, two real screens, and a real model. Google's and most help pages were blocked here, so many button names come from search results. Names that no source confirmed: Gmail's `#settings/filters`, `#snoozed`, `#scheduled`; some Docs and Sheets shortcuts; Outlook's Clean Up path; Slack's `/remind`; Confluence and Dropbox menus; button places in Blackboard, Brightspace and Schoology.
