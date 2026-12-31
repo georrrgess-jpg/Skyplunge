@@ -20,6 +20,8 @@ export const COMMANDS = [
   { group: 'Do', icon: 'page', text: 'Copy the text from the picture I copied', say: 'Copy the text from the picture I copied', words: 'ocr scan screenshot photo read' },
   { group: 'Do', icon: 'layout', text: 'Open one of my setups', fill: 'Set up for ', words: 'workspace layout windows school work', page: 'spaces' },
   { group: 'Do', icon: 'flow', text: 'Do several things while I work', fill: 'While I work, ', words: 'multitask jobs background at once workshop', page: 'crew' },
+  { group: 'Do', icon: 'goals', text: 'Get something big done', fill: 'Get me ready for ', words: 'goal goals plan project trip party exam deadline prepare steps', page: 'goals' },
+  { group: 'Do', icon: 'goals', text: 'Goals', send: 'island:home', data: 'goals', words: 'what is next my steps plan progress how far', page: 'goals' },
   { group: 'Do', icon: 'globe', text: 'Look something up while I work', fill: 'In the background, find ', words: 'web research browser compare', page: 'web' },
   { group: 'Do', icon: 'copy', text: 'Combine the PDFs I selected', say: 'Combine these PDFs', words: 'merge join split pages files pictures' },
   { group: 'Do', icon: 'page', text: 'Make a file smaller', say: 'Compress this file', words: 'compress shrink reduce size pdf photo mail' },

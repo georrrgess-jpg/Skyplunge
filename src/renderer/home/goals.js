@@ -240,7 +240,7 @@ export async function mount(el, { call, on, ui, go, detail, open: first }) {
   page.addEventListener('compositionstart', () => (composing = true));
   page.addEventListener('compositionend', () => { composing = false; if (later) later = false, setTimeout(() => draw()); });
   el.append(page);
-  const off = on(() => load());
+  on(() => load());
   const only = [...view.planning, ...view.goals], here = first && (summary(first) || coming(first)) ? first : '';
   if (here) await open(here);
   else if (only.length === 1 && only[0].state !== 'done') {
@@ -250,5 +250,5 @@ export async function mount(el, { call, on, ui, go, detail, open: first }) {
     if (!whole && !coming()) at = '', solo = false;
     draw({ still: true });
   } else draw({ still: true });
-  return () => { gone = true; off?.(); };
+  return () => { gone = true; };
 }

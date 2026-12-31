@@ -82,6 +82,17 @@ test('a goal is opened from outside, and one that is gone leads to the list', { 
   other.fine();
 });
 
+test('one can leave the page and come back, also while something is still on its way', { skip }, async (t) => {
+  const r = await open(t), { p } = r;
+  await p.evaluate(() => window.tell({ page: 'goals', data: { id: 'lisbonab' } }));
+  for (const name of ['calendar', 'goals', 'settings', 'goals']) {
+    await p.evaluate((n) => document.dispatchEvent(new CustomEvent('go', { detail: { name: n } })), name);
+    await wait(p, (n) => document.body.dataset.page === n, name);
+  }
+  await wait(p, () => document.querySelector('#view h1')?.textContent === 'Trip to Lisbon');
+  assert.deepEqual(r.errors.filter((e) => /goals/.test(e)), []);
+});
+
 test('decisions: his picks are chosen already, one button takes them all, in their own words too', { skip }, async (t) => {
   const g = structuredClone(example.going);
   g.steps.push(step('s18', 'What do you bring home?', 'decide', { tries: 1 }), step('s19', 'Tram or on foot?', 'decide', { options: [{ label: 'Tram', why: '' }, { label: 'On foot', why: '' }], pick: 1 }));
