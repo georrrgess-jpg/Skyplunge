@@ -97,3 +97,11 @@ test('nothing in form.js can click, press a key or bring a button to life', () =
   assert.deepEqual([...new Set([...text.matchAll(/uia\.(\w+)/g)].map((m) => m[1]))].sort(), ['called', 'find', 'outline', 'setIn']);
   assert.deepEqual([...new Set([...text.matchAll(/input\.(\w+)/g)].map((m) => m[1]))].sort(), ['listWindows', 'ownWindow']);
 });
+
+test('when the page changes in the middle, the next record gets nothing, neither a value nor what was taken back', async (t) => {
+  const { d, p, ref } = await form(t, [{ name: 'Vendor' }, { name: 'Total' }, { name: 'City' }]), target = await d.to.open(ref), put = d.ctx.uia.setIn;
+  d.ctx.uia.setIn = async (...a) => { const got = await put(...a); d.input.listWindows().find((w) => w.id === p.win.id).title = 'Another report - Google Chrome'; return got; };
+  const got = await d.beside(() => d.to.write(target, [row(target, { Vendor: 'Kern', Total: '12.50', City: 'Northwick' })], {}));
+  assert.deepEqual(p.puts, [['Vendor', 'Kern']]);
+  assert.ok(got.rows.every((r) => !r.ok) && got.stuck, 'and he says that it is not done, and still stands there');
+});

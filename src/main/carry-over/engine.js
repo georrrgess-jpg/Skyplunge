@@ -148,10 +148,12 @@ class Engine extends EventEmitter {
     this.at('reading', { names: { from: a.ref.name, to: b.ref.name } });
     const source = await this.from.read(a.ref, { signal });
     signal.throwIfAborted();
-    const target = await this.to.open(b.ref, { signal, like: source });
+    const target = await this.to.open(b.ref, { signal, like: this.like(source, b.ref, wish.want || 'one', wish.skip) });
     signal.throwIfAborted();
     return { source, target, refs: { from: a.ref, to: b.ref }, want: this.wants(wish, source, target) };
   }
+  /** What the target may go by when it is opened. A table that cannot be looked into gets its columns from what was found. */
+  like(source, ref, want, skip = 0) { return ref.kind === 'paste' ? { file: source.file, want, found: Values.find(source, { want, skip, near: new Date(this.now()).toISOString().slice(0, 10) }) } : source; }
   wants(wish, source, target) {
     if (wish.want) return wish.want;
     return target.kind === 'calendar' ? 'dates' : 'one';
@@ -331,13 +333,14 @@ class Engine extends EventEmitter {
     } catch (e) {
       this.plan = before;
       if (e?.code !== 'changed') throw e;
-      const now = await this.to.open(this.refs.to, { signal, like: this.source }), next = Plan.again(before, now), same = Plan.alike(before, next);
+      const now = await this.to.open(this.refs.to, { signal, like: this.like(this.source, this.refs.to, this.want, this.wish?.skip) }), next = Plan.again(before, now), other = now.kind === 'form' && now.name !== target.name, same = !other && Plan.alike(before, next);
       this.plan = next;
       this.at('ready');
       // The card says the same as before, so the yes still holds.
       if (same && (this.tries = (this.tries || 0) + 1) < ROUNDS) return this.put(signal);
       this.tries = 0;
-      return outcome('changed', { to: target.name });
+      // The yes was for the record that stood on the card.
+      return outcome('changed', { to: now.name, ...(other && { text: 'Another form is in front now, so I wrote nothing. Look at the card again.' }) });
     }
     this.tries = 0;
     return this.over(before, result);

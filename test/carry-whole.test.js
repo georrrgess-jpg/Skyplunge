@@ -103,3 +103,29 @@ test('no paper, a blurry one, a sheet in use and a "no" leave everything as it w
   const out = await d.engine.begin(wish('excel', 'expenses'));
   assert.match(fs.readFileSync(csv, 'utf8'), /Fern Stationery,48\.00\n2026-05-12,Harbour Print Ltd,3\.00\n$/, `it is put under what came meanwhile, ${JSON.stringify(out)}`);
 });
+
+test('the yes was for the record on the card: another one with the same boxes is asked about anew, by its name', async (t) => {
+  const d = await whole(t), file = d.put('Downloads/bill.pdf', pdf([INVOICE])), p = page(d, [{ name: 'Supplier', value: '' }, { name: 'Invoice number', value: '' }, { name: 'Total', value: '' }], { title: 'New bill for Willow Garden - Books - Google Chrome' });
+  d.windows(p.win);
+  const win = () => d.input.listWindows().find((w) => w.id === p.win.id), mine = wish('form', '', { from: { kind: 'file', name: '', what: '', ref: { id: `file:${file}`, kind: 'file', name: 'bill.pdf', file } } });
+  d.answer = () => { if (d.asked.length > 1) return { yes: false, why: 'they said no' }; win().title = 'New bill for Fern Stationery - Books - Google Chrome'; return { yes: true, why: '' }; };
+  const out = await d.engine.begin(mine);
+  assert.equal(out.code, 'kept', JSON.stringify(out));
+  assert.deepEqual(p.boxes.map((b) => b.value), ['', '', ''], 'nothing went into the other record');
+  assert.deepEqual(d.asked.map((a) => a.items[0].carry.to), ['New bill for Willow Garden - Books', 'New bill for Fern Stationery - Books']);
+  // What only comes and goes in the title is still the same record.
+  d.answer = () => { win().title = '(2) New bill for Fern Stationery - Books - Google Chrome'; return { yes: true, why: '' }; };
+  const again = await d.engine.begin(mine);
+  assert.equal(again.code, 'written', JSON.stringify(again));
+  assert.equal(d.asked.length, 3);
+});
+
+test('people for a table in the browser take their addresses and numbers along', async (t) => {
+  const d = await whole(t), file = d.put('Downloads/guests.txt', 'Guests\nDana Fox, dana@example.com, 030 1234567\nAnn Reed, ann@example.com, 030 1234568'), left = [];
+  d.windows({ exe: 'chrome', title: 'Guests - Google Sheets - Google Chrome', front: true });
+  d.ctx.clip = { leave: async (text) => { left.push(text); } };
+  const out = await d.engine.begin(wish('paste', '', { want: 'people', from: { kind: 'file', name: '', what: '', ref: { id: `file:${file}`, kind: 'file', name: 'guests.txt', file } } }));
+  assert.equal(out.code, 'cloud-sheet');
+  assert.deepEqual(d.asked[0].items[0].carry.rows[0].cells.map((c) => c.label), ['Name', 'Email', 'Phone']);
+  assert.equal(left[0], 'Dana Fox\tdana@example.com\t030 1234567\r\nAnn Reed\tann@example.com\t030 1234568');
+});

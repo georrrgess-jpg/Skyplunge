@@ -9,6 +9,19 @@ const SHEETS = [[/^(.*?) - Google (?:Sheets|Tabellen|Hojas de cálculo|Fogli|Spr
 const BROWSERS = /^(?:chrome|msedge|firefox|brave|opera|vivaldi|arc|chromium|iexplore)$/i;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
+// What its columns are is not told from outside, so they are named by what the source has, in the order in which people put it.
+const NAMED = [['title', 'Title'], ['date', 'Date'], ['start', 'Start'], ['end', 'End'], ['place', 'Place'], ['vendor', 'Supplier'], ['number', 'Invoice number'], ['net', 'Net'], ['tax', 'VAT'], ['total', 'Total'], ['person', 'Name'], ['first', 'First name'], ['last', 'Last name'], ['company', 'Company'], ['mail', 'Email'], ['phone', 'Phone'], ['street', 'Street'], ['zip', 'Postcode'], ['town', 'Town'], ['from', 'Start date'], ['until', 'End date'], ['birth', 'Date of birth'], ['due', 'Due date']];
+const OF_PAPER = new Set(['date', 'vendor', 'number', 'net', 'tax', 'total']), MOST = 20;
+/** @param rows the values that were found, a list for each row */
+function headsOf(rows = [], { want = '', what = '' } = {}) {
+  const all = rows.flat().filter((v) => v.value || v.options?.length), has = new Set(all.map((v) => v.role)), paper = want === 'one' && ['invoice', 'receipt'].includes(what);
+  if (want === 'rows') return [...new Set(all.map((v) => clear(v.label)).filter(Boolean))].slice(0, MOST);
+  const named = NAMED.filter(([role]) => has.has(role) && (!paper || OF_PAPER.has(role))).map(([, label]) => label);
+  // What he has no name for keeps the label that it has there.
+  const more = paper ? [] : [...new Set(all.filter((v) => !v.role && v.label && v.type !== 'amount').map((v) => clear(v.label)))];
+  return [...named, ...more].slice(0, MOST);
+}
+
 module.exports = (ctx) => {
   const sheetOf = (w) => { if (!BROWSERS.test(w.exe || '')) return null; for (const [re, app] of SHEETS) { const m = re.exec(w.title || ''); if (m) return { w, name: clear(m[1]) || app, app }; } return null; };
   const windows = () => (ctx.input?.listWindows?.() || []).map(sheetOf).filter(Boolean), open = new Map();
@@ -23,8 +36,7 @@ module.exports = (ctx) => {
   async function target(ref, { like } = {}) {
     const s = windows().find((x) => `paste:${x.w.id}` === ref.id);
     if (!s) throw new Trouble(`I don’t see “${ref.name}” in front in the browser any more.`, 'closed');
-    // What its columns are is not told, so the rows get the order of the source, with headings to compare with.
-    const seen = new Set(), heads = (like?.values || []).filter((v) => v.value && !seen.has(v.role || v.label) && seen.add(v.role || v.label)).map((v) => clear(v.label || v.role)).slice(0, 20);
+    const heads = headsOf(like?.found?.rows, { want: like?.want, what: like?.found?.what });
     const { fields } = fieldsOf({ heads: heads.length ? heads : ['Date', 'Vendor', 'Description', 'Total'], rows: [], formats: [], formulas: [] });
     open.set(ref.id, { app: s.app, name: s.name, win: s.w.id });
     return { id: ref.id, kind: 'paste', name: ref.name, place: '', key: `paste|${s.name.toLowerCase()}`, many: true, fields, known: [], stamp: hashOf([ref.id, s.name]), note: `I can’t write in ${s.app} myself. I copy the rows, and you press Ctrl+V there.` };
