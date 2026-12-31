@@ -205,7 +205,7 @@ function renderMeta() {
   if (on) {
     $('clock').textContent = clockText(now - since);
     const at = plan && $('plan').children[plan.at - 1]?.children[2];
-    if (at && now - stepAt >= 1000 && (plan.at > 1 || stepAt - since >= 1000)) at.textContent = clockText(now - stepAt);
+    if (at && now - stepAt >= 1000 && (plan.at > 1 || stepAt - since >= 1000)) at.textContent ? (at.textContent = clockText(now - stepAt)) : swapText(at, clockText(now - stepAt)); // it comes in once, and counts on in place
   }
 }
 function tick() {

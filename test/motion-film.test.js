@@ -59,3 +59,9 @@ test('times and curves come from motion.js and theme.css', () => {
   }
   for (const [f, n] of Object.entries(found)) assert.ok(n <= (OWN[f] || 0), `${f} has ${n} curves of its own; take --glide, --spring or motion.js`);
 });
+
+test('the clock of a step fades in after its first second, and then counts on without moving', async (t) => {
+  if (!browser) return t.skip(why);
+  const r = await film(browser, t, 'plan-step', { frames: 150 }); // two and a half seconds
+  assert.deepEqual([r.popIn, r.popOut, r.jumps].map((l) => l.map((x) => `${x.at} ms ${x.name}`)), [[], [], []]);
+});
