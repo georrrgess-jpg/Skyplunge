@@ -42,7 +42,8 @@ module.exports = async ({ app, settings, input, socket, agent, talk, wake, setTy
     settings.set({ onboarded: true, voice: 'off', look: 'dark' });
     openSettings();
     check('the settings are a page of the same window', await until(() => own("document.body.dataset.page === 'settings' && document.querySelectorAll('#settings section').length > 5")));
-    check('a setting is shown as it is', await own("document.querySelector('#look [aria-checked=true]')?.dataset.v") === 'dark' || await own("document.querySelector('#voice [aria-checked=true]')?.dataset.v") === 'off');
+    // The sections stand in the page itself; what is set arrives a moment later, on a slow PC after this line.
+    check('a setting is shown as it is', await until(async () => await own("document.querySelector('#look [aria-checked=true]')?.dataset.v") === 'dark' || await own("document.querySelector('#voice [aria-checked=true]')?.dataset.v") === 'off'));
     const PART_OF = { quick: 'settings', sidekick: 'play' }; // these two are a part of another page now, see PAGES in home.js
     for (const look of ['light', 'dark']) {
       await own(`document.querySelector('#look [data-v=${look}]').click()`);
