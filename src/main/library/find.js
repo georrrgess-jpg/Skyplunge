@@ -106,7 +106,15 @@ async function look(want, search, { now = Date.now(), fresh = async () => {} } =
   let found = await search(want.what, { most: 8, each: 1, itself: true });
   // What came from the web is nothing they have worked on.
   if (want.own) found = found.filter((p) => !/[\\/]downloads[\\/]/i.test(p.path) && (/pdf/i.test(want.what) || !/\.pdf$/i.test(p.name)));
-  const all = fitting(found, { within: about.order || about.when?.firm ? 0.85 : 0.75 }), best = all[0];
+  let all = fitting(found, { within: about.order || about.when?.firm ? 0.85 : 0.75 });
+  // Listed only by its day, “the notes from Monday” is no trip plan that was saved then: the word for it has to be in the name.
+  const sort = about.when && all[0]?.listed && !about.kind && new RegExp(`\\b(?:${PAPERS})\\b`, 'iu').exec(want.what)?.[0];
+  if (sort) {
+    const so = all.filter((p) => split(title(p).replace(/[_.-]+/g, ' ')).map(stem).includes(stem(sort.toLowerCase())));
+    if (!so.length) return { answer: `I found no ${sort.toLowerCase()} from then. “${title(all[0])}” was changed ${since(all[0].mtime, now)}. Say “open it” if you mean that one.`, voice: `I found no ${sort.toLowerCase()} from then. ${title(all[0])} was changed ${since(all[0].mtime, now)}.`, found: [all[0]] };
+    all = so;
+  }
+  const best = all[0];
   if (!best || (!best.listed && best.covers < (want.act === 'open' ? SURE : 0.6))) return null;
   if (best.listed && !about.when && !about.order) return null; // "the PDF" is the one before their eyes
   if (best.listed && about.downloads && await hasNewerFile(path.dirname(best.path), best.mtime + 1000)) return null;
@@ -120,6 +128,30 @@ async function look(want, search, { now = Date.now(), fresh = async () => {} } =
   const said = want.act === 'holds' || !split(title(best)).map(stem).some((w) => (best.hits || []).includes(w)) ? quote(best) : '';
   const place = `${an(kindOf(best.name))} in ${path.basename(path.dirname(best.path))}, last changed ${since(best.mtime, now)}${best.away ? '. It’s only in the cloud, so I know its name and not what it says' : ''}`, no = about.kind && !about.kind.is.test(best.name) ? `I found no ${about.kind.name} like that, but there is ` : '';
   return { answer: `${no || (want.act === 'holds' ? '' : 'It’s ')}“${title(best)}”, ${place}.${said ? ` It says: “${said}”` : ''} Say “open it” to see it.`, voice: `${no || (want.act === 'holds' ? '' : 'It’s ')}“${title(best)}”, in ${path.basename(path.dirname(best.path))}.${said ? ` It says: ${said}` : ''}`, found: [best] };
+}
+
+/**
+ * What they worked on in a time, by the dates of their own files: for “what was I working on yesterday”, when nothing was noted of it.
+ * @param w { from, to, label, words: as stems, kind, opens, latest, last: when it was, and not what } from ../rewind/skill.js
+ * @returns { answer, voice, found, open } or null when the files cannot tell
+ */
+async function worked(w, search, { now = Date.now(), fresh = async () => {} } = {}) {
+  if (w.kind && w.kind !== 'file') return null; // pages and programs are in no file
+  await fresh().catch(() => {});
+  const all = (await search('files', { most: 60, changed: { from: w.from ?? 0, to: w.to ?? now + 1 } })).filter((p) => p.listed && !p.away && !/[\\/]downloads[\\/]/i.test(p.path)); // what came from the web is nothing they have worked on
+  const has = (p) => ((names) => w.words.every((x) => names.includes(x)))(split(`${title(p)} ${kindOf(p.name)}`.replace(/[_.-]+/g, ' ')).map(stem));
+  const found = w.words.length ? all.filter(has) : all;
+  if (!found.length && w.words.length && w.label) {
+    // The day is remembered less well than the thing.
+    const [other] = (await search('files', { most: 2000, changed: { from: 0, to: now + 1 } })).filter((p) => p.listed && !p.away && has(p));
+    if (other) return { found: [other], answer: `I see none that was changed ${w.label}. “${title(other)}” was last changed ${since(other.mtime, now)}. Say “open it” to see it.`, voice: `None was changed ${w.label}. ${title(other)} was last changed ${since(other.mtime, now)}.` };
+  }
+  if (!found.length) return null;
+  const [p] = found, when = w.label ? w.label.replace(/^./, (c) => c.toUpperCase()) + ' you' : 'You last';
+  if (w.last || w.latest) return { open: w.opens && p, found: [p], answer: `You last changed “${title(p)}” ${since(p.mtime, now)}. Say “open it” to see it.`, voice: `You last changed ${title(p)} ${since(p.mtime, now)}.` };
+  if (found.length === 1 || w.words.length) return { open: w.opens && p, found, answer: `${when} changed “${title(p)}”, ${an(kindOf(p.name))} in ${path.basename(path.dirname(p.path))}. Say “open it” to see it.`, voice: `${when} changed ${title(p)}.` };
+  const some = found.slice(0, 4), more = found.length - some.length;
+  return { found: some, answer: `${when} changed ${list(some.map((x) => `“${title(x)}”`))}${more ? `, and ${more > 50 ? 'many' : more} more` : ''}. Say “open the first” for the newest.`, voice: `${when} changed ${list(some.slice(0, 3).map(title))}${found.length > 3 ? ', and more' : ''}.` };
 }
 
 /** "The second one", "the newer one", "Halden": which of those that he named. */
@@ -138,4 +170,4 @@ function pick(t, others) {
   return fits.length === 1 ? fits[0] : null;
 }
 
-module.exports = { wanted, look, pick, title, quote, since };
+module.exports = { wanted, look, worked, pick, title, quote, since };

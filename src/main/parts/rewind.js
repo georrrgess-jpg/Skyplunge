@@ -35,7 +35,7 @@ module.exports = (ctx) => {
   };
   const page = () => home.open('rewind');
   const prefer = (patch) => talk.emit('prefer', patch);
-  const skill = rewindSkill({ store, watcher, on, able: () => store.able, prefer, page, open, own: () => !talk.jobs?.starting || talk.jobs.starting.said });
+  const skill = rewindSkill({ store, watcher, on, able: () => store.able, prefer, page, open, own: () => !talk.jobs?.starting || talk.jobs.starting.said, files: async (w) => ctx.parts.library?.past?.(w) || null });
   talk.use(skill);
   pack.rewind = { store, on, open, prove: () => watcher.prove({ now: true }).catch(() => {}) };
 

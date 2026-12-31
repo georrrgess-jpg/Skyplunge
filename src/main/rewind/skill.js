@@ -110,10 +110,10 @@ const whereFrom = (e) => (e.url ? ` on ${hostOf(e.url)}` : e.app ? ` in ${e.app}
 const seenAt = (e, from = 0, to = Infinity) => Math.max(from, (e.spans.findLast(([a, b]) => a <= to && b >= from) || e.spans.at(-1))[0]);
 
 /**
- * @param deps { store, watcher, on(), able(), prefer(patch), page(), open(entry), agent, own(), now }
+ * @param deps { store, watcher, on(), able(), prefer(patch), page(), open(entry), agent, own(), now, files(what): what the dates of their files say, or null }
  * @returns something for session.use()
  */
-function rewindSkill({ store, watcher, on, able = () => true, prefer, page, open, own = () => true, now = Date.now }) {
+function rewindSkill({ store, watcher, on, able = () => true, prefer, page, open, own = () => true, now = Date.now, files = async () => null }) {
   let shown = null; // { list, at: which one was named, time }
   const does = (run, care = 'soon') => ({ care, run });
   const fresh = () => shown && now() - shown.time < FRESH_MS;
@@ -255,7 +255,9 @@ function rewindSkill({ store, watcher, on, able = () => true, prefer, page, open
       if (!on() && !store.list().length) {
         if (!['find', 'last'].includes(w.act)) return /rewind/i.test(t) ? does(async () => ({ answer: 'Rewind is off, and nothing is kept.' })) : null;
         if ((running && !other?.()) || w.weak) return null;
-        return does(async () => ({ answer: 'I can’t say, because Rewind is off and I kept nothing. Say “turn on Rewind” and from then on I’ll remember which pages and documents you had open, on this PC only.', voice: 'I can’t say, because Rewind is off. Say turn on Rewind, and I’ll remember from then on.' }));
+        // The dates of their own files tell a good deal of it without anything having been noted.
+        const { act, ...what } = w;
+        return does(async () => (await files({ ...what, last: act === 'last' }).catch(() => null)) || ({ answer: 'I can’t say, because Rewind is off and I kept nothing. Say “turn on Rewind” and from then on I’ll remember which pages and documents you had open, on this PC only.', voice: 'I can’t say, because Rewind is off. Say turn on Rewind, and I’ll remember from then on.' }));
       }
       if (w.act === 'pause') return does(async () => (watcher.pause(w.ms), { answer: `I’ll look away until ${clock(now() + w.ms)}.` }));
       if (w.act === 'resume') return does(async () => (watcher.pause(0), { answer: 'Rewind goes on.' }));

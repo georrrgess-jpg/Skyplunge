@@ -85,6 +85,8 @@ class Index {
       named: db.prepare(`SELECT p.rowid AS n, p.head, p.body, p.place, p.folder, f.id, f.path, f.name, f.title, f.mtime, f.state
         FROM files f JOIN passages p ON p.rowid = f.id WHERE f.name LIKE ? ESCAPE '!'
         ORDER BY f.name = ? COLLATE NOCASE DESC, f.mtime DESC LIMIT ?`),
+      like: db.prepare(`SELECT p.rowid AS n, p.head, p.body, p.place, p.folder, f.id, f.path, f.name, f.title, f.mtime, f.state
+        FROM files f JOIN passages p ON p.rowid = f.id WHERE f.name LIKE ? ESCAPE '!' ORDER BY f.mtime DESC LIMIT 400`),
       wipe: db.prepare('DELETE FROM passages WHERE rowid BETWEEN ? AND ?'),
       gone: db.prepare('DELETE FROM files WHERE id = ?'),
       count: db.prepare('SELECT count(*) AS n FROM (SELECT 1 FROM passages WHERE passages MATCH ? LIMIT 20000)'),
@@ -236,11 +238,13 @@ class Index {
 
   /**
    * @param itself the document is wanted, more than what is in it: its name counts for more
+   * @param changed { from, to } nothing but what was saved in that time, the newest first
    * @param typing they are still writing the last word, and want what has these very words
    * @returns [{ id, path, name, place, head, text, score, covers, hits }], best first. `covers` is the share
    *          of the question that the passage has words for; `hits` are the stems that did it
    */
-  search(question, { most = 5, each = 3, typing = false, itself = false, now = Date.now() } = {}) {
+  search(question, { most = 5, each = 3, typing = false, itself = false, changed = null, now = Date.now() } = {}) {
+    if (changed) return this.recent({ when: changed, most });
     // Full-text search splits names on punctuation and capital letters. A typed filename
     // can be more specific than those words ("TravelBudget2026.xlsx", for example).
     const literal = typing ? question.trim().replace(/^["“](.*)["”]$/, '$1') : '';
@@ -250,6 +254,9 @@ class Index {
     const byName = (list) => list.map(({ body, state, folder, ...r }, i) => ({ ...r, text: body, score: 1 - i / 100, covers: 1, hits: [], ...(state === 'cloud' ? { away: true } : {}) }));
     if (exact.length) return byName(exact);
     const about = clues(question, now);
+    // “The notes from Monday” may be called just that. A name with every word that was said comes before the day on which something was saved.
+    const whole = itself && about.when ? this.titled(question, most) : [];
+    if (whole.length) return byName(whole);
     const terms = this.groups(about.text, { typing });
     const groups = terms.length ? terms : this.groups(question, { typing }); // "the presentation": perhaps one speaks of it
     const matched = groups.some((g) => g.n || g.kin.size);
@@ -322,6 +329,15 @@ class Index {
       out.push(r);
     }
     return typing ? out : this.fill(out, most);
+  }
+
+  /** Those whose name has all of the words, the day, month or year included. */
+  titled(question, most) {
+    const words = split(question).filter((w) => !/^(?:the|my|our|a|an|that|those|of|from|in|on|for|i|s|one|files?|documents?|docs?|papers?|pdfs?)$/i.test(w));
+    if (words.length < 2 || !words.some((w) => w.length > 3)) return [];
+    const longest = words.reduce((a, b) => (b.length > a.length ? b : a)), want = words.map(stem);
+    return this.sql.like.all(`%${longest.slice(0, Math.max(3, longest.length - 2)).replace(/[!_%]/g, '!$&')}%`)
+      .filter((r) => ((has) => want.every((w) => has.has(w)))(new Set(split(nameWords(r.name)).map(stem)))).slice(0, most);
   }
 
   /** Of several that fit alike, the one that they mean: the newest or the oldest when they say so, and the newest version of one paper in any case. */
