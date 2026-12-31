@@ -56,7 +56,7 @@ class Hand {
     if (!said.length) return out;
     for (const entry of this.all(kinds)) {
       const called = CALLED[entry.kind] || entry.kind, name = [bare(entry.name, entry.kind), entry.words].filter(Boolean).join(' ');
-      const own = fits(words, name, called), sort = !own && said.every((w) => telling(called).includes(w));
+      const sort = said.every((w) => telling(called).includes(w)), own = !sort && fits(words, name, called); // one that is called just "Alarm" is no better an alarm than "Wake up"
       if (own) out.push({ entry, item: '', sure: 0.6 + 0.4 * own });
       else if (sort) out.push({ entry, item: '', sure: 0.5 });
       for (const item of entry.items) {

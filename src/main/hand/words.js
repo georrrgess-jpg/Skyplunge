@@ -56,4 +56,7 @@ function place(said) {
   return NTH[w] ?? ((ONES[w] || Number(w)) - 1);
 }
 
-module.exports = { plain, telling, near, stem, fits, place, ONES };
+/** How often it comes, in the words that tell it from another: "the weekday one". */
+const rhythm = (when) => (when?.type === 'day' ? 'daily everyday' : when?.type !== 'week' ? '' : when.days.every((d) => d > 0 && d < 6) ? 'weekday weekly' : when.days.every((d) => d % 6 === 0) ? 'weekend weekly' : 'weekly');
+
+module.exports = { rhythm, plain, telling, near, stem, fits, place, ONES };

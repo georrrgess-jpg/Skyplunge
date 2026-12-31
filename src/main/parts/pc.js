@@ -55,6 +55,7 @@ module.exports = (ctx) => {
   const env = {
     exeOf: mixer.exeOf || (() => ''),
     windows: () => input?.listWindows?.() || [],
+    ask: (q) => ctx.parts?.hand?.ask(q), // one of several, see ../hand/choice.js
     offline: () => electron.net?.isOnline?.() === false,
     tell: (text) => talk.emit('caption', { kind: 'done', text }),
     async press(keys) {

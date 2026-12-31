@@ -174,3 +174,33 @@ test('what is on hand fades, and lines tell a model of it in a few words', () =>
   assert.equal(swap('My car is parked on level 3', { from: 'level', to: 'level 4', after: true }), 'My car is parked on level 4');
   assert.equal(swap('Milk and oat milk', { from: 'milk', to: 'cream' }), null, 'in two places: which one is not clear');
 });
+
+test('a question with several answers is answered in any way people have', async (t) => {
+  const { say, fresh, list, b } = await ready(t);
+  const alarms = () => list.items.filter((x) => x.on).map((x) => x.when.type).sort().join();
+  for (const [answer, on] of [['the weekday one', 'once'], ['the 6:30 one', 'week'], ['both', ''], ['neither', 'once,week']]) {
+    fresh();
+    await say('wake me up at six thirty', 'set an alarm for 7 on weekdays');
+    assert.match(await say('turn off my alarm'), /^Which one/);
+    await say(answer);
+    assert.equal(alarms(), on, answer);
+  }
+  const out = [], { hw } = b.parts.pc.inside || {};
+  if (hw) {
+    Object.assign(hw, { sticks: async () => [{ name: 'HOLIDAY', drive: 'E' }, { name: '', drive: 'F' }], eject: async (d) => (out.push(d), true) });
+    assert.match(await say('eject my usb stick'), /There are 2: .* Which one\?/);
+    assert.equal(await say('the holiday one'), 'HOLIDAY (E) can be unplugged now.');
+    await say('eject my usb stick', 'never mind');
+    await say('eject my usb stick', 'both of them');
+    assert.deepEqual(out, ['E', 'E', 'F']);
+  }
+});
+
+test('several times a day are one reminder, and its name is only what to do', async (t) => {
+  const { say, fresh, list } = await ready(t);
+  for (const [text, times] of [['remind me to take my pills at 8 in the morning and 8 at night every day', [480, 1200]], ['remind me every day at 8 in the morning and at 8 at night to take my pills', [480, 1200]], ['remind me to take my pills every morning and every evening', [540, 1080]], ['remind me to take my pills at 10, 2 and 4 every weekday', [600, 840, 960]]]) {
+    fresh();
+    await say(text);
+    assert.deepEqual(list.items.map((x) => [x.title, x.when.times]), [['Take my pills', times]], text);
+  }
+});

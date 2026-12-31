@@ -2,6 +2,8 @@
 // Understands what people say about their tasks, on this PC and in a blink. What it is
 // not sure of it leaves alone, and then the model decides, who can save a task as well.
 const { clean } = require('../local');
+const { choice: answersTo } = require('../hand/choice');
+const { rhythm } = require('../hand/words');
 const { pull, settle, readWhen, readSpan, spanIn, spanText, whenText, nextAfter, matchesTime, referenceDay, dayKey, repeats, cap, MINUTE } = require('./when');
 const { forBob, canDo, atHome, isVerb, commanding, titleOf, isAlarm } = require('./words');
 const { kindOf } = require('./list');
@@ -262,7 +264,7 @@ function remind(text, c) {
   if (/^(?:about|of) this (?=today|tonight|tomorrow|next|(?:mon|tues|wednes|thurs|fri|satur|sun)day)/i.test(rest)) return null; // what is before their eyes, which takes a look
   if (/^(?:of |about )?(?:what(?:'s| is) on )?(?:my|the) (?:tasks|list|to-?dos?(?: list)?|reminders)$/i.test(rest)) return { act: 'list', care: care.now };
   if (/^again\b/i.test(rest)) rest = rest.replace(/^again ?/i, '');
-  const twice = EACH.test(rest) && atEach(rest, '', c);
+  const twice = (EACH.test(rest) || PARTS_OF_DAY.test(rest)) && atEach(rest, '', c);
   if (twice && m) return twice;
   const front = pull(rest, times(c, { ends: 'front' }));
   spec = both(spec, front.spec);
@@ -291,18 +293,26 @@ function remind(text, c) {
   return made(got.rest, got.spec, c, { ask: true, wake: /^wake\b/i.test(got.rest) });
 }
 
-const CLOCK = '(?:\\d{1,2}(?::\\d\\d)?(?: ?[ap]\\.?m\\.?)?|noon|midnight|(?:half|quarter) (?:past|to) \\w+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?: (?:tonight|today|tomorrow|this (?:morning|afternoon|evening)|in the (?:morning|afternoon|evening)|tomorrow (?:morning|night)))?';
+const CLOCK = '(?:\\d{1,2}(?::\\d\\d)?(?: ?[ap]\\.?m\\.?)?|noon|midnight|(?:half|quarter) (?:past|to) \\w+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?: (?:tonight|today|tomorrow|this (?:morning|afternoon|evening)|in the (?:morning|afternoon|evening|night)|at (?:night|lunch)|tomorrow (?:morning|night)))?';
 const EACH = new RegExp(`,? ?(?:(?:twice|two times|three times|both)[,:]? ?)?\\bat (${CLOCK})((?:,? at |, )${CLOCK})?,? and (?:then |again |once more |once again )*(?:at )?(${CLOCK})(?= |,|$)[, ]*`, 'i');
+// "Every morning and every evening"
+const PARTS_OF_DAY = /\b(?:every|each) (morning|noon|afternoon|evening|night) and (?:(?:every|each) )?(noon|afternoon|evening|night)\b/i;
 /** "At noon and again at 3 to drink water": the same thing at two or three times. */
 function atEach(rest, what, c) {
-  const all = c.said || rest, m = EACH.exec(all);
+  const all = c.said || rest, parts = PARTS_OF_DAY.exec(all), m = parts || EACH.exec(all);
   if (!m) return null;
-  const hours = [m[1], m[2]?.replace(/^,? ?(?:at )?/i, ''), m[3]].filter(Boolean), left = `${all.slice(0, m.index)} ${all.slice(m.index + m[0].length)}`.replace(/\s+/g, ' ').trim();
+  const hours = parts ? [`every ${m[1]}`, `every ${m[2]}`] : [m[1], m[2]?.replace(/^,? ?(?:at )?/i, ''), m[3]].filter(Boolean).map((h) => `at ${h}`), left = `${all.slice(0, m.index)} ${all.slice(m.index + m[0].length)}`.replace(/\s+/g, ' ').trim();
   const each = hours.map((h) => {
-    const got = pull(`${left} at ${h}`, times(c)), title = got.rest.replace(/^(?:to|about|of|that|for) /i, '').trim();
-    return got.found && got.spec.clock && title ? made(title, got.spec, c, { ask: true }) : null;
+    const got = pull(`${left} ${h}`, times(c)), title = got.rest.replace(/^(?:to|about|of|that|for) /i, '').trim();
+    return got.found && (parts || got.spec.clock) && title ? made(title, got.spec, c, { ask: true }) : null;
   });
-  if (!each.every((x) => x?.act === 'add' && !x.ask && x.tasks[0].when && !repeats(x.tasks[0].when))) return null; // what comes every day has room for several times by itself
+  if (!each.every((x) => x?.act === 'add' && !x.ask && x.tasks[0].when)) return null;
+  // What comes every day is one task with several times.
+  if (each.some((x) => repeats(x.tasks[0].when))) {
+    const [one] = each, same = (w) => JSON.stringify({ ...w, times: 0 });
+    if (!each.every((x) => x.tasks.length === 1 && x.tasks[0].when.times?.length === 1 && same(x.tasks[0].when) === same(one.tasks[0].when))) return null;
+    return { ...one, guessed: false, tasks: [{ ...one.tasks[0], when: { ...one.tasks[0].when, times: [...new Set(each.map((x) => x.tasks[0].when.times[0]))].sort((a, b) => a - b) } }] };
+  }
   return { ...each[0], guessed: false, tasks: each.flatMap((x) => x.tasks) };
 }
 
@@ -928,7 +938,11 @@ function answering(text, c) {
       return tokens(text).length && tokens(text).every((w) => tokens(t.title).includes(w));
     });
     const t = Array.isArray(one) ? (one.length === 1 ? one[0] : null) : one;
-    return t ? { ...p.intent, ids: [t.id], many: undefined } : null;
+    if (t) return { ...p.intent, ids: [t.id], many: undefined };
+    // "The weekday one", "the earlier one", "not the dentist"
+    const r = answersTo({ question: '', many: true, options: found.map((x) => ({ id: x.id, label: x.title, words: [x.when ? whenText(x.when) : '', rhythm(x.when)], time: (x.on ? c.list.next(x) : null) ?? undefined })) }).read(text);
+    if (r?.none) return { act: 'drop', care: care.now };
+    return r?.pick && r.how !== 'yes' ? { ...p.intent, ids: r.pick.map((o) => o.id), many: undefined } : null;
   }
   if (p.ask === 'missed') {
     if (YES.test(text)) return { act: 'catchUp', ids: p.ids, care: care.now };

@@ -6,6 +6,7 @@ const path = require('path');
 const hands = require('../undo/hands');
 const bin = require('../undo/bin');
 const { identical } = require('../save-once');
+const { choice } = require('../hand/choice');
 const { understand, tidy } = require('./wishes');
 const errands = require('./errands');
 const { size, count } = require('./toolkit');
@@ -106,10 +107,26 @@ class ToolSkill {
     };
   }
 
-  async ask(question, { always = false } = {}) {
-    if (!always && this.agent.settings.get('approval') === 'never') return true;
+  /**
+   * @param options what the question is about, piece by piece, see ../hand/choice.js. "Only the pictures" is then a yes to these.
+   * @param where what he says to "what would go where"
+   * @returns false, true, or with options those that the yes is for
+   */
+  async ask(question, { always = false, options = null, where = null } = {}) {
+    if (!always && this.agent.settings.get('approval') === 'never') return options || true;
     if (!this.agent.running) this.agent.halted = false; // an earlier stop is over
-    return (await this.agent.askApproval(question)).yes;
+    if (!options) return (await this.agent.askApproval(question)).yes;
+    let some = options;
+    const read = choice({ question, options, many: true, verbs: 'move|tidy|sort|do' }).read;
+    const each = (text) => {
+      const r = read(text);
+      if (r?.show && where) return this.talk.emit('caption', { kind: 'ask', text: `${where()} Shall I?` }), true;
+      if (!r?.pick || !['only', 'not', 'named'].includes(r.how)) return false; // a plain yes or no goes the usual way
+      some = r.pick;
+      this.agent.answer(true);
+      return true;
+    };
+    return (await this.agent.askApproval(question, { each })).yes && some;
   }
 
   /** Does something that may take a while: it can be stopped, says how far it is, and tells what came of it even when they have gone on talking. */

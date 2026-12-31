@@ -1030,7 +1030,7 @@ class Agent extends EventEmitter {
     // Only one can be answered. The one before it would hold up whoever asked it for ever, so that counts as a no.
     if (this.approval) this.answer(false, 'another question came up before they had answered');
     return new Promise((resolve) => {
-      this.approval = { id: ++this.asked, resolve, question, at: Date.now(), ...(local && { local }), ...(budget && { budget }), ...(about && { about }), ...(items && { items, each }) };
+      this.approval = { id: ++this.asked, resolve, question, at: Date.now(), ...(local && { local }), ...(budget && { budget }), ...(about && { about }), ...(items && { items }), ...(each && { each }) };
       this.emit('state', 'asking');
       this.emit('approval', { id: this.approval.id, question, ...(local && { local }), ...(budget && { budget }), ...(items && { items }) });
     });

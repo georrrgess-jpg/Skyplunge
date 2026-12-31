@@ -53,7 +53,7 @@ function follow(text, c) {
     const best = hits[0].sure, all = hits.filter((h) => h.sure > best - 0.12 || (best < 0.95 && h.sure > 0.6 && !h.item === !hits[0].item));
     const bare = best <= 0.5 && !hits[0].item;
     // "The timer", with several: the one just spoken of.
-    if (bare && all.length > 1 && all[0].entry.at && c.now() - all[0].entry.at < 2 * 60e3 && all[0].entry.at - (all[1].entry.at || 0) > 50) return { all: [all[0]], named: true };
+    if (bare && all.length > 1 && all[0].entry.at && c.now() - all[0].entry.at < 2 * 60e3 && c.now() - (all[1].entry.at || 0) > 2 * 60e3) return { all: [all[0]], named: true };
     return { all, named: true, bare };
   }
   /** Does it to the one that is meant, or asks which. */
@@ -61,7 +61,7 @@ function follow(text, c) {
     const can = found.all.filter((h) => does(h, true));
     if (!can.length) return null;
     if (can.length === 1) return { first, run: () => does(can[0]), entry: can[0].entry };
-    return { first, ask: { verbs, options: can.slice(0, 6).map((h) => ({ label: h.item || h.entry.name, words: `${h.entry.words || ''} ${h.entry.kind}`, time: h.entry.time, h })), then: (h) => does(h) } };
+    return { first, ask: { verbs, options: can.slice(0, 6).map((h) => ({ label: h.item || h.entry.name, words: `${h.entry.words || ''} ${h.entry.kind} ${h.entry.rhythm || ''}`, time: h.entry.time, h })), then: (h) => does(h) } };
   }
   const does = (name, ...args) => (h, test) => (typeof h.entry.can[name] === 'function' ? test || h.entry.can[name](...args) : null);
 

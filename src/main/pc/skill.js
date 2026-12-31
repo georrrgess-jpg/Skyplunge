@@ -235,9 +235,15 @@ class PcSkill {
     if (name && !fit.length) return null; // a disc, or a page of something else
     if (!all.length) return { answer: 'I see no USB drive on this PC.' };
     if (!fit.length) return { answer: `Drive ${which} is not a USB drive. I see ${list(all.map(called))}.` };
-    if (fit.length > 1) return { answer: `There are ${fit.length}: ${list(fit.map(called))}. Say “eject drive ${fit[0].drive}”, for example.` };
-    if (!(await this.hw.eject(fit[0].drive))) return { answer: `${cap(called(fit[0]))} is still in use. Close what is open from it and tell me again.` };
-    return { answer: `${cap(called(fit[0]))} can be unplugged now.` };
+    const out = async (d) => (await this.hw.eject(d.drive)) ? `${cap(called(d))} can be unplugged now.` : `${cap(called(d))} is still in use. Close what is open from it and tell me again.`;
+    if (fit.length > 1) {
+      const there = `There are ${fit.length}: ${list(fit.map(called))}.`, ask = this.env.ask?.({
+        question: `${there} Which one?`, many: true, verbs: 'eject|unplug|remove|take out', options: fit.map((d) => ({ label: called(d), words: [d.name, `drive ${d.drive}`], drive: d })),
+        then: async (some) => (await some.reduce(async (all, o) => [...(await all), await out(o.drive)], [])).join(' '),
+      });
+      return ask || { answer: `${there} Say “eject drive ${fit[0].drive}”, for example.` };
+    }
+    return { answer: await out(fit[0]) };
   }
 
   // --- the Recycle Bin ----------------------------------------------------------------------------------------------------
