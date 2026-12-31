@@ -48,6 +48,7 @@ export const TOOLS = {
   connections: ['Connections', 'Mail, calendar and other accounts'],
   browserlink: ['Browser link', 'Let me work in the tabs you have open'],
   finish: ['Fill in the rest', 'Show me two rows, and I fill in the others'],
+  goals: ['Goals', 'Something large, planned and carried through, day by day'],
   aides: ['AI projects', 'Plan something with me and other AIs, step by step'],
   crew: ['Workshop', 'See what I am working on'],
   history: ['History', 'What I did, and how to take it back'],

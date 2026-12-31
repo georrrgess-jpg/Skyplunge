@@ -60,6 +60,8 @@ function summary(goal, now, more = {}) {
 function path(goal, now) {
   return way(goal, now).dots;
 }
+/** The same with its two ends and today, for a card in the list. */
+const line = (goal, now) => { const { dots, span } = way(goal, now); return { path: dots, span }; };
 function way(goal, now) {
   const start = today(goal.begun || goal.at || now), when = (s) => (over(s) && s.at ? today(s.at) : s.day) || '', here = today(now);
   const list = goal.steps.map((s, n) => ({ s, n, day: when(s) })).sort((a, b) => (a.day || '9999').localeCompare(b.day || '9999') || a.n - b.n), days = list.map((x) => x.day).filter(Boolean);
@@ -94,9 +96,9 @@ const shown = (out) => out && { line: out.line, text: out.text, table: out.table
 function whole(goal, { now, doing = [], left = null, moved = null, back = false, guess } = {}) {
   const marks = goal.state === 'done' ? { tight: new Set(), late: new Set() } : strain(goal, now), mineNow = goal.state === 'done' ? [] : mine(goal, now, doing), next = goal.state === 'done' ? null : yours(goal);
   const brief = (s) => s && { id: s.id, title: s.title, who: s.who, state: doing.includes(s.id) ? 'going' : s.state, day: s.day, dayText: s.day ? nice(s.day, now) : '', what: fill(s.what, goal), minutes: s.minutes, tight: marks.tight.has(s.id), late: marks.late.has(s.id) };
-  const line = way(goal, now), uses = new Map(); // key -> how many steps go by it
+  const walk = way(goal, now), uses = new Map(); // key -> how many steps go by it
   for (const s of goal.steps) for (const k of s.uses) uses.set(k, (uses.get(k) || 0) + 1);
-  return { ...summary(goal, now, { left, moved, doing, guess }), aim: goal.done, guess: goal.guess, spent: goal.spent, limit: goal.limit, path: line.dots, span: line.span,
+  return { ...summary(goal, now, { left, moved, doing, guess }), aim: goal.done, guess: goal.guess, spent: goal.spent, limit: goal.limit, path: walk.dots, span: walk.span,
     need: goal.state === 'done' ? { decisions: [], steps: [], other: [] } : { decisions: decisions(goal).map((s) => ({ id: s.id, question: fill(s.title, goal), options: s.options, pick: s.pick })), steps: wants(goal), other: others(goal, { left, moved, guess }, now) },
     next: { yours: brief(next), mine: mineNow.map(brief) },
     made: goal.steps.filter((s) => s.out).sort((a, b) => b.at - a.at).map((s) => ({ id: s.id, title: s.title, at: s.at, state: s.state, ...shown(s.out), missing: s.state === 'part' ? s.why : '', old: shown(s.old) })),
@@ -104,4 +106,4 @@ function whole(goal, { now, doing = [], left = null, moved = null, back = false,
     early: goal.state === 'done' && goal.due ? between(today(goal.changed), goal.due.day) : null };
 }
 
-module.exports = { summary, whole, path, kindOf };
+module.exports = { summary, whole, path, line, kindOf };

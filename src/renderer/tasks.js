@@ -75,8 +75,16 @@ const clockOf = (ms) => {
 /** Midnight, so many days from today. Not 24 hours a day, because of summer time. */
 const dawn = (days = 0) => new Date(new Date().setHours(0, 0, 0, 0)).setDate(new Date().getDate() + days);
 const day = (ms, options) => new Date(ms).toLocaleDateString('en-US', options);
+/** A step of a goal is good until a day, and has no time at which anything would ring. @returns the midnight at which that day begins, or 0 */
+const lastDay = (t) => (t.by ? +new Date(...t.by.split('-').map((n, i) => Number(n) - (i === 1))) : 0);
+function goodUntil(t) {
+  const at = lastDay(t);
+  if (at < dawn()) return `was for ${at >= dawn(-1) ? 'yesterday' : day(at, at >= dawn(-6) ? { weekday: 'long' } : { month: 'short', day: 'numeric' })}`;
+  return at < dawn(1) ? 'Today' : `by ${at < dawn(2) ? 'tomorrow' : day(at, at < dawn(7) ? { weekday: 'long' } : { month: 'short', day: 'numeric' })}`;
+}
 /** The chip at the end of a row: "3 PM", "Tomorrow, 9 AM", "Sun, 8 PM", "Jan 4, noon" */
 function chipFor(t) {
+  if (t.by && !t.done && !t.live && !t.next) return goodUntil(t);
   if (!t.next || t.done || t.live) return '';
   const at = clockOf(t.next);
   if (t.next < dawn(1)) return at.charAt(0).toUpperCase() + at.slice(1);
@@ -95,6 +103,7 @@ function lineFor(t) {
   if (v?.state === 'ringing') return [v.text || (t.kind === 'timer' ? 'Time’s up' : 'It’s time'), ''];
   if (t.last?.how === 'missed') return ['', `Missed ${ago(t.last.at)}`];
   if (t.kind === 'timer') return ['', t.timer.ends ? t.when : `${t.when} · paused`];
+  if (t.goalTitle && !t.when) return ['', t.goalTitle];
   if (!t.when) return ['', t.prompt ? 'Bob does it when you press play' : ''];
   if (!t.on || !t.next) return ['', t.when];
   // The chip says when; here stands what it leaves out.
@@ -117,7 +126,8 @@ function groupOf(t) {
   if (t.done) return 'done';
   if (stateOf(t) || t.kind === 'timer') return 'now';
   if (!t.on) return 'off';
-  return t.next ? (t.next < dawn(1) ? 'today' : 'later') : t.when ? 'later' : 'whenever';
+  const at = t.next || lastDay(t);
+  return at ? (at < dawn(1) ? 'today' : 'later') : t.when ? 'later' : 'whenever';
 }
 /** In "Now" the most urgent comes first. Within one rank the order is the user's own. */
 const URGENT = { asking: 0, ringing: 0, soon: 1, running: 1, waiting: 2, locked: 2, '': 3, missed: 4, failed: 4 };
