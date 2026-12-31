@@ -1,11 +1,13 @@
 'use strict';
 // Keep private preferences out of ordinary memory, history and model context.
+const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { Vault } = require('../connect/vault');
+const files = require('../safe-file');
 const { protect } = require('../private-view');
 const { wordOf } = require('../openai');
-const CALLED = { dinner: 'Dinner planner', paper: 'Morning paper', recipes: 'Your recipes', finish: 'The list you are filling in', marks: 'Marked texts' };
+const CALLED = { dinner: 'Dinner planner', paper: 'Morning paper', recipes: 'Your recipes', finish: 'The list you are filling in', marks: 'Marked texts', goals: 'Your goals' };
 function record(ctx, id) {
   const vault = new Vault({ file: path.join(ctx.app.getPath('userData'), id + '-private.json'), safe: (ctx.electron || require('electron')).safeStorage });
   return {
@@ -19,6 +21,12 @@ function record(ctx, id) {
     },
     list: () => vault.all.map((r) => ({ id: r.id, at: r.added, name: CALLED[id] || id })),
     drop(key) { if (vault.get(key)) vault.remove(key); },
+    /** What was just taken out of it is not to live on in the copy beside it; the next change makes a new one. */
+    wipe: () => files.forget(vault.file),
+    /** Gone with its file, and not only empty. */
+    clear() { files.drop(vault.file); vault.all = []; files.forget(vault.file); },
+    /** One that Windows will not open is kept beside the new one, as safe-file.js does with one that is damaged. */
+    aside() { if (fs.existsSync(vault.file)) fs.copyFileSync(vault.file, `${vault.file}.broken`); },
   };
 }
 

@@ -135,6 +135,14 @@ const WAYS = [
     const late = /^(?:end|last|late)/i.test(part), day = late ? to : /^mid/i.test(part) ? add(from, Math.floor(between(from, to) / 2)) : from;
     return day < today(now) ? null : { day, sure: isBy(lead) || /^last/i.test(part), point: /^last/i.test(part) };
   }],
+  [re(`(?:(${BY}|in|for|at) )?(?:the )?(second|third|last) week (?:of|in) ${MONTH}${YEAR}`), ([, lead, which, month, year], now) => {
+    const [from, to] = monthly(monthOf(month), year, now), day = /last/i.test(which) ? add(to, -6) : add(from, /second/i.test(which) ? 7 : 14);
+    return day < today(now) ? null : isBy(lead) ? { day: add(day, 6), sure: true } : { day, sure: false };
+  }],
+  [re(`(?:(${BY}|at) )?(?:the )?(end|beginning|start) of (20\\d\\d)`), ([, lead, part, y], now) => {
+    const day = key(Number(y), /end/i.test(part) ? 11 : 0, /end/i.test(part) ? 31 : 1);
+    return day < today(now) ? null : { day, sure: isBy(lead) };
+  }],
   [re(`(${BY}|in|for|during|around|over|this|next|sometime in) (?:the )?(next |this |coming )?${MONTH}${YEAR}`), ([, lead, which, month, year], now) => {
     let [from, to] = monthly(monthOf(month), year, now);
     if (/next/i.test(which || lead) && between(today(now), from) < 45 && !year) [from, to] = monthly(monthOf(month), Number(from.slice(0, 4)) + 1, now);

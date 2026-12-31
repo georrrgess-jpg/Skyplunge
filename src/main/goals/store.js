@@ -8,7 +8,8 @@
 //   .load()                       once, by itself. Mends what is broken; a step that was `going` is open again and its `hold` is spent
 //   .list()  .get(id)             the last changed first; the goals themselves, frozen: put() or mark() changes them
 //   .add(goal)                    a new one, with id, dates, and a title that nobody else has. Throws an Error that may be read out
-//   .put(goal, { note, undo })    the whole goal in a new state; the one before goes on the undo pile. note: a line for its log
+//   .put(goal, { note, undo })    the whole goal in a new state; the one before goes on the undo pile. note: a line for its log.
+//                                 undo: false for what Bob does by himself: a result that has come in, the days laid anew
 //   .mark(id, stepId, patch, { spent, note })   how a step goes. No undo, written at once. The goal, or null when there is none any more
 //   .back(id)  .can(id)           the state before the last put, or a goal that was just dropped; whether there is one
 //   .drop(id)                     gone from the file and its copies; true when it was there. Throws when the file would not let go of it
@@ -102,7 +103,7 @@ function sound(raw) {
   const wish = long(raw.wish, 1000), title = line(raw.title, 60) || line(wish, 60);
   if (!title) return null;
   const taken = new Set(list(raw.steps).map((s) => s?.id)), free = () => { let n = 1; while (taken.has(`s${n}`)) n++; taken.add(`s${n}`); return `s${n}`; };
-  const steps = straighten(only(list(raw.steps).map((s) => step(s, id(s?.id) ? '' : free())), 'id').slice(0, STEPS)), due = day(raw.due?.day);
+  const steps = straighten(only(list(raw.steps).filter((s) => line(s?.title)).map((s) => step(s, id(s?.id) ? '' : free())), 'id').slice(0, STEPS)), due = day(raw.due?.day);
   return { id: id(raw.id), title, names: words(list(raw.names).map((n) => String(n ?? '').toLowerCase()), 6, 40), kind: one(KINDS, raw.kind, 'other'), wish, done: line(raw.done, 300), state: one(STATES, raw.state, 'draft'),
     due: due ? { day: due, sure: raw.due.sure === true, from: one(FROM, raw.due.from, 'guess'), is: line(raw.due.is, 40), event: typeof raw.due.event === 'string' ? raw.due.event.slice(0, 300) : '' } : null,
     facts: only(list(raw.facts).map(fact), 'key').slice(0, FACTS), steps, limit: cents(raw.limit), guess: cents(raw.guess), spent: cents(raw.spent), private: raw.private === true,
@@ -139,11 +140,11 @@ function frozen(x) {
   if (x && typeof x === 'object' && !Object.isFrozen(x)) { Object.freeze(x); Object.values(x).forEach(frozen); }
   return x;
 }
-/** What of a step a change can have had to do with: its order, what it goes by, and how far it was; not the day. */
+/** What of a step a change can have had to do with: its order, what it goes by, how far it was and what it builds on; not the day. */
 function mark(goal, s) {
   if (!s) return '';
   const { day: _day, fixed: _fixed, task: _task, event: _event, ...rest } = s;
-  return JSON.stringify([rest, s.uses.map((k) => (k === 'due' ? goal.due?.day : factOf(goal, k)?.value)), s.needs.map((n) => stepOf(goal, n)?.answer)]);
+  return JSON.stringify([rest, s.uses.map((k) => (k === 'due' ? goal.due?.day : factOf(goal, k)?.value)), s.needs.map((n) => { const need = stepOf(goal, n); return need && [need.state, need.base]; })]);
 }
 const newId = () => { let out = ''; while (out.length < 8) out += randomBytes(12).toString('base64').replace(/[^a-z]/g, ''); return out.slice(0, 8); };
 
@@ -236,7 +237,7 @@ class Goals {
     this.set(g);
     this.failed = null;
     this.write();
-    if (!g.private && this.failed?.kind === 'refused') this.set({ ...this.get(g.id), private: true }); // Windows cannot encrypt it
+    if (!g.private && this.failed?.code === 'refused') this.set({ ...this.get(g.id), private: true }); // Windows cannot encrypt it
     this.changed(g.id);
     return this.get(g.id);
   }
@@ -248,7 +249,7 @@ class Goals {
       const pile = [...(this.piles.get(was.id) || []), was].slice(-UNDO);
       this.piles.set(was.id, pile);
       if (this.unsaid() && !was.private && !this.files.has(was.id)) this.files.set(was.id, was);
-    }
+    } else this.carry(was, clean);
     const next = this.settled({ ...clean, title: this.named(clean), at: was.at, private: was.private || this.files.has(was.id), changed: undo ? at : was.changed, log: note ? [...clean.log, { at, text: line(note) }].slice(-LOG) : clean.log });
     this.set(next);
     this.write();
@@ -259,21 +260,24 @@ class Goals {
   mark(which, stepId, patch, { spent = 0, note = '' } = {}) {
     const was = this.get(which), old = stepOf(was, stepId), at = this.now();
     if (!was) return null;
-    const usd = cents(spent), next = old && { ...step({ ...old, ...patch, id: old.id }), needs: old.needs };
-    const with_ = (goal, fits) => {
-      const g = { ...goal, spent: cents(goal.spent + usd), steps: next && fits ? goal.steps.map((s) => (s.id === stepId ? { ...next, day: s === old || 'day' in patch ? next.day : s.day, fixed: s === old || 'fixed' in patch ? next.fixed : s.fixed } : s)) : goal.steps };
-      return g;
-    };
-    const print = old && mark(was, old);
-    // The states before it go along, as far as the change that led from them had nothing to do with this step.
-    if (this.piles.has(which)) this.piles.set(which, this.piles.get(which).map((g) => frozen(with_(g, print && mark(g, stepOf(g, stepId)) === print))));
-    if (this.files.has(which)) this.files.set(which, frozen({ ...this.files.get(which), spent: cents(this.files.get(which).spent + usd) }));
-    const g = with_(was, true);
-    if (note) g.log = [...g.log, { at, text: line(note) }].slice(-LOG);
+    const next = old && { ...step({ ...old, ...patch, id: old.id }), needs: old.needs };
+    const g = { ...was, spent: cents(was.spent + cents(spent)), steps: next ? was.steps.map((s) => (s === old ? next : s)) : was.steps, log: note ? [...was.log, { at, text: line(note) }].slice(-LOG) : was.log };
+    this.carry(was, g);
     this.set(this.settled(g));
     this.write();
     this.changed(which);
     return this.get(which);
+  }
+
+  /** What Bob has done meanwhile goes into the states before it too, and into what the file has: money always, and a step where the change that led from there had nothing to do with it. */
+  carry(was, next) {
+    const steps = next.steps.map((s) => [stepOf(was, s.id), s]).filter(([old, s]) => old && old !== s), prints = new Map(steps.map(([old]) => [old.id, mark(was, old)])), usd = next.spent - was.spent;
+    const into = (g) => {
+      const news = new Map(steps.filter(([old]) => mark(g, stepOf(g, old.id)) === prints.get(old.id)).map(([, s]) => [s.id, s]));
+      return news.size || usd ? frozen({ ...g, spent: cents(g.spent + usd), steps: g.steps.map((s) => (news.has(s.id) ? { ...news.get(s.id), day: s.day, fixed: s.fixed } : s)) }) : g;
+    };
+    if (this.piles.has(was.id)) this.piles.set(was.id, this.piles.get(was.id).map(into));
+    if (this.files.has(was.id)) this.files.set(was.id, into(this.files.get(was.id)));
   }
 
   can(which) { return this.gone.has(which) || !!this.piles.get(which)?.length; }
@@ -297,7 +301,7 @@ class Goals {
     const runs = (s) => s.state !== 'going' || mark(was, s) === mark(is, stepOf(is, s.id));
     const steps = was.steps.every(runs) ? was.steps : was.steps.map((s) => (runs(s) ? s : { ...s, state: s.out && s.base ? 'stale' : 'open', redo: !!(s.out && s.base), hold: 0 }));
     const g = this.set({ ...was, steps });
-    if (this.files.get(which) === was) this.files.delete(which);
+    if (!was.private) this.files.delete(which); // back to what the file has
     this.write();
     this.changed(which);
     return g;

@@ -93,7 +93,7 @@ function dueFact(due) {
 const CHEAP = new Set(['slides', 'cards', 'picture', 'document', 'latex', 'circuit']);
 const SEARCHES = /\b(?:research|look (?:up|for|into)|find(?: out)?|search|investigate|gather|collect|current|latest|opening (?:times|hours)|prices?|check (?:which|whether|when|what|if|the))\b/i;
 /** Whether a step has to look something up, or works with what others have found. */
-const researches = (s) => SEARCHES.test(`${s.title} ${s.what}`) && !(s.needs.length && /^\s*(?:write|draft|compare|sum up|summari[sz]e|calculate|make|put|turn|list|plan)\b/i.test(s.what || s.title));
+const researches = (s) => (!s.needs.length && /\b(?:compare|recommend)\b/i.test(`${s.title} ${s.what}`)) || SEARCHES.test(`${s.title} ${s.what}`) && !(s.needs.length && /^\s*(?:write|draft|compare|sum up|summari[sz]e|calculate|make|put|turn|list|plan)\b/i.test(s.what || s.title));
 function price(step, guess) {
   if (step.who === 'decide') return over(step) || step.options.length ? 0 : 0.003;
   if (step.who !== 'bob') return 0;

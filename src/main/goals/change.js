@@ -151,7 +151,7 @@ const OPS = {
     if (op.minutes > 0) s.minutes = Math.min(1440, Math.round(op.minutes));
     if (title) s.title = title;
     if (!said && !op.check && !(title && s.who === 'bob' && binds(title))) return void (title && s.state === 'open' && did.open.add(s.id));
-    const { step } = refine({ ...s, title: s.title, what: said || s.what, check: op.check ? { ...s.check, ...op.check } : s.check, needs: s.needs }, { goal: g, tools, id: s.id });
+    const { step } = refine({ ...s, what: said || s.what, uses: said ? [] : s.uses, check: op.check ? { ...s.check, ...op.check } : s.check, needs: s.needs }, { goal: g, tools, id: s.id });
     const differs = !same(step.what, s.what) || JSON.stringify(step.check) !== JSON.stringify(s.check) || step.who !== s.who;
     if (step.who !== s.who) { theirs(s, did); s.who = step.who; }
     Object.assign(s, { what: step.what, check: step.check, uses: step.uses, needs: step.needs, make: step.who === 'bob' ? s.make : '' });

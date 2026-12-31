@@ -23,7 +23,7 @@ test('days in the middle of a wish, and whether they are only a guess', () => {
     ['the exam is next week', '2027-01-04', false], ['by the end of the week', '2027-01-01', true], ['this summer', '2027-06-01', false], ['a trip from the 9th to the 13th', '2027-01-09', true],
     ['trip to Rome 9-13 March', '2027-03-09', true], ['trip to Rome March 9 to 13', '2027-03-09', true], ['2027-02-03', '2027-02-03', true], ['by 14/3', '2027-03-14', true],
     ['hand in the thesis by February 1, the party is on the 20th', '2027-02-01', true], ['the 29th of February', '2028-02-29', true], ['tomorrow', '2027-01-01', true],
-    ['it is due in a fortnight', '2027-01-14', true], ['two weeks from Friday', '2027-01-15', true], ['on Sunday week', '2027-01-10', true], ['March', '2027-03-01', false], ['the hotel from May 3 until May 8', '2027-05-03', true],
+    ['it is due in a fortnight', '2027-01-14', true], ['two weeks from Friday', '2027-01-15', true], ['on Sunday week', '2027-01-10', true], ['March', '2027-03-01', false], ['in the second week of May', '2027-05-08', false], ['by the end of 2027', '2027-12-31', true], ['the hotel from May 3 until May 8', '2027-05-03', true],
   ]) assert.deepEqual(at(text), [day, sure], text);
   assert.equal(deadlineIn('a trip from the 9th to the 13th', NOW).last, '2027-01-13');
   assert.equal(deadlineIn('my trip to Lisbon in March', NOW).said, 'in March');
