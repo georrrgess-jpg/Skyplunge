@@ -1708,6 +1708,13 @@ class Session extends EventEmitter {
         this.agent.note(`They did not want what you offered: “${offer.question}”`);
         return this.say(text, { answer: 'Okay.' });
       }
+      // It is all there and needs no words: a date, a list, an address. See parts/forward.js.
+      if (a === 'yes' && offer.run && !by) {
+        this.agent.declined = 0;
+        this.request = (this.request || 0) + 1;
+        const { epoch } = this, told = await offer.run().catch((e) => ({ answer: `That didn’t work: ${String(e.message).replace(/[.\s]+$/, '')}.` }));
+        return epoch === this.epoch && this.active ? this.say(text, told) : interrupted();
+      }
       const one = offer.among?.map((x) => ({ x, s: alike(text.replace(/^(?:the |i (?:mean|meant|said) |no,? )+/i, ''), x.to) })).sort((p, q) => q.s - p.s)[0]; // "Word or WordPad?" "Word."
       if (one?.s > 0.75) text = one.x.text;
       else if (a === 'yes') (text = offer.request), (agreed = !by && offer), (this.agent.declined = 0);

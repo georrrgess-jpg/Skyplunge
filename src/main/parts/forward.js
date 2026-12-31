@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const { Offers } = require('../crew/offers');
 const { timeOf, taken, dueSoon, unattached, cheaper } = require('../crew/notices');
+const { stepOf } = require('../crew/next-step');
 const { Day, aboutDay } = require('../crew/day');
 const { legible } = require('../outside');
 const { beyond } = require('../packs/beyond');
@@ -136,14 +137,18 @@ module.exports = (ctx, more = {}) => {
   /** The step that is ready to go, by what the result is. */
   jobs.nextStep = (list) => {
     if (list.length !== 1 || list[0].by) return null;
-    const p = pastOf(list[0]), { type, table } = p?.show || {};
+    const p = pastOf(list[0]);
     if (p?.state !== 'done' || p.kind === 'hands') return null;
-    const offer = type === 'letter' && /\be-?mail\b/i.test(p.ask) ? { question: 'Should I put it in a new mail, as a draft?', request: `Put the mail from “${p.title}” into a new mail as a draft. Do not send it` }
-      : type === 'letter' || type === 'report' ? { question: 'Should I save it as a Word document?', request: `save “${p.title}” as a Word document` }
-      : table?.rows.length > 2 ? { question: 'Should I save it as an Excel sheet?', request: `save “${p.title}” as an Excel sheet` } : null;
+    const offer = stepOf(p, { sources: list[0].sources || [] });
     if (!offer || !offers.may(offer.question, { own: true })) return null;
+    // What came from a page must not be read as a wish of theirs, so the date, the lines and the address are used as they are.
+    const { inside } = ctx.parts.widgets || {}, { tasks } = ctx.parts;
+    const run = offer.kind === 'reminder' && tasks?.add ? async () => (tasks.add({ title: offer.title, when: { type: 'at', at: offer.at } }), { answer: `I’ll remind you on ${new Date(offer.at).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })} at 9 AM.` })
+      : offer.kind === 'list' && inside ? async () => inside.skill.act({ act: 'list', title: offer.title, texts: offer.items })
+      : offer.kind === 'page' && ctx.shell?.openExternal ? async () => (await ctx.shell.openExternal(offer.url), { answer: 'It’s open.' }) : null;
+    if (!run && !offer.request) return null;
     offers.made();
-    return { ...offer, next: true, at: Date.now() };
+    return { question: offer.question, request: offer.request || offer.question, ...(run && { run }), next: true, at: Date.now() };
   };
 
   // --- what was left open -------------------------------------------------------------------------------------------
