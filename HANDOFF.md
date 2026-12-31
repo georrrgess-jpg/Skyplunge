@@ -223,6 +223,7 @@ Who works where right now. A request to others, not a lock. Only seen once it is
 
 | Area (paths) | Branch | What for | Since (UTC) | Until (UTC) |
 | --- | --- | --- | --- | --- |
+| `src/renderer/island.js`, `src/main/parts/crew.js`, `src/main/jobs.js`, `src/main/craft`, `src/main/critic` | `claude/dazzling-ritchie-sf1bvx` | A tidy list of background jobs, quiet endings, and work that goes beyond the bare minimum (9.2.0) | 2026-12-31 15:15 | 2026-12-31 23:15 |
 
 ## Handoffs
 
