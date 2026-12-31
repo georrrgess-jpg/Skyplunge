@@ -98,7 +98,7 @@ for (const key of KEYS) test(`${key}: a wish brings the chapters that it needs, 
   assert.ok(textTokens(brief) <= most, `${textTokens(brief)} tokens`);
   for (const [wish, needs] of wishes) {
     const got = told(key, wish);
-    for (const n of needs) assert.ok(got.some((t) => t.startsWith(n) || t.startsWith(`How ${n} `)), `“${wish}” lacks ${n}`);
+    for (const n of needs) assert.ok(got.some((t) => t.startsWith(n) || t.startsWith(`Usual in ${n},`)), `“${wish}” lacks ${n}`);
     if (!needs.length) assert.deepEqual(got.map((t) => t.slice(0, 30)), [], wish);
   }
   for (const m of more) {
