@@ -87,14 +87,16 @@ test('the guide grows with the words, is plain in high contrast, and says the wa
   const mute = await open(t, 'overlay', { tells: [['draw', { ...STEP, ways: 'Back and Skip are on my bar' }], ['draw', { op: 'spot', late: 'Not there? Press Skip on my bar' }]] });
   assert.equal(await mute.locator('#note.late .ways').textContent(), 'Not there? Press Skip on my bar');
   const high = await open(t, 'overlay', { ease: { contrast: 'high' }, tells: [['settings', { accent: '#FFB020', look: 'dark' }], ['draw', STEP]] });
-  assert.equal(await high.evaluate(() => getComputedStyle(document.querySelector('#note')).backgroundColor), 'rgb(0, 0, 0)');
+  assert.equal(await high.evaluate(() => getComputedStyle(document.querySelector('#note .sheet-glass')).backgroundColor), 'rgb(0, 0, 0)');
 });
 
 test('the guide and the board go to their new places as pictures: nothing is laid out for every frame', { skip }, async (t) => {
   const p = await open(t, 'overlay', { tells: [['draw', STEP]], wait: 900 });
   const moved = await p.evaluate((s) => {
     window.tell('draw', { ...s, n: 3, x: 800, y: 420 });
-    return document.getAnimations().flatMap((a) => [a.transitionProperty || '', ...a.effect.getKeyframes().flatMap((k) => Object.keys(k))]).filter((k) => /^(left|top|width|height|margin|border-?radius)/i.test(k));
+    // The empty grounds of the card and its road keep round corners while they are stretched: that is painted, and nothing is laid out.
+    const glass = (a, k) => a.effect.target.tagName === 'I' && !a.effect.target.hasChildNodes() && k === 'borderRadius';
+    return document.getAnimations().flatMap((a) => [a.transitionProperty || '', ...a.effect.getKeyframes().flatMap((k) => Object.keys(k))].filter((k) => !glass(a, k))).filter((k) => /^(left|top|width|height|margin|border-?radius)/i.test(k));
   }, STEP);
   assert.deepEqual(moved, []);
   await p.waitForTimeout(700);
