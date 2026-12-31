@@ -302,6 +302,8 @@ function away(copy, { time = 130, y = 0 } = {}) {
 
 // --- words -----------------------------------------------------------------------------------------------
 const going = new WeakMap(); // element -> takes away at once what is still left of its last words
+const wide = new WeakMap(); // element -> how wide it was when flows() last looked: its new room may be narrower by now, and its old words were not cut then
+const roomOf = (el) => { const r = rectOf(el); return { ...r, w: Math.max(r.w, wide.get(el) || 0) }; };
 const skeleton = (s) => s.replace(/\d/g, '0');
 /** Words change softly: the old ones go up and out while the new ones come. Where only figures differ, those that do roll over.
  *  @param words a string, or a list of nodes and strings  @param o.still puts them there at once, for what is written while one speaks or types
@@ -319,8 +321,9 @@ export function swapText(el, words, { still = false } = {}) {
   const from = stateOf(el)?.o ?? 1; // words that change again at once come up from where they are
   if (from < 0.2) return put(), true; // nobody has seen the ones before, so those that are going go on
   going.get(el)?.(); // only one set of old ones is ever seen going
-  const figures = /\d/.test(text) && skeleton(before) === skeleton(text) && !calm(), old = figures ? null : copyOf(el, { bare: true });
+  const figures = /\d/.test(text) && skeleton(before) === skeleton(text) && !calm(), old = figures ? null : copyOf(el, { bare: true, rect: roomOf(el), at: roomOf });
   put();
+  wide.delete(el);
   if (figures) return roll(el, before, text), true;
   const top = away(old, { time: 110, y: -4 });
   going.set(el, () => top?.remove());
@@ -394,6 +397,7 @@ export function stretched(el, pseudo = '') {
   const r = boxes.get(el)?.[pseudo], on = {};
   if (over(r)) return null;
   for (const k of SIDES) [on[k], on[`v${k}`]] = r.by.left(r.from[k], r.v[k], spent(r) / 1000);
+  on.corners = r.corners(r.by.at(spent(r)));
   return on;
 }
 /** Takes it off its way. */
@@ -401,20 +405,26 @@ export function unstretch(el, pseudo = '') {
   for (const a of boxes.get(el)?.[pseudo]?.all || []) a.cancel();
   if (boxes.has(el)) delete boxes.get(el)[pseudo];
 }
+/** Its corners in px, from the upper left one on; null when they go by its size, and so by themselves. */
+export function cornersOf(el, pseudo = '') {
+  const look = getComputedStyle(el, pseudo || null), all = ['TopLeft', 'TopRight', 'BottomRight', 'BottomLeft'].map((k) => look[`border${k}Radius`] || '0');
+  return all.some((r) => r.includes('%')) ? null : all.map((r) => parseFloat(r) || 0);
+}
 /** Draws a box from another place and size into its own by transform, with corners that stay round. Its transform-origin has to be 0 0.
  *  @param size { w, h } it has now  @param off { x, y, w, h } how far it is seen from that  @param speeds as stretched() gives them  @param o.base what its transform is at rest
  *  @param o.steady things in it that keep their own size meanwhile, such as light that falls on it; each from its transform-origin.
+ *  @param o.corners as cornersOf() gave them before, when it had others
  *  With the class "rim" its bright edge stays as thin as it is */
-export function stretch(el, size, off, speeds, { pseudo = '', by = MOVE, base = '', steady = [] } = {}) {
+export function stretch(el, size, off, speeds, { pseudo = '', by = MOVE, base = '', steady = [], corners = speeds?.corners } = {}) {
   unstretch(el, pseudo);
   const v = Object.fromEntries(SIDES.map((k) => [k, speeds?.[`v${k}`] || 0])), goesOn = SIDES.some((k) => !small(v[k], 8));
   if (calm() || !can(el) || !size.w || !size.h || (!goesOn && SIDES.every((k) => small(off[k])))) return null;
-  const look = getComputedStyle(el, pseudo || null), r = parseFloat(look.borderTopLeftRadius) || 0, round = r && !look.borderRadius.trim().includes(' ');
-  const corners = (sx, sy) => (round ? { borderRadius: `${(r / sx).toFixed(1)}px / ${(r / sy).toFixed(1)}px` } : {});
+  const rest = cornersOf(el, pseudo), first = (rest && corners) || rest, round = (part) => rest?.map((r, i) => first[i] + (r - first[i]) * Math.min(1, part));
+  const drawn = (part, sx, sy) => (rest?.some((r, i) => r || first[i]) ? { borderRadius: [sx, sy].map((by) => round(part).map((r) => `${(r / by).toFixed(1)}px`).join(' ')).join(' / ') } : {});
   const a = run(el, steps(by.time, (t, last) => {
-    if (last) return { transform: base || 'none', ...corners(1, 1) };
+    if (last) return { transform: base || 'none', ...drawn(1, 1, 1) };
     const [x, y, w, h] = SIDES.map((k) => by.left(off[k], v[k], t)[0]), sx = Math.max(0.01, (size.w + w) / size.w), sy = Math.max(0.01, (size.h + h) / size.h);
-    return { transform: `${base && `${base} `}translate(${px(x)}, ${px(y)}) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`, ...corners(sx, sy) };
+    return { transform: `${base && `${base} `}translate(${px(x)}, ${px(y)}) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`, ...drawn(by.at(t * 1000), sx, sy) };
   }), { duration: by.time, easing: 'linear', fill: 'backwards', ...(pseudo && { pseudoElement: pseudo }) }, goesOn);
   const all = [a, ...steady.map((s) => run(s, steps(by.time, (t) => {
     const [w, h] = ['w', 'h'].map((k) => by.left(off[k], v[k], t)[0]);
@@ -425,7 +435,7 @@ export function stretch(el, size, off, speeds, { pseudo = '', by = MOVE, base = 
     const [w, h] = ['w', 'h'].map((k) => by.left(off[k], v[k], t)[0]);
     return { padding: `${(thin * size.h / Math.max(1, size.h + h)).toFixed(2)}px ${(thin * size.w / Math.max(1, size.w + w)).toFixed(2)}px` };
   }), { duration: by.time, easing: 'linear', fill: 'backwards', pseudoElement: '::after' }, goesOn));
-  boxes.set(el, { ...boxes.get(el), [pseudo]: { a, all, by, from: { ...off }, v, delay: 0 } });
+  boxes.set(el, { ...boxes.get(el), [pseudo]: { a, all, by, from: { ...off }, v, corners: round, delay: 0 } });
   return a;
 }
 /** Cuts something at the moving edges of a box that is being stretched, so that nothing of it is ever seen outside. Call it after stretch().
@@ -550,6 +560,7 @@ export function flows(root, { rows, key = (el) => el, hangs = () => 0, frame = (
       while (up && up !== root && !of.has(up)) up = up.parentElement;
       now.set(id, { el, id, up: of.get(up), ...rectOf(el), display: getComputedStyle(el).display, parent: el.parentElement, ground: el.classList.contains('ground') });
       of.set(el, id);
+      wide.set(el, now.get(id).w);
     }
     scrolls = new Map();
     for (const { parent } of now.values()) for (let e = parent; e && !scrolls.has(e); e = e === root ? null : e.parentElement) scrolls.set(e, [e.scrollLeft, e.scrollTop, rectOf(e)]);

@@ -3,7 +3,7 @@
 // ever stands on the desktop beside it. The words themselves stand still, or slide with motion.js (island.js says which).
 // On the way anywhere it goes on from its place and with its speed.
 import { calm } from './ease.js';
-import { TIME, stretch, stretched, unstretch, within } from './motion.js';
+import { TIME, cornersOf, stretch, stretched, unstretch, within } from './motion.js';
 
 const rectOf = (el) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
 const SHUT_MS = 110; // the words are gone before the glass has closed
@@ -20,7 +20,7 @@ export function bar({ glass, steady = [], drawer, status, moved = [], layer = ()
       unstretch(glass);
       shutting?.place?.cancel();
       const r = rectOf(glass);
-      was = { on, glass: { x: r.x + (on?.x || 0), y: r.y + (on?.y || 0), w: r.w + (on?.w || 0), h: r.h + (on?.h || 0) }, seen: Number(getComputedStyle(drawer).opacity), drawer: shutting?.rect || rectOf(drawer) };
+      was = { on, corners: on?.corners || cornersOf(glass), glass: { x: r.x + (on?.x || 0), y: r.y + (on?.y || 0), w: r.w + (on?.w || 0), h: r.h + (on?.h || 0) }, seen: Number(getComputedStyle(drawer).opacity), drawer: shutting?.rect || rectOf(drawer) };
     },
     /** After it, and before anything else is set going. @returns whether the glass was on its way already */
     measure() {
@@ -30,9 +30,9 @@ export function bar({ glass, steady = [], drawer, status, moved = [], layer = ()
     /** @param o.open whether there is a drawer  @param o.opened whether there was one  @param o.by the spring that everything else goes on */
     go({ open, opened, by }) {
       if (!works || !was) return;
-      const { on, glass: old, seen } = was, { glass: at } = now, radius = parseFloat(getComputedStyle(glass).borderBottomLeftRadius) || 0;
+      const { on, corners, glass: old, seen } = was, { glass: at } = now, radius = parseFloat(getComputedStyle(glass).borderBottomLeftRadius) || 0;
       const cut = (el, rect, only) => within(el, rect, glass, at, { radius, only });
-      if (!calm()) stretch(glass, at, Object.fromEntries(['x', 'y', 'w', 'h'].map((k) => [k, old[k] - at[k]])), on, { by, steady });
+      if (!calm()) stretch(glass, at, Object.fromEntries(['x', 'y', 'w', 'h'].map((k) => [k, old[k] - at[k]])), on, { by, steady, corners });
       if (open) {
         if (shutting) {
           for (const a of [shutting.place, shutting.fade]) a.cancel();

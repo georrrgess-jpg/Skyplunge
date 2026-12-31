@@ -58,14 +58,14 @@ body:has([data-state='off']) { cursor: pointer; }
 #island[data-state='off']:not(.near) .glass::after { background: linear-gradient(0deg, color-mix(in srgb, var(--bob) 52%, transparent), transparent 76%), var(--rim); }
 #island[data-state='off'] .face canvas { scale: 0.25; opacity: 0; }
 #island[data-state='off'] :is(.status, .combo) { opacity: 0; visibility: hidden; transition: opacity var(--d-quick), visibility 0s var(--d-quick); }
-.lids { position: absolute; top: 0; left: 50%; width: 76px; height: 20px; margin-left: -38px; fill: none; stroke-linecap: round; opacity: 0; transition: opacity var(--d-quick); }
+.lids { position: absolute; top: 0; left: 50%; width: 76px; height: 20px; margin-left: -38px; fill: none; stroke-linecap: round; opacity: 0; transition: opacity var(--d-press); } /* his closed eyes are gone before the words come */
 .lids .eyes, .lids .smile { stroke: color-mix(in srgb, var(--tint) 55%, var(--cream)); stroke-width: 1.9; }
 .lids .smile { stroke-width: 1.45; }
 .lids .blush { stroke: var(--coral); stroke-width: 2.4; opacity: 0.7; }
 .lids :is(.glint, .moon) { fill: var(--tint); }
 .lids .glint { opacity: 0.72; }
 .slab.listening .moon { opacity: 0; } /* the wake word indicator gets this spot */
-#island[data-state='off']:not(.near) .lids { opacity: 1; }
+#island[data-state='off']:not(.near) .lids { opacity: 1; transition-duration: var(--d-quick); }
 #island[data-state='off']:not(.near) .spill { left: -23px; top: -30px; width: 120px; height: 55px; opacity: 0.48; }
 #island[data-state='off']:not(.near) .eyes { transform-origin: 37px 9px; animation: settle-lids var(--d-scene) var(--out); }
 @keyframes settle-lids { from { transform: translateY(-2px) scaleY(0.3); } }
@@ -101,7 +101,7 @@ body:has([data-state='off']) { cursor: pointer; }
 .face:focus-visible { outline-offset: 6px; }
 #island[data-state='off']:not(.near) .face { height: 20px; }
 
-.status { flex: 1; min-width: 0; overflow-x: clip;  transition: opacity var(--d-quick), visibility 0s, translate var(--d-move) var(--out); }
+.status { flex: 1; min-width: 0; overflow-x: clip; transition: opacity var(--d-quick) 0.06s, visibility 0s, translate var(--d-move) var(--out); }
 .over { display: block; font-size: var(--t-1); font-weight: var(--w); line-height: var(--lh-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--dust); }
 .over b { font-weight: var(--w-2); font-variant-numeric: tabular-nums; color: var(--tint); }
 .over b.ok { color: var(--mint); }
