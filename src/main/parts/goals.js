@@ -92,7 +92,9 @@ module.exports = function goals(ctx, { now = Date.now, ask = null, times } = {})
 
   // --- what is open between them ------------------------------------------------------------------------------------------------------
   let pending = null, offer = null, current = null, last = null, troubled = null, skip = '';
-  const alive = (x, ms) => (x && now() - x.at < ms ? x : null), spoke = (id) => { current = { id, at: now() }; };
+  const alive = (x, ms) => (x && now() - x.at < ms ? x : null), spoke = (id) => { current = { id, at: now(), request: talk.request }; };
+  /** "It" is the goal only while nothing else has come between; "the trip" is for a while longer. */
+  const spokenLast = () => (current && current.request !== talk.request ? { ...current, at: Math.min(current.at, now() - FRESH - 1) } : current);
   /**
    * An answer of Bob's. With a question, a yes to it is `act`: the session hears the yes, and gives back the request of the offer.
    * @param acts buttons on the bar
@@ -350,11 +352,13 @@ module.exports = function goals(ctx, { now = Date.now, ask = null, times } = {})
         if (got) return { care: 'soon', got, run: () => go(() => (got.list.length ? decide(got.list, got.open) : (pending = null, answer(tell.WAIT))), text) };
       }
       if (mine && text.trim().split(/\s+/).length < 5 && classifyAnswer(text) !== 'other') return null; // the session hears a yes or no to his question
-      const near = alive(current, FRESH), of = near && get(near.id), step = (x) => (x && of && x.id === of.id ? stepOf(of, x.step) : null);
-      const intent = understand(text, { goals: list, lost, current, pending: waits && waits.kind !== 'batch' ? waits : null, last: alive(last, FRESH) && last.request === talk.request ? last : null, now: now(), vetoed, maker: (t) => !!toolFor(t),
+      const lately = spokenLast(), near = alive(lately, FRESH), of = near && get(near.id), step = (x) => (x && of && x.id === of.id ? stepOf(of, x.step) : null);
+      const intent = understand(text, { goals: list, lost, current: lately, pending: waits && waits.kind !== 'batch' ? waits : null, last: alive(last, FRESH) && last.request === talk.request ? last : null, now: now(), vetoed, maker: (t) => !!toolFor(t),
         trouble: step(alive(troubled, FRESH)), yours: of ? step({ id: of.id, step: whole(of, { now: now() }).next?.yours?.id }) : null });
       // “Not sure” to “Shall I begin?” is no word about the day.
       if (!intent || (intent.do === 'reply' && intent.none && waits?.planned)) return null;
+      // What is said into a running job without a name is for that job: “make it blue”, “leave out the logo”.
+      if (agent.running && !waits && !['new', 'next', 'far', 'needs'].includes(intent.do) && !spokenOf(text, list)) return null;
       if (NONSENSE.test(text) && ['new', 'change', 'make', 'reply'].includes(intent.do)) return null;
       return { care: 'soon', intent, run: () => go(() => act(intent, text), text) };
     },
@@ -367,6 +371,7 @@ module.exports = function goals(ctx, { now = Date.now, ask = null, times } = {})
     try {
       const said = await what();
       if (last) last.request = talk.request;
+      if (current) current.request = talk.request;
       return said;
     } catch (e) {
       if (e?.name !== 'Error') console.error('Goals:', e);
@@ -409,7 +414,7 @@ module.exports = function goals(ctx, { now = Date.now, ask = null, times } = {})
     return image.toDataURL();
   }
   /** On the page they change what they see, so what stands open in the conversation is left alone unless it is about this one. */
-  const byHand = (id) => { if (current?.id === id) current.at = now(); };
+  const byHand = (id) => { if (current?.id === id) spoke(id); };
   const handlers = {
     view: () => ({ goals: store.list().map((g) => ({ ...summary(g, now(), more(g)), ...way(g, now()) })), planning: plans.list().map(({ id, title, wish, kind, due, question, trouble }) => ({ id, title, wish, due: due && { day: due.day, text: require('../goals/when').nice(due.day, now()), left: require('../goals/when').between(today(now()), due.day), sure: due.sure, is: '' }, question: question ? tell.ask(kind, question, { first: false }).replace(/^And (\p{Ll})/u, (_, c) => c.toUpperCase()) : '', trouble })),
       kept: store.kept, trouble: store.trouble || '', key: !!settings.key?.(), awake: !!talk.active, offline: run.offline() }),
@@ -497,6 +502,7 @@ module.exports = function goals(ctx, { now = Date.now, ask = null, times } = {})
   // The buttons on the bar do what the words would, and once: the offer they belong to is over then.
   ctx.listen?.(() => ctx.windows().island, 'island:goals', ({ id = '', do: what } = {}) => {
     const rows = alive(pending, REPLY)?.kind === 'batch' ? pending.rows : [], does = what === 'begin' && get(id)?.state === 'draft' ? () => begin(id) : what === 'take' && rows.length ? () => decide(rows.map((r) => ({ id: r.id, step: r.step, pick: r.pick }))) : null;
+    if (what === 'take' && !rows.length) return void home?.open?.('goals'); // long ago: other ones may wait by now
     if (!does || agent.approval) return;
     offer = null;
     agent.offered = null;
@@ -518,7 +524,7 @@ module.exports = function goals(ctx, { now = Date.now, ask = null, times } = {})
     start: (wish) => { const intent = wishOf(String(wish)); return fresh(intent || { wish: String(wish) }); }, alter,
     /** A change that the model has read off a sentence, for the pack. @param name of the goal, or what of it was said */
     async change(name, text) {
-      const list = open(), g = list.find((x) => x.title.toLowerCase() === String(name).toLowerCase()) || spokenOf(name, list) || (list.length === 1 ? list[0] : null);
+      const list = open(), g = list.find((x) => x.title.toLowerCase() === String(name).toLowerCase()) || spokenOf(name, list) || (list.length === 1 && /^(?:(?:the|my|our|their|this) )?(?:goal|plan|project|trip|party|event|it)$/i.test(String(name).trim()) ? list[0] : null); // another name is another thing
       if (!g) throw new Error(list.length ? `there are only these goals: ${list.map((x) => x.title).join(', ')}` : 'there is no goal');
       const got = understand(`for ${g.title}, ${text}`, { goals: list, now: now(), current: { id: g.id, at: now() } }), told = got?.do === 'ops' && got.id === g.id ? await change(g.id, got.ops) : await inWords(g.id, text);
       return [told.text, told.question].filter(Boolean).join(' ');
