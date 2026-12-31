@@ -400,3 +400,31 @@ test('what is kept can be deleted by a word, and “delete that” never means i
   await b.tell('delete that', { wait: 200 });
   assert.equal(b.api.list().length, 1);
 });
+
+test('two real files, picked in the dialog: the paper is read, and the row stands in the list', async (t) => {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-carry-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const paper = path.join(dir, 'Harbour Print.txt'), list = path.join(dir, 'Expenses.csv'), head = 'Date,Vendor,Invoice no.,Total\n05.01.2026,Corner Shop,88,12.50\n19.01.2026,City Paper,C-71,40.00\n';
+  fs.writeFileSync(paper, 'Harbour Print GmbH\nInvoice number: 1043\nInvoice date: 17.02.2026\nTotal 226.10 EUR\n');
+  fs.writeFileSync(list, head);
+  const b = await onPage(t, {}, { onDisk: true }), { call } = b;
+  b.parts.library.library.words = (file, how) => require('../src/main/library/extract').extract(file, how); // here without its process, which the rig has not
+  const pick = (what, file) => (b.chooses(file), call('choose', { what }));
+  const from = await pick('source', paper), to = await pick('target', list), until = async (is) => { for (let i = 0; !(await is()); i++) { if (i > 400) throw new Error('it did not happen in time'); await sleep(10); } };
+  await call('begin', { from: { ref: from.ref }, to: { ref: to.ref } });
+  await until(async () => (await call('view')).card);
+  const { card } = await call('view');
+  assert.equal(card.rows[0].cells.find((c) => /invoice/i.test(c.label)).show, '1043');
+  assert.equal(fs.readFileSync(list, 'utf8'), head, 'nothing is written before the yes');
+  await call('write');
+  await until(async () => (await call('view')).stage === 'done');
+  assert.equal(fs.readFileSync(list, 'utf8'), `${head}17.02.2026,Harbour Print GmbH,1043,226.10\n`);
+  // A file that has gone since: said by its name, never with its path.
+  fs.renameSync(list, `${list}.old`);
+  await assert.rejects(call('begin', { from: { ref: from.ref }, to: { ref: to.ref } }), (e) => /Expenses\.csv/.test(e.message) && !e.message.includes(dir));
+  // The list picked as its own source is told, and not read.
+  fs.renameSync(`${list}.old`, list);
+  const same = await pick('source', list), v = await call('begin', { from: { ref: same.ref }, to: { ref: to.ref } }).then((x) => x, (e) => ({ said: e.message }));
+  await sleep(100);
+  assert.match(JSON.stringify([v.said, (await call('view'))]), /itself/);
+});

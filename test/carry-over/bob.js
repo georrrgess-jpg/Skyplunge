@@ -3,11 +3,11 @@
 const { everyone, sleep } = require('../all-parts');
 const pieces = require('./pieces');
 
-/** @returns everyone() with { w: the pretend world, api, engine, cards, said(): the captions since the last call, tell(text) } */
-async function bob(t, papers = { 'Harbour Print.pdf': pieces.invoice() }, { world = {}, setup = null, ...options } = {}) {
+/** onDisk: with the real files of this PC in place of the pretend world. @returns everyone() with { w: the pretend world, api, engine, cards, said(): the captions since the last call, tell(text) } */
+async function bob(t, papers = { 'Harbour Print.pdf': pieces.invoice() }, { world = {}, setup = null, onDisk = false, ...options } = {}) {
   const w = pieces.world(papers, world), kept = {}, record = (id) => (kept[id] ||= pieces.record());
   setup?.(w);
-  const b = await everyone(t, { real: true, bare: true, ...options, carrySides: { from: w.from, to: w.to, more: { now: options.now || (() => pieces.NOW + Date.now() - began), record } } });
+  const b = await everyone(t, { real: true, bare: true, ...options, carrySides: !onDisk && { from: w.from, to: w.to, more: { now: options.now || (() => pieces.NOW + Date.now() - began), record } } });
   const api = b.parts['carry-over'], log = b.sent, cards = () => log.filter((x) => x.channel === 'carry').map((x) => x.data);
   let seen = b.captions.length;
   return Object.assign(b, { w, api, engine: api.inside.engine, kept, cards,

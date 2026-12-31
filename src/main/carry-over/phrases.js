@@ -278,7 +278,7 @@ const WAITING = [
   [re(`^(?:carry on|go on|continue|keep going|resume|proceed)(?: (?:with|on))? ${BATCH}$`), 'go'],
   [re(`^(?:put in|enter|add|write|do|take) (?:all )?(?:the |those |these )?(?:ones?|${PAPERS}|\\w+)(?: (?:that|which))?(?: (?:are|is))? (?:ready|clear|settled|fine now|done now)(?: (?:in|now))?$|^put (?:the )?ready ones in$`), 'go'],
   [re(`^(?:stop|cancel|end|abort) (?:putting in |entering |with |doing |adding |carrying over |copying )?${BATCH}$`), 'stop'],
-  [re(`^(?:pause|hold)(?: with)? ${BATCH}$`), 'pause'],
+  [re(`^(?:pause|hold)(?: on)?(?: with)? ${BATCH}$`), 'pause'],
   [re(`^(?:which|what) (?:ones?|${PAPERS}|papers?|of them)?(?: (?:do|does|did|are|is))?(?: (?:still|you))*(?: (?:need|needs|waits?|waiting|want|not sure|unsure|open|left))+(?: (?:a|another) look| me| for (?:me|a look)| for| of| about)*\\??$`), 'open'],
   [re(`^(?:show|open|let me see|bring up)(?: me)? (?:the |those |all (?:the )?)?(?:ones?|${PAPERS}|papers?|doubtful ones|doubtful ${PAPERS}|rest)?(?: ?(?:that|which))?(?: (?:are|is|still))*(?: (?:need|needs|waiting|wait|waits|doubtful|you(?:'re| are| were) (?:not sure|unsure)(?: (?:of|about))?))?(?: (?:a|another) look| for (?:me|a look))?$`), 'open'],
 ];

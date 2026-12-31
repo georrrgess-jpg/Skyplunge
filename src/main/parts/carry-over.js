@@ -306,9 +306,18 @@ module.exports = (ctx) => {
     late = !out;
     return view(said || '');
   }
+  /** What was chosen in the dialog. Whoever writes there makes the Ref, so that the target is known as such and is never its own source. */
+  async function chosenSide(what, v) {
+    const c = folders.get(word(v.ref)), kind = c?.kind;
+    if (!c || c.folder) throw oops('Choose it once more.');
+    if (what === 'from') return { kind: 'file', name: '', what: '', ref: { id: `file:${c.file}`, kind: 'file', name: c.name, file: c.file } };
+    const [ref] = await engine().to.find({ from: { kind: '', name: '', what: '' }, to: { kind, name: c.file, sheet: '' } }, {});
+    if (!ref) throw oops(`I don’t find “${c.name}” there any more.`);
+    return { kind: ref.kind, name: '', sheet: '', ref };
+  }
   const sideOf = (what, v, e) => {
     const empty = { kind: '', name: '', ...(what === 'from' ? { what: '' } : { sheet: '' }) };
-    if (v?.ref) { const c = folders.get(word(v.ref)); if (!c) throw oops('Choose it once more.'); return { ...empty, kind: c.kind, name: '', file: c.file, ...(what === 'from' && { ref: { id: c.id, kind: 'file', name: c.name, file: c.file } }) }; }
+    if (v?.ref) return chosenSide(what, v);
     if (v?.way) { const w = e.ways.get(word(v.way)); if (!w) throw oops('I don’t remember that one any more.'); return { ...empty, kind: w.to.kind || '', name: w.to.name }; }
     if (v?.say) { const words = word(v.say, 120).trim(), got = what === 'from' ? source(words, {}) : target(words, {}) || target(`my ${words}`, {}); return { ...empty, name: words, ...(got && Object.fromEntries(Object.keys(empty).map((k) => [k, got[k] || '']))) }; }
     return { ...empty, behind: true }; // what is in front, behind his own window
@@ -319,7 +328,7 @@ module.exports = (ctx) => {
     view: () => view(),
     async begin({ from: a, to: b } = {}) {
       await awake();
-      const e = engine(), wish = wishOf({ from: sideOf('from', a, e), to: sideOf('to', b, e) });
+      const e = engine(), wish = wishOf({ from: await sideOf('from', a, e), to: await sideOf('to', b, e) });
       return begun(() => one(wish), wish);
     },
     async again() {
@@ -357,7 +366,7 @@ module.exports = (ctx) => {
       check();
       if (canceled || !filePaths?.[0]) return null;
       const file = path.resolve(filePaths[0]), id = randomUUID(), ext = path.extname(file).slice(1).toLowerCase(), name = path.basename(file);
-      folders.set(id, { id, file, name, folder: what === 'folder', kind: what === 'folder' ? 'folder' : what === 'source' ? 'file' : ext === 'docx' ? 'document' : 'excel' });
+      folders.set(id, { id, file, name, folder: what === 'folder', kind: what === 'folder' ? 'folder' : what === 'source' ? 'file' : ext === 'docx' ? 'document' : 'sheet-file' });
       if (folders.size > 20) folders.delete(folders.keys().next().value);
       return { ref: id, name };
     },

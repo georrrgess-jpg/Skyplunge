@@ -50,6 +50,8 @@ test('“do that for the rest” only means something right after a card', () =>
   for (const say of ['do that for the rest', 'the same for the others', 'as last time', 'carry on', 'do the rest']) assert.equal(understand(say), null, say);
   for (const say of ['the next page', 'others', 'the next one please', 'with pictures', 'and what about Anna', 'thanks']) assert.equal(understand(say, { fresh: true }), null, say);
   for (const [say, act] of WAITING) { assert.equal(understand(say, { waiting: true })?.act, act, say); assert.notEqual(understand(say)?.act, act, say); }
+  assert.equal(understand('hold on with the receipts', { waiting: true })?.act, 'pause');
+  assert.equal(understand('hold on with the receipts'), null);
   assert.equal(understand('put them in', { ready: true }).act, 'write');
   assert.equal(understand('put them in'), null);
   assert.equal(understand('put them in the bin', { ready: true }), null);

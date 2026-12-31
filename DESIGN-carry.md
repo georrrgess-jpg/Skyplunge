@@ -593,6 +593,18 @@ Section 9 leaves open what some page actions take and give. The page is built ag
 - `stage: 'done'` with `fresh: false` is shown as "taken back" (`engine.undone()` lets go of `done`).
 - **On the bar**: `ctx.send(island, 'carry', card)` after the question has been put, whenever the card changes, and `null` when it is over. Back come `island:carry` with a `Change` or one of `card.others` as it is (`{ act: 'twin:add', id }`, `{ act: 'show', at }`), so that `engine.change` can take it. What cannot be read is told by sending the same card again with `said`; the box then opens again with that sentence below it. Without an answer the box opens again after a second and a half.
 
+## 16. Notes of VOICE: where the code differs from section 9
+
+- **`understand`** takes a third hint, `ready` (the card is there and only the yes is missing), and knows two more acts: `pause` ("hold on with the receipts", "go on" is `go`) and `write` ("put them in"). `to.same` is "into the same sheet" right after a card. A paper that is pointed at ("this school letter") has no `name`, as that would start a search. For one paper by name `from.name` holds the firm or the sender.
+- What it leaves alone on purpose: two wishes in one sentence ("… and then send it to Anna"), as the second half would be lost; rows of a website into a sheet without a name (that is "Table from a website"); one form for many papers.
+- **`follow.read(text, card, { near, values, show })`**. A `Change` can have `more: [Change]` ("without net and VAT", "only the dentist"), a row in `id`, and there is one more act, `which`: the box is clear and the row is not, so he asks. Nothing is taken when the words cannot be read as the kind of the box, except after "set the date to …", where he says that this is no date. `clock(text)` reads "half past three"; a bare hour from one to six is the afternoon.
+- **`said(outcome, { from })`** also gives `failed`. A name is only spoken when it is short; no value of the paper is ever in `voice`.
+- **"Stop" to the open question counts as "no"**, as with every question of his: "Fine, I left it as it was." During the writing, and with the red button, it is "Stopped."
+- **Page.** What section 15 asks for is there. `view()` also has `names`, `asking`, `paused`, `step`, `said`. `forget` can be given back with `restore` until the next one.
+- **A file from the dialog (touches REACH).** For a target the part calls `to.find` with the full path in `to.name` and the kind `sheet-file` or `document`, and goes on with the Ref that comes back; so whoever writes there also decides whether it is open in Excel, and the target is known to `from` and never its own source. For a source it makes `{ id: 'file:' + file, kind: 'file', name, file }`, as `from/file.js` does. `wish.folder` may be a full path for `from.files`.
+- `from.read` gets `step(text)`, whose words stand in `view().step` ("Reading page 3 of 8").
+- What is sent to the bar with the question has the values of the card in it, as FACE draws them; `approval.question` alone, which is read out and kept in the chat, has none.
+
 ## 17. Notes of REACH: where the code differs from section 6
 
 **Files beside those of section 3.** `office/lines.js` (the jobs `lines`, `append` and `goto` of an open workbook), `to/common.js`, `to/added.js`, `from/tables.js`, `library/lines.js`; `test/carry-to`, `carry-form`, `carry-places`, `carry-from`, `carry-whole`, `carry-undo` (`.test.js`), `test/carry-over/desk.js`, `page.js`, `reach.js`, `test/windows-carry.js` and its name in `.github/workflows/windows.yml`. A few lines in files of others: `library/{pdf,extract,worker,library}.js`, `undo/back.js`, `office/index.js`.
