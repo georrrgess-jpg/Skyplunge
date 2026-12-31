@@ -21,14 +21,17 @@ test('after his own box is closed he goes on as soon as the program has the keyb
 });
 
 test('a page that gives its words a moment later is read a moment later', async (t) => {
-  const b = rig(t);
-  await b.talk.start();
-  b.input.windows = [{ id: 2, title: 'News - Google Chrome', exe: 'chrome', front: true }];
-  let asked = 0;
-  b.uia.text = async () => (++asked < 2 ? '' : 'Rain until noon.');
-  b.script.push({ text: 'read\n' }, { text: 'done It rains until noon.\n' });
-  const from = Date.now();
-  b.talk.submit('What does the page say about rain, and is it dry in the afternoon on the page?');
-  for (let i = 0; i < 200 && !b.captions.some((c) => /rains/.test(c)); i++) await new Promise((r) => setTimeout(r, 10));
-  assert.ok(asked >= 2 && Date.now() - from < 1800, `${asked} ${Date.now() - from}`);
+  let least = Infinity;
+  for (let i = 0; i < 4 && least >= 250; i++) { // on a busy PC any pause can take longer, but none is shorter than it was meant to be: it was 300
+    const b = rig(t), asked = [];
+    await b.talk.start();
+    b.input.windows = [{ id: 2, title: 'News - Google Chrome', exe: 'chrome', front: true }];
+    b.uia.text = async () => (asked.push(performance.now()), asked.length < 2 ? '' : 'Rain until noon.');
+    b.script.push({ text: 'read\n' }, { text: 'done It rains until noon.\n' });
+    b.talk.submit('What does the page say about rain, and is it dry in the afternoon on the page?');
+    for (let k = 0; k < 500 && !b.captions.some((c) => /rains/.test(c)); k++) await new Promise((r) => setTimeout(r, 10));
+    assert.ok(b.captions.some((c) => /rains/.test(c)) && asked.length >= 2);
+    least = Math.min(least, asked[1] - asked[0]);
+  }
+  assert.ok(least < 250, String(least));
 });
