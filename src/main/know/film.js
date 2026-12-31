@@ -27,7 +27,6 @@ const programs = [
     guide: 'DaVinci Resolve. Pages: shift+2 Media, 3 Cut, 4 Edit, 5 Fusion, 6 Color, 7 Fairlight (sound), 8 Deliver. Click the timeline first, or keys go elsewhere. space plays, left and right one frame, i and o mark in and out, shift+z shows the whole timeline, n snapping, ctrl+s saves, ctrl+z takes back. The Inspector is top right. A watermark or a dialog about Studio: that effect costs money. ctrl+alt+k lists all keys.',
     more: [
       [IMPORT, 'ctrl+i imports into the Media Pool. If it asks to change the frame rate to that of the clip, press Change while the timeline is empty. Then drag the clips to the timeline.'],
-      [/\b(?:studio|free version|pro version|watermark|upgrade|paid)\b/i, 'Only in Studio (paid once): Voice Isolation, Magic Mask, subtitles from audio, Smart Reframe, noise reduction for pictures, SuperScale, scripts from 21.1 on. Buying: always confirm.'],
       [/\b(?:cut|edit|make|shorten|assemble|rearrange)\b.*\b(?:film|video|timeline|movie|whole|everything)\b/i, NEW_FILM.replace('timeline (sequence, project)', 'timeline (right-click it in the pool, Duplicate Timeline)')],
     ],
     jobs: [
@@ -55,6 +54,7 @@ const programs = [
       [TITLE, 'Title: Edit (shift+4), Effects, Titles, drag Text or Text+ above the picture, write it in the Inspector. Keep it inside the safe area and on for three seconds at least; Lower Third is in the same list.'],
       [TRANSITION, 'Transition: select the cut, ctrl+t adds a cross dissolve. It needs spare material on both sides of the cut: trim both clips by half a second if nothing comes. Drag its edge to change the length. Fades: the white handles in the upper corners of the clip.'],
       [CUT, 'Cut: ctrl+b splits at the playhead. Select the piece: menu Edit, Ripple Delete closes the gap, Delete Selected leaves it. Trim, Ripple, Start to Playhead (End to Playhead) does both at once. Dragging an edge ripples in trim mode (t); a goes back.'],
+      [/\b(?:studio|free version|pro version|watermark|upgrade|paid)\b/i, 'Only in Studio (paid once): Voice Isolation, Magic Mask, subtitles from audio, Smart Reframe, noise reduction for pictures, SuperScale, scripts from 21.1 on. Buying: always confirm.'],
     ],
   },
   {
@@ -62,7 +62,6 @@ const programs = [
     guide: 'Audacity. First select, then the effect: ctrl+a takes everything, a drag over the wave a part, shift+click up to there. space plays and stops, ctrl+z takes back, ctrl+f shows all, ctrl+e the selection, ctrl+r repeats the last effect, ctrl+t keeps only the selection, ctrl+i splits, ctrl+b sets a label. Effects are greyed out while it plays or is paused: stop first. ctrl+s saves only the project; others need an export: ctrl+shift+e.',
     more: [
       [/\b(?:make|clean|improve|better|fix|polish|edit|master|professional)\b.*\b(?:podcast|voice|recording|sound|audio|interview|episode|it)\b|\bpodcast\b/i, 'Order for a voice: cut, Noise Reduction, High-Pass Filter 80 Hz, a little EQ, Compressor, Loudness Normalization -16 LUFS (YouTube -14), Limiter -1 dB, export. Keep the original file.'],
-      [/\baudacity (?:4|four|3|three)\b|\bversion\b|\baup[34]?\b|\bmacros?\b|\bold project/i, 'Audacity 4 (September 2026) keeps projects as .aup4 and turns a .aup3 into a copy that 3 cannot open. 4.0 has no macros, time tracks or mixer yet.'],
       [/\brealtime\b|\breal[- ]time\b|\bnon-?destructive|\bmaster (?:effects?|track)\b|\bundo later\b/i, 'e opens the effects panel: Add effect there works while it plays and changes no wave; at the bottom are those for the whole mix.'],
     ],
     jobs: [
@@ -80,6 +79,7 @@ const programs = [
       [/\brecord\b|\brecording (?:a|my|the|nothing|does)|\bmicrophone\b|\bmic\b/i, 'Record: choose the microphone under Audio Setup, r starts, space stops. Peaks between -12 and -6 dB; red at 0 cannot be repaired. Leave five seconds of silence at the start, the noise reduction needs them.'],
       [/\bimport|\b(?:add|open|load|join|append|put)\b.*\b(?:file|music|track|recording|intro|jingle|song)s?\b/i, 'Another file in it: ctrl+shift+i, it comes on a track of its own. One after the other: drag the clip by its upper edge to the end of the first. Same track: ctrl+x, click there, ctrl+v.'],
       [/\bcut\b|\bcutting\b|\bsplit|\btrim|\b(?:remove|delete|take out)\b.*\b(?:part|section|bit|seconds?|beginning|start|end|word|ums?|sentence|cough)s?\b/i, 'Cut out: select it, listen with space, press delete. Whether the rest moves up: in 3 it does; 4 leaves a gap where it is set so, then shift+delete closes it on this track, ctrl+delete on all. z puts the edges where nothing clicks. ctrl+i only splits.'],
+      [/\baudacity (?:4|four|3|three)\b|\bversion\b|\baup[34]?\b|\bmacros?\b|\bold project/i, 'Audacity 4 (September 2026) keeps projects as .aup4 and turns a .aup3 into a copy that 3 cannot open. 4.0 has no macros, time tracks or mixer yet.'],
     ],
   },
   {

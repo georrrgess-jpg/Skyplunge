@@ -13,7 +13,7 @@ const planner = require('../crew/plan');
 const { wishes: apartIn, apart, akin, marked, needsWork, onlyNamed, LEANS, FRONT } = require('../crew/wishes');
 const { about } = require('../crew/about');
 const { made: madeIn, isCraft } = require('../crew/made');
-const { aware, names, goesOn: toldToGoOn, kept, picked, who, WHAT_OF } = require('../crew/aware');
+const { aware, takesBack, names, goesOn: toldToGoOn, kept, picked, who, WHAT_OF } = require('../crew/aware');
 const { num } = require('../crew/telling');
 const { Asking } = require('../crew/asking');
 const { Preview } = require('../crew/preview');
@@ -359,13 +359,14 @@ module.exports = (ctx) => {
     const made = once('made', (text) => (ctx.parts.craft ? lookInto(text) : null));
     return { made, all: once('all', (text) => made(text) || apartIn(text, { known: atOnce })) };
   })();
+  const aboutOf = (c) => c.items.map((i) => `${i.title} ${i.text}`).join(' ');
   function lookInto(text) {
     // Of a thing that was changed several times only the newest counts.
     const near = [...jobs.asides.filter((j) => !j.own), ...(jobs.results || []).filter((j) => j.ended === 'done' && !j.own).reverse()].filter((j, i, all) => !j.made || all.findIndex((x) => x.made === j.made) === i);
     const { craft } = ctx.parts, shelf = craft.list().filter((p) => Date.now() - p.at < LATELY_MS && !near.some((j) => j.made === p.id || j.project === p.id)).slice(0, 12).reverse().map((p) => craft.asJob?.(p)).filter(Boolean);
     return madeIn(text, { known: atOnce, others: [...shelf, ...near.reverse()], changes: (p) => {
       const c = aware(p, around());
-      return c?.act === 'change' && c.items.length === 1 && (c.items[0].entry || c.items[0].kind !== 'hands') ? c.items[0] : null;
+      return c?.act === 'change' && c.items.length === 1 && (c.items[0].entry || c.items[0].kind !== 'hands') && !talk.others?.(p, aboutOf(c)) ? c.items[0] : null;
     } });
   }
 
@@ -467,11 +468,11 @@ module.exports = (ctx) => {
   // earlier: "how much has it cost so far?" said twice is no going back to an answer.
   // "No wait, keep the beat", "go on with them": what was stopped can be had back for a few minutes.
   function backAgain(text) {
-    const gone = jobs.gone.filter((x) => Date.now() - x.at < FRESH_MS && (x.job.kind === 'craft' || x.job.kind === 'think')).map(({ job: j, at }) => ({ n: `job:${j.id}`, kind: j.kind === 'craft' ? `craft:${j.tool || ''}` : j.kind, title: j.title, text: j.text, job: j, at }));
+    const gone = jobs.gone.filter((x) => Date.now() - x.at < FRESH_MS && (['craft', 'think'].includes(x.job.kind) || (x.job.kind === 'web' && !x.job.changed && !x.job.agreed))).map(({ job: j, at }) => ({ n: `job:${j.id}`, kind: j.kind === 'craft' ? `craft:${j.tool || ''}` : j.kind, title: j.title, text: j.text, job: j, at }));
     if (!gone.length) return null;
-    const name = kept(text), it = /^(?:it|that)$/i.test(name), all = gone.filter((x) => x.at === gone.at(-1).at), idle = !agent.running && !jobs.asides.some((j) => !j.own && !j.ended);
+    const name = kept(text), it = /^(?:it|that)$/i.test(name), all = gone.filter((x) => x.at === gone.at(-1).at), anew = !name && !!read(text)?.stopped && Date.now() - gone.at(-1).at < 2 * WHICH_MS, idle = !agent.running && !jobs.asides.some((j) => !j.own && !j.ended);
     if (WHAT_OF.test(text) && idle) return { care: 'now', weak: true, run: async () => done(`${both(all.map(quoted))} stopped when you said so. Say “go on with ${all.length > 1 ? 'them' : 'it'}” and I’ll begin again.`) };
-    const list = name && !it ? who(name, gone).slice(-1) : (it && Date.now() - gone.at(-1).at < WHICH_MS) || (toldToGoOn(text) && idle) ? (it ? gone.slice(-1) : all) : [];
+    const list = name && !it ? who(name, gone).slice(-1) : (it && Date.now() - gone.at(-1).at < WHICH_MS) || ((toldToGoOn(text) || anew) && idle) ? (it ? gone.slice(-1) : all) : [];
     if (!list.length || (name && !it && who(name, around().live).length)) return null;
     return { care: 'certain', run: async () => {
       jobs.gone = jobs.gone.filter((x) => !list.some((y) => y.job === x.job));
@@ -486,11 +487,16 @@ module.exports = (ctx) => {
       return done(list.length > 1 ? `All right, ${both(list.map(quoted))} go on after all.` : `All right, ${quoted(list[0])} goes on after all.`);
     } };
   }
+  /** What he has changed and told of last, when nothing came after it: then "undo that" is no key press in whatever window is in front. */
+  function changedNow({ made }) {
+    const p = past[0], entry = p?.state === 'done' && p.made && Date.now() - p.over < FRESH_MS ? ctx.parts.craft.get(p.made) : null, one = entry && made.find((x) => x.entry?.id === entry.id);
+    return one && (entry.versions?.length || entry.version || 1) > 1 && toldLast(p) ? { act: 'version', items: [one], which: 'before' } : null;
+  }
   const minding = {
-    order: 5.95, heeds: 'all',
+    order: 5.95, heeds: 'all', yields: true,
     brief: true,
     match(text, { practice, wasAsked } = {}) {
-      if (practice || placed() || within) return null;
+      if (practice || placed() || within || talk.passing) return null;
       const open = asked && Date.now() - asked.at < WHICH_MS ? asked : null;
       if (open) {
         const items = picked(text, open.items);
@@ -500,11 +506,12 @@ module.exports = (ctx) => {
       if (!agent.running && toldToGoOn(text) && jobs.asides.some((j) => !j.own && j.paused)) return { care: 'certain', run: async () => (jobs.pauseAll(false), done('All going again.')) };
       const back = jobs.gone.length ? backAgain(text) : null;
       if (back) return back;
-      const now = around(), found = aware(text, now);
+      const now = around(), found = (!agent.running && takesBack(text) && changedNow(now)) || aware(text, now);
       if (!found) return null;
       const list = found.act === 'several' ? found.list : [found];
       // "Turn the essay into slides" makes slides, and leaves the essay as it is.
       if (list.some((x) => x.act === 'change' && x.items.some((i) => i.past)) && madeOf(text)?.parts.some((p) => isCraft(p.kind) && !p.project)) return null;
+      if (list.every((x) => x.act === 'change') && talk.others?.(text, list.map(aboutOf).join(' '))) return null;
       // The mouse is at work on something of that name: what is said now is about that. And what is no making is dealt with below as before.
       if (agent.running && list.some((x) => x.act === 'change') && akin([agent.wish, jobs.current?.text].filter(Boolean).join(' '), text)) return null;
       if (!list.some((x) => x.act === 'cost' || x.act === 'list' || x.act === 'where' || x.act === 'later' || x.act === 'place' || x.over || x.both || (x.act === 'change' && (now.live.some((l) => isCraft(l.kind)) || x.items.some((i) => i.past))) || x.items.some((i) => isCraft(i.kind)))) return null;
@@ -1217,12 +1224,17 @@ module.exports = (ctx) => {
       return done(said.act === 'pause' ? `Paused ${name}.` : `${name} goes on.`);
     } };
   }
+  const toldLast = (p) => !!p.line && ((agent.history || []).filter((h) => h.role === 'bob').at(-1)?.text || '').includes(p.line.slice(0, 80));
+  /** Of the versions of one text only the newest counts, and what a tool made is a file already: "the essay" is not the slides from it. */
+  function named(name, some) {
+    const fresh = some.filter((p, i) => some.findIndex((x) => x.title === p.title) === i);
+    return meant(name, fresh.filter((p) => !isCraft(p.kind))) || meant(name, fresh);
+  }
   /** The result that "save that as a Word document" is about: the one that was told last, or the one that is named. */
   function toSave(name) {
     const some = past.filter((p) => p.state === 'done' && (p.show?.text || p.show?.table || (p.result && p.result !== p.line)));
-    if (name) return /^(?:report|results?|research|comparison|findings)$/i.test(name) ? (Date.now() - (some[0]?.over || 0) < 3600e3 ? some[0] : null) : meant(name.replace(/ (?:report|results?|research|comparison|findings|table|list|summary)$/i, ''), some);
-    const last = (agent.history || []).filter((h) => h.role === 'bob').at(-1)?.text || '';
-    return some[0] && some[0] === past[0] && !agent.running && some[0].line && last.includes(some[0].line.slice(0, 80)) ? some[0] : null;
+    if (name) return /^(?:report|results?|research|comparison|findings)$/i.test(name) ? (Date.now() - (some[0]?.over || 0) < 3600e3 ? some[0] : null) : named(name.replace(/ (?:report|results?|research|comparison|findings|table|list|summary)$/i, ''), some);
+    return some[0] && some[0] === past[0] && !agent.running && toldLast(some[0]) ? some[0] : null;
   }
   /** Several things in one breath with nothing going on, of which at least two can go on side by side. What means the screen in front stays one request. */
   function severalIn(text, said) {
@@ -1288,7 +1300,7 @@ module.exports = (ctx) => {
   // "Flashcards about the cell, slides about it and a summary" begins like a wish for the study page alone. With a tool among
   // several things it is asked here first, before those that would hear only the first or the last of them.
   talk.use({
-    heeds: 'all', order: 5.96,
+    heeds: 'all', yields: true, order: 5.96,
     match(text, { practice } = {}) {
       if (practice) read(text); // so that the first sentence of the day does not wait
       if (practice || jobs.submitting()?.fromSide || within || !ctx.parts.craft) return null;
@@ -1302,7 +1314,7 @@ module.exports = (ctx) => {
   talk.use({
     heeds: 'all', order: 17, // before the background browser, which would take the first half of "find a hotel and write to Sam"
     match(text, { practice } = {}) {
-      if (practice || jobs.submitting()?.fromSide) return null;
+      if (practice || talk.passing || jobs.submitting()?.fromSide) return null;
       const said = read(text), here = !['split', 'behind', 'study'].includes(said?.act) && control(text);
       if (here) return here;
       const some = together(text, said);
@@ -1340,7 +1352,7 @@ module.exports = (ctx) => {
           return done(`${days ? `${days === 1 ? 'A day' : `${days} days`} ago I found: ` : ''}${p.line}${more ? ` ${more}` : ''}`);
         } } : null;
       }
-      if (said.act === 'again') return onceMore(said);
+      if (said.act === 'again') return said.stopped ? null : onceMore(said); // what was stopped comes back by backAgain()
       return ['pause', 'resume', 'drop', 'first', 'tell'].includes(said.act) ? steered(said) : null;
     },
   });

@@ -325,10 +325,24 @@ module.exports = (ctx) => {
 
   /** “Make Orchard Catch harder”, also a week later: whoever says its name means it. */
   const named = (text) => shelf.list().find((p) => p.title.length > 3 && new RegExp(`(?<![\\p{L}\\p{N}])${p.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'iu').test(text)) || null;
-  const last = () => { const p = shelf.list()[0]; return p && Date.now() - p.at < FRESH_MS ? p : null; };
+  let opened = null; // { id, at }: what they have just looked at counts as if it had been made just now
+  const since = (p) => Math.max(p.at, opened?.id === p.id ? opened.at : 0);
+  const last = () => { const p = shelf.list().slice(0, 40).sort((a, b) => since(b) - since(a))[0]; return p && Date.now() - since(p) < FRESH_MS ? p : null; };
+  const { up } = require('../visual/about')(ctx);
+  /** “Make it darker” is about what came up last: a hologram, a painted picture or a drawing on the board, if that is newer than what was made here. */
+  function covered(p, text) {
+    const u = (() => { try { return up(); } catch { return null; } })();
+    if (!u || u.kind === 'refs') return false; // photos of others cannot be changed
+    const at = ['holo', 'build'].includes(u.kind) ? Math.max(ctx.parts.holo?.lately?.() || 0, u.kind === 'build' ? u.at : 0) : u.at;
+    if (at <= since(p)) return false;
+    // “Make the tail longer” with a heart in space: only one of the two has a tail.
+    const parts = [...String(text).toLowerCase().matchAll(/\b(?:the|its|his|her|their) ([\p{L}-]{3,})/gu)].map((m) => m[1].replace(/s$/, '')), has = (t) => parts.some((w) => String(t).toLowerCase().includes(w));
+    return !(has(`${p.title} ${p.request} ${p.brief || ''} ${p.source || ''}`) && !has(`${u.what} ${u.source || ''}`));
+  }
   const open = async (id) => {
     const p = shelf.get(id), tool = p && craft.tools.get(p.tool), file = p && (tool?.open?.(p) || p.files[0]?.path);
     if (!file || !fs.existsSync(file)) return 'That file isn’t where I put it any more.';
+    opened = { id: p.id, at: Date.now() };
     return openMade(ctx, file);
   };
 
@@ -338,7 +352,7 @@ module.exports = (ctx) => {
   const warm = (text) => { const all = [...craft.tools.values()]; all[warmed++ % all.length]?.wants?.(text); };
 
   voice(talk, 'craft', {
-    order: 7.155, heeds: 'all', brief: 'make something in a program such as Blender',
+    order: 7.155, heeds: 'all', yields: true, brief: 'make something in a program such as Blender',
     match(text, info = {}) {
       if (info.practice) return void warm(text);
       if (info.wasAsked || info.running) return null;
@@ -348,9 +362,9 @@ module.exports = (ctx) => {
       text = unpraised(text);
       // What is being made or changed just now is what they mean, and not the thing before it: that would be changed, and paid for, by mistake.
       const live = jobs.asides.filter((j) => j.kind === 'craft' && j.tool && !j.own && !j.ended), at = (p) => live.findLast((j) => (p ? j.project === p.id : true)), newest = at();
-      const making = newest && !newest.project && newest.since > (last()?.at || 0) ? { job: newest, tool: newest.tool, title: newest.title, brief: newest.text, request: newest.text, source: '', options: {}, facts: {}, files: [] } : null;
+      const making = newest && !newest.project && newest.since > (last() ? since(last()) : 0) ? { job: newest, tool: newest.tool, title: newest.title, brief: newest.text, request: newest.text, source: '', options: {}, facts: {}, files: [] } : null;
       const known = craft.wanted(text), one = !known && MADE_TWICE.test(text) ? ctx.parts.crew?.alone?.(text) : null;
-      const tool = known || craft.tools.get(one?.kind.slice(6)), about = new Set([named(text), making || last()].filter(Boolean));
+      const tool = known || craft.tools.get(one?.kind.slice(6)), latest = making || last(), called_ = named(text), about = new Set([called_, latest].filter(Boolean));
       if (!tool && !about.size) return null; // nearly all that is said in a day: nobody has to take it apart
       // "A model of a fox and an essay about them" is two things, and the first tool that knows one of them must not take all.
       if (ctx.parts.crew?.several?.(text)) return null;
@@ -358,8 +372,9 @@ module.exports = (ctx) => {
       if (ANEW.test(text) || DAILY.test(text)) return null;
       const into = (job) => ({ care: 'certain', run: () => (jobs.steer(job.id, text.charAt(0).toUpperCase() + text.slice(1)) ? { answer: `Okay, I’ll work that into “${short(job.title, 40)}”.` } : null) });
       for (const p of about) {
+        if (p !== called_ && !making && covered(p, text)) continue;
         const before = craft.tools.get(p.tool); // one that is `sure` tells by itself what is about its things: “without the melody”
-        if (before && !NOT_IT.test(text) && !ctx.parts.crew?.elsewhere?.(text, p.title) && (before.sure || ON.test(text)) && before.follows?.(text, p)) return p.job || at(p) ? into(p.job || at(p)) : { care: 'certain', run: () => begin(before, text, p) };
+        if (before && !NOT_IT.test(text) && !ctx.parts.crew?.elsewhere?.(text, p.title) && (before.sure || ON.test(text)) && before.follows?.(text, p) && (p === called_ || !talk.others?.(text, `${p.title} ${p.request || ''}`))) return p.job || at(p) ? into(p.job || at(p)) : { care: 'certain', run: () => begin(before, text, p) };
       }
       return null;
     },
@@ -376,9 +391,10 @@ module.exports = (ctx) => {
     try { for (const x of here) await dropTrace(x.id); } catch (e) { return { answer: e.message }; }
     return { answer: kind === 'audacity' ? 'Audacity’s connection for scripts is off again.' : here.length > 1 ? `My ${here.length} scripts are out of DaVinci Resolve.` : 'My script is out of DaVinci Resolve.' };
   }
-  /** "Slides about it": what "it" is was said a moment ago, and the tool has heard nothing of that. */
+  /** "Slides about it": what "it" is was said a moment ago, and the tool has heard nothing of that. "Put a fox on it" is about the thing itself. */
+  const ABOUT_IT = /\b(?:about|for|of|from|with|after|like|based on) (?:it|this|that|them|these|those|both|the same)(?=\s*(?:$|[,.;:!?]|(?:and|with|in|as|for|please|too)\b))/i;
   function before(text) {
-    if (!/\b(?:it|its|this|that|them|these|those|both|the same)\b/i.test(text) || Date.now() - (talk.lastTalk || 0) > 10 * 60e3) return '';
+    if (!ABOUT_IT.test(text) || Date.now() - (talk.lastTalk || 0) > 10 * 60e3) return '';
     const said = (agent.history || []).filter((h) => h.text && h.text !== text).slice(-6).map((h) => `${h.role}: ${h.text.replace(/<<<|>>>/g, '').slice(0, 300)}`);
     const project = ctx.parts.projects?.about?.();
     if (project) said.push(`The project they were working at: ${project.replace(/<<<|>>>/g, '')}`);
@@ -389,7 +405,8 @@ module.exports = (ctx) => {
     text = text.replace(/^(?:and )?(?:meanwhile|in the meantime|at the same time|while you(?:’|')re at it)[, ]+/i, '');
     // "And also a flyer": for what, stands in the wish before.
     const near = !project && ALSO.test(text) && last(), context = near ? short(`Just before that they asked for: ${near.request || near.title}`, 300) : '';
-    start(tool.key, text, { ...(context && { context }), title: title || (project ? '' : called(text.replace(/^(?:(?:also|and|now|then|so|please|ok(?:ay)?|bob|(?:can|could|would) you)[, ]+)+/i, ''))), project: project?.id || '', carry: project ? '' : before(text) });
+    const carry = project ? '' : before(text);
+    start(tool.key, text, { ...(context && { context }), ...(carry && { carry }), title: title || (project ? '' : called(text.replace(/^(?:(?:also|and|now|then|so|please|ok(?:ay)?|bob|(?:can|could|would) you)[, ]+)+/i, ''))), project: project?.id || '' });
     return { answer: project ? `I’ll change “${project.title}”.` : `I’ll make it${tool.find ? ` with ${tool.name}` : ''}. You can go on meanwhile.` };
   }
 
@@ -397,7 +414,7 @@ module.exports = (ctx) => {
   /** The tools that make something of what is said here, for those who would click it together otherwise. */
   // Words in `makes` that say nothing of what is made, or that are said of ordinary things far more often: a folder, a slide, a diagram.
   // Flash cards are made at once as cards of his own; for Anki `wants` knows it.
-  const NOUNS = /\b(?:and|of|the|for|with|from|data|files?|edits?|new|own|right|small|whole|one|user|exact|parts?|build|tools?|tests?|exams?|text|titles?|light|noise|cut|clean|mixed|letters?|social|flash ?cards?|folders?|slides?|diagrams?|pictures?)\b/g;
+  const NOUNS = /\b(?:and|of|the|for|with|from|data|files?|edits?|new|own|right|small|whole|one|user|exact|parts?|build|tools?|tests?|exams?|text|titles?|light|noise|cut|clean|mixed|letters?|social|flash ?cards?|folders?|slides?|diagrams?|pictures?|sketch|voice|google)\b/g;
   const MAKING = '(?:make|create|build|design|model|render|compose|produce|develop|draw|animate|generate|record|program|illustrate)', GETTING = '(?:put|add|insert|need|want|with)';
   const words = new Map();
   /** "Make … poster", "I need a new poster". Not "put the photo there" or "put some music on": what is there already is not to be made, only edited. */

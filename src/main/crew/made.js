@@ -10,7 +10,7 @@ const planner = require('./plan');
 const { SCENES } = require('../craft/parts');
 const { begins, JOINT, POLITE, LEAD, COUNTED, place, LEANS, FRONT } = require('./wishes');
 
-const straight = (t) => String(t).trim().replace(/[‘’]/g, "'").replace(/[ \t]+/g, ' ').replace(/[.!?\s]+$/, '').replace(/,? (?:please|thanks|thank you)$/i, '');
+const straight = (t) => String(t).trim().replace(/[‘’]/g, "'").replace(/[ \t]+/g, ' ').replace(/[.!?\s]+$/, '').replace(/(?<!\b(?:say|says|saying|read|reads|write|with|a|an|big|add|the words?)),? (?:please|thanks|thank you)$/i, '');
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const singular = (w) => w.toLowerCase().replace(/(?:ies)$/, 'y').replace(/(?<=s|x|sh|ch)es$|(?<!s|u|i)s$/, '');
 const tool = (p) => { const key = planner.maker?.wanted(p); return key ? `craft:${key}` : ''; };
@@ -54,14 +54,14 @@ const ROWS = [['model', 'render', 'sculpture', 'scene', 'figure', '3d', 'sculpt'
   ['video', 'film', 'clip', 'movie', 'trailer', 'reel', 'short'], ['picture', 'image', 'photo', 'poster', 'logo', 'flyer', 'banner', 'graphic', 'cover', 'thumbnail', 'illustration', 'collage'], ['essay', 'article', 'text', 'paper', 'story', 'report', 'letter', 'write-up', 'document', 'poem', 'speech', 'script'],
   ['chart', 'plot', 'graph', 'diagram', 'figure'], ['notebook', 'analysis'], ['website', 'site', 'page', 'webpage'], ['app', 'game', 'program', 'tool'], ['flashcard', 'card', 'deck'], ['table', 'list', 'comparison', 'sheet', 'spreadsheet', 'result', 'research', 'finding', 'compare', 'find', 'finding']];
 const PICTURED = /\b(?:render|picture|image|photo|screenshot|snapshot|shot|figure)s?\b/i;
-/** Before "about foxes" stands what it is, after it what it is about. */
-const headOf = (p) => p.split(/\b(?:about|on|of|for|with|in|from|that|which|to)\b/i)[0];
+/** Before "about foxes" stands what it is, after it what it is about. "The essay into slides" is slides. */
+const headOf = (p) => p.replace(/^[^,.]{2,60}? into (?=\S)/i, '').split(/\b(?:about|on|of|for|with|in|from|that|which|to)\b/i)[0];
 const words = (s) => (s.toLowerCase().match(/[\p{L}\d][\p{L}\d-]*/gu) || []).map(singular);
 const EMPTY = new Set(['make', 'write', 'create', 'build', 'the', 'and', 'for', 'about', 'with', 'from', 'into', 'some', 'that', 'this', 'short', 'long', 'good', 'nice', 'small', 'little', 'new', 'high', 'quality', 'low', 'poly', 'blender', 'word', 'minute', 'second']);
 const KEEPS = /^(?:make|create|build|design|model|sculpt|code|program|write|draft|compose|produce|develop|generate|prepare|come up with|put together|render|animate|draw|record)(?: me| us)? (?=(?:an?|the|some|my|our) )/i;
 /** "Low-poly fox" for "Build a low-poly fox in Blender": what he calls it in the list and when he speaks of it. */
 function called(text) {
-  const t = text.split('\n')[0].replace(KEEPS, '').replace(/^(?:make|create|build|write|draft|compose) /i, '').replace(/^(?:an?|the|some|my|our) /i, '').replace(/ (?:in|with|using) (?:blender|word|excel|powerpoint|photoshop|jupyter|fl studio|ableton(?: live)?|bandlab|canva|tinkercad)\b/i, '').replace(/ (?:from|of|about|for|with|out of|based on) (?:it|that|this|them|both|those|these)$/i, '').trim();
+  const t = text.split('\n')[0].replace(/^(?:turn|make|convert|change) (?:the |my |this |that )?([^,.]{2,30}?) into (?:an? |some )?([^,.]{3,30})$/i, (_, a, b) => (/^(?:it|them|both|everything)$/i.test(a) ? b : `${b} from the ${a}`)).replace(KEEPS, '').replace(/^(?:make|create|build|write|draft|compose) /i, '').replace(/^(?:an?|the|some|my|our) /i, '').replace(/ (?:in|with|using) (?:blender|word|excel|powerpoint|photoshop|jupyter|fl studio|ableton(?: live)?|bandlab|canva|tinkercad)\b/i, '').replace(/ (?:from|of|about|for|with|out of|based on) (?:it|that|this|them|both|those|these)$/i, '').trim();
   return t.length > 3 && t.length < 60 ? capital(t) : '';
 }
 /** By which words a part can be meant: { is: what it is, about: what it is of } */
@@ -140,6 +140,21 @@ const more = (p, out) => {
   return !!m && (out.length === 1 || !/them/i.test(m[2] || m[3])) && !(what && (/^(?:it|them|both|everything|those|these)$/i.test(what) || tool(`make ${what}`) || words(headOf(what)).some((w) => w.length > 2 && !EMPTY.has(w) && out.some((o) => namesOf(o).is.has(w)))));
 };
 
+/** "…, 8 slides, with notes" and "… and make it an MP3" say how the thing before it is to be, and wish for no second one. */
+const SIZE = /^(?:(?:about|around|maybe|only|just|at most|up to|max(?:imum)?) )?(?:an?|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|\d{1,3})(?: or \w+| to \w+|-\d{1,3})? (?:slides?|pages?|cards?|minutes?|seconds?|bars?|scenes?|questions?|frames?)\b(?! (?:about|on|of)\b)/i;
+const FORM = /^(?:make|save|export|store|turn|convert|give me|render|output)(?: (?:it|them|that|this|the \w+))?(?: (?:as|to|into|in))?(?: (?:an?|the))? (?:pdf|png|jpe?g|svg|webp|gif|mp3|mp4|mov|wav|flac|ogg|m4a|midi|stl|pptx|power ?point)s?(?: (?:file|version|format))?(?: (?:of|from) (?:it|them|that|this))?$/i;
+/** "A business card for me, name on the front": that is no name to be given. */
+const THERE = /^(?:name|address|title|date|logo|photo|text) (?:on|in|at) (?!the (?:web|internet)\b)/i;
+const HOW = /^(?:make|keep) (?:it|them|that|this) (?!into\b|for\b|with\b)/i;
+/** @returns whether it only says more about the thing before it, which a tool makes */
+function detail(p, before) {
+  const was = before && part(before.bare || before.text);
+  if (!was) return false;
+  if (SIZE.test(p) || THERE.test(p)) return true;
+  const mine = FORM.test(p) || HOW.test(p) ? part(p) : null;
+  return FORM.test(p) || (mine !== null && (!mine || mine === was));
+}
+
 /** @returns [{ text, next, bare: the same without what is only more about the thing itself }] in the order they were said */
 function pieces(text) {
   const t = unpraised(straight(text).replace(UM, '$1')).replace(/^(?:(?:ok(?:ay)?|hey|hi|so|and|now)[, ]+)*(?:bob[, ]+)?(?=\S)/i, '').replace(AT_IT, ' and also ').replace(MEANWHILE, ' and also ').replace(/^((?:make|create|design|draw|do)(?: me| us)?) both (?=an? )/i, '$1 ').replace(WHILE, (_, v) => ` and also ${plainly(v)}`).replace(LEAD, '').replace(WISHED, ''), list = clauses(t, JOINT), out = [];
@@ -157,6 +172,7 @@ function pieces(text) {
     if (out.length > 1 && isCraft(was) && more(p.replace(/\bthem\b/i, 'it'), out) && /\bthem\b/i.test(p) && out.every((o) => isCraft(part(o.bare || o.text)))) { for (const o of out) { o.bare ||= o.text; o.text += `, and ${p.replace(/\bthem\b/i, 'it')}`; } continue; }
     const [, whole, inside] = INSIDE.exec(p) || [], laid = inside && part(`make ${inside}`), into = laid && part(whole);
     if (into && laid !== into && CARRIED.test(laid)) { out.push({ text: `make ${inside}`, next }, { text: `${whole} with ${inside.replace(/^an? /i, 'the ')} in it`, next: true }); continue; }
+    if (!next && detail(p, before)) { before.bare ||= before.text; before.text += joint + raw; continue; }
     if (begins(p) || INTO.test(p) || (!THING.test(p) && !!tool(p)) || ((NEW.test(p) || /^(?:3-?d[- ]?print|set|cut|clean up|edit|master|trim|plot|wire) /i.test(p)) && !!part(p))) { out.push({ text: p, next }); continue; }
     const named = THING.test(p) && (WRITING.test(p) ? `write ${p}` : part(`make ${p}`) || (films() && WITH.test(p) && FILMED.test(`make ${p}`)) ? `make ${p}` : '');
     if (named) {

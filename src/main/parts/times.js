@@ -336,7 +336,7 @@ module.exports = (ctx, { times = {}, now = Date.now } = {}) => {
       if (it.act === 'took') return over && now() - over.at < 6 * LATELY_MS ? does(took) : null;
       if (it.act === 'far') {
         if (busy) return does(() => howFar(list), 'now');
-        const off = jobs.gone.filter((x) => now() - x.at < 2 * 60e3); // stopped a moment ago, perhaps by closing him: the model would know nothing of it
+        const off = jobs.gone.filter((x) => now() - x.at < 2 * 60e3 && x.job.title); // stopped a moment ago, perhaps by closing him: the model would know nothing of it
         return off.length ? does(() => `Nothing is running. ${off.length > 1 ? `${off.length} jobs were` : `“${off[0].job.title}” was`} stopped a moment ago. Say “go on” and I start again.`) : null;
       }
       if (it.act === 'later') return busy ? does(() => { const how = howLong(list).replace(/ I’ll call you\.$/, ''); return `I will. ${how}`; }) : null;
