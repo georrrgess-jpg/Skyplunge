@@ -1,6 +1,9 @@
 'use strict';
 // What the scripts share that teach Bob on a real Windows and have him do it again: the user's hands as real key and mouse input,
 // folders of its own, a stand-in for the model that counts and gives no help, numbered checks and the table at the end.
+// His voice would knock at OpenAI with the key that is none. Everything that goes there ends on this PC instead.
+process.env.BOB_API_BASE ||= 'ws://127.0.0.1:9';
+
 const fs = require('fs');
 const path = require('path');
 const { spawn, execFileSync } = require('child_process');
