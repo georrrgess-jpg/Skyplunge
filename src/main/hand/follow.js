@@ -127,8 +127,8 @@ function follow(text, c) {
       if (/^(?:when|at what time)/i.test(s) && (f = which(m[1], SET))) return on(f, does('ask'));
     }
     // "Pause the eggs", "restart the pasta timer"
-    m = /^(pause|hold|freeze|resume|continue|unpause|restart|start over|reset) (.+?)(?: again)?$/i.exec(s);
-    if (m && !IT.test(m[2]) && (f = which(m[2], ['timer']))) return on(f, does(/^(?:pause|hold|freeze)/i.test(m[1]) ? 'pause' : /^(?:restart|start|reset)/i.test(m[1]) ? 'again' : 'go'));
+    m = /^(pause|hold|freeze|resume|continue|unpause|restart|start over|reset) (.+?)(?: again)?$/i.exec(s) || ((m = /^start (.+?) (?:over|again|from (?:the start|the beginning|scratch))(?: again)?$/i.exec(s)) && ['', 'restart', m[1]]);
+    if (m && (!IT.test(m[2]) || (/^restart$/i.test(m[1]) && hand.latest()?.kind === 'timer')) && (f = which(m[2], ['timer']))) return on(f, does(/^(?:pause|hold|freeze)/i.test(m[1]) ? 'pause' : /^(?:restart|start|reset)/i.test(m[1]) ? 'again' : 'go'));
     // "The bread is out, you can stop that", "I don't need the pasta timer any more", "forget about calling Peter"
     m = /^(.+?) (?:is|are|'s) (?:out|done|ready|finished|cooked|off the (?:stove|heat))(?: already| now)?(?:[,;.]? (?:so |and )?(?:you can |please |just )?(?:stop|cancel|end|turn off|forget|drop) (?:that|it|the timer))?$/i.exec(s);
     if (m && !/^(?:it|that|this|is|are|what|who|when|how|everything|all)\b/i.test(m[1]) && (f = which(m[1], ['timer']))) return on(f, does('remove'));
@@ -193,6 +193,9 @@ function follow(text, c) {
       const all2 = itemsOf(m[1], now);
       if (all2) return { run: () => one(all2, (i) => now.can.done(i)) };
     }
+    // "The seeded kind", straight after the bread
+    m = /^(?:the |just the )([\p{L}-]{3,20}(?: [\p{L}-]{3,20})?) (?:kind|sort|type|ones?|version)$/iu.exec(s);
+    if (m && c.now() - now.at < 60e3 && hand.latest()?.id === now.id && now.items.length && !NTH.test(m[1])) return { run: () => now.can.rename(now.items.at(-1), `${m[1]} ${small(now.items.at(-1))}`) };
     // "Make it cherry tomatoes", "not milk, oat milk", "change the eggs to six eggs"
     const swap = change(s);
     if (swap) {
@@ -223,6 +226,9 @@ function follow(text, c) {
     m = /^(?:what does (?:the|my|that) note say|read (?:me )?(?:the|my|that) note|what(?:'s| is) on (?:the|my) note)$/i.exec(s);
     if (m && note) return { first: !!note.open, run: () => note.can.ask() };
     const near2 = hand.latest(), swap = near2?.kind === 'note' && change(s);
+    // "It's 4417 actually": the one number in it that is made of nearly the same digits
+    const digits = (w) => [...w.replace(/\D/g, '')].sort().join(''), nums = swap && !swap.from && /\d/.test(swap.to) && c.now() - near2.at < 3 * 60e3 ? (near2.text?.() || '').match(/\S*\d\S*/g) || [] : [];
+    if (nums.length === 1 && digits(nums[0]).length === digits(swap.to).length) return { run: () => near2.can.change(nums[0], swap.to) };
     return swap?.from ? { run: () => near2.can.change(swap.from, swap.to) } : null;
   };
 
@@ -292,6 +298,7 @@ function follow(text, c) {
 /** Every way to cut it in two, the longest first part first. */
 const splits = (s) => { const w = s.split(' '); return w.slice(1).map((_, i) => [w.slice(0, w.length - 1 - i).join(' '), w.slice(w.length - 1 - i).join(' ')]); };
 // What people say around "five more minutes", which names nothing.
+const NTH = /\b(?:first|second|third|fourth|last|other|next|same|right|wrong|new|old|top|bottom|left|blue|red|green|big|small)\b/i;
 const LONGER = new Set(telling('need needs needed want wants think longer bit little going gonna cook cooking bake baking still quite there done ready enough time timer take takes extra additional will ll about so but because looks look seems like okay give let leave oven stove yet isn\'t aren\'t not'));
 const NUMS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 const amount = (w) => NUMS[w.toLowerCase()] || (/^\d{1,3}$/.test(w) ? Number(w) : 0);
@@ -314,7 +321,7 @@ function change(s) {
   if (m && !IT.test(m[1])) return { from: m[1], to: m[2] };
   m = /^(?:the )?(.{2,40}?) instead of (?:the )?(.{2,40})$/i.exec(s);
   if (m) return { from: m[2], to: m[1].replace(/^(?:make (?:it|that)|put|take|use) /i, '') };
-  m = /^(?:make (?:it|that)|i meant?|i mean|it should be|that should be) (?:the )?(.{2,60}?)(?: instead)?$/i.exec(s);
+  m = /^(?:make (?:it|that)|i meant?|i mean|it should be|that should be) (?:the )?(.{2,60}?)(?: instead)?$/i.exec(s) || /^(?:it's|it is|that's) (?:actually )?((?=\S*\d)\S{2,20})(?: actually| not \S+)?$/i.exec(s);
   return m ? { from: '', to: m[1] } : null;
 }
 /** "Level 4", of something that has a level in it. */

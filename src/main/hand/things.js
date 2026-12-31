@@ -102,7 +102,7 @@ function things({ tasks = () => undefined, cards = () => undefined, now = Date.n
           remove: () => act({ act: 'remove', ids: [id] }),
         } };
     }
-    if (kind === 'note') return { ...e, kind, name: w.data.text.slice(0, 120) || w.title, state: () => 'on their screen', can: {
+    if (kind === 'note') return { ...e, kind, name: w.data.text.slice(0, 120) || w.title, state: () => 'on their screen', text: () => w.data.text, can: {
       set: async (text) => { store.edit(id, { open: true, data: { text: cap(text) } }); skill.touch(id); return 'Changed on your note.'; },
       change: async (from, to) => { const { text } = w.data, at = text.toLowerCase().indexOf(from.toLowerCase()); if (at < 0) return null; store.edit(id, { data: { text: text.slice(0, at) + to + text.slice(at + from.length) } }); skill.touch(id); return `Changed to “${aloud(store.get(id).data.text.split('\n').at(-1), 60)}”.`; },
       more: (texts) => act({ act: 'jot', text: cap(texts.join(', ')) }),

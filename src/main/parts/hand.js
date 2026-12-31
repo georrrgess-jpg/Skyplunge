@@ -99,9 +99,14 @@ module.exports = (ctx) => {
   };
   talk.use(pick);
   talk.use(skill);
+  /** The reminder or the alarm that the last sentence made or moved. */
+  const justSet = () => {
+    const e = hand.latest(['reminder', 'alarm']), t = e && hand.latest()?.id === e.id && Date.now() - e.at < 2 * 60e3 && tasks()?.list.get(e.id);
+    return t?.when?.times?.length === 1 ? { title: t.title.charAt(0).toLowerCase() + t.title.slice(1), hour: Math.floor(t.when.times[0] / 60), minute: t.when.times[0] % 60 } : null;
+  };
   /** Half a sentence written out in full, see ../hand/again.js. For readAs() of the session. */
   talk.onHand = (text) => {
-    const now = switched(text), all = again(text, { last: before(), program: (name) => !!(siteFor(name) || ctx.apps?.find?.(name, 90) || agent?.apps?.find?.(name, 90)), answered: talk.answered && talk.answered.request === request() ? talk.answered : null });
+    const now = switched(text), all = again(text, { last: before(), set: justSet(), program: (name) => !!(siteFor(name) || ctx.apps?.find?.(name, 90) || agent?.apps?.find?.(name, 90)), answered: talk.answered && talk.answered.request === request() ? talk.answered : null });
     inFront = front();
     if (now) turned = { ...now, at: Date.now(), request: request() + 1 };
     return all;

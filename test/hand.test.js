@@ -262,3 +262,21 @@ test('what only sounds like more of it is left alone', async (t) => {
   assert.deepEqual(again('and Word', { last, program: (n) => n === 'Word' }), []);
   assert.equal(again('and Milan', { last, program: (n) => n === 'Word' })[0], 'google cheap flights to Milan');
 });
+
+test('a reason, a half past, one more day, the same for something else', async (t) => {
+  const { say, fresh, list, store } = await ready(t);
+  const run = async (...all) => { fresh(); let said; for (const x of all) said = await say(x); return said; };
+  await run('wake me at 7 tomorrow', 'skip that, I\'m sleeping in');
+  assert.equal(list.items.length, 0);
+  assert.match(await run('remind me at 4 pm to phone the garage', 'push that to half past'), /4:30 PM/);
+  assert.match(await run('remind me at 4 pm to phone the garage', 'make it quarter to'), /3:45 PM/);
+  await run('remind me tomorrow at 5 pm to call Ana', 'and on Monday too');
+  assert.deepEqual(list.items.map((x) => [x.title, x.when.times]).sort(), [['Call Ana', [1020]], ['Call Ana', [1020]]]);
+  await run('sticky note: gate code 4471', 'it\'s 4417 actually');
+  assert.equal(store.items.find((w) => w.kind === 'note').data.text, 'Gate code 4417');
+  assert.equal(await run('sticky note: gate code 4471', 'it\'s 7 pm'), 'MODEL');
+  assert.match(await run('add bread to my shopping list', 'the seeded kind'), /seeded bread/);
+  assert.match(await run('set a timer for 30 minutes', 'start it over'), /30 minutes, from the start/);
+  const last = { kind: 'search', query: 'guitar lessons', where: 'youtube' };
+  assert.equal(again('same but for piano', { last })[0], 'search youtube for piano lessons');
+});
