@@ -47,7 +47,7 @@ module.exports = (ctx) => {
   const sweep = () => { if (!offRecord()) for (const p of book.list()) if (p.private && p.until === 'history' && !p.steps.some((s) => s.state === 'going')) book.drop(p.id); };
   /** A change of a step. What came out of it is not written down in a private session. */
   const mark = (p, id, more) => { const { result, ...rest } = more; return book.step(p, id, result === undefined || (offRecord() && !p.private) ? rest : { ...rest, result: priv.look(result).text }); };
-  const offRecord = () => settings.get('keepUndo') === 0 || !!agent.assistPrivate?.() || !!talk.fromPreviousAccount?.();
+  const offRecord = require('../off-record')(ctx);
   const documents = () => path.join(app.getPath('documents'), 'Bob');
 
   let chat = null; // the last prompt: { aide, wish, prompt, at, project, step, pair }

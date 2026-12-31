@@ -21,6 +21,7 @@ const { kindOf } = require('../critic/rubrics');
 const { heard: tasteIn } = require('../critic/taste');
 const { manner, wordsOf, measure: ofText } = require('../critic/measures/text');
 const { voice, record } = require('../daily/common');
+const offRecord = require('../off-record');
 const { hide } = require('../code/hidden');
 const { look } = require('../aides/private');
 
@@ -42,8 +43,8 @@ module.exports = (ctx) => {
   }
   ctx.critic ||= {};
   critic.shrink = shrink;
-  const kept = new Kept({ db: record(ctx, 'critic'), dir: path.join(app.getPath('userData'), 'critic'), shrink, unsaid: () => settings.get('keepUndo') === 0 });
-  if (kept.unsaid()) kept.withdraw();
+  const kept = new Kept({ db: record(ctx, 'critic'), dir: path.join(app.getPath('userData'), 'critic'), shrink, unsaid: offRecord(ctx) });
+  if (settings.get('keepUndo') === 0) kept.withdraw();
   talk.on('prefer', (patch) => patch?.keepUndo === 0 && kept.withdraw());
   const find = front(ctx, {
     picture: ({ bits, w, h }) => `data:image/jpeg;base64,${image().createFromBitmap(Buffer.from(bits), { width: w, height: h }).toJPEG(88).toString('base64')}`,
