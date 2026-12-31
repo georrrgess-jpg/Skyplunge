@@ -158,6 +158,10 @@ const tokens = (s) => straight(s).toLowerCase().replace(/'s\b/g, '').split(/[^\p
 const one = (w) => (w.length > 3 && /[^su]s$/.test(w) ? w.slice(0, -1) : w);
 const wordsOf = (goal) => new Set([...goal.names, goal.title].flatMap(tokens).filter((w) => !SMALL.has(w) && !CALLED.has(w)).map(one));
 
+/** The goal that a sentence speaks of by a name of its own; “the trip” alone is no name. */
+const spokenOf = (text, goals) => { const said = new Set(tokens(text).map(one)); return goals.find((g) => [...wordsOf(g)].some((w) => w.length > 2 && !SORTS[w] && !COMMON.has(w) && said.has(w))) || null; };
+const COMMON = new Set('new get big plan plans home house work ready best first year day week month spring summer autumn winter old good great own learn make run open start build write get move help family party dinner garden shop'.split(' '));
+
 /** Whom a phrase means, when nothing in it is about something else: { ids, by: 'name' | 'sort' | 'goal' | 'it' }, else null. */
 function meant(phrase, { goals, current, now }) {
   const said = tokens(phrase), all = said.filter((w) => !SMALL.has(w)).map(one), near = (ms) => !!current && now - current.at <= ms && goals.some((g) => g.id === current.id);
@@ -233,7 +237,7 @@ function read(clause, about) {
   }
   m = /^(?:i|we)(?:'ll| will| can| want to|'d rather|'d like to) (.+?) (?:myself|ourselves|on my own|on our own)$/i.exec(c) || /^let me (.+)$/i.exec(c);
   if (m) {
-    const hit = steps(m[1].replace(/^(?:do|take care of|handle) /i, ''));
+    const what = m[1].replace(/^(?:do|take care of|handle) /i, ''), hit = spot && about.trouble && /^(?:it|that|this|look|try)$/i.test(what) ? { id: here, found: [about.trouble] } : steps(what);
     if (hit) return { id: hit.id, ops: [{ op: 'give', step: hit.found[0].id, who: 'you' }], sure: true };
     if (spot) return { id: here, change: true };
   }
@@ -392,14 +396,14 @@ function known(text, t, about) {
     if (who?.ids.length !== 1 || who.by === 'it' || (who.by === 'sort' && !who.called && n === 0) || (n === 0 && !ORDERS.test(rest)) || (n === 2 && !rest && !/^(?:change|adjust|rework|update)/i.test(said)) || (who.by === 'sort' && n === 2)) continue;
     if (!vetoed(text)) return n === 2 && !rest ? { do: 'open', id: who.ids[0] } : { do: 'change', id: who.ids[0], text: straight(text) };
   }
-  if (near && (HERE.test(said) || got.some((x) => x?.change)) && said.split(' ').length < 40 && !NEVER.test(said) && !vetoed(text)) return { do: 'change', id: current.id, text: straight(text) };
+  if (near && (HERE.test(said) || got.some((x) => x?.change)) && said.split(' ').length > 2 && said.split(' ').length < 40 && !NEVER.test(said) && !vetoed(text)) return { do: 'change', id: current.id, text: straight(text) };
   return null;
 }
 
 /** An answer to a question of Bob's about a goal. */
 function reply(text, t, { pending, goals, now, vetoed }) {
   if (pending.kind === 'which') { const g = chosen(text, pending, goals); return g ? { do: 'reply', kind: 'which', id: g.id, then: { ...pending.then, id: g.id } } : null; }
-  if (QUESTION.test(t) && !UNSURE.test(t)) return null;
+  if ((/\?\s*$/.test(straight(text)) || (QUESTION.test(t) && !/^any\b/i.test(t))) && !UNSURE.test(t)) return null;
   if (UNSURE.test(t)) return { do: 'reply', kind: pending.kind, id: pending.id, none: true };
   if (pending.kind === 'due') {
     const due = deadlineIn(t, now), rest = due ? tokens(cutOut(t, due.said)).filter((w) => !SMALL.has(w) && !MOVED.has(w) && !/^(?:leave|leaving|fly|flying|probably|maybe|think|guess|sometime|somewhere|back|until|staying|stay|go|going|be|should|party|wedding|exam|s|i'll|flight|there|home|return|returning|coming|come|around|perhaps|yes|yeah|no|on)$/.test(w)) : [];
@@ -434,4 +438,4 @@ const FRAME = /\b(?:help|ready|plan|planning|organi[sz]\w*|prepar\w+|arrang\w+|l
 /** Whether a sentence is worth a closer look at all, when there is no goal and no question open. */
 const could = (text) => FRAME.test(text);
 
-module.exports = { understand, could, titled, money, within, bare, kindOf, tokens, wordsOf };
+module.exports = { understand, could, titled, money, within, bare, kindOf, tokens, wordsOf, spokenOf };

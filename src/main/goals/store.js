@@ -7,7 +7,8 @@
 //       unsaid(): off-record.js, whether nothing may be written now; changed(id): told after every change, null after load()
 //   .load()                       once, by itself. Mends what is broken; a step that was `going` is open again and its `hold` is spent
 //   .list()  .get(id)             the last changed first; the goals themselves, frozen: put() or mark() changes them
-//   .add(goal)                    a new one, with id, dates, and a title that nobody else has. Throws an Error that may be read out
+//   .add(goal, { id })            a new one, with id, dates, and a title that nobody else has. Throws an Error that may be read out.
+//                                 id: the one that it had while it was planned, so that a page that is open on it stays so
 //   .put(goal, { note, undo })    the whole goal in a new state; the one before goes on the undo pile. note: a line for its log.
 //                                 undo: false for what Bob does by himself: a result that has come in, the days laid anew
 //   .mark(id, stepId, patch, { spent, note })   how a step goes. No undo, written at once. The goal, or null when there is none any more
@@ -225,10 +226,10 @@ class Goals {
     return goal;
   }
 
-  add(raw) {
+  add(raw, { id: own = '' } = {}) {
     this.load();
     if (this.goals.filter((g) => g.state !== 'done').length >= OPEN) throw new Error('Eight goals are open already. Finish or forget one, then I’ll take this on.');
-    const at = this.now(), g = sound({ state: 'draft', ...raw, id: newId(), at, changed: at });
+    const at = this.now(), g = sound({ state: 'draft', ...raw, id: id(own) && !this.get(own) && !this.gone.has(own) ? own : newId(), at, changed: at });
     if (!g) throw new Error('I didn’t get what the goal is.');
     g.title = this.named(g);
     g.private = !!this.unsaid() || !this.db;
@@ -332,4 +333,4 @@ class Goals {
   }
 }
 
-module.exports = { Goals, sound, step, result, straighten, stepOf, factOf, over, free, ready, progress, line, KEY, KINDS, LIMITS: { OPEN, ALL, STEPS, FACTS, LETTERS } };
+module.exports = { Goals, newId, sound, step, result, straighten, stepOf, factOf, over, free, ready, progress, line, KEY, KINDS, LIMITS: { OPEN, ALL, STEPS, FACTS, LETTERS } };

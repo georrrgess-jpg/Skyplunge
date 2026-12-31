@@ -30,6 +30,7 @@ const ALSO = {
   writing: 'writing (?:page|helper|assistant|tools)|dictation(?: page)?',
   proof: 'proof ?read(?:er|ing)(?: page| settings)?|spell(?:ing)? ?check(?:er)?',
   templates: '(?:text |my |mail )?templates?(?: page| list)?|text shortcuts|short marks|snippets',
+  goals: 'goals?|goal planner|big (?:goals|plans)',
   dinner: 'dinner(?: planner| plan)?|meal plan(?:ner)?|recipes?|meals',
   paper: 'morning paper|newspaper|(?:daily )?news(?:letter)?|daily paper|headlines',
   finish: 'finish it|pattern helper|fill (?:in )?the rest(?: page)?',

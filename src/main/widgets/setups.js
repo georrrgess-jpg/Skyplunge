@@ -48,7 +48,8 @@ function makeSetups(deps) {
     const list = keyed('today')?.data.items.filter((i) => !i.done).map((i) => ({ title: i.text })) || [], score = within(deps.score?.(), 2000, '');
     const whole = deps.brief?.({ list, more: score });
     const [d, game, told] = await Promise.all([within(deps.day(0), 2500, null), score, whole && within(whole, 5000, null)]);
-    if (told) return told;
+    const goals = deps.goals?.() || ''; // one line at most, and none when nothing is for today
+    if (told) return goals && told.answer ? { ...told, answer: `${told.answer} ${goals}`, ...(typeof told.voice === 'string' && told.voice && { voice: `${told.voice} ${goals}` }) } : told;
     const lines = [];
     if (d?.weather) lines.push(d.weather.answer.split('. ')[0].replace(/\.?$/, '.'));
     const events = d?.events?.filter((e) => !e.allDay && e.end > now()) || [];
@@ -57,6 +58,7 @@ function makeSetups(deps) {
     const open1 = [...(d?.tasks || []).map((t) => t.title), ...(keyed('today')?.data.items.filter((i) => !i.done).map((i) => i.text) || [])];
     if (open1.length) lines.push(`To do: ${say(open1.map(small), 3)}.`);
     if (game) lines.push(game);
+    if (goals) lines.push(goals);
     const hour = new Date(now()).getHours();
     return { answer: [hour < 12 ? 'Good morning.' : hour < 18 ? 'Good afternoon.' : 'Good evening.', ...lines, lines.length ? '' : 'Your board is up.'].filter(Boolean).join(' ') };
   }
