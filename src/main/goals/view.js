@@ -7,6 +7,7 @@
 //   whole(goal, { now, doing, left, moved, back, guess }) → summary and { aim, guess, spent, limit, path, need, next, made, steps, facts, log, undo, early }
 //       doing: [stepId] whose jobs run; left: { usd, steps } | null, what the limit holds back; moved: { day } | null, where the
 //       calendar has the event now; back: whether there is something to undo; guess: see price() in plan.js
+//       span: { day: today, from, to, today: 0..1 }, the two ends of the path in words, and where on it today is (null when it is done)
 //       early: of a finished one, how many days before the due day it was done (negative: after it), else null
 //       The rest is described in section 5.6 of DESIGN-goals.md.
 //   A step in `need.steps` has `state: 'look'` when the user has done it and something it used has changed.
@@ -57,13 +58,19 @@ function summary(goal, now, more = {}) {
 
 /** Steps as dots on a line: where their day lies, never so near to one another that they cannot be told apart, and in order. */
 function path(goal, now) {
-  const start = today(goal.begun || goal.at || now), when = (s) => (over(s) && s.at ? today(s.at) : s.day) || '';
+  return way(goal, now).dots;
+}
+function way(goal, now) {
+  const start = today(goal.begun || goal.at || now), when = (s) => (over(s) && s.at ? today(s.at) : s.day) || '', here = today(now);
   const list = goal.steps.map((s, n) => ({ s, n, day: when(s) })).sort((a, b) => (a.day || '9999').localeCompare(b.day || '9999') || a.n - b.n), days = list.map((x) => x.day).filter(Boolean);
   const from = number([start, ...days].reduce((a, b) => (a < b ? a : b))), to = Math.max(from + 1, number(goal.due?.day || days.at(-1) || start), ...days.map(number)), gap = Math.min(0.05, 1 / Math.max(1, list.length - 1));
   const x = list.map(({ day }) => (day ? (number(day) - from) / (to - from) : 1));
   for (let i = 1; i < x.length; i++) x[i] = Math.max(x[i], x[i - 1] + gap);
   for (let i = x.length - 1, most = 1; i >= 0; i--, most -= gap) x[i] = Math.max(0, Math.min(x[i], most));
-  return list.map(({ s }, i) => ({ id: s.id, title: s.title, who: s.who, state: s.state, x: Math.round(x[i] * 1e4) / 1e4 }));
+  // The dots have moved apart, so today goes between those before it and those after it.
+  const before = x.filter((_, i) => list[i].day && list[i].day < here), after = x.filter((_, i) => list[i].day > here), at = Math.max(0, ...before, Math.min(1, ...after, (number(here) - from) / (to - from)));
+  return { dots: list.map(({ s }, i) => ({ id: s.id, title: s.title, who: s.who, state: s.state, x: Math.round(x[i] * 1e4) / 1e4 })),
+    span: { day: here, from: date(keyed(from)), to: date(keyed(to)), today: goal.state === 'done' ? null : Math.round(at * 1e4) / 1e4 } };
 }
 
 function weeks(goal, now, marks, doing) {
@@ -87,9 +94,9 @@ const shown = (out) => out && { line: out.line, text: out.text, table: out.table
 function whole(goal, { now, doing = [], left = null, moved = null, back = false, guess } = {}) {
   const marks = goal.state === 'done' ? { tight: new Set(), late: new Set() } : strain(goal, now), mineNow = goal.state === 'done' ? [] : mine(goal, now, doing), next = goal.state === 'done' ? null : yours(goal);
   const brief = (s) => s && { id: s.id, title: s.title, who: s.who, state: doing.includes(s.id) ? 'going' : s.state, day: s.day, dayText: s.day ? nice(s.day, now) : '', what: fill(s.what, goal), minutes: s.minutes, tight: marks.tight.has(s.id), late: marks.late.has(s.id) };
-  const uses = new Map(); // key -> how many steps go by it
+  const line = way(goal, now), uses = new Map(); // key -> how many steps go by it
   for (const s of goal.steps) for (const k of s.uses) uses.set(k, (uses.get(k) || 0) + 1);
-  return { ...summary(goal, now, { left, moved, doing, guess }), aim: goal.done, guess: goal.guess, spent: goal.spent, limit: goal.limit, path: path(goal, now),
+  return { ...summary(goal, now, { left, moved, doing, guess }), aim: goal.done, guess: goal.guess, spent: goal.spent, limit: goal.limit, path: line.dots, span: line.span,
     need: goal.state === 'done' ? { decisions: [], steps: [], other: [] } : { decisions: decisions(goal).map((s) => ({ id: s.id, question: fill(s.title, goal), options: s.options, pick: s.pick })), steps: wants(goal), other: others(goal, { left, moved, guess }, now) },
     next: { yours: brief(next), mine: mineNow.map(brief) },
     made: goal.steps.filter((s) => s.out).sort((a, b) => b.at - a.at).map((s) => ({ id: s.id, title: s.title, at: s.at, state: s.state, ...shown(s.out), missing: s.state === 'part' ? s.why : '', old: shown(s.old) })),

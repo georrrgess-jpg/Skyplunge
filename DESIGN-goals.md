@@ -434,6 +434,8 @@ FACE, what the page needs beyond section 5.7. Everything marked (may be missing)
 - `say({ id, text })` → `{ said }`, the sentence of what became of it, shown at the box; `did` too when something changed. `answers` → `did`. `paper` → the name of the file. `calendar({ id })` → how many were put in.
 - `undo(id)` also brings back a goal that was just dropped.
 
+**In `view.js`** (CORE’s, one field more, by FACE): `whole` has `span: { day, from, to, today }`: today as a day, the two ends of the path in words, and where on it today is (0..1, null when it is done).
+
 **For REACH**: `parts/tasks.js view()` gives, beside `by` and `goal` (the id), `goalTitle: ctx.parts.goals?.get(t.goal)?.title || ''`, as the panel has no other way to know it.
 
 **In `daily/common.js`** `record()` has three more functions for all: `wipe()` (the copies beside the file), `clear()` (the file too), `aside()` (keeps one that will not open).
