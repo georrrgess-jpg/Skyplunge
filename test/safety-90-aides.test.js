@@ -19,7 +19,7 @@ const STAND = path.join(__dirname, 'aides-stand-ins', 'aide.js');
 const temp = (t) => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bob-safe-aide-'))); t.after(() => fs.rmSync(d, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })); return d; };
 /** Bob with a pretend Claude Code, which has the user's yes already unless `ok` says otherwise. */
 async function rigged(t, { yes = true, ok = ['claude-code:change:plan'] } = {}) {
-  const b = await bob(t), { ctx } = b, more = { aidesOk: ok, aidesPrefer: {} }, { get } = ctx.settings;
+  const b = await bob(t), { ctx } = b, more = { aidesOk: ok, aidesPrefer: {}, claudeCode: true }, { get } = ctx.settings;
   Object.assign(ctx.settings, { get: (k) => (k in more ? more[k] : get(k)), set: (p) => Object.assign(more, p), key: () => '' });
   b.asked = []; b.log = []; b.started = 0;
   ctx.aideTools = new Tools({ env: {}, look: (key) => (key === 'claude-code' ? { file: process.execPath, args: [STAND], key } : null), run: (f, args, how) => { if (args.includes('-p')) b.started++; return run(f, args, { ...how, env: { ...how.env, AIDE_WHICH: 'claude' } }); } });

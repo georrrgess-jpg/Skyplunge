@@ -16,13 +16,17 @@
 - **What runs code.** `craft/run.js` starts programs without a shell and without Bob's secrets. The guards for Python (`craft/program/python.js`, the notebooks, `craft/blender/guard.py`) are lists of what is allowed, not a sandbox. A new way in belongs into `test/safety-90*.test.js` first.
 
 **What to look at**
-- The owner has to decide on Claude Code's terms before anything is published.
+- Bob starts Claude Code only when the switch `claudeCode` is on. It is off at first (`CLAUDE_CODE_AT_FIRST` in `src/main/aides/terms.js`, beside the makers' terms). Whether the terms allow it in a published version is the owner's to settle.
 - The browser extension is 9.0.0 and has to be reloaded.
-- Guards for Python on Windows: the safety report asks for a Windows run after its repairs.
+- No Windows run of the joined code was green in every job as of 00:20 UTC on 31 December. The review names what was red. A release needs one that is.
+- The page “What's new” and the version still speak of 8.3. The Studio has to be the first thing there, as an update tells nobody of it otherwise.
+- `reports/90-first-quarter.md` and `90-review.md` list what is known and not mended, worst first.
+- The briefs were shortened late (`90-costs.md`) and nobody has tried them with Bob's own model: one job for each tool with a real key before publishing.
 - `risk.js` asks about a click on “Format” for no reason, and refuses boxes with “card” in their name. Left alone on purpose, as the file belongs to all.
 
 **Running things**
 - One real program on Windows: `programs.yml` with `inputs[only]=<name>`; `test/programs/<name>.ps1` installs, `<name>.js` tests. One of Bob's own scripts: `windows.yml` with `inputs[only]=["windows-…"]`.
 - All 13 tools in the real Bob: `test/windows-craft.js`, from the source and out of the packed archive.
+- What small models really answer to Bob's requests is kept in `test/blind/<tool>/`; `test/blind/run.js` runs a new round.
 - Before and after: `node test/<name>-bench.js [folder of an older Bob]` for `link`, `meaning`, `master`, `addressed`, `turns`, `ears`; `together-bench` and `critic-bench` need no older folder.
 - Under Node 22, `detective*` and `proof-*` fail because of the machine, not the code. Use the Node that Bob brings, or look at the run on GitHub.
