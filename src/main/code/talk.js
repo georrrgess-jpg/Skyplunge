@@ -129,7 +129,7 @@ const MESSAGE = `You write the message of a commit. Answer with the message only
 const message = (diff, { earlier = [], fresh = [] }) => [text('developer', MESSAGE), text('user', `Earlier messages:\n${earlier.slice(0, 5).map((c) => c.what).join('\n') || 'none'}\n\n${fresh.length ? `New files: ${fresh.slice(0, 20).join(', ')}\n\n` : ''}The changes:\n${diff}`)];
 /** The message out of an answer, or '' when there is none in it. */
 function cleaned(reply) {
-  const t = String(reply).replace(/^\s*```\w*\n?|\n?```\s*$/g, '').replace(/^\s*(?:commit message|message|title):\s*/i, '').trim(), lines = t.split('\n').map((l) => l.trimEnd()), first = (lines[0] || '').replace(/^["“'`]+|["”'`]+$/g, '').replace(/(?<!\.)\.$/, '').trim();
+  const t = String(reply).replace(/^\s*```\w*\n?|\n?```\s*$/g, '').replace(/^\s*(?:commit message|message|title):\s*/i, '').trim(), lines = t.split('\n').map((l) => l.trimEnd()), first = (lines[0] || '').replace(/^["“'`]+|(?<!["”'`])["”'`]+$/g, '').replace(/(?<!\.)\.$/, '').trim();
   if (!first || /^(?:sorry|i can(?:'|’)?t|here(?:'|’)?s|as an)\b/i.test(first)) return '';
   const rest = lines.slice(1).join('\n').replace(/^(?:co-authored-by|signed-off-by|generated).*$/gim, '').trim(); // nobody signs with a name that the model made up
   return `${first.length > 100 ? `${first.slice(0, 97).replace(/\s+\S*$/, '')}…` : first}${rest ? `\n\n${rest.slice(0, 600)}` : ''}`;
