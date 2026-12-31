@@ -34,7 +34,6 @@ Causes that were found on the 51 wishes used for tuning, and what changed:
 - After a "yes" the model was never told that it had got one, and asked again. Now it is.
 - "Done" came in the same breath as clicks and keys whose effect it had not seen. A long wish with several parts is now held against its parts once more; short ones and those that get the second look anyway are not.
 - "The speech" was changed in the report that stood in front. Now he is told which open window has that name, and "that" is named where the sentence says it ("move that (the call with Tom)").
-- Six of these are kept as tests (`test/blind/meaning/lessons.js`, `test/blind-wishes.test.js`).
 ## Numbers without a model (`node test/meaning-bench.js known|later|held`)
 | 8.3 → first round → now | known (360) | later (180) | **unseen until the third round (200)** |
 |---|---|---|---|
@@ -72,10 +71,9 @@ Every sentence went through both versions: where does it go? Then the 740 with a
 - **Not tested: the model that Bob really uses, any real Windows program, any microphone.** Everything ran on the pretend PC on Linux; no Windows run was started.
 ## Open
 - "It" and "that one from before" are left to the model, except where the sentence itself or the name of an open window says what is meant.
-- "Open the Visual Code Studio and put it on the left half, and the browser on the right": on the pretend PC no window opens, so the placing could not be seen. Please try it.
 ## Changes outside my own files
 - `session.js`: the gate in `skillsFor`, parts done one by one in `readAs`, program words in `hearAs`. `agent.js`: `outlineFor`, at "done" a pushback for a broken limit and one look at each part (`eachPart`), and a note that they said yes. `asked.js`: exports `SIGNS`.
 - One word, `heeds`, on skills that hand a wish on: art/studio, tasks, rules, memory, toolkit, parts crew, dictation, features, learned, live-typing, long, names, terms, text, visual. **A new skill needs it only if it passes the sentence on unread:** `'all'`, `'limits'` or `'words'`, see `covers.js`.
 - `hearing.js`: 12 terms instead of 8. `parts/pointing.js`: asks `refs.js` for every sentence. `test/blind.test.js`: reads only `.json`.
-- `test/text-bench.js`: the same word on its own copies of the skills. Third round, a few lines each: `scholar/phrases.js`, `parts/crew.js`, `parts/craft.js`, `parts/visual.js`.
+- Third round, a few lines each: `scholar/phrases.js`, `parts/crew.js`, `parts/craft.js`, `parts/visual.js`.
 - **For `listening`:** `hearing-terms.js` exports `expects(title)` and `mendTerms(text, { front, known })`. `parts/terms.js` already puts its words before those of `dialect/trades.js`; `hearing.js` now takes 12 of them instead of 8.
