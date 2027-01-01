@@ -160,7 +160,7 @@ async function make({ tool, request, given = '', ready = null, project = null, d
       if (!made.files?.length || made.files.some((f) => !fs.existsSync(f.path) || !fs.statSync(f.path).size)) throw Object.assign(new Error('It ran, but the file it should have written is not there or empty.'), { mend: true });
       if ([...made.files.map((f) => f.path), ...(made.pictures || [])].some((f) => !within(f, dir))) throw Object.assign(new Error('A file is outside the folder in which the source may write.'), { mend: true });
       fault = '';
-      const than = course.top, v = course.add({ ...made, source, options: { ...options }, local: await critic.measure({ kind, request, made, source, ready }), score: null, findings: [] });
+      const than = course.top, v = course.add({ ...made, source, options: { ...options }, local: await critic.measure({ kind, request, known: [project?.brief, project?.said].filter(Boolean).join('\n'), made, source, ready }), score: null, findings: [] });
       last = v;
       told = '';
       const nothing = !shown(v).length && !words(v); // nothing that a second look could tell

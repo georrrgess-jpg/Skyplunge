@@ -55,7 +55,7 @@ async function make({ source, title, options = {}, dir, signal, step = () => {},
     if (signal?.aborted) throw new Error('stopped');
     try { return await work(); } catch (e) { if (signal?.aborted || e.mend) throw e; console.error('Document:', what, e.message); return null; } // the file that did come about counts
   };
-  const got = await gather(doc.shots, { ctx: ready.ctx, ask, signal, step, inputs, dir, paper: `#${doc.look.panel}`, spot: `#${doc.look.accent}` });
+  const got = await gather(doc.shots, { ctx: ready.ctx, ask, signal, step, inputs, dir, known: [request, project?.brief, project?.said].filter(Boolean).join('\n'), paper: `#${doc.look.panel}`, spot: `#${doc.look.accent}` });
   doc.pictures = got.got;
   tells.push(...got.tells);
   const pdf = path.join(dir, 'document.pdf');

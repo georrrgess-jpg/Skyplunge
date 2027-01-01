@@ -1,6 +1,7 @@
 'use strict';
 // A design as a strict art director measures it: whether each word can be read, whether it holds together, and whether what
 // it says is true. The numbers come from ../../craft/picture/render.js, which has looked at every word on the finished page.
+const { withFigures } = require('../facts');
 const PT = 72 / 96;
 const round = (n) => Math.round(n * 10) / 10;
 const quote = (t) => `“${(t.own || t.text).slice(0, 36)}”`;
@@ -21,7 +22,7 @@ const PATHS = /(?:\b[a-z]:\\|(?<![\w:/])\/)[^"“”\n]*?\.(?:png|jpe?g|webp|gif
 const SIZES = /\b(?:a[0-6]|\d+\s*(?:x|×|by)\s*\d+(?:\s*(?:px|mm|cm|in\w*))?|\d+:\d+(?= (?:format|ratio|shape))|\d+ (?:versions?|variants?|options?|ideas|designs|sizes|dpi|px|pixels|posters?|flyers?|logos?|posts?|pages?|slides?|words|colou?rs?))\b/gi;
 
 function truth(request, known, all) {
-  const out = [], page = bare(all), wish = request.replace(PATHS, ' ').replace(SIZES, ' '), told = bare(known.replace(/#[\da-f]{3,8}\b/gi, ' '));
+  const out = [], page = bare(all), wish = request.replace(PATHS, ' ').replace(SIZES, ' '), told = bare(withFigures(known.replace(/#[\da-f]{3,8}\b/gi, ' ')));
   for (const f of facts(wish)) if (/\d{2}|[$€£@]|\.[a-z]/i.test(f) && !page.includes(bare(f))) out.push({ what: `They gave “${f}”, and it is not on the design`, fix: 'Put it where it is looked for, unless it was only said about the job', grave: true });
   // Only what somebody could act on is checked the other way round: an address, a price, a number to call.
   const made = facts(all).filter((f) => (/[@$€£]|\.[a-z]{2}/i.test(f) || f.replace(/\D/g, '').length > 6) && !told.includes(bare(f)));

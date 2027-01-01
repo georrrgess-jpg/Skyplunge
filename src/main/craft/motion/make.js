@@ -14,7 +14,6 @@ const gif = require('./gif');
 const { late } = require('../../late');
 const { music } = late(() => require('./sound'));
 const ff = require('../film/ffmpeg');
-const png = require('../picture/png');
 const stages = require('../picture/stage');
 
 const mend = (text) => Object.assign(new Error(text), { mend: true });
@@ -118,8 +117,11 @@ async function make(o) {
   } finally { await shown.stage.close(); }
 }
 
-/** Draws every frame and hands them on in pieces. With enough processors two windows draw at the same time. */
-async function reel(film, made, { count, fps, shot, piece, signal, step, hands = os.cpus().length > 3 ? 2 : 1 }) {
+const HANDS = 6, EACH = 400 << 20; // windows that draw at the same time, and the free memory that each of them has to find
+/** How many: one for each processor as far as that helps, two of them left to the rest of the PC where there are many. Two at most on battery, in a call and so on. */
+const handsFor = ({ sparing = false, cpus = os.cpus().length, free = os.freemem() } = {}) => Math.max(1, Math.min(cpus < 4 ? 1 : sparing ? 2 : cpus < 7 ? 4 : HANDS, Math.floor(free / EACH)));
+/** Draws every frame and hands them on in pieces. */
+async function reel(film, made, { count, fps, shot, piece, signal, step, sparing = false, hands = handsFor({ sparing }) }) {
   const pieces = Array.from({ length: Math.ceil(count / PIECE) }, (_, i) => i), left = [...pieces]; let done = 0, said = -1;
   const one = async () => {
     if (!left.length) return;
@@ -143,7 +145,7 @@ async function reel(film, made, { count, fps, shot, piece, signal, step, hands =
 /** All of them end before an error goes on, so that no window stays behind. */
 async function one0(work, n) { const all = await Promise.allSettled(Array.from({ length: n }, work)), bad = all.find((r) => r.status === 'rejected'); if (bad) throw bad.reason; }
 
-async function mp4({ film, made, out, dir, program, run, signal, step, sound }) {
+async function mp4({ film, made, out, dir, program, run, signal, step, sound, sparing }) {
   const count = Math.round(film.seconds * film.fps), parts = [], work = path.join(dir, 'work');
   fs.mkdirSync(work, { recursive: true });
   // What Chromium hands over is a JPEG, with other colours and another range than a film has.
@@ -151,7 +153,7 @@ async function mp4({ film, made, out, dir, program, run, signal, step, sound }) 
   let encoder = 'libx264';
   const pack = () => (encoder === 'libx264' ? ['-c:v', 'libx264', '-preset', 'fast', '-crf', '16', '-profile:v', 'high'] : ['-c:v', encoder, '-b:v', '12M']);
   try {
-    await reel(film, made, { count, fps: film.fps, shot: { jpeg: 95 }, signal, step, piece: async (p, shots) => {
+    await reel(film, made, { count, fps: film.fps, shot: { jpeg: 95 }, signal, step, sparing, piece: async (p, shots) => {
       const raw = path.join(work, `${p}.mjpeg`), to = path.join(work, `${String(p).padStart(4, '0')}.mp4`), join = () => ff.go(program, ['-f', 'mjpeg', '-framerate', String(film.fps), '-i', raw, ...colour, ...pack(), '-an', '-video_track_timescale', '30000', to], run, { signal });
       fs.writeFileSync(raw, Buffer.concat(shots));
       // The other window may have changed the encoder meanwhile: what counts is the one that this piece was tried with.
@@ -169,11 +171,11 @@ async function mp4({ film, made, out, dir, program, run, signal, step, sound }) 
 }
 
 /** Only as many colours, pixels and pictures as a GIF can carry without becoming a burden. */
-async function gifOf({ film, made, out, signal, step }) {
+async function gifOf({ film, made, out, signal, step, sparing }) {
   const long = film.seconds > 8 ? 560 : GIF_LONG, scale = long / Math.max(...film.size), seconds = Math.min(film.seconds, GIF_MOST), fps = seconds > 10 ? 15 : GIF_FPS, count = Math.max(1, Math.round(seconds * fps)), all = [];
-  await reel(film, made, { count, fps, shot: { scale }, signal, step, piece: async (p, shots) => { all[p] = shots.map((s) => png.decode(s)); } });
+  await reel(film, made, { count, fps, shot: { scale }, signal, step, sparing, piece: async (p, shots) => { all[p] = shots; } });
   step('Writing the GIF');
-  fs.writeFileSync(out, gif.encode(all.flat(), { fps }));
+  fs.writeFileSync(out, await gif.beside(all.flat(), { fps, signal }));
   return seconds < film.seconds ? `The GIF shows the first ${GIF_MOST} seconds.` : '';
 }
 
@@ -186,13 +188,13 @@ function small(file) {
 }
 
 async function finish(o) {
-  const { title, dir, signal, step, run, ready, made: seen } = o, { film, made, wish } = understood({ ...ready?.about, ...o }), name = path.join(dir, clean(title)), files = [], notes = [], tells = [], program = ready?.program || '';
+  const { title, dir, signal, step, run, ready, sparing, made: seen } = o, { film, made, wish } = understood({ ...ready?.about, ...o }), name = path.join(dir, clean(title)), files = [], notes = [], tells = [], program = ready?.program || '';
   let sound = '';
   if (film.music && !/^(?:none|no|off)$/i.test(film.music) && (wish.film || wish.page)) {
     try { sound = await music({ said: film.music, seconds: film.seconds, title, dir: path.join(dir, 'music'), signal, step }); } catch (e) { if (signal?.aborted) throw e; console.error('Motion:', e.message); tells.push('It has no music, that didn’t work this time.'); }
   }
-  if (wish.gif) { const cut = await gifOf({ film, made, out: `${name}.gif`, signal, step }); files.push({ path: `${name}.gif`, what: 'the GIF, which goes round for ever' }); if (cut) tells.push(cut); }
-  if (wish.film && program) { await mp4({ film, made, out: `${name}.mp4`, dir, program, run, signal, step, sound }); files.unshift({ path: `${name}.mp4`, what: `the film, ${film.size.join('x')}` }); }
+  if (wish.gif) { const cut = await gifOf({ film, made, out: `${name}.gif`, signal, step, sparing }); files.push({ path: `${name}.gif`, what: 'the GIF, which goes round for ever' }); if (cut) tells.push(cut); }
+  if (wish.film && program) { await mp4({ film, made, out: `${name}.mp4`, dir, program, run, signal, step, sound, sparing }); files.unshift({ path: `${name}.mp4`, what: `the film, ${film.size.join('x')}` }); }
   if (wish.page || (wish.film && !program)) {
     if (!made.cropped) await (await open(film, made, { signal })).stage.close();
     fs.writeFileSync(`${name}.html`, page(film, made, title, sound ? small(sound) : ''));
@@ -205,4 +207,4 @@ async function finish(o) {
   return { files, pictures, notes, tells, facts: { length: `${film.seconds} s`, size: film.size.join('x'), scenes: film.scenes.length, ...(sound ? { music: film.music } : {}) } };
 }
 
-module.exports = { check, make, finish, wished, page, understood };
+module.exports = { check, make, finish, wished, page, understood, handsFor };
