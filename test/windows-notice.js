@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
 const raw = require('../src/main/input/win32');
+const { aside } = require('./small-model');
 
 const OUT = path.join(__dirname, '..', 'test-output');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -33,12 +34,12 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, input, uia, eye
   const script = [], asked = [], captions = [], procs = [];
   socket.ready = async () => {};
   socket.prewarm = null;
-  socket.create = async (body, { onDelta }) => {
+  socket.create = aside(async (body, { onDelta }) => {
     asked.push(JSON.stringify(body.input?.slice(-1) || '').replace(/data:image[^"]+/g, '…'));
     const text = script.length ? script.shift() : 'done ok\n';
     onDelta('tool', text);
     return { id: `r${asked.length}`, usage: { input_tokens: 1000, output_tokens: 20 }, output: [{ type: 'custom_tool_call', call_id: 'c1' }] };
-  };
+  });
   talk.on('caption', (c) => c.text && captions.push(c.text));
   const until = async (what, ms = 8000) => {
     for (const end = Date.now() + ms; Date.now() < end; await sleep(15)) {

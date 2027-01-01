@@ -315,3 +315,33 @@ test('“the wrong one”, said right after a tab was closed, brings it back wit
   assert.match(await b.says('no, the wrong one'), /“Invoice 12 - Shop” is back/);
   assert.deepEqual([titles(b).sort(), b.requests.length], [['Inbox', 'Invoice 12 - Shop', 'News'], 0]);
 });
+
+test('with everything else he does in the same order, “undo that” still brings back exactly the tab that was closed', async (t) => {
+  const all = async (tabs) => {
+    const b = await browser(t, tabs);
+    b.parts.hand = { latest: () => null, ask: ({ question }) => ({ answer: question }) };
+    b.parts.last = require('../src/main/parts/last')({ talk: b.talk, agent: b.agent, input: b.input, parts: b.parts });
+    return b;
+  };
+  const b = await all([MAIL, INVOICE, NEWS]);
+  await b.says('close the invoice tab');
+  assert.deepEqual(titles(b), ['Inbox', 'News']);
+  assert.match(await b.says('undo that'), /Invoice 12.* is back/);
+  assert.deepEqual(titles(b), ['Inbox', 'Invoice 12 - Shop', 'News']);
+
+  // Two of one name: he asks, closes the one that is meant, and that one comes back.
+  const c = await all([MAIL, { ...NEWS, url: 'https://news.example.com/1' }, { ...NEWS, url: 'https://news.example.com/2' }]);
+  assert.match(await c.says('close the news tab'), /Two tabs are called/);
+  await c.says('the second');
+  assert.deepEqual(c.strip.map((o) => o.url).slice(1), ['https://news.example.com/1']);
+  assert.match(await c.says('undo that'), /is back/);
+  assert.deepEqual(c.strip.map((o) => o.url).slice(1), ['https://news.example.com/1', 'https://news.example.com/2']);
+
+  // One after the other, the newest first.
+  const d = await all([MAIL, INVOICE, NEWS]);
+  await d.says('close the invoice tab');
+  await d.says('close the news tab');
+  assert.match(await d.says('undo that'), /News.* is back/);
+  assert.match(await d.says('undo that'), /Invoice 12.* is back/);
+  assert.equal(d.strip.length, 3);
+});
