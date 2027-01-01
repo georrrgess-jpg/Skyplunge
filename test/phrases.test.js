@@ -72,11 +72,13 @@ const SAID = {
     // and something else besides
     'find the lease in my documents and email it to Dana', 'search my documents for the insurance policy and open it', 'find the email about the invoice and save the attachment',
     // what only eyes can tell
-    'Did anyone write to me?', 'what does she want', 'did she answer', 'What time is the meeting?', 'what\'s on the second monitor', 'what\'s on today and what\'s the weather', '[bare] any new mail',
+    'Did anyone write to me?', 'what does she want', 'did she answer', 'What time is the meeting?', 'what\'s on the second monitor', '[bare] any new mail',
     '[bare] do my weekly invoice',
     // no setup of windows
     'set up for the party', 'change the layout of this page', 'save this layout as a PDF', 'close everything else on this list', 'what does the setup file do',
   ],
+  // two questions in one breath, and both are answered here
+  connections: ['what\'s on today and what\'s the weather'],
   sense: ['Set a timer for the pasta, 9 minutes'],
   pc: ['Set up the printer'],
   question: ['when is Easter in Greece', 'What did Trump say about tariffs?'],

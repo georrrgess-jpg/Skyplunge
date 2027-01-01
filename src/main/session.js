@@ -1714,9 +1714,9 @@ class Session extends EventEmitter {
     const play = this.play?.match(text);
     if (play) {
       if (turn) turn.play = true;
-      return play.run(source, { heard: heard && !by && !submission && !reviewed }); // one of two wishes in a sentence, or a name misheard, is still theirs
+      return play.run(whole ? null : source, { heard: heard && !by && !submission && !reviewed }); // one of two wishes in a sentence, or a name misheard, is still theirs
     }
-    const game = this.sidekick?.match(text, { direct: source, turn });
+    const game = this.sidekick?.match(text, { direct: whole ? null : source, turn }); // what covers the screen wants the whole sentence
     if (game) return game.run();
     if (this.agent.approval) {
       const a = classifyAnswer(text);

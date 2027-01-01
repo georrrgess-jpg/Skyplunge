@@ -89,7 +89,7 @@ class HeadStart {
     const own = Object.create(agent), { signal } = it.ctl;
     Object.assign(own, {
       emit: () => true, by: null, running: true, halted: false, interrupted: false, inbox: [it.text], history: [...agent.history], facts: [...agent.facts], intervening: [...agent.intervening], spots: [...agent.spots],
-      sideNotes: [...agent.sideNotes, ...this.talk.notesFor(it.text)], ledger: null, outside: { hear() {}, add() {} }, guided: new Set(agent.guided),
+      sideNotes: [...agent.sideNotes, ...this.talk.notesFor(it.text), this.talk.pointsTo?.(it.text)].filter(Boolean), ledger: null, outside: { hear() {}, add() {} }, guided: new Set(agent.guided),
       early: null, warmed: agent.warmed,
       socket: {
         ready: () => socket.ready(), get generation() { return socket.generation; },

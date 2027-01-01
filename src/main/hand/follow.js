@@ -229,8 +229,8 @@ function follow(text, c) {
   const notes = () => {
     const near1 = hand.latest();
     let m = /^(?:change|make|edit|update|correct) (?:the |my |that )(?:sticky )?note(?: (?:to|say|so it says|to say|read))+ (.+)$/i.exec(s) || /^(?:the |my )?note should (?:say|read|be) (.+)$/i.exec(s), f;
-    const note = hand.all('note')[0];
-    if (m && note) {
+    const note = hand.all('note')[0], look = m && !/\b(?:say|says|read)\b/i.test(s) && /^(?:blue|red|yellow|green|pink|orange|purple|white|black|gr[ae]y|bigger|smaller|larger)\W*$/i.test(m[1]); // that is how it looks, and not what it says
+    if (m && note && !look) {
       const all = hand.all('note').filter((e) => e.open);
       if (all.length < 2 || note.at) return { first: true, run: () => note.can.set(m[1].replace(/^["“'](.*)["”']$/, '$1')) };
     }

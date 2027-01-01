@@ -332,8 +332,7 @@ test('direct play and sidekick requests stay out of speculation, review, live co
     await talk.submit(text, { direct: 'typed', by: 'task' });
     await talk.submit(text, { direct: 'spoken', whole: true });
   }
-  // A step of a task has no source of its own; a part of a sentence has the one of the sentence, which only together() hands on.
-  assert.deepEqual(hits, ['play', 'game'].flatMap((who) => ['spoken', 'typed', null, 'spoken'].map((source) => [who, source])));
+  assert.deepEqual(hits, ['play', 'game'].flatMap((who) => ['spoken', 'typed', null, null].map((source) => [who, source])));
   assert.ok(releases > 0);
   talk.review = talk.live = null;
   assert.deepEqual(b.log, []);

@@ -102,8 +102,8 @@ function things({ tasks = () => undefined, cards = () => undefined, now = Date.n
         } };
     }
     if (kind === 'note') return { ...e, kind, name: w.data.text.slice(0, 120) || w.title, state: () => 'on their screen', text: () => w.data.text, can: {
-      set: async (text) => { store.edit(id, { open: true, data: { text: cap(text) } }); skill.touch(id); return 'Changed on your note.'; },
-      change: async (from, to) => { const { text } = w.data, at = text.toLowerCase().indexOf(from.toLowerCase()); if (at < 0) return null; store.edit(id, { data: { text: text.slice(0, at) + to + text.slice(at + from.length) } }); skill.touch(id); return `Changed to “${aloud(store.get(id).data.text.split('\n').at(-1), 60)}”.`; },
+      set: async (text) => { if (!store.get(id).open) store.edit(id, { open: true }); await act({ act: 'jot', text: cap(text), anew: true }); return 'Changed on your note.'; },
+      change: async (from, to) => { const { text } = w.data, at = text.toLowerCase().indexOf(from.toLowerCase()); if (at < 0) return null; await act({ act: 'jot', text: text.slice(0, at) + to + text.slice(at + from.length), anew: true }); return `Changed to “${aloud(store.get(id).data.text.split('\n').at(-1), 60)}”.`; },
       more: (texts) => act({ act: 'jot', text: cap(texts.join(', ')) }),
       remove: () => act({ act: 'remove', ids: [id] }),
       ask: async () => (skill.touch(id), `It says: ${w.data.text.replace(/\s*\n\s*/g, ', ')}.`.replace(/([.!?])\.$/, '$1')),

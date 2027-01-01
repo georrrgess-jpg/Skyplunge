@@ -124,9 +124,14 @@ module.exports = (ctx) => {
   // The marks around it say that others may have written it, as with the subject of a mail.
   if (agent?.send) {
     const send = agent.send.bind(agent);
-    agent.send = (text, ...more) => {
+    // The same for who asks a moment early, see ../talk/head-start.js: what is asked then has to be what is asked in the end.
+    talk.pointsTo = (text) => {
       const e = typeof text === 'string' && text.length < 200 && POINTS.test(text) && own() && hand.latest();
-      if (e && Date.now() - e.at < 3 * 60e3) agent.note(`Newest things of theirs that Bob has handled:\n<<<\n${hand.lines(2).join('\n').replace(/<<<|>>>/g, '').slice(0, 260)}\n>>>`);
+      return e && Date.now() - e.at < 3 * 60e3 ? `Newest things of theirs that Bob has handled:\n<<<\n${hand.lines(2).join('\n').replace(/<<<|>>>/g, '').slice(0, 260)}\n>>>` : '';
+    };
+    agent.send = (text, ...more) => {
+      const line = talk.pointsTo(text);
+      if (line) agent.note(line);
       return send(text, ...more);
     };
   }

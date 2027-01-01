@@ -38,7 +38,7 @@ test('the real Session routes only direct, complete text or speech before other 
   // owns these requests, so only the input source can authorize play.
   Object.assign(b.talk, {
     account: 0, requests: new (require('node:async_hooks').AsyncLocalStorage)(),
-    jobs: { submitting: () => null }, dispatch: Session.prototype.dispatch, accept: Session.prototype.accept,
+    jobs: { submitting: () => null }, notes: { open() {}, close() {} }, dispatch: Session.prototype.dispatch, accept: Session.prototype.accept,
     fromPreviousAccount: Session.prototype.fromPreviousAccount, localTask: Session.prototype.localTask,
   });
   b.talk.otherVoice = () => false;
