@@ -6,6 +6,7 @@ const { plain, telling, near, place } = require('./words');
 const { lengthOf } = require('../sense/kind');
 const { answers } = require('../widgets/phrases');
 const { cap } = require('../tasks/when');
+const { named } = require('../talk/call-it');
 
 const IT = /^(?:it|that|this|that one|this one|that thing|them|those|that again|it again)$/i;
 const CLOCKED = ['timer', 'alarm', 'reminder'], SET = ['alarm', 'reminder'];
@@ -124,7 +125,7 @@ function follow(text, c) {
     const newest = m && hand.latest(SET);
     if (newest && newest.made && c.now() - newest.at < 2 * 60e3 && hand.latest().id === newest.id && plain(newest.name).toLowerCase() === m[1].toLowerCase() && newest.can.reads?.(m[2])) return { run: () => newest.can.set(m[2]) };
     // "How long left", with a timer going and nothing newer that it could be about
-    if (!c.running && /^(?:(?:show|tell) me )?how (?:long|much (?:longer|time|more time))(?: (?:is|have i|do i have|is there|is it|it has|it's got|has it|does it have))?(?: (?:left|to go|remaining|got left|got))?(?: (?:on|for) (?:it|that))?$/i.test(s) && hand.latest()?.kind === 'timer') return { first: true, run: () => hand.latest('timer').can.ask() };
+    if (!c.running && /^(?:(?:show|tell) me )?how (?:long|much (?:longer|time|more time))(?: (?:is|have i|do i have|is there|is it|it has|it's got|has it|does it have))?(?: (?:left|to go|remaining|got left|got))?(?: (?:on|for) (?:it|that))?$/i.test(s) && hand.latest()?.kind === 'timer' && (hand.all('timer').length < 2 || / (?:it|that)$/i.test(s))) return { first: true, run: () => hand.latest('timer').can.ask() };
     // "How long on the eggs", "when is the pasta done", "how long does the bread still need"
     m = /^how (?:long|much (?:longer|time|more time))(?: (?:is|has|have|have i|do i have|is there|does|do|did|until|till|before|'?s))?(?: (?:left|remaining|to go))?(?: (?:is|on|for|until|till|before|does|do|has|with|of|in))* (.+?)(?: (?:is|are|will be|be|still|yet|got|have|has|to go))*(?: (?:left|need|needs|take|takes|have|has|got|going|remaining|to go|done|ready|finished|up|over|yet|still|out|for))*$/i.exec(s)
       || /^(?:when|at what time) (?:is|are|will|'?s|does|do) (.+?) (?:be )?(?:done|ready|finished|up|over|out|finish|end|ring|go off|due)$/i.exec(s) || /^(?:is|are) (.+?) (?:done|ready|finished|up|over)(?: yet| now)?$/i.exec(s) || /^how(?:'s| is| are) (.+?)(?: doing| coming along| coming on| getting on| going)$/i.exec(s) || /^(?:what about|how about) (.+)$/i.exec(s);
@@ -188,6 +189,14 @@ function follow(text, c) {
     // From here on it is about the list just spoken of.
     if (!now) return null;
     if (c.missing && /^(?:(?:yes|yeah|ok(?:ay)?|sure|please|then)[, ]+)*(?:add|put) (?:it|that|them)(?: (?:on|there|on there|on it|then))*$/i.test(s)) return { run: () => c.missing.entry.can.more([cap(c.missing.add)]) };
+    // "Put the rice back": what was taken off a moment ago, by its own words
+    m = /^(?:put|bring|add|have|get) (.+?) back(?: (?:on|in|to|onto)(?: (?:it|there|that|the list|my list))?)?(?: again| please| too| then)*$/i.exec(s) || /^(?:we|i) (?:do|did) (?:still )?(?:need|want) (.+?)(?: after all)?$/i.exec(s);
+    if (m && !IT.test(m[1])) {
+      const was = (c.dropped?.(now.id) || []).filter((i) => !now.items.includes(i)), back = (said) => was.find((i) => hits(said, i)), said = m[1].split(/,? and |, /).map(back);
+      const all = back(m[1]) ? [back(m[1])] : said.every(Boolean) ? said : [];
+      if (all.length) return { first: true, run: () => now.can.more([...new Set(all)]) };
+      if (/ back\b/i.test(s) && /^(?:the|my) /i.test(m[1]) && now.items.some((i) => hits(m[1], i))) return { first: true, run: () => `${cap(m[1].replace(/^(?:the|my) /i, ''))} is on ${whose(now)} already.` };
+    }
     // "Take the basil off again", "we don't need the milk", "no basil"
     m = /^(?:(?:please |and )?(?:take|get|remove|cross|strike|scratch|delete|drop|leave)) (.+?) (?:back )?(?:off|out|from)(?: (?:it|there|that|the list|my list|of (?:it|there)|this))?(?: again| please| then)*$/i.exec(s) || /^(?:remove|delete|scratch|drop|cross off|take off|leave out|lose|skip) (.+?)(?: again)?$/i.exec(s) || /^(?:(?:actually )?(?:we|i) (?:don't|do not) (?:need|want)) (.+?)(?: any ?more| after all| now)?$/i.exec(t);
     if (m && !IT.test(m[1])) {
@@ -255,9 +264,9 @@ function follow(text, c) {
     const unit = e?.kind === 'timer' && c.now() - e.at < 2 * 60e3 && /^(?:i (?:meant?|said) )?(second|minute|hour)s?,? not (second|minute|hour)s?$/i.exec(s);
     if (unit) return { first: true, run: () => e.can.unit(unit[2].toLowerCase(), unit[1].toLowerCase()) };
     if (!e || c.now() - e.at > 3 * 60e3 || !e.can.rename || !['reminder', 'todo', 'job', 'timer', 'event', 'file'].includes(e.kind)) return null;
-    const call = /^(?:call|name|rename) (?:it|that|this|the timer|the reminder)( to)? (.+)$/i.exec(s);
-    if (call && !call[1] && (/^rename/i.test(s) || / to /i.test(call[2]))) return null; // "rename this column to Price"
-    if (call) return { run: () => e.can.rename(call[2]) };
+    const call = named(s);
+    if (call?.off) return e.can.remove && !(call.loose && !c.justNow?.(e)) ? { first: true, run: () => e.can.remove() } : null;
+    if (call) return call.loose && c.justNow && !c.justNow(e) ? null : { run: () => e.can.rename(call.title) };
     // "It's Emma I have to pick up", "I meant Emma": one name in the place of the only one that is there
     const who = /^(?:it's|it is|it was|that's|i meant?|i mean|make (?:it|that)) (\p{Lu}[\p{L}'-]+)(?: (?:that )?(?:[Ii]|we) (?:have|need|want|wanted) to .+)?$/u.exec(s), names = who && e.name.split(' ').filter((w, k) => k && /^\p{Lu}\p{Ll}/u.test(w) && !/^(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day/.test(w));
     if (names?.length === 1 && names[0] !== who[1]) return { run: () => e.can.rename(e.name.replace(names[0], who[1])) };

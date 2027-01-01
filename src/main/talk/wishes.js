@@ -20,7 +20,7 @@ const TO_HIM = new RegExp(`^(?:(?:just|maybe|also|then) )*(?:(?:can|could|would|
 const POLITE = new RegExp(`^(?:(?:just|maybe|also|then|please|kindly|quickly|real quick|(?:can|could|would|will) (?:you|u|ya)|${NAMES}|(?:i(?:'d| would)? (?:want|need|like)) you to|do me a favou?r and)[\\s,]+)+`, 'i');
 const TAIL = new RegExp(`(?:[\\s,]+(?:please|pls|thanks|thank you|cheers|real quick|quickly|${NAMES}))+$`, 'i');
 
-const ORDER = /^(?:open|close|start|launch|stop|quit|shut|exit|play|pause|resume|skip|mute|unmute|turn|switch|set|put|add|stick|chuck|pop|throw|remind|remember|note|make|take|create|write|jot|give|get|show|read|tell|find|search|google|look|check|go|pull|bring|cancel|clear|delete|remove|tick|cross|wake|lock|minimi[sz]e|maximi[sz]e|hide|move|snap|copy|paste|save|print|scroll|zoom|press|hit|type|say|send|reply|translate|convert|calculate|work out|flip|roll|toss|run|begin|raise|lower|increase|decrease|dim|enable|disable|connect|disconnect|log|empty|undo|redo|refresh|reload|louder|quieter|next|previous|volume|brightness|dark mode|light mode|night light|wi-?fi|bluetooth|don'?t|an? )\b|^\d+ (?:second|minute|hour)/i;
+const ORDER = /^(?:(?:at|in|on|every|tomorrow|tonight|after|by)\b.{0,30} (?:remind|wake) me|open|close|start|launch|stop|quit|shut|exit|play|pause|resume|skip|mute|unmute|turn|switch|set|put|add|stick|chuck|pop|throw|remind|remember|note|make|take|create|write|jot|give|get|show|read|tell|find|search|google|look|check|go|pull|bring|cancel|clear|delete|remove|tick|cross|wake|lock|minimi[sz]e|maximi[sz]e|hide|move|snap|copy|paste|save|print|scroll|zoom|press|hit|type|say|send|reply|translate|convert|calculate|re-?format|format|tidy|sort out|summari[sz]e|compare|research|re-?name|draw|design|explain|install|update|fix|finish|edit|rewrite|proofread|work out|flip|roll|toss|run|begin|raise|lower|increase|decrease|dim|enable|disable|connect|disconnect|log|empty|undo|redo|refresh|reload|louder|quieter|next|previous|volume|brightness|dark mode|light mode|night light|wi-?fi|bluetooth|don'?t|an? |(?:[\w'-]+ ){1,2}(?:timer|alarm)s? (?:for |at |of )?(?:\d|an? |half |quarter |(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty)\b))\b|^\d+ (?:second|minute|hour)/i;
 const QUESTION = /^(?:what|how|who|when|where|which|why|is|are|am|do|does|did|any|have|has|will)(?:'s|'re)?\b/i;
 
 // --- what the second half is ------------------------------------------------------------------------------
@@ -34,7 +34,9 @@ const OPENS = /^(?:open|launch|start|go to|switch to|pull up|bring up|show me|cl
 /** What cannot simply be taken back. */
 const HARSH = /^(?:close|quit|exit|kill|shut|lock|log|sign|restart|reboot|sleep|delete|remove|clear|empty|cancel|send|reply|e-?mail|buy|order|pay|post|(?:turn|switch) (?:off )?(?:the |my )?(?:pc|computer|laptop|screen|monitor|wi-?fi|bluetooth|internet))\b/i;
 const HANGS = /\b(?:it|that|this(?! (?:week|weekend|morning|afternoon|evening|month|year|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b)|them|these|those|(?<!\b(?:is|are) )there|(?:the|that|this|other|last|first|second) ones?|both|him|her)\b/i;
-const hangs = (t) => HANGS.test(t.replace(/^(?:remember|note|know|keep in mind) that /i, ''));
+/** "What time is it", "is it going to rain": this "it" stands for nothing that was said before. */
+const NO_IT = /\b(?:the (?:same )?way|like|how|as) (?:[\w'-]+ )?[\w'-]+ (?:likes?|wants?|needs?|does|did|had|has|prefers?) (?:it|them|that)\b|\b(?:what (?:time|day|date)|how (?:late|early|cold|warm|hot|windy|wet|humid)) (?:is|was|will) it(?: be)?\b|\b(?:is|was|will|does) it (?:(?:be |going to |gonna )?(?:rain|snow|freez|hail|storm)\w*|(?:be )?(?:cold|warm|hot|sunny|windy|dry|wet|cloudy|icy|late|early|dark|light|morning|safe)\b)/gi;
+const hangs = (t) => HANGS.test(t.replace(/^(?:remember|note|know|keep in mind|(?:write|note|jot) down|make a note) that /i, '').replace(NO_IT, ' ').replace(/[\s,]*(?:while|since|as) you(?:'re| are) at it$/i, ''));
 const KEY = /^(?:(?:press|hit) (?:the )?(?:enter|return|tab|escape|esc|space(?: ?bar)?|backspace|delete|ctrl|control|alt|shift|f\d+)\b.*|save(?: (?:it|this|that|the (?:file|document)))?)$/i;
 const ASKS = /\b(?:ask|asks|find out|wonder\w*|know|see|figure|tell (?:him|her|them|\p{Lu}\w+)|decide|explain|check)\b/iu;
 
@@ -129,7 +131,7 @@ function joints(text) {
     if (from < 3 || to >= text.length || !/[\s,.;!?…]$/.test(m[0]) || !(ORDER.test(rest) || QUESTION.test(rest))) continue;
     const words = m[0].replace(/[\s,.;!?…:]+/g, ' ').trim().toLowerCase(), stop = /[.;!?…]/.test(m[0]);
     if (!words && !stop && !/,/.test(m[0])) continue;
-    out.push({ from, to, strong: stop || !!words.replace(/\b(?:and|um+|uh+)\b/g, '').trim(), stop: stop && !words });
+    out.push({ from, to, oh: stop && /\b(?:oh|also|another thing|one more thing|plus)\b/.test(words), strong: stop || !!words.replace(/\b(?:and|um+|uh+)\b/g, '').trim(), stop: stop && !words });
   }
   return out;
 }
@@ -140,7 +142,7 @@ function joints(text) {
  * @returns { parts } in their order, { whole, ask } when only the first is sure, or null when it is one wish or for somebody else
  */
 function wishes(text, { known }) {
-  const t = straight(text).replace(/[!…\s]+$/, '').replace(/(?<=\w\w)\.$/, '').replace(COURTESY, '');
+  const t = uncounted(straight(text)).replace(/[!…\s]+$/, '').replace(/(?<=\w\w)\.$/, '').replace(COURTESY, '');
   if (t.length > LONGEST || TWICE.test(t)) return null;
   const at = joints(t);
   if (!at.length || at.length > MOST) return null;
@@ -158,10 +160,10 @@ function wishes(text, { known }) {
       if (LIST.test(plain(head)) && !/\blists?\b/i.test(head) && ENDS_ON_LIST.test(plain(t.slice(ends[i].to, ends[i + 1].from))) && !LIST.test(plain(t.slice(ends[i].to)))) continue; // "add milk, get-well cards and tape to my list"
       const kind = kindOf(plain(head)), next = t.slice(ends[i].to), tail = plain(t.slice(ends[i].to, ends[i + 1].from)), last = plain(next);
       // What a piece is shows in its first words; whether it hangs on what stands before in all of it.
-      const own = TO_HIM.test(next) || (kind !== 'dictated' && / please$/i.test(t.slice(ends[i].to, ends[i + 1].from))), sort = sortOf(tail), says = kind ? verdict(kind, sort === 'other' ? sortOf(last) : sort, tail, ends[i], own) : hangs(tail) && !own && sort !== 'clock' ? 'leave' : 'cut';
+      const own = TO_HIM.test(next) || ends[i].oh || (kind !== 'dictated' && / please$/i.test(t.slice(ends[i].to, ends[i + 1].from))), sort = sortOf(tail), says = kind ? verdict(kind, sort === 'other' ? sortOf(last) : sort, tail, ends[i], own) : hangs(tail) && !own && sort !== 'clock' ? 'leave' : 'cut';
       if (says === 'keep' || (says === 'question' && ASKS.test(head))) continue;
       if (says === 'leave') return null;
-      const rest = from(ends[i].to, !kind || kind === 'timer' || kind === 'play' || (ends[i].strong && !ASKS.test(head))) || (TO_HIM.test(next) && kind && !start && !hangs(last) && last.split(' ').length > 1 ? [last] : null); // "..., and can you open the second tab": whoever that is for, it is no part of the reminder
+      const rest = from(ends[i].to, !kind || kind === 'timer' || kind === 'play' || (ends[i].strong && !ASKS.test(head))) || ((ends[i].oh || (TO_HIM.test(next) && !start)) && kind && !hangs(last) && last.split(' ').length > 1 ? [last] : null); // "..., and can you open the second tab": whoever that is for, it is no part of the reminder
       if (!rest) continue;
       if (says === 'ask') {
         if (rest.length === 1 && !start) asks.push(rest[0]);
@@ -176,6 +178,62 @@ function wishes(text, { known }) {
   if (parts?.length > 1) return { parts: PLAYS.test(parts[0]) && !/\bthen\b/i.test(t) ? [...parts.filter((p) => /\btimer\b/i.test(p)), ...parts.filter((p) => !/\btimer\b/i.test(p))] : parts };
   if (parts && asks.length) return { whole: parts[0], ask: asks[0] };
   return null;
+}
+
+const COUNTED = [/(?:^|[\s,.;:!]+)(?:number )?(?:one|1|first(?:ly)?)[,.:)]\s+/i, /[\s,.;:!]+(?:and )?(?:number )?(?:two|2|second(?:ly)?)[,.:)]\s+/i, /[\s,.;:!]+(?:and )?(?:number )?(?:three|3|third(?:ly)?|last(?:ly)?|finally)[,.:)]\s+/i, /[\s,.;:!]+(?:and )?(?:number )?(?:four|4|fourth|last(?:ly)?|finally)[,.:)]\s+/i, /[\s,.;:!]+(?:and )?(?:number )?(?:five|5|fifth|last(?:ly)?|finally)[,.:)]\s+/i];
+const TELLS = /^(?:(?:ok(?:ay)?|right|so|hey|bob|well|good|please|i (?:have|need|want|'ve got)|there are|here are|do|can you do)[\s,]*)*(?:(?:these |a )?(?:two|three|four|five|couple of|few|2|3|4|5) (?:\w+ )?(?:things?|jobs?|wishes|favou?rs?|requests?|tasks)(?: for (?:you|me))?)?[\s,.:;!]*$/i;
+/** "Three things. One, lock the door. Two, call Sam": the numbers are no words of the wishes. @returns the wishes as sentences, or the text as it is */
+function uncounted(text) {
+  const cuts = [];
+  for (const re of COUNTED) {
+    const from = cuts.at(-1)?.to || 0, m = re.exec(text.slice(from));
+    if (!m) break;
+    cuts.push({ from: from + m.index, to: from + m.index + m[0].length });
+  }
+  if (cuts.length < 2 || !TELLS.test(text.slice(0, cuts[0].from))) return text;
+  return cuts.map((c, i) => text.slice(c.to, cuts[i + 1]?.from ?? text.length).replace(/[\s,.;:!]+$/, '').trim()).filter(Boolean).join('. ');
+}
+
+const IN_ORDER = /\b(?:then|after that|afterwards?|when (?:you|that|it)|once|first(?! thing)|until (?:you|that|it)|before (?:you|that|it|doing))\b/i;
+/**
+ * "Dim the screen a bit, put on Slow Sunday and stop the music in half an hour": nobody here knows one of them, and the others need
+ * not wait for that. What is done at once comes first, and the rest goes on in one piece, in their words.
+ * Only what stands on its own: a clock, the sound, a list, a question. Opening and pressing may belong to the steps of the rest.
+ * @returns the parts, or null
+ */
+function some(text, { known }) {
+  const t = uncounted(straight(text)).replace(/[!…\s]+$/, '').replace(/(?<=\w\w)\.$/, '').replace(COURTESY, '');
+  if (t.length > LONGEST || IN_ORDER.test(t) || TAKES_BACK.test(t.replace(POLITE, '')) || /^(?:if|when(?:ever)?|once|unless|as soon as)\b/i.test(t.replace(POLITE, ''))) return null;
+  const at = joints(t), ends = [...at, { from: t.length, to: t.length }], plain = (s) => s.replace(POLITE, '').replace(TAIL, '').trim(), pieces = [];
+  if (!at.length || at.length > MOST) return null;
+  for (let i = 0, start = 0; i < ends.length; start = ends[i++].to) {
+    const said = t.slice(start, ends[i].from).trim(), p = plain(said), kind = kindOf(p), sort = sortOf(p);
+    const does = !hangs(p) && (['clock', 'sound', 'question'].includes(sort) || ['list', 'reminder', 'note', 'fact'].includes(kind) || /^(?:the )?(?:volume|brightness)\b|^dim\b/i.test(p) || SOUND.test(p.replace(/ (?:in|for|after) (?:an?|half an?|\d+|\w+)(?: and a half)? (?:seconds?|minutes?|mins?|hours?)$/i, ''))) && known(p);
+    pieces.push({ said, kind, sort, tail: p, does: does || '', joint: ends[i], own: TO_HIM.test(said) });
+  }
+  const rest = pieces.filter((x) => !x.does);
+  if (!rest.length || rest.length === pieces.length || rest.some((x) => !/\s/.test(x.tail))) return null; // "done, what's next" is no two wishes
+  // What takes words of theirs along keeps what may belong to it, and "print it" hangs on what stands before.
+  for (let i = 1; i < pieces.length; i++) {
+    const [a, b] = [pieces[i - 1], pieces[i]];
+    if (!!a.does === !!b.does) continue;
+    const says = a.kind ? verdict(a.kind, b.sort, b.tail, a.joint, b.own || !!a.joint.oh) : 'cut'; // in a long row each of them is one of the row
+    if (says !== 'cut' && !(['ask', 'question'].includes(says) && pieces.length > 3)) return null;
+    if (a.does && hangs(b.tail)) return null;
+  }
+  const about = (x) => /\b(calendar|list|reminder|alarm|timer|volume|weather)/gi.test(x) && new Set(x.toLowerCase().match(/\b(calendar|list|reminder|alarm|timer|volume|weather)/g));
+  for (const q of pieces.filter((x) => x.does && x.sort === 'question')) for (const r of rest) if (about(q.tail) && about(r.tail) && [...about(q.tail)].some((w) => about(r.tail).has(w))) return null; // the answer may depend on it
+  const left = pieces.reduce((out, x, i) => (x.does ? out : `${out}${out ? (/[.!?;]\s*$/.test(t.slice(pieces[i - 1].joint.from, pieces[i - 1].joint.to)) ? '. ' : pieces[i - 1].does ? ' and ' : t.slice(pieces[i - 1].joint.from, pieces[i - 1].joint.to)) : ''}${x.said}`), '');
+  return [...pieces.filter((x) => x.does).map((x) => x.does), left];
+}
+
+/** What a reading has left out, when that was an order as well: "volume to twenty, what time is it" is not only the question. */
+function skips(text, reading, knows) {
+  const flat = (s) => straight(String(s)).toLowerCase().replace(/[.!?…\s]+$/, '').replace(/\s+/g, ' ').trim(), t = flat(text), r = flat(reading), i = t.lastIndexOf(r);
+  if (i < 0 || !r) return false;
+  const left = [t.slice(0, i), t.slice(i + r.length)].map((s) => s.replace(/^[\s,.;:!?–-]+|[\s,.;:!?–-]+$/g, '').replace(/^(?:and|then|oh|also)[\s,]+|[\s,]+(?:and|then|oh|also)$/gi, '').trim());
+  if (!/[,.;!?]|\band\b/.test(t)) return false;
+  return left.some((s) => s && (s.includes(' ') && knows(s) || s.split(/\s*[,.;!?]+\s+|\s+and\s+/).some((x) => x.includes(' ') && x !== s && knows(x.replace(/^(?:and|then|oh|also)[\s,]+/, '')))));
 }
 
 /**
@@ -205,4 +263,4 @@ const theirWords = (text, original) => {
   return text === original || (flat(text).trim() !== '' && flat(original).includes(flat(text)));
 };
 
-module.exports = { holds, theirWords, wishes, joints, kindOf, sortOf, verdict };
+module.exports = { holds, some, skips, uncounted, theirWords, wishes, joints, kindOf, sortOf, verdict };

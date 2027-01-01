@@ -9,6 +9,7 @@ const { forBob, canDo, atHome, isVerb, commanding, titleOf, isAlarm } = require(
 const { kindOf } = require('./list');
 const { rx, rxi } = require('../patterns');
 const { reasoned } = require('../talk/reason');
+const { named } = require('../talk/call-it');
 
 const FRESH_MS = 120000; // for this long "it" may be the task they just talked about
 const NOUN = '(?:tasks?|to-?dos?|to dos?|reminders?|timers?|alarms?)';
@@ -77,7 +78,9 @@ function understand(raw, c) {
   // "Call mum at five, no, at six": the second time is meant, and the first is no part of what is to be done.
   const twice = /^(.*?) (?:at|for|by) (?:\d[\d:]*(?: ?[ap]m)?|[a-z]+|half past [a-z]+|quarter (?:past|to) [a-z]+)[\s,.]+(?:(?:no|actually|sorry|wait|i mean|or rather)[\s,.]+)+(?:make (?:it|that) )?((?:at|for|by) .+)$/i.exec(text);
   if (twice && /^(?:remind|wake|set|don'?t let)\b/i.test(twice[1])) return understand(`${twice[1]} ${twice[2]}`, c);
-  text = asked(text);
+  text = asked(text.replace(/[\s,]+(?:u+h+m*|u+m+|e+r+m*|hm+)[.…\s]*$/i, '')); // "remind me to, uh..."
+  // "An alarm in the morning, six": the number behind the part of the day is the hour.
+  if (/\balarm|\bwake\b/i.test(text)) text = text.replace(new RegExp(`\\b((?:tomorrow )?(?:in the |this |tomorrow )?(?:morning|afternoon|evening)|tomorrow|tonight)(?:,| -|\\.) ?(?:at |say |like )?(${HOURS})(?: o'?clock)?$`, 'i'), 'at $2 $1');
   const plain = withoutWhy(text, c);
   if (plain) return plain;
   const twiceOver = andAgain(text, c);
@@ -97,6 +100,7 @@ function understand(raw, c) {
     goingOff(text, c) || panel(text, c) || timer(text, c) || byEvent(text, c) || remind(text, c) || errand(text, c) || create(text, c) || addTo(text, c) || about(text, c) || manage(text, c) || later(text, c) || absent(text, c) || null;
   return got?.act === 'add' && got.tasks.some((t) => t.when?.type !== 'timer' && torn(t.title)) ? null : got;
 }
+const HOURS = '(?:half past |quarter (?:past|to) )?(?:\\d{1,2}(?::\\d\\d)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?: (?:thirty|fifteen|forty-?five))?';
 const RINGS = /\b(?:alarms?|wake me|get me up|remind me|reminder)\b/i, HOUR = /\d|\b(?:noon|midday|midnight|half|quarter|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/i;
 /**
  * "An alarm for 6, my train is at 6:10": the hour that stands with the alarm is when it rings, and the other one is why. A reminder keeps
@@ -650,6 +654,8 @@ function about(text, c) {
     }
     return null;
   }
+  // "What's left?", straight after something was ticked off, or with things that are still to do
+  if (/^(?:and |so )?what(?:'s| is| else is| else| have i) (?:still )?left(?: (?:to do|on it|on there|now|then))*$/i.test(t) && !c.busy && c.list.open().some((x) => kindOf(x) === 'todo')) return { act: 'list', kind: '', care: care.now };
   // --- what is late
   if (/^(?:what(?:'s| is| are| have i)?|which|anything|is anything|do i have anything|show me what(?:'s| is)|is there anything|which (?:tasks|reminders) are|what (?:tasks|reminders) are) ?(?:(?:is |still )?(?:over ?due|late|past due|still open|waiting(?: for me)?|outstanding)|missed|(?:did|have) i miss(?:ed)?)(?: (?:tasks|reminders|things|on my list|today))*$|^(?:did i miss|have i missed) (?:any(?:thing)?|a)(?: (?:reminders?|tasks?|things?))?$|^(?:is there |was there )?(?:anything|something) (?:that )?i(?:'ve| have)? (?:forgot(?:ten)?|missed)(?: to do| about)?$|^(?:did|have) i forg[eo]t(?:ten)? (?:anything|something)$|^what (?:did|have) i forg[eo]t(?:ten)?(?: to do)?$|^what (?:reminders?|tasks?) (?:did|have) i miss(?:ed)?$/i.test(t)) return { act: 'overdue', care: care.now };
   if (/^what(?:'s| is) (?:(?:the|my) )?next(?: (?:task|reminder|alarm|to-?do|thing|one|up))?(?: on my (?:list|to-?do list))?$|^(?:when(?:'s| is)|what time is|how long (?:until|till|before|is it until)) my next (?:task|reminder|alarm)$/i.test(t) && (/task|reminder|alarm|to-?do|list/i.test(t) || c.looking)) {
@@ -734,7 +740,8 @@ function manage(text, c) {
     const done = c.list.items.filter((x) => x.done && tokens(m[1]).every((w) => tokens(x.title).includes(w)));
     return done.length === 1 || (done.length && !tokens(m[1]).length) ? { act: 'tick', ids: [done[0].id], done: false, care: care.certain } : null;
   }
-  m = /^(?:mark|set|check|tick|cross|put) (?:off )?(.+?)(?: off)?(?: as| to| is)? (?:done|complete|completed|finished)$/i.exec(t)
+  const told = /^i(?:'ve| have)? (?:already |just |now )?(?:done|did|finished|completed|got|sorted|taken care of) (.+?),? (?:so |and )?(?:please |you can )?(?:tick|cross|check|take) (?:those|them|it|that|both|these)(?: two| both)? off(?: then)?$/i.exec(t); // "I've done the plants, so tick that off"
+  m = told || /^(?:mark|set|check|tick|cross|put) (?:off )?(.+?)(?: off)?(?: as| to| is)? (?:done|complete|completed|finished)$/i.exec(t)
     || rxi`^(?:tick|check|cross|strike|scratch) (?:off (.+?)|(.+?) off)(?:${FROM_LIST}|(?: ${MYLIST}))?$`.exec(t)
     || /^(.+?) (?:is|are) (?:done|finished|complete|completed|taken care of)(?: now)?$/i.exec(t)
     || /^i(?:'ve| have)? (?:already |just )?(?:done|did|finished|completed|took care of|taken care of) (.+)$/i.exec(t)
@@ -742,11 +749,16 @@ function manage(text, c) {
   if (m) {
     const ref = (m[1] || m[2]).replace(rxi`${FROM_LIST}$`, '');
     const weak = /^(?:.+ (?:is|are) |i\b)/i.test(t);
-    return act('tick', ref, { done: true }, weak ? 'strict' : 'named');
+    const whole = act('tick', ref, { done: true }, weak && !told ? 'strict' : 'named');
+    // "Tick off the plants and the gym": two of them, when there is one of each.
+    const each = !whole && /,| and /.test(ref) && ref.split(/,? and |, /).map((r) => refer(r, c, weak && !told ? 'strict' : 'named'));
+    return each && each.every((x) => x?.ids?.length === 1) ? { act: 'tick', ids: [...new Set(each.flatMap((x) => x.ids))], all: true, done: true, care: care.certain } : whole;
   }
 
   // --- another name
-  m = /^(?:rename|retitle|relabel) (.+?) (?:to|as|into) (.+)$/i.exec(t) || /^(?:call|name) (it|that|this|that one)(?: one| task| reminder)? (?!back\b|off\b|again\b|later\b)(.+)$/i.exec(t) || /^change (?:the )?(?:name|title) of (.+?) to (.+)$/i.exec(t) || (/^change (?:its|the) (?:name|title) to (.+)$/i.exec(t) || []).flatMap((x, i) => (i ? ['it', x] : [x]));
+  const called = /^(?:call|name) (?:it|that|this)\b/i.test(t) && named(t);
+  if (called?.off) return act('remove', 'it');
+  m = /^(?:rename|retitle|relabel) (.+?) (?:to|as|into) (.+)$/i.exec(t) || (called?.title ? ['', 'it', called.title] : null) || /^change (?:the )?(?:name|title) of (.+?) to (.+)$/i.exec(t) || (/^change (?:its|the) (?:name|title) to (.+)$/i.exec(t) || []).flatMap((x, i) => (i ? ['it', x] : [x]));
   if (m?.length) return act('rename', m[1], { title: titleOf(m[2]) });
 
   // --- a kind of its own: Bob does it, or only reminds
@@ -874,7 +886,7 @@ function panel(text, c) {
   if (none && !c.list.open().some((x) => kindOf(x) !== 'timer')) return { act: 'noTimer', what: none[1], care: care.now };
   // Nothing is running, and saying so takes no model and no look at the screen.
   if (!c.busy && !c.list.open().some((x) => kindOf(x) === 'timer') && !c.ringing.length && (/^(?:cancel|stop|pause|end|kill|turn off|switch off|resume|unpause|restart|reset|delete|remove|clear|never ?mind) (?:(?:the|my|that|all(?: of)?(?: the| my)?|every) (?:[\w'-]+ ){0,3}timers?|timers)$/.test(t) || /^(?:how much longer(?: (?:is )?left)?(?: (?:on|for) (?:the|my) timer)?|how (?:much time|long|much|many minutes)(?: is| do i have| have i got|'s)?(?: left| remaining| to go)? (?:(?:left|remaining) )?(?:on|in|for) (?:the|my) timer|how long (?:till|until|before) (?:the|my) timer (?:goes off|ends|is (?:up|done))|is (?:the|my) timer (?:still )?(?:running|on|going)(?: still)?|(?:check|how's) (?:the|my) timer)$/.test(t))) return { act: 'noTimer', care: care.now };
-  if (c.list.open().some((x) => kindOf(x) === 'timer') && /^(?:how (?:much time|long|much|many minutes)(?: is| do i have| have i got|'s)?(?: left| remaining| to go)?(?: (?:is )?(?:left|remaining))?(?: (?:on|in|for|with) (?:the|my) (?:.+ )?timer)?|(?:check|how's|how is) (?:the|my) (?:.+ )?timer(?: doing)?|is (?:the|my) (?:.+ )?timer (?:still )?(?:running|on|going)(?: still)?|how long (?:till|until|before) (?:the|my) (?:.+ )?timer (?:goes off|ends|is (?:up|done))|what's (?:left )?on (?:the|my) timer|time left)$/.test(t)) return { act: 'left', care: care.now };
+  if (c.list.open().some((x) => kindOf(x) === 'timer') && /^(?:how (?:much time|long|much|many minutes)(?: is| do i have| have i got|'s)?(?: left| remaining| to go)?(?: (?:is )?(?:left|remaining))?(?: (?:on|in|for|with) (?:the|my) (?:.+ )?timer)?|(?:check|how's|how is) (?:the|my) (?:.+ )?timer(?: doing)?|is (?:the|my) (?:.+ )?timer (?:still )?(?:running|on|going)(?: still)?|how long (?:till|until|before) (?:the|my) (?:.+ )?timer (?:goes off|ends|is (?:up|done))|(?:what|which|how many|any) timers(?: (?:are|do i have|have i got|is))?(?: (?:there|still|now|currently))*(?: (?:running|going|on|set|active|ticking|left))?(?: (?:right now|now|at the moment|still))?|(?:are|is) (?:there )?(?:any|my|the) timers? (?:still )?(?:running|going|on|set)|how long (?:is|are|do) (?:they|each|all of them|the timers|my timers)(?: (?:all|each|still))?(?: (?:left|got|have))*|what's (?:left )?on (?:the|my) timer|time left)$/.test(t)) return { act: 'left', care: care.now };
   return null;
 }
 

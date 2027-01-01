@@ -5,6 +5,7 @@ const { tidy } = require('../language');
 const { pull, settle, dayKey, nextAfter, readSpan, cap, MINUTE } = require('../tasks/when');
 const { hours, duration, options, consistent, period } = require('./dates');
 const { at, event, alerts } = require('./events');
+const { named } = require('../talk/call-it');
 
 const local = /\b(?:on|in|into|to) (?:(?:the|my|your|local|bob'?s|own) )*calendar\b/i;
 const open = /^(?:(?:open(?: up)?|show(?: me)?|pull up|bring up|go to|view|launch|display|see|pop up|take me to|switch to) )?(?:(?:the|my|your|local|bob'?s|own) )*calendar(?: up| page)?(?: (?:in |to )?(month|week|day|agenda)(?: view)?)?(?: (.*))?$/i;
@@ -100,7 +101,10 @@ function onIt(words, now) {
   if (m) return alerts.includes(duration(m[1])) || /^(?:a|one) day$/i.test(m[1]) ? { kind: 'alert', name, value: /day$/i.test(m[1]) ? '24 hours' : m[1] } : undefined;
   m = new RegExp('^(?:repeat ' + IT + '|make ' + IT + ' repeat|make ' + IT + '|(?:it|that) (?:repeats|is))(?: (?:happen|repeat))? ?(?:every )?(day|weekday|week|month|year|daily|weekly|monthly|yearly)$', 'i').exec(t);
   if (m && /every|ly$/i.test(t)) return { kind: 'repeat', name, value: EVERY[m[1].toLowerCase()] };
-  m = new RegExp('^(?:(?:call|rename|name) ' + IT + '(?: to)?|(?:it|that)(?:[\'’]s| is) called|(?:it|that) should be called) (.+)$', 'i').exec(t);
+  const called = named(t);
+  if (called?.off) return { kind: 'cancel', name };
+  if (called) return { kind: 'rename', name, value: called.title };
+  m = /^(?:(?:it|that)(?:['’]s| is) called|(?:it|that) should be called) (.+)$/i.exec(t);
   if (m) return { kind: 'rename', name, value: m[1] };
   // “An hour later”, “push it back 30 minutes”, “half an hour earlier”
   m = new RegExp('^(?:(?:make|move|push|shift|bring|put|have) ' + IT + ' )?(?:back |forward |up |out )?(?:by )?(.+? (?:minutes?|mins?|hours?))(?: (later|earlier|back|sooner|forward))?$', 'i').exec(t);

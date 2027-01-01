@@ -15,7 +15,7 @@ const THANKS = /[\s,.;!–-]+(?:(?:please|thanks|thank you|cheers|ta|bob|now)(?:
 
 /** After "stop" and "drop" what they need is a reason, and no order: "stop everything, I need the computer". */
 const HALTS = /^(?:(?:please|bob|ok(?:ay)?|no|just)[\s,]+)*(?:stop|drop|forget|cancel|pause|hold|abort|scrap|quit|be quiet|quiet|shh?|hush)\b/i, NEEDS = /^(?:i|we) (?:really |just )?need (?:the|my|some|this|that|quiet|silence|peace|to)\b/i;
-const isWhy = (s, halts = false) => CLAUSE.test(s) && (!WISHES.test(s) || (halts && NEEDS.test(s)));
+const isWhy = (s, halts = false) => CLAUSE.test(s) && !/^(?:what|who|where|when|how|which|why|let)\b/i.test(s) && (!WISHES.test(s) || (halts && NEEDS.test(s)));
 const end = (s) => s.replace(/[\s,.;:!…–-]+$/, '').trim();
 
 /**
@@ -39,6 +39,10 @@ function reasoned(text) {
 /** "I have to take a call, pause the research": the reason comes first. @returns { order, why } or null */
 function reasonFirst(text) {
   const t = straight(text).replace(/[.!…\s]+$/, ''), m = /^([^,.;!?]{6,}?)\s*[,.;!–-]\s*(?:(?:so|and|please|bob|can you|could you)[\s,]+)*(.+)$/i.exec(t);
+  // "I have a meeting in ten minutes, get everything ready": the hour belongs to what they want then.
+  if (m && /\b(?:in|at|within|before) (?:an?|half|\d|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|noon)\b/i.test(m[1])) return null;
+  // What they are at says what the order is for: "we're playing cards, keep score".
+  if (m && /\b(?:i'm|i am|we're|we are) (?!(?:tak|go|leav|expect|gett|hav)ing\b)\w+ing\b/i.test(m[1])) return null;
   return m && isWhy(m[1].replace(/^(?:sorry|oh|well|look|hey|bob|okay|ok)[\s,]+/i, '')) && m[2].split(' ').length > 1 && !isWhy(m[2]) ? { order: end(m[2]), why: m[1] } : null;
 }
 

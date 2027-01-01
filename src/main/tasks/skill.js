@@ -563,12 +563,19 @@ class TaskSkill {
   }
 
   do_left() {
-    const now = this.now();
-    const timers = this.list.open().filter((t) => kindOf(t) === 'timer');
-    this.panel?.show(timers.map((t) => t.id));
-    const left = (t) => spanText(Math.max(1000, Math.round((t.when.ends ? t.when.ends - now : t.when.left) / 1000) * 1000)).replace(/ and \d+ seconds?$/, (s) => (((t.when.ends || 0) - now) > 600e3 ? '' : s));
-    if (timers.length === 1) return { answer: `${cap(left(timers[0]))} left${timers[0].when.ends ? '' : ', and it is paused'}.` };
-    return { answer: `${timers.slice(0, 3).map((t) => `${t.title}: ${left(t)}`).join('. ')}.` };
+    this.panel?.show(this.list.open().filter((t) => kindOf(t) === 'timer').map((t) => t.id));
+    return { answer: this.clocks() };
+  }
+
+  /** Every timer that is there, the next to ring first: "7 minutes left.", "Two timers: pasta, 7 minutes, and bread, 22 minutes." '' without any. */
+  clocks({ named = false } = {}) {
+    const now = this.now(), rest = (t) => (t.when.ends ? t.when.ends - now : t.when.left), timers = this.list.open().filter((t) => kindOf(t) === 'timer').sort((a, b) => !a.when.ends - !b.when.ends || rest(a) - rest(b));
+    const left = (t, many) => spanText(rest(t) > 90e3 && many ? Math.round(rest(t) / MINUTE) * MINUTE : Math.max(1000, Math.round(rest(t) / 1000) * 1000)).replace(/ and \d+ seconds?$/, (s) => ((t.when.ends || 0) - now > 600e3 ? '' : s));
+    const name = (t) => lower(t.title).replace(/ ?timer$/i, '').replace(/^\p{Lu}(?=\p{Ll})/u, (c) => c.toLowerCase()) || 'one without a name', still = (t) => (t.when.ends ? '' : ', paused');
+    if (!timers.length) return '';
+    if (timers.length === 1) return named ? `${/^timer$/i.test(timers[0].title) ? 'A timer' : cap(timers[0].title)}, with ${left(timers[0])} left${still(timers[0])}.` : `${cap(left(timers[0]))} left${timers[0].when.ends ? '' : ', and it is paused'}.`;
+    const all = timers.slice(0, 6).map((t) => `${name(t)}, ${left(t, true)}${still(t)}`), more = timers.length > 6 ? `and ${count(timers.length - 6)} more` : '';
+    return `${cap(count(timers.length))} timers: ${more ? `${all.join('; ')}; ${more}` : `${all.slice(0, -1).join('; ')}${all.length > 2 ? ';' : ','} and ${all.at(-1)}`}.`;
   }
 
   /** "Call Sam, today at 3 PM" */

@@ -11,10 +11,10 @@ const listed = (all) => (all.length < 2 ? all.join('') : `${all.slice(0, -1).joi
 class HandSkill {
   /**
    * @param deps { hand, now, own() false when the words are not the user's, others(text) whether another skill or a plan has it,
-   *   told() the entries he has just listed, in that order, named(words) whether that is the name of a program, extra(text) → { run } for questions about what he has just said, ask(options) see ChoiceSkill }
+   *   dropped(id) what was taken off that list a moment ago, told() the entries he has just listed, in that order, named(words) whether that is the name of a program, extra(text) → { run } for questions about what he has just said, ask(options) see ChoiceSkill }
    */
   constructor(deps) {
-    Object.assign(this, { now: Date.now, own: () => true, others: () => false, told: () => null, named: () => false, justNow: () => true, extra: () => null }, deps);
+    Object.assign(this, { now: Date.now, own: () => true, others: () => false, told: () => null, named: () => false, justNow: () => true, extra: () => null, dropped: () => [] }, deps);
     this.order = 8.41; this.brief = true; this.heeds = 'all';
     this.missing = null; // { add, entry, at } what was not on the list they asked about
   }
@@ -24,7 +24,7 @@ class HandSkill {
     if (about.wasAsked || this.inside || (real && !this.own())) return null;
     const missing = this.missing && this.now() - this.missing.at < ASK_MS ? this.missing : null;
     if (real) this.missing = null;
-    const r = follow(text, { hand: this.hand, now: this.now, running: !!about.running, missing, told: this.told, named: this.named, justNow: (e) => this.justNow(e, real), fresh: (e) => this.now() - e.at < 2 * ASK_MS }) || (!about.running && this.extra(text)) || null;
+    const r = follow(text, { hand: this.hand, now: this.now, running: !!about.running, missing, told: this.told, named: this.named, dropped: this.dropped, justNow: (e) => this.justNow(e, real), fresh: (e) => this.now() - e.at < 2 * ASK_MS }) || (!about.running && this.extra(text)) || null;
     if (!r || (!r.first && this.elsewhere(text, about))) return null;
     return { care: 'certain', hand: true, run: async () => {
       if (r.ask) return this.ask({ question: `Which one: ${listed(r.ask.options.map((o) => name(o, r.ask.options)))}?`, many: true, refine: false, ...r.ask, then: async (some) => {

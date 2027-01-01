@@ -56,7 +56,7 @@ const off = (t) => `"${quote(t.title)}" is switched off. It won’t run or ring.
 const pack = (module.exports = {
   tasks: null, // { named, titles, price, save, change, show }, from ../parts/tasks
   order: 60,
-  brief: 'task WHEN | TITLE | WHAT TO DO   save for later, e.g. every weekday at 18:30, or none; no WHAT = only remind',
+  brief: 'task WHEN | TITLE | WHAT TO DO   for later, e.g. every weekday at 18:30, or none; no WHAT = only remind',
   ops: {
     task: {
       quiet: true,
