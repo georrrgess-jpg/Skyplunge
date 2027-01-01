@@ -133,7 +133,7 @@ const ANY = { has: () => true };
 /** The one message, line or card that says what the label says, whatever Windows takes it for. Null when there is none, or several. */
 async function saying(bob, hwnd, label) {
   const it = await bob.uia.find?.(hwnd, [label], { exact: true, types: ANY }) || (telling(label).length > 1 && (await bob.uia.find?.(hwnd, [label], { types: ANY }))) || null;
-  return it && !it.many && !it.away ? it : null;
+  return it && !it.many && !it.away && !PRESSABLE.has(it.type) ? it : null; // for a button there are rules of their own below
 }
 
 const ODD = 2; // after so many the names in this program say little, such as those in another language
