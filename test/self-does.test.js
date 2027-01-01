@@ -422,6 +422,17 @@ test('“go back” and “close your window” are about his window while it is
   await b.say('close your window');
   assert.equal(b.shown.closed, 1);
 });
+test('“close settings” closes those of Windows when they are what is open, and his own window when that is', async (t) => {
+  for (const front of [false, true]) {
+    const b = await himself(t, {}, { front }), closed = [], { input } = b.ctx, { closeWindow } = input;
+    input.closeWindow = (id) => (closed.push(id), closeWindow.call(input, id));
+    input.windows = [{ id: 31, title: 'Settings', exe: 'applicationframehost', front: true }, { id: 32, title: 'Notes', exe: 'notepad' }];
+    await b.say('close settings');
+    assert.deepEqual([closed, b.shown.closed], front ? [[], 1] : [[31], 0]);
+    await b.say('close your settings');
+    assert.equal(closed.length, front ? 0 : 1, 'his own are his own');
+  }
+});
 test('his bar goes to the other monitor and stays there, until “come here”', async (t) => {
   const b = await himself(t, {}, { screens: 2 }), { bar } = b.parts;
   assert.notEqual(bar.seat().id, RIGHT.id);

@@ -25,7 +25,7 @@ function bare(text) {
 const TURNS = /^(?:\W*(?:oh|ah|okay|ok|hey|bob|well|so)[\s,.]+)*(?:no|nope|wait|sorry|actually|hold on|hang on|on second thoughts?|scratch that|i mean|i meant|come to think of it)\b/i, turns = (text) => TURNS.test(String(text).trim());
 
 const single = (w) => w.toLowerCase().replace(/'s$/, '').replace(/ies$/, 'y').replace(/(?<=s|x|sh|ch)es$|(?<!s|u|i)s$/, '');
-const DULL = new Set(['the', 'my', 'our', 'your', 'that', 'this', 'its', 'an', 'and', 'for', 'about', 'with', 'from', 'into', 'some', 'any', 'job', 'task', 'thing', 'one', 'search', 'research', 'lookup', 'hunt', 'of', 'in', 'on', 'to', 'make', 'write', 'find', 'look', 'up', 'out', 'get', 'me', 'us', 'new', 'good', 'best', 'cheap', 'short', 'it', 'is', 'part']);
+const DULL = new Set(['the', 'my', 'our', 'your', 'that', 'this', 'its', 'an', 'and', 'for', 'about', 'with', 'from', 'into', 'some', 'any', 'job', 'task', 'work', 'rest', 'thing', 'one', 'search', 'research', 'lookup', 'hunt', 'of', 'in', 'on', 'to', 'make', 'write', 'find', 'look', 'up', 'out', 'get', 'me', 'us', 'new', 'good', 'best', 'cheap', 'short', 'it', 'is', 'part']);
 const words = (s) => (String(s).toLowerCase().replace(/[‘’]/g, "'").match(/[\p{L}\d][\p{L}\d'-]*/gu) || []).map(single).filter((w) => w.length > 1 && !DULL.has(w));
 /** "Helmet" of "Find a bike helmet under 40", "slides" of "Make slides from the essay". */
 const headWord = (j) => words(headOf(String(j.text).split('\n')[0]).split(/\b(?:under|below|near|over|between|by|at|like|using|who|when|where)\b/i)[0]).at(-1) || '';

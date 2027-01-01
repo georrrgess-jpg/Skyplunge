@@ -124,9 +124,19 @@ module.exports = async ({ check, run, until, front, bare, agent, input, uia, eye
       return r;
     };
   }
+  // What he does after the press takes its time as well, and none of it is a question to the page.
+  const { settle } = agent.screen;
+  agent.screen.settle = async (how) => {
+    const from = Date.now(), r = await settle.call(agent.screen, how);
+    asks.push(`waited for the screen from ${from - began} for ${Date.now() - from} of ${how?.max} ms`);
+    return r;
+  };
+  const turned = () => asks.push(`the model is asked at ${Date.now() - began}`);
+  agent.on('turned', turned);
   uia.outline(input.foreground());
   await sleep(30);
   [, ms] = await timed(() => run('press Go 7\n'));
+  asks.push(`the press is over at ${Date.now() - began}`);
   check('pressing by name does not wait for the list of a huge page', found && (await becomes(/^Big went 7\b/)) && ms < alone + 1900 /* the slower one of the two kinds of machine that test here takes 1500 */, `${ms} ms, the search alone ${alone} ms, ${title()}, ${agent.lastReport}`);
   uia.heavy = null;
   uia.outline(input.foreground());
@@ -134,6 +144,8 @@ module.exports = async ({ check, run, until, front, bare, agent, input, uia, eye
   console.log(`note  ${require('os').cpus()[0].model}, ${require('os').cpus().length} cores: ${asks.join('; ')}`);
   delete uia.lister.ask;
   delete uia.scout.ask;
+  agent.screen.settle = settle;
+  agent.off('turned', turned);
   check('nor does reading it', /Link number/.test(JSON.stringify(agent.lastRead || '')) || /Link number/.test(agent.lastReport), `${ms} ms, ${String(agent.lastReport).slice(0, 120)}`);
 
   await run('open chrome://version\ndone ok\n');

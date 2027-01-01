@@ -5,6 +5,7 @@ const { TabTalk } = require('../desk/tab-talk');
 const { told } = require('../desk/sure-tabs');
 const { HereSearch } = require('../talk/here-search');
 const { plan } = require('../local');
+const { short } = require('../outline');
 
 module.exports = (ctx) => {
   const { agent, talk } = ctx, tabs = new TabTalk({ talk, agent });
@@ -21,6 +22,18 @@ module.exports = (ctx) => {
     if (!about?.spoken) tabs.tabs.listen();
     tabs.tabs.said = String(text || '');
     return submit.call(this, text, about, ...rest);
+  };
+  // "Undo that" has one order for everything he did (see last.js), and there a closed tab is brought back by what is known of it here.
+  const { keep } = tabs.tabs;
+  let turn = null;
+  tabs.tabs.keep = function (it) {
+    keep.call(this, it);
+    if (agent.running || (turn !== null && turn === this.turn)) return; // several at once come back at once
+    turn = this.turn;
+    ctx.parts?.last?.note({ tab: true, label: `open “${short(it.name, 50)}” again`, back: async () => {
+      const done = await tabs.doing('Bringing the tab back', async (signal) => tabs.back(await this.reopen({ signal })));
+      return done?.answer || 'I couldn’t bring that tab back.';
+    } });
   };
   // "The wrong one", said of a tab that he has just closed, needs no question what was wrong with it.
   const { wrong } = talk, hear = wrong?.hear;

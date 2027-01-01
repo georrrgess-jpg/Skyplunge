@@ -322,6 +322,9 @@ module.exports = (ctx) => {
       case 'step': return home.tell('home', { step: w.by }), { answer: w.by < 0 ? 'Back.' : 'Forward.', voice: '' };
       case 'close': {
         const win = home.window?.();
+        // "Close settings", with those of Windows open and his own window not: they mean the ones they see.
+        const theirs = !win?.isVisible?.() && /\bsettings\b/i.test(text) && !/\b(?:your|bob)\b/i.test(text) && talk.windows?.().find((x) => /^Settings$/i.test(x.title));
+        if (theirs) return talk.run([{ kind: 'close', window: theirs.id, name: 'Settings', closes: true, doing: 'Closing Settings', note: 'Closed Settings' }]).then(({ error }) => ({ answer: error ? `I couldn’t close Settings: ${error}` : 'Closed Settings.' }));
         if (!win?.isVisible?.()) return { answer: 'My window is closed already.' };
         win.close();
         return { answer: 'It’s closed.', voice: '' };

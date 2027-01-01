@@ -7,6 +7,7 @@ const { spawn, execFileSync } = require('child_process');
 const { nativeImage } = require('electron');
 const backend = require('../src/main/input/win32');
 const { changes, cuts, imageTokens, RULER } = require('../src/main/sight');
+const { aside } = require('./small-model');
 
 const OUT = path.join(__dirname, '..', 'test-output');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -44,7 +45,7 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
   let turns = 0; // how often the model was asked
   socket.ready = async () => {};
   socket.prewarm = null; // what is kept warm for later takes none of the answers below
-  socket.create = async (_body, { onDelta, signal }) => {
+  socket.create = aside(async (_body, { onDelta, signal }) => {
     turns++;
     const text = script.length ? script.shift() : 'done ok\n';
     for (const part of text.match(/[\s\S]{1,9}/g)) {
@@ -53,7 +54,7 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
       await sleep(2);
     }
     return { id: 'r' + Math.random(), usage: { input_tokens: 1000, output_tokens: 20 }, output: [{ type: 'custom_tool_call', call_id: 'c1' }] };
-  };
+  });
   const captions = [];
   let approvals = [], approve = false, byHand = false;
   talk.on('caption', (c) => captions.push(c));
@@ -497,12 +498,14 @@ module.exports = async ({ app, settings, input, eyes, apps, uia, socket, agent, 
     const { workArea } = eyes.current(), under = new (require('electron').BrowserWindow)({ x: workArea.x + 10, y: workArea.y + workArea.height - 170, width: 180, height: 160, frame: false, show: false });
     await under.loadURL('data:text/html,<title>waiting</title><body style="height:100vh" onmousedown="document.title=`clicked`">');
     under.showInactive();
+    under.moveTop(); // whatever other program is open there: the click is about the board and what lies right under it
     board.moveTop();
     await sleep(500);
     const beside = { x: workArea.x + 100, y: workArea.y + workArea.height - 90 }, real = process.platform === 'win32' ? require('electron').screen.dipToScreenPoint(beside) : beside;
+    const there = input.windowAt(real.x, real.y);
     await input.click(real.x, real.y);
     await sleep(400);
-    check('a click beside the diagram reaches the program underneath', under.getTitle() === 'clicked', under.getTitle());
+    check('a click beside the diagram reaches the program underneath', under.getTitle() === 'clicked', `${under.getTitle()}, at that point was “${backend.titleOf?.(there) || there}”, in front now “${input.foregroundTitle()}”`);
     under.destroy();
     // Its buttons, while another program has the keyboard.
     const cross = await board.webContents.executeJavaScript(`(() => { const r = document.querySelector('[data-act="close"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);

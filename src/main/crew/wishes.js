@@ -275,6 +275,8 @@ function wishes(text, { known = () => false, several = false } = {}) {
       continue;
     }
     let after = alone ? [] : all || (again && !many) ? all || [again] : (leans || makes) && looked.length ? (many ? looked.map((x) => x.n) : [WE_FOUND.test(instruction) ? sought.n : before.n]) : next && before ? [before.n] : [];
+    // "Send the message that is open here and then look at my inbox": what stands in front comes first, or two hands are at the same mail at once.
+    if (!after.length && next && kind === 'pc' && parts.at(-1)?.kind === 'front') after = [parts.at(-1).n];
     // "Write a letter, find three cafes and make a list of them": of the cafes.
     if (many && !all && LOOKUP.test(before?.text || '') && /\b(?:list|table|comparison|overview|chart|map) of (?:them|these|those|both)\b/i.test(instruction)) after = after.filter((n) => LOOKUP.test(parts[n - 1].text));
     if (!after.length && !alone && before && before === parts.at(-1) && ['web', 'think'].includes(before.kind) && OF_IT.test(instruction)) after = [before.n];

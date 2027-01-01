@@ -60,9 +60,14 @@ module.exports = async ({ app, parts, input, uia, eyes, settings, windows }) => 
     await click(120, 60);
     const f = await uia.focused({ value: true }).catch((e) => ({ error: e.message }));
     check('the box has the cursor', f?.name === 'Message', JSON.stringify(f || null).slice(0, 200));
-    let t = Date.now();
+    let t = Date.now(), held = 0, was = Date.now();
+    const pulse = setInterval(() => ((held = Math.max(held, Date.now() - was)), (was = Date.now())), 5), due = inside.ears?.due;
     await type('to ;adr');
-    check('a mark becomes its text', await until(async () => /^to 12 Oak Street, 04711 Springfield$/.test(await box()), 5000), `${Date.now() - t} ms, ${JSON.stringify(await box())}`);
+    const became = await until(async () => /^to 12 Oak Street, 04711 Springfield$/.test(await box()), 5000), took = Date.now() - t;
+    clearInterval(pulse);
+    t = Date.now();
+    const may = became ? '' : `; marks may be noticed there: ${JSON.stringify(await inside.ears?.mayListen(form.id))} after ${Date.now() - t} ms, in front: ${raw.titleOf(raw.foreground())}`;
+    check('a mark becomes its text', became, `${took} ms, ${JSON.stringify(await box())}; whether he may look was still open as they began: ${due}, this thread was held up for ${held} ms at most${may}`);
     for (const keys of [['ctrl', 'home'], ['ctrl', 'shift', 'end'], ['delete']]) await input.combo(keys); // a box of this kind with several lines doesn't know Ctrl+A
     await sleep(300);
     await type(';ty');
