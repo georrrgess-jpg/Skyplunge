@@ -1,6 +1,6 @@
 # Goals: the binding design
 
-Something large in one sentence; Bob plans it, does his part over days, and keeps it straight. This file binds the four builders CORE, REACH, VOICE and FACE. Where it is silent, `CLAUDE.md` and the rules of `BOB-10-PLAN.md` decide. Whoever has to deviate writes a line under "Changes" at the end and commits this file alone, so that the others see it.
+Something large in one sentence; Bob plans it, does his part over days, and keeps it straight. This file binds the four builders CORE, REACH, VOICE and FACE. Where it is silent, `CLAUDE.md` and the rules of `docs/100/PLAN.md` decide. Whoever has to deviate writes a line under "Changes" at the end and commits this file alone, so that the others see it.
 
 ## 1. The promise
 
@@ -358,7 +358,7 @@ A **draft** is the same page with everything folded out, "Begin" and "Not now", 
 
 **The bar** has nothing new: his caption for the plan carries `acts: [{ label: 'Begin', send: 'island:goals', data: { id, do: 'begin' } }, { label: 'See the plan', send: 'island:home', data: 'goals#<id>' }]`, and decisions "Take these" (`do: 'take'`, all picks) and "See them". VOICE listens to `island:goals` with `ctx.listen` as `parts/crew.js` does to `island:paper`; an act goes through the same functions as the handlers of the page and counts once. No card of its own, nothing at Bob as the dot. **Tasks**: a row with `by` shows "by Friday" where the time stands, and the title of its goal; it stands under Today when the day has come, else under Later.
 
-**Motion**, only from `renderer/motion.js`, and by the rules of `BOB-10-PLAN.md`: transform, opacity and clip-path; nothing endless, nothing at rest, input counts from the first frame. `flow`, `morph`, `shared`, `swapText` and `scene` come with another stream: `import * as motion` and fall back in one place (`flow` → `glide`, `scene` → `arrive` 25 ms apart, `morph` and `swapText` → `swap`, `shared` → `arrive`).
+**Motion**, only from `renderer/motion.js`, and by the rules of `docs/100/PLAN.md`: transform, opacity and clip-path; nothing endless, nothing at rest, input counts from the first frame. `flow`, `morph`, `shared`, `swapText` and `scene` come with another stream: `import * as motion` and fall back in one place (`flow` → `glide`, `scene` → `arrive` 25 ms apart, `morph` and `swapText` → `swap`, `shared` → `arrive`).
 - Opening a goal from its card: `shared` for title and path. The page: `scene`, title, then path, then the rest.
 - Steps coming in after planning, a step ticked, moved or redone: `flow`; the dot glides along the path by transform and fills in 160 ms (`POP` once, at a tick by the user’s own hand). Numbers and days: `swapText`.
 - Answering decisions: the card closes by `morph`, and what follows moves up with `flow`. A preview at a fact opens under it.

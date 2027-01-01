@@ -1,6 +1,6 @@
 # Carry over: the binding design
 
-Bob takes what stands in one place and puts it into another. This file is the contract for four builders: CORE, REACH, VOICE and FACE. Where it is silent, `CLAUDE.md` and `BOB-10-PLAN.md` decide. A change to a signature in here is made in here first, by CORE, in a commit of its own.
+Bob takes what stands in one place and puts it into another. This file is the contract for four builders: CORE, REACH, VOICE and FACE. Where it is silent, `CLAUDE.md` and `docs/100/PLAN.md` decide. A change to a signature in here is made in here first, by CORE, in a commit of its own.
 
 ## 1. The promise
 

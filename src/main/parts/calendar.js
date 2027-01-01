@@ -285,7 +285,7 @@ module.exports = (ctx) => {
     if (!linked()) return over(between(mine.items(), start, end));
     return Promise.race([whole.list(start, end, { interactive: false }).then((r) => over(r.events), () => over(between(mine.items(), start, end))), new Promise((r) => setTimeout(r, 1500).unref?.()).then(() => over(between(mine.items(), start, end)))]);
   }
-  /** For what is on hand, see BOB-10-PLAN.md: the event that was just made, moved or told of. */
+  /** For what is on hand, see docs/100/PLAN.md: the event that was just made, moved or told of. */
   function onHand(row, before) {
     const item = row && mine.items().find((x) => x.id === row.id);
     if (!item) return;
