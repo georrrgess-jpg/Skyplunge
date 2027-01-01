@@ -290,14 +290,15 @@ const shot = (act) => soon((_, c) => {
 R.add(['(open|show [me]|see) (it|that|the (screenshot|picture))', 'let me see [(it|that|the (screenshot|picture))]'], shot((file) => ({ kind: 'file', file, doing: 'Opening the screenshot', note: 'Opened the screenshot' })));
 R.add(['where (is|are) (it|that|the (screenshot|picture))', "where's (it|that|the (screenshot|picture))", 'where did (it|that|the (screenshot|picture)) go', 'where did you (save|put) (it|that)'], shot((file) => ({ kind: 'say', file, note: 'It’s in your Pictures, in the folder “Bob”, and it is copied, so you can paste it as well', answer: 'It’s in your Pictures, in the folder “Bob”, and it is copied, so you can paste it as well.' })));
 // Gone by mistake.
-const back = (_, c) => {
-  const s = c.last().steps.at(-1);
-  if (s.combo === 'ctrl+w' || (s.kind === 'tab' && s.act === 'close')) return key('ctrl+shift+t', 'Reopened the tab', { tab: true });
+/** What brings back what this step has put away, or null. Also asked by parts/last.js, for "undo that". */
+function returning(s) {
+  if (s.combo === 'ctrl+w' || (s.kind === 'tab' && s.act === 'close')) return key('ctrl+shift+t', 'Reopened the tab', { tab: true, ...(s.repeat > 1 && { repeat: s.repeat }) });
   if (s.combo === 'win+m' || s.combo === 'win+home') return key(s.combo === 'win+m' ? 'win+shift+m' : 'win+home', 'Brought the windows back');
   if (s.combo === 'win+d') return key('win+d', 'Brought the windows back');
   if (s.kind === 'window' && s.how === 'minimize' && s.window) return focusOn({ w: { id: s.window }, name: s.name || 'it' });
   return null;
-};
+}
+const back = (_, c) => returning(c.last().steps.at(-1));
 R.add(['(bring|get|put) (it|that|them|everything) back', '(reopen|restore) (it|that|them)', 'open (it|that) again', 'bring back that'], soon(back));
 R.add('undo (it|that)', back); // nobody says that about the milk
 R.add(['[(go|switch|jump)] [back] to the other one', 'the other one', '(not that one|no) the other one', '<goto> the other {name}'], soon((_, c) => {
@@ -582,4 +583,4 @@ function careFor({ steps }) {
 const words = (text) => text.toLowerCase().replace(/[‘’]/g, "'").replace(/[^\p{L}\p{N}' ]+/gu, ' ').split(/\s+/).filter(Boolean);
 const sameWords = (a, b) => words(a).join(' ') === words(b).join(' ');
 
-module.exports = { plan, planEarly, rehearse, careFor, isStop, isUnfinished, waitsFor, siteFor, clean, words, sameWords };
+module.exports = { plan, planEarly, returning, rehearse, careFor, isStop, isUnfinished, waitsFor, siteFor, clean, words, sameWords };

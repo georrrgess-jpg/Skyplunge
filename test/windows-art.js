@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 const desktop = require('../src/main/art/desktop');
+const { aside } = require('./small-model');
 
 const OUT = path.join(__dirname, '..', 'test-output');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -87,11 +88,11 @@ module.exports = async ({ app, settings, input, eyes, uia, socket, agent, talk, 
   const script = [], captions = [];
   socket.ready = async () => {};
   socket.prewarm = null; // what is kept warm for later takes none of the answers below
-  socket.create = async (_body, { onDelta }) => {
+  socket.create = aside(async (_body, { onDelta }) => {
     onDelta('tool', script.length ? script.shift() : 'done ok\n');
     await sleep(20);
     return { id: 'r' + Math.random(), usage: { input_tokens: 1000, output_tokens: 20 }, output: [{ type: 'custom_tool_call', call_id: 'c1' }] };
-  };
+  });
   talk.on('caption', (c) => captions.push(c.text));
   const { studio, easel } = parts.art, board = parts.canvas;
   const until = async (ok, ms) => {

@@ -6,11 +6,14 @@ const { isDeepStrictEqual } = require('util');
 const { Last, wish, decide } = require('../undo/last');
 const deeds = require('../undo/deeds');
 const { yours } = require('../tasks/words');
+const { returning } = require('../local');
 
 // Files, letters and the calendar: several of these at once only after a yes. The rest is back with a word.
 const SMALL = new Set(['windows', 'setting', 'self', 'tasks', 'pc', 'window', 'own']);
 const EDITS = /^(?:ctrl\+(?:v|x|b|i|u|k|d|z|y|enter|backspace|delete)|enter|tab|space|backspace|delete|shift\+enter|(?:shift\+)?alt\+.+|ctrl\+shift\+(?:v|x|z|l|n))$/i;
 const GOES = /^(?:open|folder|focus|tab|page)$/;
+
+const AWAY = ([s]) => (s.kind === 'tab' || s.combo === 'ctrl+w' ? 'open that tab again' : s.kind === 'window' ? `bring ${s.name || 'that window'} back` : 'bring the windows back');
 
 module.exports = (ctx) => {
   const { talk, agent, input } = ctx, history = () => ctx.parts.undo?.inside, lists = () => ctx.parts.tasks?.inside, cards = () => ctx.parts.widgets?.inside;
@@ -140,6 +143,13 @@ module.exports = (ctx) => {
     if (mute) return void last.push({ label: 'switch the sound back', back: mute, again: mute });
     const typed = steps.some((s) => ['type', 'paste', 'replace', 'click', 'form'].includes(s.kind) || (s.kind === 'key' && EDITS.test(s.combo || '')));
     if (typed) return void last.push({ keys: true, text });
+    // A tab that was closed, a window that was put down: gone, but known how to get back. Where he only went before that stays as it is.
+    const away = steps.filter((s) => returning(s)), rest = steps.filter((s) => !away.includes(s));
+    if (last.own[0]?.tab && last.own[0].request === last.request() && away.every((s) => s.kind === 'tab' || s.combo === 'ctrl+w') && away.length) return; // in-front.js knows which tab it was
+    if (away.length && rest.every((s) => GOES.test(s.kind))) return void last.push({ text, label: AWAY(away), back: async () => {
+      const ways = away.map(returning).reverse(), { error } = await talk.run(ways);
+      return error ? 'I couldn’t bring that back.' : `${ways.at(-1).note}.`;
+    } });
     const to = steps.length === 1 && GOES.test(steps[0].kind) && (steps[0].app?.name || steps[0].name || steps[0].title);
     const moved = steps.some((s) => /^win\+/.test(s.combo || ''));
     last.push({ text, moved, only: moved ? 'I don’t know how that window was before, so I left it.' : to ? `That only opened ${to}. Nothing was changed.` : sound ? 'I don’t know what the volume was before. Give me a number, such as 40.' : 'There’s nothing in that I could take back.' });

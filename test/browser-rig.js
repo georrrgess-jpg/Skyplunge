@@ -201,7 +201,8 @@ async function browser(t, tabs = ['YouTube'], { exe = 'chrome', ...options } = {
   b.draw();
   b.desk = new Tabs({ agent: r.agent, input, uia }); // what the desk does with tabs, as in parts/desk.js
   b.desk.review = () => b.review;
-  b.part = require('../src/main/parts/in-front')({ agent: r.agent, talk, parts: { desk: { tabs: b.desk } } });
+  b.parts = { desk: { tabs: b.desk } };
+  b.part = require('../src/main/parts/in-front')({ agent: r.agent, talk, parts: b.parts });
   await talk.start();
   /** Runs commands as the model would write them, after a wish in these words. */
   b.wish = async (text, ...lines) => {

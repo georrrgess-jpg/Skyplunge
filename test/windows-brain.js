@@ -5,6 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync, spawn } = require('child_process');
+const { aside } = require('./small-model');
 
 const OUT = path.join(__dirname, '..', 'test-output');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -31,7 +32,7 @@ module.exports = async ({ app, settings, input, uia, eyes, socket, agent, talk, 
   let told = [], pictures = [];
   socket.ready = async () => {};
   socket.prewarm = null; // what is kept warm for later takes none of the answers below
-  socket.create = async (body, { onDelta, signal }) => {
+  socket.create = aside(async (body, { onDelta, signal }) => {
     const input = JSON.stringify(body.input);
     pictures.push(Math.round((input.match(/data:image[^"]*/g) || []).join('').length / 1000)); // kB; a small part that changed costs next to nothing
     told.push(input.replace(/data:image[^"]*/g, ''));
@@ -42,7 +43,7 @@ module.exports = async ({ app, settings, input, uia, eyes, socket, agent, talk, 
       await sleep(2);
     }
     return { id: 'r' + Math.random(), usage: { input_tokens: 1000, output_tokens: 20 }, output: [{ type: 'custom_tool_call', call_id: 'c1' }] };
-  };
+  });
   const run = async (ask, ...replies) => {
     [told, pictures] = [[], []];
     script.splice(0, Infinity, ...replies);

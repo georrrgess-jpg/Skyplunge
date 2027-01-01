@@ -6,6 +6,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 const raw = require('../src/main/input/win32');
 const { zoneOf } = require('../src/main/meant-field');
+const { aside } = require('./small-model');
 
 const OUT = path.join(__dirname, '..', 'test-output');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -31,7 +32,7 @@ module.exports = async ({ app, socket, agent, talk, wake, input, eyes, settings,
   const script = [], heard = [], captions = [];
   socket.ready = async () => {};
   socket.prewarm = null; // what is kept warm for later takes none of the answers below
-  socket.create = async (body, { onDelta, signal }) => {
+  socket.create = aside(async (body, { onDelta, signal }) => {
     turns++;
     const last = [body.input || []].flat().findLast((i) => i.type === 'custom_tool_call_output')?.output;
     heard.push((Array.isArray(last) ? last.map((p) => p.text || '').join(' ') : String(last || '')).replace(/\s+/g, ' ').trim());
@@ -42,7 +43,7 @@ module.exports = async ({ app, socket, agent, talk, wake, input, eyes, settings,
       await sleep(2);
     }
     return { id: `r${Math.random()}`, usage: { input_tokens: 1000, output_tokens: 20 }, output: [{ type: 'custom_tool_call', call_id: 'c1' }] };
-  };
+  });
   talk.on('caption', (c) => ['done', 'error', 'say'].includes(c.kind) && captions.push(c.text));
   talk.on('approval', (a) => a && setTimeout(() => agent.answer(true), 100));
   const until = async (what, ms = 6000) => {

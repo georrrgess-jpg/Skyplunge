@@ -602,6 +602,8 @@ module.exports = (ctx) => {
     // Slides of their own are in front: "no pictures on the slides" is about those, for all he knows.
     if (['change', 'more', 'unclear'].includes(act) && now.theirs && found.items.some((x) => x.kind === now.theirs)) return null;
     if (act === 'again') return jobs.room && !agent.running ? { care: 'certain', run: async () => reportStart(await carryOut([{ n: 1, kind: found.like.kind, text: found.text.charAt(0).toUpperCase() + found.text.slice(1), title: '', after: [] }]), toldMade) } : null;
+    // What was done at the screen goes on there: whoever thinks behind the windows sees no page.
+    if (act === 'more' && one.past.kind === 'hands') return null;
     if (act === 'more') return jobs.room && !retryReason(one.past) ? { care: 'certain', run: async () => (goOnFrom(one.past, found.text.charAt(0).toUpperCase() + found.text.slice(1)), done(`Okay, I’ll go over “${one.title}” again with that.`)) } : null;
     if (act === 'unclear') return agent.running || !jobs.room ? null : { care: 'certain', run: () => sorting(found) };
     if (act === 'change') {

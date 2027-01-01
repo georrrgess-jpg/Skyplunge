@@ -34,6 +34,10 @@ test('steps at the screen are one job, and what needs no screen goes beside it',
   assert.equal(dealt('open Chrome, go to Gmail and look for the mail from Sam'), null);
   assert.equal(dealt('open Word and write a letter to the landlord'), null);
 });
+test('what is open in front comes before what follows it, so two hands are never at the same mail', () => {
+  for (const front of [true, false]) assert.equal(dealt('please send the message that is open here and then look at my inbox', { front }), null);
+  assert.deepEqual(dealt('send the message that is open here and find the cheapest flight to Oslo in March')?.kinds, ['hands', 'web'], 'what has nothing to do with it goes beside it');
+});
 test('with their own text in front, “my letter” is that one, and else it is looked for among the files', () => {
   const wish = 'translate my cover letter into Spanish and find three language schools in Madrid';
   assert.ok(dealt(wish, { front: true }).kinds.includes('hands'));
@@ -65,6 +69,8 @@ test('what is said about one of several jobs goes to that one', () => {
   for (const s of ['what is the lightest canoe in the world?', 'email the report to Sam', 'turn the volume down', 'stop the music', 'open the calendar', 'the shop is closed today', 'find a paddle as well', 'remind me about the party at six', 'close the window']) assert.equal(heard(s), '', s);
   assert.equal(heard('the canoe should be green', { busy: { text: 'Paint the canoe in the drawing', title: '' } }), '', 'the one at the screen may be meant');
   assert.equal(heard('the kayak should be blue', { live: [], lately: [{ n: 9, kind: 'web', text: 'Find a kayak', title: 'Kayak' }] }), 'more 9', 'what is over goes on from its result');
+  const orders = [{ n: 9, kind: 'hands', text: 'Work through the five orders on this page', title: 'Five orders' }];
+  for (const s of ['finish the work on this page', 'finish the rest on this page']) assert.equal(heard(s, { live: [], lately: orders }), '', `${s}: a page to go on with, and no job of a moment ago`);
   assert.equal(bare('oh wait, no, please stop the timer'), 'stop the timer');
   assert.equal(bare('no pictures on it'), 'no pictures on it');
 });

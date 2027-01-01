@@ -165,3 +165,29 @@ test('each request has its number, also one that is done before the others hear 
   journal.patch(j, { carried: true });
   assert.equal(decide(wish('undo that'), last).ask, '');
 });
+
+test('a window that was put down and a tab that was closed come back with everyday words', async (t) => {
+  const { b, say } = await ready(t), { input } = b, did = [];
+  const note = { id: 1, title: 'Notes - Notepad', exe: 'notepad', x: 500, y: 0, w: 500, h: 500 }, files = { id: 2, title: 'Windows - File Explorer', exe: 'explorer', x: 0, y: 0, w: 500, h: 500 };
+  const front = (one, other) => { input.windows = [{ ...one, front: true }, { ...other, front: false }]; };
+  const { focusWindow } = input;
+  input.showForeground = (how) => (did.push(how), front(files, note), true);
+  input.focusWindow = function (id) { did.push(`front ${id}`); return focusWindow.call(this, id); };
+  for (const words of ['bring it back', 'undo that']) {
+    did.length = 0;
+    front(note, files);
+    await say('minimise this window');
+    assert.deepEqual(did, ['minimize'], words);
+    assert.match(await say(words), /Switched to|back/, words);
+    assert.ok(did.includes('front 1'), `${words}: ${did}`);
+  }
+  // Closing a tab is no mere look at a page, whichever tab it was.
+  for (const words of ['undo that', 'put it back']) {
+    b.parts.last.last.own = [];
+    b.talk.emit('instant', { text: 'close the office tab', steps: [{ kind: 'tab', act: 'close', name: 'office', note: 'Closed the office tab' }] });
+    front({ id: 3, title: 'Garden - Google Chrome', exe: 'chrome' }, note);
+    b.log.length = 0;
+    assert.equal(await say(words), 'Reopened the tab.', words);
+    assert.ok(b.log.includes('key ctrl+shift+t'), `${words}: ${b.log}`);
+  }
+});

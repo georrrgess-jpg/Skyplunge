@@ -4,6 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
+const { aside } = require('./small-model');
 
 const OUT = path.join(__dirname, '..', 'test-output');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -22,13 +23,10 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, home, windows, 
   const script = [], captions = [], questions = [];
   socket.ready = async () => {};
   socket.prewarm = null; // what is kept warm for later takes none of the answers below
-  socket.create = async (body, { onDelta, aside }) => {
-    // Since Bob 10 a short wish may first be put to the small model in plain words (talk/plainly.js). That is no job: it takes
-    // none of the lines below.
-    if (aside) return onDelta('text', 'NO'), { id: `r${Math.random()}`, usage: { input_tokens: 100, output_tokens: 1 }, output: [] };
+  socket.create = aside(async (body, { onDelta }) => {
     onDelta('tool', script.shift() || 'done ok\n');
     return { id: `r${Math.random()}`, usage: { input_tokens: 1000, output_tokens: 20 }, output: [{ type: 'custom_tool_call', call_id: 'c1' }] };
-  };
+  });
   talk.on('caption', (c) => ['done', 'ask'].includes(c.kind) && captions.push(c.text));
   talk.on('approval', (a) => {
     if (!a) return;

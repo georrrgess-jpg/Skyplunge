@@ -17,7 +17,7 @@ const EDIT = 50004, DOCUMENT = 50030, PANE = 50033, CUSTOM = 50025, WINDOW = 500
  */
 function letters(ctx, { marks, blocked, found, failed }, { make = () => require('../leave').known(new Worker(path.join(__dirname, 'letters-worker.js'))) } = {}) {
   const { input } = ctx, raw = input.raw;
-  let worker = null, crashes = 0;
+  let worker = null, crashes = 0, due = 0;
 
   /** Whether marks may work in this window at all. @returns its program, or '' */
   function where(hwnd, off = blocked()) {
@@ -63,6 +63,14 @@ function letters(ctx, { marks, blocked, found, failed }, { make = () => require(
 
   async function heard(m) {
     if (m.ready) return void (crashes = 0);
+    due++;
+    try {
+      await answer(m);
+    } finally {
+      due--;
+    }
+  }
+  async function answer(m) {
     if (m.hit) {
       const exe = await mayListen(m.hwnd);
       if (exe && worker && !ctx.agent?.running && !ctx.agent?.approval) found({ mark: m.hit, after: m.after || '', hwnd: m.hwnd, exe });
@@ -85,7 +93,7 @@ function letters(ctx, { marks, blocked, found, failed }, { make = () => require(
     worker?.postMessage('stop');
     worker = null;
   }
-  return { start, stop, get on() { return !!worker; }, change() { if (!marks().length) return stop(); if (!worker) return start(); worker.postMessage({ marks: marks() }); }, mayListen };
+  return { start, stop, get on() { return !!worker; }, /** They are in another field, and what they type there is lost until this is decided. */ get due() { return due > 0; }, change() { if (!marks().length) return stop(); if (!worker) return start(); worker.postMessage({ marks: marks() }); }, mayListen };
 }
 
 module.exports = { letters };

@@ -54,3 +54,28 @@ test('between two keys: right after one he holds back, a moving pointer is none,
   assert.equal(still(), true);
   assert.equal(betweenKeys({}, () => false)(), false);
 });
+
+test('somebody goes to another field while he gets ready: whether marks count there is known before they type', async () => {
+  // Everything that is asked of a program comes back a few milliseconds later, as on Windows, and each sentence holds him up.
+  const after = (v) => sleep(4).then(() => v), { letters } = require('../src/main/writing/letters');
+  const raw = { foreground: () => 7, frontWindow: () => ({ id: 7, exe: 'notepad', title: 'Notes' }) };
+  const went = async (waits) => {
+    let hear, told;
+    const ears = letters({ input: { raw, windowInfo: () => null }, uia: { focused: () => after({ type: 50004, name: 'Message' }), focusedIsPassword: () => after(false) } },
+      { marks: () => [';adr'], blocked: () => [], found() {} }, { make: () => ({ on: (what, f) => what === 'message' && (hear = f), postMessage: (m) => 'listen' in m && (told = m.listen) }) });
+    ears.start();
+    const { talk, asked } = talker({ costs: 60 }), over = warm(talk, { said: ['One.', 'Two.', 'Three.'], ...(waits && { due: () => ears.due }) });
+    await sleep(70);
+    const before = asked.length;
+    hear({ place: 2, hwnd: 7 });
+    while (told === undefined) await sleep(1);
+    const between = asked.length - before;
+    await over;
+    assert.equal(told, true);
+    return [between, asked.length];
+  };
+  const [with_, all] = await went(true), [without, same] = await went(false);
+  assert.ok(with_ <= 1, `${with_} sentences came between`);
+  assert.ok(without > with_, 'otherwise it would be no test');
+  assert.equal(all, same, 'and he does all of it later');
+});

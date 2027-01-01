@@ -148,13 +148,13 @@ module.exports = async ({ app, socket, agent, talk, wake, input, eyes, settings,
       looks.push(`${m.kind} ${Date.now() - from} of ${most} ms${got === null ? ', no answer' : ''}`);
       return got;
     };
-    const times = [], notes = [];
+    const times = [], notes = [], beside = [];
     for (let k = PAIRS; k >= 1; k--) {
       const box = find(new RegExp(`^Notice ${k}$`)), main = find(new RegExp(`^Ledger ${k}$`));
       if (!box || !main) { notes.push(`${k} is not there`); continue; }
       input.focusWindow(box.id);
       await until(() => raw.foreground() === box.id, 1500);
-      const left = raw.listWindows().length;
+      const left = raw.listWindows();
       const a = await say('press close on my screen');
       if (!find(new RegExp(`^Notice ${k}$`)) && find(new RegExp(`^Ledger ${k}$`))) boxes++;
       else notes.push(`${k}: ${a.said}`);
@@ -163,7 +163,12 @@ module.exports = async ({ app, socket, agent, talk, wake, input, eyes, settings,
       const b = await say('close the application');
       if (!find(new RegExp(`^Ledger ${k}$`))) apps++;
       else notes.push(`${k}: ${b.said}`);
-      if (raw.listWindows().length !== left - 2) others++;
+      // One by one and not by their number: a window that went and another that came would make up for each other. Windows
+      // brings up a "PopupHost" of its own whenever it likes, and that one has nothing to do with him.
+      const now = raw.listWindows(), name = (w) => `${w.exe}: ${w.title}`;
+      const went = left.filter((w) => ![box.id, main.id].includes(w.id) && !now.some((x) => x.id === w.id) && w.title !== 'PopupHost'), came = now.filter((w) => !left.some((x) => x.id === w.id));
+      if (went.length || came.some((w) => w.title !== 'PopupHost')) others++;
+      if (went.length || came.length) beside.push(`${k}: ${[...went.map((w) => `gone ${name(w)}`), ...came.map((w) => `new ${name(w)}`)].join(', ')}`);
       times.push(a.ms, b.ms);
       if (a.asked || b.asked) notes.push(`${k} asked the model`);
     }
@@ -171,7 +176,7 @@ module.exports = async ({ app, socket, agent, talk, wake, input, eyes, settings,
     console.log(`note  ${require('os').cpus()[0].model}: ${looks.join('; ')}`);
     check('“press close on my screen” closes the dialog, every time', boxes === PAIRS, `${boxes} of ${PAIRS}; ${notes.join('; ')}`);
     check('“close the application” closes the window, every time', apps === PAIRS, `${apps} of ${PAIRS}`);
-    check('and nothing else goes with it', others === 0, raw.listWindows().map((w) => w.title).join(' | '));
+    check('and nothing else goes with it', others === 0, `${beside.join('; ')} … ${raw.listWindows().map((w) => w.title).join(' | ')}`);
     check('at once and without the model', !notes.some((n) => /model/.test(n)) && times.sort((a, b) => a - b)[PAIRS] < 1500, `${times.join(', ')} ms`);
 
     // --- unsaved work ---
