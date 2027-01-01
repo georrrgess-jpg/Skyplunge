@@ -16,9 +16,10 @@ module.exports = (ctx) => {
   const { talk, agent, input } = ctx, history = () => ctx.parts.undo?.inside, lists = () => ctx.parts.tasks?.inside, cards = () => ctx.parts.widgets?.inside;
   const small = (s) => (/^(?:\p{Lu}{2}|I\b)/u.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1));
 
-  // Which request something belongs to that only says when it was.
+  // Which request something belongs to that only says when it was. Every one counts: a carry into a sheet or a form is done before
+  // "asked" is told, and without its number "undo that" right after it would be a question, and would mean the one before as well.
   const marks = [];
-  talk.on('asked', () => (marks.push({ at: Date.now(), n: (talk.request || 0) + 1 }), marks.splice(0, marks.length - 40)));
+  talk.on('request', (n) => (marks.push({ at: Date.now(), n }), marks.splice(0, marks.length - 40)));
   const requestAt = (at) => marks.findLast((m) => m.at <= at)?.n ?? 0;
 
   const covered = new WeakSet(); // jobs of the history that are noted here as well
@@ -26,7 +27,7 @@ module.exports = (ctx) => {
     const h = history();
     if (!h) return [];
     return h.journal.jobs.filter((j) => (j.how === 'job' || j.steps.length) && !covered.has(j) && !(j.undone && !h.some(j)) && j !== h.current?.()).slice(0, 30).map((j) => ({
-      at: j.end || j.at, request: requestAt(j.at), job: j, closed: !h.some(j), big: !j.steps.every((s) => SMALL.has(s.op)),
+      at: j.end || j.at, request: requestAt(j.at), job: j, still: !!j.carried, closed: !h.some(j), big: !j.steps.every((s) => SMALL.has(s.op)),
       label: `take back “${(j.text || 'your last request').slice(0, 60)}”`, back: () => h.turnOne(j), again: () => h.again(j),
     }));
   };

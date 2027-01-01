@@ -142,3 +142,26 @@ test('"delete it" is about the eggs that were just put on the list, and not abou
   await say('delete the shopping list');
   assert.deepEqual(lists(), []);
 });
+
+test('each request has its number, also one that is done before the others hear of it', async (t) => {
+  const { b, say, last } = await ready(t), { journal } = b.parts.undo.inside, { talk } = b, seen = [];
+  talk.on('request', (n) => seen.push(n));
+  const carry = (text, more = {}) => { talk.nextRequest(); const j = journal.begin({ text, how: 'job', beside: true }); journal.step(j, { op: 'doc', file: '/nowhere/a.csv', copy: '/nowhere/b', before: { size: 1 }, after: { size: 2 } }); journal.patch(j, { end: Date.now(), ...more }); return j; };
+  await say('mute the sound');
+  carry('Invoice into Expenses');
+  await sleep(3);
+  const j = carry('Invoice into Travel');
+  assert.deepEqual(seen, seen.map((_, i) => seen[0] + i), 'none is left out');
+  const [top, before] = last.all();
+  assert.equal(top.job, j);
+  assert.equal(top.request - before.request, 1, 'two requests are two things');
+  const d = decide(wish('undo that'), last);
+  assert.deepEqual([d.back.map((e) => e.job.text), d.ask], [['Invoice into Travel'], ''], 'that one alone, and no question');
+  // A question in between has changed nothing. For a carry it is still the one that is meant, for anything else he asks.
+  await sleep(3);
+  talk.nextRequest();
+  talk.nextRequest();
+  assert.equal(decide(wish('undo that'), last).ask, 'sure');
+  journal.patch(j, { carried: true });
+  assert.equal(decide(wish('undo that'), last).ask, '');
+});

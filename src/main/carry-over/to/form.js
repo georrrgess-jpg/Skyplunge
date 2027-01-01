@@ -83,6 +83,7 @@ module.exports = (ctx) => {
   const nameOf = (w) => clear(BROWSER.test(w.exe || '') ? w.title.replace(/ [-–—] [^-–—]*(?:Chrome|Edge|Firefox|Brave|Opera|Vivaldi|Arc|Chromium|Explorer).*$/i, '').replace(/^\(\d+\) /, '') : w.title).slice(0, 80) || 'the form';
   /** What the window shows, without what comes and goes in its title: "(3)" for new messages and a star for "not saved". */
   const pageOf = (w) => nameOf(w).replace(/^[\s*•●]+|[\s*•●]+$/g, '');
+  const addressOf = (page) => clear(page?.value || '').replace(/[?#].*$/, '');
   const look = async (w, patience = ASIDE) => { const o = await uia.outline(w.id, { max: 300, patience, words: true }); return o?.items ? { ...boxesOf(o), page: o.items.find((i) => i.type === PAGE) } : null; };
 
   /** Whether there is something to fill in. One lonely box is a chat or a search. */
@@ -105,7 +106,7 @@ module.exports = (ctx) => {
     const got = await look(w);
     if (!got) throw new Trouble('That window doesn’t tell me its boxes at the moment. Try it once more.', 'locked');
     if (!got.fields.length) throw new Trouble('I see no boxes to fill in there.', 'no-target');
-    return { w, ...got, stamp: hashOf([String(w.id), w.exe || '', pageOf(w), clear(got.page?.value || '').replace(/[?#].*$/, ''), got.fields.map((f) => [f.key, f.label, !!f.yours])]) };
+    return { w, ...got, stamp: hashOf([String(w.id), w.exe || '', pageOf(w), addressOf(got.page), got.fields.map((f) => [f.key, f.label, !!f.yours])]) };
   }
   async function target(ref) {
     const { w, fields, boxes, stamp } = await read(ref);
@@ -121,11 +122,27 @@ module.exports = (ctx) => {
     let gone = false;
     it.wrote = [];
     const [r] = rows, { hwnd } = it;
+    // A page may put it another way, or take it out again a moment later.
+    const good = ({ c, field }, value) => clear(value) === clear(c.put) || same(back(value, field), c.value, field.type) || (c.put.length >= 300 && clear(c.put).startsWith(clear(value).slice(0, 280)));
     // The same boxes stand on the next record too. What was agreed is for the one on the card.
-    const there = () => { const w = windowOf(hwnd); return !!w && pageOf({ ...w, exe: w.exe || it.exe }) === it.page; };
+    const there = async () => {
+      const w = windowOf(hwnd), page = w && pageOf({ ...w, exe: w.exe || it.exe });
+      if (!w || page === it.page) return !!w;
+      // Many a page puts what is typed into its title, "New contact" becomes "Dana Fox", and is the same one all the same. That
+      // counts only when something of his stands in that title, and when each box still says what he or they have put there.
+      if (!it.wrote.some((x) => clear(w.title).toLowerCase().includes(clear(x.c.put).toLowerCase()))) return false;
+      for (let i = 0; i < 3; i++) {
+        if (i) await wait(150 * i);
+        const seen = await look({ id: hwnd, title: w.title }).catch(() => null), mine = new Map(it.wrote.map((x) => [x.key, x]));
+        if (!seen || addressOf(seen.page) !== addressOf(now.page) || seen.fields.length !== now.fields.length) continue;
+        if (now.fields.every((f) => { const box = seen.boxes.get(f.key)?.target; return !!box && (mine.has(f.key) ? good(mine.get(f.key), box.value) : clear(seen.fields.find((x) => x.key === f.key)?.was) === clear(f.was)); })) { it.page = page; return true; }
+      }
+      return false;
+    };
+    it.there = there;
     for (const c of r.cells) {
       if (signal?.aborted) break;
-      if (!there()) { left.push({ key: c.key, wanted: c.put, found: '' }); continue; }
+      if (!(await there())) { left.push({ key: c.key, wanted: c.put, found: '' }); continue; }
       const box = now.boxes.get(c.key)?.target, field = t.fields.find((f) => f.key === c.key), was = clear(now.fields.find((f) => f.key === c.key)?.was);
       const missed = (found = '') => left.push({ key: c.key, wanted: c.put, found });
       if (!box || !field || field.yours || field.formula) { missed(); continue; }
@@ -137,12 +154,10 @@ module.exports = (ctx) => {
       noted(ctx, step);
       it.wrote.push({ key: c.key, box, step, c, field });
     }
-    // A page may put it another way, or take it out again a moment later.
-    const good = ({ c, field }, value) => clear(value) === clear(c.put) || same(back(value, field), c.value, field.type) || (c.put.length >= 300 && clear(c.put).startsWith(clear(value).slice(0, 280)));
     for (let i = 0, open_ = [...it.wrote]; i < 3 && open_.length; i++) {
       await wait(i ? 220 : 120);
       // What is in front now is another record: nothing of it is read or put back.
-      if (!there()) { gone = true; left.push(...open_.map((w) => ({ key: w.key, wanted: w.c.put, found: '' }))); break; }
+      if (!(await there())) { gone = true; left.push(...open_.map((w) => ({ key: w.key, wanted: w.c.put, found: '' }))); break; }
       const seen = await look({ id: hwnd, title: it.title }).catch(() => null), still = [];
       for (const w of open_) {
         const box = seen?.boxes.get(w.key)?.target || (await again(uia, hwnd, w.box).catch(() => null));
@@ -173,8 +188,8 @@ module.exports = (ctx) => {
   const has = async () => new Set();
   /** Every box that he filled gets back what stood there before. */
   async function takeOut(t) {
-    const it = open.get(t.id), w = it && windowOf(it.hwnd);
-    if (it?.wrote?.length && (!w || pageOf(w) !== it.page)) throw new Trouble('Another page is in front there now.', 'closed');
+    const it = open.get(t.id);
+    if (it?.wrote?.length && !(await it.there())) throw new Trouble('Another page is in front there now.', 'closed');
     for (const w of [...(it?.wrote || [])].reverse()) {
       const box = await again(uia, it.hwnd, w.box);
       if (!box || clear(box.value) !== clear(w.step.after).slice(0, 300)) continue;
