@@ -71,7 +71,9 @@ const AND_DEED = /(?:,|\b(?:and|then))\s+(?:also |then |please )?(?:open|close|s
 /** "Put yourself in her shoes", "make a guess". */
 const IN_WORDS = /^(?:put yourself|make (?:a guess|sense|it (?:short|quick|simple))|take (?:a guess|her side|his side|your time)|give me\b(?! (?:the|my) )|call it|check (?:my|the) (?:maths?|reasoning|logic))\b/i;
 const TO_REMIND = /\bremind (?:me|us) (?:to|that|about|of|at|in|on|tomorrow|tonight|every|when)\b/i;
-const orders = (s) => TO_REMIND.test(s) || (DEED.test(s) && !IN_WORDS.test(s)) || ASKS_DEED.test(s) || AND_DEED.test(s);
+// "What we just did with the orders, do that every morning"
+const BACK_DEED = /,\s*(?:(?:and|then|please|just|can you|could you) )*(?:do|make|repeat|run|keep|use|try|fix|change|undo) (?:that|it|this|them|those|the same)\b(?![^?]*\?)/i;
+const orders = (s) => BACK_DEED.test(s) || TO_REMIND.test(s) || (DEED.test(s) && !IN_WORDS.test(s)) || ASKS_DEED.test(s) || AND_DEED.test(s);
 
 const ends = (s) => /\?["”’)]*$/.test(s);
 const WHEN = /^when(?:ever)? (?:i|we|you|he|she|it|they|the|my|our|this|that)\b/i; // "when I get home, …" is no question

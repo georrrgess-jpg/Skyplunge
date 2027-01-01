@@ -158,7 +158,15 @@ class Known {
   number(n, said) {
     if ([...this.numbers].some((k) => k === n || (Number.isInteger(n) && Math.round(k) === n && k !== Math.trunc(k) && n > 12))) return true;
     if (ROUGH.test(said) && [...this.numbers].some((k) => k && Math.abs(k - n) / k < 0.08)) return true;
+    if (this.own && this.totals().has(n)) return true;
     return (WORKED.test(said) && this.workedOut(n)) || (UNITS.test(said) && this.converted(n));
+  }
+
+  /** The sums of three or more amounts that he entered one after the other: "38 hours" after five days of them. */
+  totals() {
+    const out = new Set(), all = this.entered.split('\n').flatMap((l) => { const n = /(?:^|[:=|\s"“])(\d+(?:[.,]\d{1,2})?)["”]?\s*$/.exec(l); return n ? [Number(n[1].replace(',', '.'))] : []; }).slice(-40);
+    for (let from = 0; from < all.length; from++) for (let to = from, sum = 0; to < Math.min(all.length, from + 31); to++) { sum += all[to]; if (to - from > 1) out.add(Math.round(sum * 100) / 100); }
+    return out;
   }
 
   /** A sum, a difference, a product or a share of numbers he read last, or the sum of a column of them. */

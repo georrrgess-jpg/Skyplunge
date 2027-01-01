@@ -446,7 +446,7 @@ class Skill {
     if (!mails.length) return { answer: `I found no mail${said}.${but}` };
     this.told = { at: this.now(), mails };
     if (read) return this.aloud(mails[0].n);
-    const say = (m) => `${title(nameOf(m.from))}, ${age(m.date, this.now())}: “${title(m.subject)}”`;
+    const say = (m) => `${title(nameOf(m.from))}${m.usual ? ` (from ${m.from.address}, not the usual address)` : ''}, ${age(m.date, this.now())}: “${title(m.subject)}”`;
     return { answer: `${mails.length === 1 ? 'One mail' : `${mails.length === 5 ? 'The latest' : mails.length} mails`}${said}. ${mails.slice(0, 3).map(say).join('; ')}.${mails.length === 1 ? ' Say “read it” to hear it.' : ' Say “read the first one” to hear it.'}${but}`, known: known(`Bob found ${mails.slice(0, 4).map((m) => `mail ${m.n} from ${cut(nameOf(m.from), 20)} “${cut(m.subject, 20)}”`).join(', ')}`) };
   }
 
@@ -461,7 +461,7 @@ class Skill {
     if (!came.length) return { answer: `Nobody ${/week|since/.test(when) ? when : when === 'yesterday' ? 'yesterday' : 'today'}.${but}` };
     if (!by.size) return { answer: `Nobody in person. ${came.length === 1 ? 'One mail came' : `${came.length} mails came`}, all of them news or notices.`.replace('One mail came, all of them news or notices', 'One mail came, a notice') + but };
     this.told = { at: this.now(), mails: [...by.values()].map((x) => x[0]) };
-    const say = ([who, x]) => `${title(who)}${x.length > 1 ? ` (${x.length} mails)` : ''}, “${title(x[0].subject)}”`;
+    const say = ([who, x]) => `${title(who)}${x.length > 1 ? ` (${x.length} mails)` : ''}${x[0].usual ? ` from ${x[0].from.address}, not the usual address` : ''}, “${title(x[0].subject)}”`;
     return { answer: `${[...by].slice(0, 4).map(say).join('; ')}${by.size > 4 ? `; and ${by.size - 4} more` : ''}.${others} Say “read the first one” to hear it.${but}`, known: known(`Bob told them who wrote: ${[...by].slice(0, 4).map(([who, x]) => `mail ${x[0].n} from ${cut(who, 20)}`).join(', ')}`) };
   }
 
@@ -492,9 +492,10 @@ class Skill {
     }
     const more = end < text.length;
     this.reading = more ? { at: this.now(), mail: n, from: from + end } : null;
-    const head = from ? '' : `${nameOf(m.from)}, ${age(m.date, this.now())}, about “${title(m.subject)}”. `;
+    const head = from ? '' : `${nameOf(m.from)}${m.usual ? ` (from ${m.from.address}, not the usual address)` : ''}, ${age(m.date, this.now())}, about “${title(m.subject)}”. `;
     const files = !from && m.files.length ? ` ${m.files.length === 1 ? `There is a file with it, ${cut(m.files[0], 50)}.` : `There are ${m.files.length} files with it.`}` : '';
-    return { answer: `${head}${text.slice(0, end).trim() || 'It has no text.'}${more ? ' … Say “read on” for the rest.' : ''}${files}`, known: known(`Bob read them mail ${n} from ${cut(nameOf(m.from), 40)} “${cut(m.subject, 50)}”; “mail read ${n}” has the text`) };
+    const odd = from ? null : await Promise.resolve(this.mail.doubt?.(m)).catch(() => null);
+    return { answer: `${odd ? `${odd.say} ` : ''}${head}${text.slice(0, end).trim() || 'It has no text.'}${more ? ' … Say “read on” for the rest.' : ''}${files}`, known: known(`Bob read them mail ${n} from ${cut(nameOf(m.from), 40)} “${cut(m.subject, 50)}”; “mail read ${n}” has the text`) };
   }
 }
 
