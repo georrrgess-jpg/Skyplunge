@@ -5,7 +5,7 @@
 //
 // A row of steps in one program stays together: "open Chrome, go to Gmail and look for the mail from Sam" is one thing at the
 // screen, although "look for" alone would be a search. Nothing is started here; ../parts/crew.js does that.
-const { needsWork } = require('./wishes');
+const { needsWork, pointsBack } = require('./wishes');
 
 const BEHIND = /^(?:web|think|pc|craft:.*)$/;
 /** Steps in whatever is open, whoever says them. */
@@ -22,12 +22,20 @@ function goesOnIn(opened, p) {
   return (BROWSES.test(opened) && LOOKS.test(p.text)) || (WRITES.test(opened) && WRITTEN.test(p.text)) || (!BROWSES.test(opened) && !WRITES.test(opened) && LOOKS.test(p.text) && !/\s(?:for|about|in|near|under|on|to)\s/i.test(p.text));
 }
 
-/** What waits for one that is asked about is asked about as well, and so is "the seller", whom nobody has named, when there is a question anyway. */
+/** A reminder and an alarm are told as they stand, whatever "it" was. */
+const AS_SAID = /^(?:remind|wake|set|add|note)\b/i;
+/**
+ * What waits for one that is asked about is asked about as well, and so is "the seller", whom nobody has named, when there is a question anyway.
+ * And so is what points back from behind such a part: nobody knows yet whether "it" is what comes of that one, and a step that is
+ * done too early is done with the wrong thing.
+ */
 function unsure(parts, ask) {
   if (!ask.size) return ask;
   parts.forEach((p, i) => {
     const text = p.text.replace(/["“][^"”]*["”]/g, ' '), known = parts.slice(0, i).flatMap((x) => telling(x.text)), whom = [...text.matchAll(/\bfor the ([a-z]{4,})$/g)].some(([, w]) => !telling(w).some((x) => known.includes(x)));
     if (p.after.some((n) => ask.has(n)) || (p.kind === 'think' && whom && parts.slice(0, i).some((x) => ask.has(x.n) || x.kind === 'web'))) ask.add(p.n);
+    const open = parts.slice(0, i).filter((x) => ask.has(x.n));
+    if (open.length && !(p.kind === 'now' && AS_SAID.test(p.text)) && pointsBack(p.text, open.map((x) => x.text))) ask.add(p.n);
   });
   return ask;
 }
@@ -74,7 +82,7 @@ function deal({ parts: list, doubts = [], jobs = new Map() }, { front = false, a
   const clear = all.filter((p) => !ask.has(p.n) && BEHIND.test(p.kind)), free = clear.filter((p) => !needs(p));
   // "Find a flight and book it": whoever has found it has it before them.
   // With files in a folder nobody has to look on.
-  if (all.length === 2 && needs(all[1]) && ['pc', 'hands', ''].includes(all[1].kind) && !(all.every((p) => p.kind === 'pc') && FILES.test(all[0].text) && !front)) return null;
+  if (all.length === 2 && needs(all[1]) && !all[1].local && ['pc', 'hands', ''].includes(all[1].kind) && !(all.every((p) => p.kind === 'pc') && FILES.test(all[0].text) && !front)) return null;
   if (!free.length && !(ask.size > 1 && all.filter((p) => BEHIND.test(p.kind)).length > 1)) return null;
   // One small thing beside a step that nobody knows is not worth a question.
   if (ask.size && all.length === 2 && !clear.length) return null;
@@ -82,7 +90,7 @@ function deal({ parts: list, doubts = [], jobs = new Map() }, { front = false, a
   return { parts: all.map((p, i) => ({ ...p, n: i + 1, after: p.after.map((n) => now.get(n) ?? n) })), ask: [...ask].map((n) => now.get(n)).sort((a, b) => a - b) };
 }
 
-const DULL = new Set(['make', 'write', 'find', 'look', 'then', 'also', 'with', 'from', 'that', 'this', 'them', 'into', 'about', 'some', 'please', 'create', 'draw', 'design', 'show', 'tell', 'give', 'which', 'what', 'have', 'each', 'both', 'best', 'good', 'your', 'their', 'there']);
+const DULL = new Set(['the', 'and', 'for', 'its', 'one', 'out', 'make', 'write', 'find', 'look', 'then', 'also', 'with', 'from', 'that', 'this', 'them', 'into', 'about', 'some', 'please', 'create', 'draw', 'design', 'show', 'tell', 'give', 'which', 'what', 'have', 'each', 'both', 'best', 'good', 'your', 'their', 'there']);
 const telling = (s) => (String(s).toLowerCase().match(/[\p{L}\d]{3,}/gu) || []).filter((w) => !DULL.has(w)).map((w) => w.replace(/(?:ies|es|s|ing)$/, ''));
 /** The parts of which a plan says nothing at all. The model may well put two into one job, but none may vanish. */
 function missing(parts, plan) {

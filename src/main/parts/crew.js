@@ -11,6 +11,7 @@ const path = require('path');
 const { read, meant } = require('../crew/phrases');
 const planner = require('../crew/plan');
 const { deal, missing, unsure, twin } = require('../crew/deal');
+const { last } = require('../crew/order');
 const { whose, by: namedBy } = require('../crew/whose');
 const { wishes: apartIn, apart, akin, marked, needsWork, onlyNamed, LEANS, FRONT } = require('../crew/wishes');
 const { about } = require('../crew/about');
@@ -285,8 +286,8 @@ module.exports = (ctx) => {
       if (isCraft(kind)) throw new Error('that is not possible here');
     }
     if (kind === 'hands' || (kind === 'pc' && !able())) {
-      const { after, group } = options;
-      return jobs.lineUp(text, { title, after, group, note: options.carry || '', polite: !options.now });
+      const { after, group, local } = options;
+      return Object.assign(jobs.lineUp(text, { title, after, group, note: options.carry || '', polite: !options.now && !local }), local && { local });
     }
     if (kind === 'web' && !opening && !options.after?.length && !options.carry) opening = planner.openingOf(text);
     if (kind === 'web' && ctx.parts.web) return ctx.parts.web.start(text, { title, ...(opening ? { opening } : {}), ...options });
@@ -305,7 +306,7 @@ module.exports = (ctx) => {
       const crafty = list.length > 1 && kinds.some(isCraft);
       for (const [i, p] of list.entries()) {
         const after = [...new Set(p.after.map((n) => made.get(n) || local.get(n)).filter(Boolean))];
-        made.set(p.n, start({ ...p, kind: kinds[i] }, { after, group, now, ...(p.project && { project: p.project }), ...(p.carry && { carry: p.carry }), ...((crafty && isCraft(kinds[i]) || p.leans || (list.length > 1 && vague(p))) && { context: short(whole || text, 600) }) }));
+        made.set(p.n, start({ ...p, kind: kinds[i] }, { after, group, now, ...(p.local && { local: true }), ...(p.project && { project: p.project }), ...(p.carry && { carry: p.carry }), ...((crafty && isCraft(kinds[i]) || p.leans || (list.length > 1 && vague(p))) && { context: short(whole || text, 600) }) }));
       }
       return Object.assign([...new Set(made.values())], { of: made });
     });
@@ -368,6 +369,7 @@ module.exports = (ctx) => {
     const whole = !list.length;
     if (whole) list = leads.length ? [{ n: leads.length + 1, kind: 'hands', title: '', text: left.map((p) => p.text.split('\n')[0]).join('. '), after: left.some((p) => LEANS.test(p.text)) ? [...first.keys()] : [...new Set(left.flatMap((p) => p.after.map((n) => leads.findIndex((l) => l.was === n) + 1)))].filter((n) => first.has(n)) }] : [{ n: 1, kind: own ? 'hands' : planner.kindOf(text), title: '', text, after: [] }];
     if (!talk.active) return [];
+    last(list, leads); // a plan may forget that what closes or switches off comes after the rest
     const more = dispatch(list, text, own, first, group, text);
     made.push(...more);
     // Its turn at the mouse is no new wish: it would be taken apart again and again, each time for money.
@@ -743,12 +745,21 @@ module.exports = (ctx) => {
     list.of = list.of || new Map();
     list.said = changes.length ? [`Okay, I’ll work that into ${both(changes.map(quoted))}.`] : [];
     list.lack = lack;
+    const undone = new Set();
     for (const p of local) {
       if (epoch !== talk.epoch || !talk.active) break;
       const gate = gates.get(p.n);
+      // "Take a screenshot and close Word": without the picture Word stays as it is.
+      if (p.after?.some((n) => undone.has(n))) {
+        undone.add(p.n);
+        if (gate) jobs.settled(gate, 'failed');
+        list.said.push(`So I left out “${short(p.text, 44)}”.`);
+        continue;
+      }
       const run = () => instantly(p.text).catch((e) => (console.error('In between:', e.message), { failed: true, line: 'I couldn’t finish that step.' }));
       const { result: { line, failed }, helpers } = gate ? await jobs.duringPart(run) : { result: await run() };
       if (epoch !== talk.epoch || !talk.active) break;
+      if (failed) undone.add(p.n);
       if (gate) {
         const held = failed || talk.asked || agent.approval;
         if (held) list.blocked = true;
@@ -776,12 +787,13 @@ module.exports = (ctx) => {
   /** While a job is in front: what goes on beside it now, what waits, and for what. */
   function toldBeside(list) {
     const name = (j) => `“${short(j.title || j.text || 'that', 44)}”`, all = (js) => js.map(name).join(', ').replace(/, ([^,]*)$/, ' and $1');
-    const on = list.filter((j) => j.state === 'background'), wait = list.filter((j) => j.state !== 'background' && j.kind !== 'hands' && !j.after?.length), then = list.filter((j) => j.kind !== 'hands' && j.after?.length), line = list.filter((j) => j.kind === 'hands');
+    const on = list.filter((j) => j.state === 'background'), wait = list.filter((j) => j.state !== 'background' && j.kind !== 'hands' && !j.after?.length), then = list.filter((j) => j.kind !== 'hands' && j.after?.length), line = list.filter((j) => j.kind === 'hands' && !(j.local && j.after?.length)), ends = list.filter((j) => j.local && j.after?.length);
     return [
       on.length ? (list.length === 1 ? 'Sure, I’ll do that alongside.' : `I’m on ${all(on)} alongside.`) : '',
       wait.length ? `${all(wait)} ${wait.length === 1 ? 'waits' : 'wait'}${wait.length === 1 && jobs.blockedBy(wait[0]) ? ` until ${jobs.blockedBy(wait[0]).id === jobs.current?.id ? 'I’m done here' : name(jobs.blockedBy(wait[0]))}, as both are at the same place` : ' for a free place'}.` : '',
       then.length ? `${all(then)} ${then.length === 1 ? 'goes' : 'go'} on from there.` : '',
       line.length ? `${all(line)} ${line.length === 1 ? 'is' : 'are'} next when ${agent.running ? 'this is done' : 'that’s done'}.` : '',
+      ends.length ? `${all(ends)} ${ends.length === 1 ? 'comes' : 'come'} last, once the rest is done.` : '',
       ...(list.said || []),
     ].filter(Boolean).join(' ');
   }
@@ -839,7 +851,7 @@ module.exports = (ctx) => {
   /** What is told of several that begin. */
   function told(list) {
     const now = list.filter((j) => j.kind !== 'hands' && !j.after?.length), hands = list.filter((j) => j.kind === 'hands');
-    if (list.said?.length || list.some((j) => jobs.blockedBy(j))) return `${toldBeside(list)} Carry on.`;
+    if (list.said?.length || list.some((j) => j.local) || list.some((j) => jobs.blockedBy(j))) return `${toldBeside(list)} Carry on.`;
     if (list.some((j) => j.kind === 'craft')) return `${toldMade(list)} Carry on.`;
     if (list.length === 1) return hands.length ? 'That one needs the mouse, so I’ll do it when you take a break.' : 'Sure, I’ll do that behind your windows. Carry on.';
     const queued = now.filter((j) => j.state === 'waiting').length;

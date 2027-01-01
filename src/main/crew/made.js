@@ -9,6 +9,7 @@ const { clauses, unquoted } = require('./clauses');
 const planner = require('./plan');
 const { SCENES } = require('../craft/parts');
 const { unfold } = require('./unfold');
+const { asOrder, last } = require('./order');
 const { MEANS, PROVIDED, OWN_IT, REWORKED, PAPER: FILES, begins, ASKED, JOINT, POLITE, LEAD, COUNTED, place, theirs, LEANS, FRONT, NAMED_FILE, PLAIN_TIME } = require('./wishes');
 
 const straight = (t) => String(t).trim().replace(/[‘’]/g, "'").replace(/[ \t]+/g, ' ').replace(/[.!?\s]+$/, '').replace(/(?<!\b(?:say|says|saying|read|reads|write|with|a|an|big|add|the words?)),? (?:please|thanks|thank you)$/i, '');
@@ -206,7 +207,7 @@ function pieces(text) {
     const joint = list[i - 1] || '', raw = (list[i] || '').trim();
     let p = raw.replace(POLITE, '').replace(WISHED, '');
     const next = /\bthen\b/i.test(joint) || /^(?:after that|next|then|finally)\b/i.test(p), before = out.at(-1);
-    p = begun(p.replace(COUNTED, '').replace(POLITE, '').replace(WISHED, '').trim());
+    p = asOrder(begun(p.replace(COUNTED, '').replace(POLITE, '').replace(WISHED, '').trim()));
     if (!p) continue;
     const both = joined(p), was = before ? part(before.bare || before.text) : '';
     if (both && (part(both) || (FILMED.test(both) && films()))) p = both;
@@ -405,6 +406,9 @@ function made(text, { known = () => false, others = [], changes = null } = {}) {
   }
   if (!said.length && !parts.some((p) => isCraft(p.kind)) && ![...jobs.values()].some((j) => j.kind === 'craft')) return null;
   if (!said.length && !jobs.size && single(text, parts)) return { ...end(true), parts: [{ n: 1, kind: tool(text), text: capital(straight(text)), title: called(straight(text)), after: [] }] };
+  const settled = last(parts);
+  for (const p of parts) if (settled.includes(p.n)) delete p[DOUBT];
+  sure ||= settled.length > 0 && !parts.some((p) => p[DOUBT]);
   const all = sorted(parts), doubts = all?.filter((p) => p[DOUBT]).map((p) => p.n);
   for (const p of all || parts) delete p[DOUBT];
   return all ? { ...end(false), parts: all, doubts, sure: sure && all.length + said.length > 0 && all.length <= planner.MOST && all.every((p) => p.kind) } : end(false);

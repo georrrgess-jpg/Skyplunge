@@ -7,6 +7,7 @@ const { ORDER } = require('../jobs');
 const { clauses, unquoted } = require('./clauses');
 const { kindOf, HERE, ONLINE, KNOWN, MOST } = require('./plan');
 const { unfold } = require('./unfold');
+const { asOrder, switchesOff, last } = require('./order');
 
 const straight = (t) => String(t).trim().replace(/[‘’]/g, "'").replace(/[ \t]+/g, ' ').replace(/[.!?\s]+$/, '');
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -41,7 +42,7 @@ const MAKES = /^(?:make|create|prepare|put together|give me|build|plan)(?: me)? 
 const SUMS_UP = /^(?:write|draft|make|create|prepare|put together|give me|tell me)\b.*\b(?:recommendation|summary|overview|comparison|conclusion|itinerary|verdict)\b(?! of (?:the|my|our|his|her) )|^(?:tell me|give me|work out|figure out|calculate|add up) (?:the|what the) (?:(?:grand|overall|rough) )?(?:totals?|sum|average|difference|total (?:cost|price)|(?:costs?|prices?)(?: together| in total)?)(?: (?:is|comes to|would be))?$|^(?:write|draft|make|prepare)(?: me| us)? an? (?:(?:short|long|one[- ]page|brief|quick|small|detailed) )?(?:report|essay|article|briefing|paragraph|blog post)$/i;
 // A list of what to pack or to do stands by itself, whatever was looked for before it.
 const OWN_LIST = /\b(?:(?:packing|to-?do|guest|reading|wish|play) list|check-?list|agenda|quiz)\b/i;
-const begins = (p) => ORDER.test(p) || MAKES.test(p) || /^(?:tell|show|let) (?:me|\p{Lu})/iu.test(p) || /^(?:plan|suggest|recommend|collect|gather|investigate|figure out|summari[sz]e|proofread|rename|zip|tidy|sort|come up with|think of|brainstorm|explain|translate|list|text|email)\b/i.test(p);
+const begins = (p) => ORDER.test(p) || switchesOff(p) || MAKES.test(p) || /^(?:tell|show|let) (?:me|\p{Lu})/iu.test(p) || /^(?:plan|suggest|recommend|collect|gather|investigate|figure out|summari[sz]e|proofread|rename|zip|tidy|sort|come up with|think of|brainstorm|explain|translate|list|text|email)\b/i.test(p);
 /** "Who won last night, and also draft a message": a question that stands by itself is one of the things to do. */
 const ASKED = /^(?:who|what|when|where|why|how (?:much|many|long|far|old|tall|big|do|does|did|is|are|can)|is|are|does|did|will|which)\b(?= \S+ \S)/i;
 const TOGETHER = new RegExp(`^(?:and )?${PARALLEL}(?:[, ]+|$)`, 'i');
@@ -97,7 +98,7 @@ function cut(text) {
     // as part of the title of a document or text that belongs in a draft.
     if (rest !== p && begins(rest || pieces[i + 2]?.trim() || '')) p = rest;
     const next = /\bthen\b/i.test(joint) || /^(?:after that|next|then|finally)\b/i.test(p);
-    p = p.replace(COUNTED, '').replace(POLITE, '').trim();
+    p = asOrder(p.replace(COUNTED, '').replace(POLITE, '').trim());
     if (!p || /^while you(?:'re| are) at it$/i.test(p)) continue;
     // Behind another thing to do a question may as well be what that one is about: "find out who won and what it cost".
     if (begins(p) || (ASKED.test(p) && (!out.length ? pieces.length > 2 : /[;.\n]|\balso\b/i.test(joint)))) out.push({ text: p, next });
@@ -116,6 +117,14 @@ function cut(text) {
 }
 
 // --- where each belongs ----------------------------------------------------------------------------
+/** Whether a part speaks of something that stands before it in the same wish: "copy it to the stick", "make the render my wallpaper" after "render it". */
+function pointsBack(p, earlier = []) {
+  const plain = unquoted(p.split('\n')[0]).replace(PLAIN_TIME, 'a').replace(ITSELF, 'a').replace(IT_DESK, 'the desk').replace(WHO_DOES, ' ');
+  if (/\b(?:it|its|them|they|their|that|those|these|both|all of)\b/i.test(plain) && !OWN_IT.test(p)) return true;
+  const nouns = (t) => (t.toLowerCase().match(/\p{L}{4,}/gu) || []).map((w) => w.replace(/s$/, '')), known = new Set(earlier.flatMap(nouns));
+  return [...plain.toLowerCase().matchAll(/\bthe ((?:\p{L}+ ?){1,2})/gu)].some((m) => nouns(m[1]).some((w) => known.has(w)));
+}
+
 /** What is in front of them, which only the hand with the mouse can mean. */
 const FRONT = /\b(?:this(?! (?:year|month|week|weekend|morning|afternoon|evening|spring|summer|autumn|fall|winter|season)\b)|these(?! days\b)|here|(?:the|that|current|open) (?:document|page|sheet|slide|window|tab|form|cell(?! (?:cycles?|division|membranes?|biology|walls?|nucleus|theory|growth|phones?|counts?|structures?)\b)|text|picture|image|file|selection|screen|title|table|paragraph|column|row|button|field|box|link|list|inbox|e?mail|message))\b/i;
 /** Small things that everybody can look up, of which one word is the answer: what is "about it" afterwards is about the thing, and not about the answer. */
@@ -303,8 +312,9 @@ function wishes(text, { known = () => false, several = false } = {}) {
     if (next && parts.at(-1)?.kind === 'now') after.push(parts.at(-1).n);
     parts.push({ n: parts.length + 1, kind, text: capital(p), after, ...(topic && { topic }), ...(!kind && theirs(p) && { theirs: true }) });
   }
-  if (parts.length > MOST) sure = false;
-  return { parts, sure: sure && parts.length > 0, doubts };
+  // What closes, empties or switches off comes after what it would take away, whoever does the two.
+  const settled = last(parts), left = doubts.filter((n) => !settled.includes(n));
+  return { parts, sure: (sure || (doubts.length > 0 && !left.length)) && parts.length <= MOST && parts.length > 0, doubts: left };
 }
 
 const SMALL = new Set(['find', 'make', 'look', 'also', 'with', 'from', 'that', 'this', 'then', 'them', 'some', 'into', 'under', 'please', 'check', 'write', 'search', 'online', 'price', 'prices', 'cheap', 'best', 'good', 'three', 'compare', 'about', 'what', 'when', 'where']);
@@ -366,4 +376,4 @@ function onlyNamed(command, said) {
   return from > 0 && LEANS.test(was) && lost < 2 && is.length > 0 && is.length <= NAME && !/[“”";!?\n]|:(?!\d)|(?<!\b\p{Lu}\p{L}{0,2})\.(?=\s|$)/u.test(is.join(' ')) && cut(said).length === cut(command).length && !is.some((w, i) => /^(?:and|then|or|&)$|[.,]$/i.test(w) && begins(is.slice(i + 1).join(' ')));
 }
 
-module.exports = { MEANS, PROVIDED, OWN_IT, REWORKED, PAPER, begins, ASKED, JOINT, POLITE, LEAD, COUNTED, marked, cut, wishes, apart, akin, thing, place, theirs, NAMED_FILE, PLAIN_TIME, needsWork, onlyNamed, LEANS, FRONT };
+module.exports = { pointsBack, MEANS, PROVIDED, OWN_IT, REWORKED, PAPER, begins, ASKED, JOINT, POLITE, LEAD, COUNTED, marked, cut, wishes, apart, akin, thing, place, theirs, NAMED_FILE, PLAIN_TIME, needsWork, onlyNamed, LEANS, FRONT };
