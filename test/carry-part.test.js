@@ -262,7 +262,8 @@ test('what he remembers is listed, forgotten by a word, and brought back', async
   await sleep(30);
   const [way] = b.api.list();
   assert.equal(way.kind, 'way');
-  assert.doesNotMatch(JSON.stringify(b.api.list()), /226|1043|190/);
+  // The id is drawn by lot and the time is a long number: now and then one of them has such digits by itself.
+  assert.doesNotMatch(JSON.stringify(b.api.list().map(({ id, at, ...rest }) => rest)), /226|1043|190/);
   b.said();
   await b.tell('show me the remembered ways');
   assert.match(b.said().join(), /^I remember one way: /);

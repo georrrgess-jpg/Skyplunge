@@ -4,6 +4,7 @@
 // requests such as "add milk to my shopping list" never get this far: ../widgets/skill.js
 // does those on this PC.
 const { readLook } = require('../widgets/look');
+const { refuseSecret } = require('../memory/secrets');
 const { readSpan, readWhen, cap } = require('../tasks/when');
 const more = require('../sense/ops');
 const { pair } = require('../widgets/units');
@@ -86,6 +87,7 @@ For a recipe: a list Ingredients, a list Steps, and a timer only once they reach
           if (!i) throw new Error(`"${said}" is not on ${w.title}. On it: ${w.data.items.map((x) => x.text).slice(0, 30).join(', ')}`);
           return i.id;
         });
+        if (['list', 'add', 'note', 'counter', 'habits', 'timer'].includes(how)) refuseSecret(title, items);
         if (how === 'list' || how === 'add') {
           const w = named('list');
           if (w) {

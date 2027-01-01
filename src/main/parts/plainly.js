@@ -6,6 +6,8 @@ const path = require('path');
 const { worth, keeps, ask, leansOn } = require('../talk/plainly');
 const { objection } = require('../learned/phrases');
 const { read, writeSync } = require('../safe-file');
+const { isSecret } = require('../memory/secrets');
+const offRecord = require('../off-record');
 
 const RECENT_MS = 3 * 60e3, WRONG_MS = 60e3, REST_MS = 24 * 3600e3;
 const MOST = 200, LAST = 12, LEAST = 3; // of the last twelve at least three have to have helped
@@ -17,9 +19,13 @@ module.exports = (ctx) => {
     const got = read(file);
     if (Array.isArray(got?.pairs)) state = { pairs: got.pairs.filter((p) => p && typeof p.text === 'string' && Array.isArray(p.lines) && (p.wrong || keeps(p.text, p.lines.map(String)))).slice(0, MOST), tally: (Array.isArray(got.tally) ? got.tally : []).slice(-LAST), rest: Number(got.rest) || 0 };
   } catch { /* nothing kept yet */ }
-  const keep = () => {
+  const unsaid = offRecord(ctx);
+  // What was said in a private session, or while they keep no history, is used until he is closed and never gets into the file.
+  const loose = () => (unsaid() ? { loose: true } : {});
+  const keep = ({ always = false } = {}) => {
+    if (unsaid() && !always) return;
     try {
-      writeSync(file, JSON.stringify(state));
+      writeSync(file, JSON.stringify({ ...state, pairs: state.pairs.filter((p) => !p.loose) }));
     } catch (e) {
       console.error('Plain words:', e.message);
     }
@@ -34,7 +40,7 @@ module.exports = (ctx) => {
     if (!latest || Date.now() - latest.at > WRONG_MS || talk.by || latest.lines.includes(text)) return;
     if (objection(text)) {
       const { said } = latest;
-      state.pairs = [{ id: `p${Date.now().toString(36)}`, text: said, lines: [], wrong: true, at: Date.now() }, ...state.pairs.filter((p) => exact(p.text) !== exact(said))].slice(0, MOST);
+      state.pairs = [{ id: `p${Date.now().toString(36)}`, text: said, lines: [], wrong: true, at: Date.now(), ...loose() }, ...state.pairs.filter((p) => exact(p.text) !== exact(said))].slice(0, MOST);
       if (learns()) keep();
     }
     latest = null;
@@ -59,7 +65,7 @@ module.exports = (ctx) => {
     let news = false;
     if (state.tally.length === LAST && state.tally.reduce((a, b) => a + b, 0) < LEAST) news = !!Object.assign(state, { rest: now + REST_MS, tally: [] });
     // What leans on what was said before means something else tomorrow.
-    if (good && learns() && !leansOn(text) && keeps(text, lines)) news = !!(state.pairs = [{ id: `p${now.toString(36)}`, text: String(text).slice(0, 200), lines, at: now }, ...state.pairs].slice(0, MOST));
+    if (good && learns() && !isSecret(text) && !leansOn(text) && keeps(text, lines)) news = !!(state.pairs = [{ id: `p${now.toString(36)}`, text: String(text).slice(0, 200), lines, at: now, ...loose() }, ...state.pairs].slice(0, MOST));
     if (news) keep();
     if (!good) return null;
     latest = { said: text, lines, at: Date.now() };
@@ -70,7 +76,7 @@ module.exports = (ctx) => {
     list: () => state.pairs.map((p) => ({ id: p.id, name: p.wrong ? `not to read “${p.text}” my own way` : `“${p.text}” means “${p.lines.join('” and “')}”`, at: p.at })),
     drop(id) {
       state.pairs = state.pairs.filter((p) => p.id !== id);
-      keep();
+      keep({ always: true }); // what they delete is gone from the file as well
     },
   };
 };

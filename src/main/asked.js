@@ -63,7 +63,10 @@ const TIMES = /^(?:january|february|march|april|may|june|july|august|september|o
 function values(request) {
   const quotes = [...request.matchAll(/["“]([^"“”]{2,40})["”]/g)].map((m) => m[1]);
   const rest = request.replace(/["“][^"“”]*["”]/g, ' '), names = [];
-  for (const m of rest.matchAll(/(?<=[\p{L}\d,:;]\s+)(\p{Lu}[\p{L}'’-]+(?:\s+\p{Lu}[\p{L}'’-]+)*|\d[\d.,:/]*\d|\d{2,})(?![\p{L}\d])/gu)) if (!TIMES.test(m[1])) names.push(m[1]);
+  for (const m of rest.matchAll(/(?<=[\p{L}\d,:;]\s+)(\p{Lu}[\p{L}'’-]+(?:\s+\p{Lu}[\p{L}'’-]+)*|\d[\d.,:/]*\d|\d{2,})(?![\p{L}\d])/gu)) {
+    const name = m[1].replace(/^(?:I(?:['’](?:ll|m|ve|d))?\s+)+|(?:^|\s+)I(?:['’](?:ll|m|ve|d))?$/, ''); // "I'll hand it in" is nobody's name
+    if (name && !TIMES.test(name)) names.push(name);
+  }
   return [...new Set([...quotes, ...names])].slice(0, 12);
 }
 
