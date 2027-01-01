@@ -140,8 +140,9 @@ test('Every route protects edits even without Desktop tools, and cancel keeps th
   await p.waitFor(() => document.body.dataset.page === 'coach');
   assert.equal(await p.evaluate(() => sent.filter((n) => n === 'dinner.leave').length), 1);
   await click(p, '#strip button[aria-label="Forward to Dinner planner"]');
-  await p.waitFor(() => document.querySelector('.dinner-question input.input'));
-  assert.equal(await p.evaluate(() => document.querySelector('.dinner-question input.input').value.includes('Test household')), false);
+  // The page that was left may still be fading: what counts is the new one.
+  await p.waitFor(() => document.querySelector('.dinner-question input.input:not(.parting *)'));
+  assert.equal(await p.evaluate(() => document.querySelector('.dinner-question input.input:not(.parting *)').value.includes('Test household')), false);
 });
 
 test('The current page, Tasks, full screen and keyboard help keep the original visit and selection', async (t) => {
