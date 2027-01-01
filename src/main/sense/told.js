@@ -153,4 +153,4 @@ function replies(text) {
 /** The sentences that ask, for whoever wants to know which shape the answer should have. */
 const asksOf = (text) => sentences(text)?.asks || [];
 
-module.exports = { told, judged, replies, asksOf, sentences };
+module.exports = { told, orders, judged, replies, asksOf, sentences };

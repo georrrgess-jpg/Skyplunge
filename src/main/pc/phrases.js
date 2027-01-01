@@ -5,6 +5,7 @@
 const { number } = require('../language');
 const { meant } = require('./settings');
 
+const orders = (t) => require('../sense/told').orders(t); // late, as the senses ask the phrases as well
 const PC = '(?:(?:the|my|this) )?(?:computer|pc|laptop|machine|system|windows)';
 const SCREEN = '(?:(?:the|my|this|both|all)(?: of)?(?: the| my)? )?(?:screens?|monitors?|displays?)';
 const N = '(\\d{1,3}|[a-z]+(?:[- ][a-z]+)?)';
@@ -146,8 +147,24 @@ function clock(text, now = Date.now()) {
 }
 
 /** @param t the sentence without its wrapping  @param about { browser: whether one is in front }  @returns { act, … } or null */
+// "This thing's so slow I could scream. Do I need a new one?", "is it normal that my laptop is this loud?": a complaint with a question, and the
+// figures of this very PC belong into the answer as they do for "why is my laptop so slow?".
+const MACHINE = "(?:(?:my|the|this|our) (?:old |new |poor |work )?(?:computer|pc|laptop|machine|notebook)|this thing|the (?:computer(?:'s)? |laptop(?:'s)? |pc(?:'s)? )?fans?|my (?:computer|laptop|pc)(?:'s)? fans?)";
+const AILS = '(?:slow|sluggish|laggy|lagging|crawling|freezing|hanging|loud|noisy|hot|boiling|warm)';
+const SUFFERS = new RegExp(`\\b${MACHINE}(?: here)?(?:'s| is| are| gets| has been| has become| has gotten| runs| feels| sounds| keeps| got)(?: (?:getting|being|running|always|constantly|just|so|this|really|very|too|such|awfully|incredibly|painfully|a (?:bit|little)|all of a sudden|suddenly|again))* ${AILS}\\b|\\b${MACHINE} (?:takes (?:forever|ages)|(?:sounds|is) like a (?:jet|plane|vacuum|hoover|hair ?dryer))|\\bwhy (?:is|are|does|do) ${MACHINE} .{0,20}${AILS}\\b`, 'i');
+const NEW_ONE = /\b(?:need|get|buy|time for|want) (?:an? )?(?:new|better|faster) (?:one|computer|pc|laptop|machine|notebook)\b|\b(?:replace|upgrade) (?:it|this|my)\b|\bis it (?:dying|broken|time)\b/i;
+/** @returns { act: 'slow', need, loud } or null. Nothing that asks for a deed or is about a single program. */
+function suffers(text) {
+  const t = String(text).replace(/[‘’]/g, "'").trim();
+  if (t.split(/\s+/).length > 32 || !SUFFERS.test(t) || orders(t) || /^(?:please |can you |could you )?(?:make|set|turn|open|write|send|find|search|remind|buy|order|look up|type|put|note)\b|\b(?:write|email|tell|complain to|chrome|word|excel|browser|website|internet|wi-?fi|game) (?:is|to|about)\b/i.test(t)) return null;
+  // "My laptop is loud" alone may be about the music.
+  if (/\b(?:loud|noisy)\b/i.test(t) && !/\bfans?\b|\bjet\b|\?|\b(?:why|normal|worr\w+|new one|replace)\b/i.test(t)) return null;
+  return { act: 'slow', need: NEW_ONE.test(t), loud: /\b(?:loud|noisy|hot|boiling|warm|fans?|jet|vacuum|hoover|dryer)\b/i.test(t) };
+}
+
 function understand(t, now = Date.now(), about = {}) {
-  if (!t || t.length > 90) return null;
+  const ill = suffers(t);
+  if (!t || t.length > 90) return ill;
   for (const [act, form, more] of FORMS) {
     const m = form.exec(t);
     if (!m) continue;
@@ -167,6 +184,7 @@ function understand(t, now = Date.now(), about = {}) {
     const destination = require('./destinations').destination(t, about);
     if (destination) return { act: 'destination', destination };
   }
+  if (ill) return ill;
   const but = BUT.exec(t);
   if (but) return { act: 'only', who: but[1] };
   for (const [form, more] of VOLUME) {
@@ -184,4 +202,4 @@ function understand(t, now = Date.now(), about = {}) {
   return null;
 }
 
-module.exports = { understand, duration, clock };
+module.exports = { understand, suffers, duration, clock };
