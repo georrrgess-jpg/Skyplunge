@@ -87,7 +87,7 @@
 .cv-sheet[data-kind='many'] .cc-value { position: relative; }
 .cv-sheet[data-kind='many'] .cc-value svg { position: absolute; right: -9px; opacity: 0; }
 .cv-sheet[data-kind='many'] .cc-value:is(:hover, :focus-visible) svg { opacity: 1; }
-.cv-sheet[data-kind='many'] .cv-table { --before: 0px; --after: 0px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--before), #000 calc(100% - var(--after)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--before), #000 calc(100% - var(--after)), transparent); }
+.cv-sheet[data-kind='many'] .cv-table { --before: 0px; --after: 0px; -webkit-mask-image: linear-gradient(90deg, transparent, black var(--before), black calc(100% - var(--after)), transparent); mask-image: linear-gradient(90deg, transparent, black var(--before), black calc(100% - var(--after)), transparent); }
 .cv-table[data-before] { --before: 36px !important; }
 .cv-table[data-after] { --after: 36px !important; }
 .cv-look { color: var(--amber) !important; }
