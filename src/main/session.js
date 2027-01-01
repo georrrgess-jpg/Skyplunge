@@ -1745,7 +1745,10 @@ class Session extends EventEmitter {
       if (lost() || !this.active) return interrupted();
       return aside || (this.agent.running ? this.during.hear(text, { spoken, turn }) : this.agent.send(text));
     }
-    const stopping = isStop(text), gone = stopping && this.letGo?.(text); // it was only about the timer they have just set
+    const stopping = isStop(text);
+    this.lettingGo = stopping; // a deed of its own, though it has no number of its own: see undo/last.js
+    const gone = stopping && this.letGo?.(text); // it was only about the timer they have just set
+    this.lettingGo = false;
     if (gone) return this.say(text, gone);
     if (stopping) return this.answers.letGo(text) ? undefined : this.stopEverything();
     const pending = this.pendingPage;

@@ -3,7 +3,9 @@
 // me at 3" never get this far: ../tasks/skill.js handles those on this PC.
 const { readWhen, whenText, nextAfter, sameSchedule, inline } = require('../tasks/when');
 
-const FORMS = 'Write WHEN like: none, today at 15:00, in 20 minutes, every weekday at 9, every Friday at 10, every 2 hours, every day at 9 until Friday, when I am back';
+const FORMS = 'Write WHEN like: none, today at 15:00, in 20 minutes, every weekday at 06:30, every Friday at 10:00, every 2 hours, every day at 09:00 until Friday, every weekday at 06:30 starting Monday, when I am back. Hours as on a 24-hour clock';
+/** What nobody has in the evening when only "6" is written. */
+const RISES = /\b(?:wake|waking|get(?:ting)? (?:up|out of bed)|alarm|rise|morning|breakfast)\b/i;
 const FITS = 300; // letters that can be read at a glance in a question
 
 // --- whose idea was it? ---------------------------------------------------------
@@ -54,7 +56,7 @@ const off = (t) => `"${quote(t.title)}" is switched off. It won’t run or ring.
 const pack = (module.exports = {
   tasks: null, // { named, titles, price, save, change, show }, from ../parts/tasks
   order: 60,
-  brief: 'task WHEN | TITLE | WHAT TO DO   save for later, e.g. every weekday at 9, or none; no WHAT = only remind',
+  brief: 'task WHEN | TITLE | WHAT TO DO   save for later, e.g. every weekday at 18:30, or none; no WHAT = only remind',
   ops: {
     task: {
       quiet: true,
@@ -64,7 +66,7 @@ const pack = (module.exports = {
         if (!title) throw new Error('task needs WHEN | TITLE | WHAT TO DO');
         const change = /^(delete|done|off|on|remind)$/i.exec(when)?.[1].toLowerCase();
         if (change) return { change, title };
-        const got = readWhen(when, { now: Date.now() });
+        const got = readWhen(when, { now: Date.now(), h24: true, wake: RISES.test(title) }); // the model writes a clock, and nobody has said half a day
         if (got.unsure) throw new Error(got.unsure === 'past' ? `${when} has already passed` : `"${when}" is not a time I know. ${FORMS}`);
         const prompt = visible(unescapeText(what.join(' | '))).trim();
         if (prompt.length > FITS) throw new Error(`WHAT TO DO must fit in ${FITS} letters, because the user has to say yes to all of it`);

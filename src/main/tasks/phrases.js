@@ -8,6 +8,7 @@ const { pull, settle, readWhen, readSpan, spanIn, spanText, whenText, nextAfter,
 const { forBob, canDo, atHome, isVerb, commanding, titleOf, isAlarm } = require('./words');
 const { kindOf } = require('./list');
 const { rx, rxi } = require('../patterns');
+const { reasoned } = require('../talk/reason');
 
 const FRESH_MS = 120000; // for this long "it" may be the task they just talked about
 const NOUN = '(?:tasks?|to-?dos?|to dos?|reminders?|timers?|alarms?)';
@@ -77,6 +78,10 @@ function understand(raw, c) {
   const twice = /^(.*?) (?:at|for|by) (?:\d[\d:]*(?: ?[ap]m)?|[a-z]+|half past [a-z]+|quarter (?:past|to) [a-z]+)[\s,.]+(?:(?:no|actually|sorry|wait|i mean|or rather)[\s,.]+)+(?:make (?:it|that) )?((?:at|for|by) .+)$/i.exec(text);
   if (twice && /^(?:remind|wake|set|don'?t let)\b/i.test(twice[1])) return understand(`${twice[1]} ${twice[2]}`, c);
   text = asked(text);
+  const plain = withoutWhy(text, c);
+  if (plain) return plain;
+  const twiceOver = andAgain(text, c);
+  if (twiceOver) return twiceOver;
   // "In an hour, and again an hour later"
   const again = /\b(in|after) (.+?),? and (?:then )?again (.+?) (?:later|after(?: that)?)( to .+)?$/i.exec(text), first = again && readSpan(again[2].toLowerCase()), next = first?.ms && readSpan(again[3].toLowerCase().replace(/^another /, 'one '));
   if (next?.ms && REMIND.test(text)) {
@@ -91,6 +96,27 @@ function understand(raw, c) {
   const got =
     goingOff(text, c) || panel(text, c) || timer(text, c) || byEvent(text, c) || remind(text, c) || errand(text, c) || create(text, c) || addTo(text, c) || about(text, c) || manage(text, c) || later(text, c) || absent(text, c) || null;
   return got?.act === 'add' && got.tasks.some((t) => t.when?.type !== 'timer' && torn(t.title)) ? null : got;
+}
+const RINGS = /\b(?:alarms?|wake me|get me up|remind me|reminder)\b/i, HOUR = /\d|\b(?:noon|midday|midnight|half|quarter|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/i;
+/**
+ * "An alarm for 6, my train is at 6:10": the hour that stands with the alarm is when it rings, and the other one is why. A reminder keeps
+ * the why in its words, as they will be glad of it then.
+ */
+function withoutWhy(text, c) {
+  const got = RINGS.test(text) && HOUR.test(text) && reasoned(text);
+  if (!got || !RINGS.test(got.order)) return null;
+  const loud = !/\bremind/i.test(got.order);
+  if (!HOUR.test(got.why) && !loud) return null;
+  const found = understand(got.order, c);
+  if (found?.act !== 'add' || !found.tasks.every((t) => t.when) || loud) return found?.act === 'add' ? found : null;
+  return { ...found, tasks: found.tasks.map((t) => ({ ...t, title: `${t.title}, ${got.why}`.slice(0, 140) })) };
+}
+const ONCE_MORE = /^(.+?),? and (?:then )?(?:(?:remind|wake|tell|nudge|ping) me )?again (.{3,30}?) (?:later|after(?:wards?| that| it)?)(?:,? (?:(?:just )?in case|if|so|because|as|since|when)\b.*)?$/i;
+/** "Remind me at six to take the bread out, and again ten minutes after that in case I ignore the first one": both of them. */
+function andAgain(text, c) {
+  const m = RINGS.test(text) && ONCE_MORE.exec(text), by = m && readSpan(m[2].toLowerCase().replace(/^(?:another|a further) /, 'one '))?.ms;
+  const one = by && understand(m[1], c), t = one?.act === 'add' && !one.ask && one.tasks.length === 1 && one.tasks[0], at = t && t.when && !repeats(t.when) && nextAfter(t.when, c.now);
+  return at ? { ...one, tasks: [t, { ...t, when: { type: 'at', at: at + by } }] } : null;
 }
 /**
  * A name that still holds half of when: "Take pills at 8 and". One of the times was not understood, and a reminder at the
@@ -321,24 +347,35 @@ function atEach(rest, what, c) {
   return { ...each[0], guessed: false, tasks: each.flatMap((x) => x.tasks) };
 }
 
-const HOW_LONG = '(?:an hour and a half|half an hour|an? (?:hour|half hour|quarter of an hour|minute)|[\\w-]+(?: and a half)? (?:minutes?|mins?|hours?))';
+const HOW_LONG = '(?:an hour and a half|half an hour|an? (?:hour|half hour|quarter of an hour|minute|day|week|month|fortnight)|a (?:couple of|few) (?:minutes|hours|days|weeks)|the (?:day|week|night|evening)|[\\w-]+(?: and a half)? (?:minutes?|mins?|hours?|days?|weeks?|months?))';
+const SPANS = `${HOW_LONG}(?: before)?(?:(?:,|,? and)(?: again| then)? ${HOW_LONG}(?: before)?)*`, AHEAD = '(?:before|after|ahead of|prior to|in advance of)';
 const BY_EVENT = [
-  new RegExp(`(?:^| )(?:(${HOW_LONG}|right|just|shortly) )?(before|after) (?:my|the|our) (?:next )?(.+?)(?: (?:starts?|begins?|ends?|is over|finishes))?(?=,? (?:to|that|about) |$)`, 'i'),
+  new RegExp(`(?:^| )(?:(${SPANS}|right|just|shortly) )?(${AHEAD}) (?:my|the|our) (?:next )?(.+?)(?: (?:starts?|begins?|ends?|is over|finishes))?(?=,? (?:to|that|about) |$)`, 'i'),
   /(?:^| )(?:when|once|as soon as)() (?:my|the|our) (?:next )?(.+?) (starts?|begins?|ends?|is over|is done|finishes)(?=,? (?:to|that|about) |$)/i,
 ];
-/** "Ten minutes before my dentist appointment": the calendar knows when that is. What it does not know is taken as before. */
+const A_SPAN = new RegExp(`^(?:(?:on|for|about|to) )?${SPANS}(?: and)?$`, 'i');
+/** "The day before and two hours before" to [{ days: 1 }, { ms }]; null when one of them is none. */
+function spansOf(said) {
+  const all = said.toLowerCase().replace(/ before\b/g, '').split(/,? and (?:again |then )?(?!a half\b)|, (?:again |then )?/).map((one) => {
+    if (/^the (?:night|evening)$/.test(one)) return { days: 1, at: 19 * 60 };
+    const span = readSpan(one.replace(/^the /, 'a ').replace(/fortnight/, 'couple of weeks'));
+    return span?.months ? { months: span.months } : span?.days ? { days: span.days } : span?.ms ? { ms: span.ms } : null;
+  });
+  return all.every(Boolean) ? all : null;
+}
+/** "Ten minutes before my dentist appointment", "a week before and the day before": the calendar knows when that is. What it does not know is taken as before. */
 function byEvent(text, c) {
   const m = c.calendar && (REMIND.exec(text) || NUDGE.exec(text));
   if (!m) return null;
   const rest = ` ${m.length > 2 ? m[2] : m[1]}`, i = BY_EVENT.findIndex((r) => r.test(rest)), at = i >= 0 && BY_EVENT[i].exec(rest);
   if (!at || / (?:every|each|all) /i.test(rest)) return null;
-  const words = i ? at[2] : at[3], after = i ? /end|over|done|finish/i.test(at[3]) : /after/i.test(at[2]), long = !i && at[1] && readSpan(at[1].toLowerCase());
-  if (words.split(' ').length > 6 || (!i && at[1] && !long?.ms && !/^(?:right|just|shortly)$/i.test(at[1]))) return null;
+  const words = i ? at[2] : at[3], after = i ? /end|over|done|finish/i.test(at[3]) : /after/i.test(at[2]), soon = /^(?:right|just|shortly)$/i.test(at[1] || ''), spans = !i && at[1] && !soon ? spansOf(at[1]) : [];
+  if (words.split(' ').length > 6 || !spans) return null;
   const otherwise = remind(text, c);
   if (otherwise?.act === 'add' && !otherwise.ask) return null; // "before lunch" is a time by itself
   const what = `${rest.slice(0, at.index)} ${rest.slice(at.index + at[0].length)}`.replace(/\s+/g, ' ').trim().replace(/^(?:,? ?(?:to|that|about|of) )/i, '').trim();
-  if (what && !made(what, {}, c)) return null;
-  return { act: 'byEvent', words: words.toLowerCase(), after, ms: long?.ms || (after || i ? 0 : /right|just|shortly/i.test(at[1] || '') ? 5 * MINUTE : 10 * MINUTE), title: what && titleOf(what), otherwise, care: care.certain };
+  if (what && (A_SPAN.test(what) || !made(what, {}, c))) return null; // how long before is never what it is about
+  return { act: 'byEvent', words: words.toLowerCase(), after, spans: spans.length ? spans : [{ ms: after || i ? 0 : soon ? 5 * MINUTE : 10 * MINUTE }], title: what && titleOf(what), otherwise, care: care.certain };
 }
 
 /** "Call Sam at 3 and to email Dana at 4", "the oven off in 20 minutes and the bread out in 30": two of them, each with its own time. */

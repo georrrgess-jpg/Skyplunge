@@ -130,6 +130,8 @@ module.exports = (ctx) => {
     };
   };
 
+  const { push } = last;
+  last.push = (e) => push.call(last, { ...e, ...(talk.lettingGo && { apart: true }) });
   const typed = () => void (mine() && last.push({ keys: true })); // dictated: the program in front takes that back
   talk.on('wrote', typed);
 

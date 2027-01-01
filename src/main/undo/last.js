@@ -44,7 +44,7 @@ class Last {
   /**
    * @param deps { now, request() the number of the request that is being answered, others() → more entries, kept elsewhere }
    * An entry: { at, request, label: "take milk off your shopping list", back() → what he says, again() likewise or null, adds: it put something on a list,
-   *   only: what to say when there is nothing in it to take back, keys: it was done in the program in front, closed: nobody can take it back }
+   *   only: what to say when there is nothing in it to take back, keys: it was done in the program in front, apart: it took away what the request before it had made, closed: nobody can take it back }
    */
   constructor({ now = Date.now, request = () => 0, others = () => [] } = {}) {
     Object.assign(this, { now, request, others, own: [], undone: null });
@@ -99,9 +99,9 @@ function decide(want, last, { typedAt = 0, writing = false } = {}) {
     return { back, n: want.n, ask: back.some((e) => e.big) || !(near || own) ? 'sure' : '' };
   }
   if (want.kind === 'back' && !near) return null;
-  // What one sentence of theirs has done is one thing: "add milk and set a timer".
+  // What one sentence of theirs has done is one thing: "add milk and set a timer". Never a thing and the taking away of it.
   const back = [top];
-  for (const e of all.slice(1)) {
+  if (!top.apart) for (const e of all.slice(1)) {
     if (e.request === undefined || e.request !== top.request || e.keys || e.closed) break;
     if (!e.only) back.push(e);
   }

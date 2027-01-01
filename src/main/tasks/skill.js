@@ -249,13 +249,24 @@ class TaskSkill {
   }
 
   /** "Ten minutes before the dentist" */
-  async do_byEvent({ words, after, ms, title, otherwise }) {
+  async do_byEvent({ words, after, spans, title, otherwise }) {
     const e = await Promise.race([Promise.resolve(this.event(words)).catch(() => null), new Promise((r) => setTimeout(r, 6000, null).unref?.())]);
     if (!e) return otherwise ? this.act(otherwise) : null;
-    const at = after ? e.end + ms : e.start - ms, now = this.now(), say = (t) => this.at({ type: 'at', at: t }), name = aloud(e.title, 50);
-    if (at <= now) return { answer: `It’s too late for that: ${name} ${after ? 'was over' : e.start > now ? 'is' : 'started'} ${say(after ? e.end : e.start)}.` };
-    const told = this.act({ act: 'add', tasks: [{ title: title || (after ? `${name} is over` : `${name} at ${say(e.start).replace(/^.* at /, '')}`), prompt: '', when: { type: 'at', at } }], ask: '', guessed: false });
-    return title && told.answer ? { ...told, answer: `${told.answer} ${cap(name)} ${after ? `ends ${say(e.end)}` : `is ${say(e.start)}`}.` } : told;
+    const now = this.now(), say = (t) => this.at({ type: 'at', at: t }), name = aloud(e.title, 50), from = after ? e.end : e.start;
+    /** Days by the clock on the wall, so that an hour lost in spring moves nothing. Before something that lasts all day it is nine in the morning. */
+    const moment = ({ ms = 0, days = 0, months = 0, at }) => {
+      if (!days && !months) return after ? from + ms : from - ms;
+      const d = new Date(from), by = after ? 1 : -1;
+      d.setMonth(d.getMonth() + by * months, d.getDate() + by * days);
+      if (at !== undefined || (!d.getHours() && !d.getMinutes())) d.setHours(Math.floor((at ?? 540) / 60), (at ?? 540) % 60, 0, 0);
+      return d.getTime();
+    };
+    const all = [...new Set(spans.map(moment))].sort((a, b) => a - b), times = all.filter((t) => t > now), late = all.length - times.length;
+    if (!times.length) return { answer: `It’s too late for that: ${name} ${after ? 'was over' : e.start > now ? 'is' : 'started'} ${say(after ? e.end : e.start)}.` };
+    const far = (t) => Math.abs(from - t) > 20 * 3600e3, called = (t) => title || (after ? `${name} is over` : far(t) ? `${cap(name)}, ${say(e.start)}` : `${name} at ${say(e.start).replace(/^.* at /, '')}`);
+    const told = this.act({ act: 'add', tasks: times.map((at) => ({ title: called(at), prompt: '', when: { type: 'at', at } })), ask: '', guessed: false });
+    const more = late ? ` For the ${late === 1 ? 'first one' : 'others'} it’s too late.` : '';
+    return title && told.answer ? { ...told, answer: `${told.answer} ${cap(name)} ${after ? `ends ${say(e.end)}` : `is ${say(e.start)}`}.${more}` } : more ? { ...told, answer: `${told.answer}${more}` } : told;
   }
 
   /** "Three things today: ..." */
