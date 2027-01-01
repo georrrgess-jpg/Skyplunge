@@ -739,7 +739,7 @@ class Agent extends EventEmitter {
   }
 
   remember(role, text) {
-    this.history.push({ role, text });
+    this.history.push({ role, text, at: Date.now() });
     if (this.history.length > 16) this.history.shift();
   }
 

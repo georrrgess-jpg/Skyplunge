@@ -36,6 +36,8 @@ const { Meant, doubtful } = require('./meant');
 const { Ahead, rest } = require('./ahead');
 const { SENTENCE } = require('./chat');
 const { weighs } = require('./sense/advice');
+const { told: isTold } = require('./sense/told');
+const { serious } = require('./sense/care');
 const { readings, pieces, onward, switched, refused, pardon } = require('./plainer');
 const dialect = require('./dialect');
 const { mended } = require('./talk/changed');
@@ -2030,7 +2032,7 @@ class Session extends EventEmitter {
       const read = this.reading(text);
       if (read.parts || read.deep || read.text !== text || this.skillFor(text) || this.understand(text).steps.length) return '';
       if (smallTalk(text) || sums(text) || facts(text) || pardon(text) || (this.weather && weatherQuestion(text)) || refused(text)) return '';
-      if (this.chat && !hasDeeds(text) && isQuestion(text, { after: this.chatted })) return 'ask';
+      if (this.chat && (!hasDeeds(text) || isTold(text)) && isQuestion(text, { after: this.chatted })) return 'ask';
       if (LEANS.test(text) || clicksOf(text).length || agent.routines.list.length && this.knownRoute(text) || doubtful(text, Date.now() - Math.max(this.lastTalk || 0, agent.repliedAt || 0), TALKING_MS)) return '';
       return 'desk';
     });
@@ -2103,7 +2105,7 @@ class Session extends EventEmitter {
       this.say(text, { answer: 'Okay, I won’t.' });
       return wait ? interrupted('No action was requested.') : true;
     }
-    if (hasDeeds(text) || !(chat || isQuestion(text, { after: wasChat })) || plan(text, this.env).steps.length) return false;
+    if ((hasDeeds(text) && !isTold(text)) || !(chat || isQuestion(text, { after: wasChat })) || plan(text, this.env).steps.length) return false;
     const pending = !wait && this.answers.beside() ? this.answers.ask(text, { turn }) : this.answer(text); // work behind the windows is something larger, too
     return wait ? Promise.resolve(pending).then((r) => r || true) : true;
   }
@@ -2156,7 +2158,7 @@ class Session extends EventEmitter {
     this.emit('caption', { kind: 'clear' });
     this.setState('thinking', 'Thinking');
     let next = null, heard = 0;
-    const whole = this.settings.get('readAll') || ALL_OF_IT.test(text), more = [], most = weighs(text) ? ADVICE : ALOUD;
+    const whole = this.settings.get('readAll') || ALL_OF_IT.test(text) || ['crisis', 'danger'].includes(serious(text)), more = [], most = weighs(text) ? ADVICE : ALOUD;
     // A step may be offered after advice, as after a job. Not while something else goes on, and not where nobody is there to answer.
     const free = () => !by && !given && !this.agent.running && !this.agent.approval && !this.agent.offered && !this.asked && !this.answers.beside() && !!this.agent.offers?.may('');
     if (!this.agent.running) this.agent.halted = false; // an earlier stop is over
