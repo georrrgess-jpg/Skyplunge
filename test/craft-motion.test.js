@@ -240,6 +240,15 @@ test('without ffmpeg it says so and gives the page, with ffmpeg the film', { ski
   const none = await tool.finish({ ...o, ready: await tool.prepare({ ...o }) });
   assert.deepEqual(none.files.map((f) => path.basename(f.path)), ['Hi.html']);
   assert.match(none.tells.join(), /no ffmpeg/);
+  // One that is there and does not start, or knows no encoder: the page and the GIF come all the same, and it is said.
+  ff.known = '/no/such/ffmpeg';
+  const broken = { ...o, request: 'make an intro video for my channel, and a gif of it', run: async () => { throw new Error('spawn EACCES'); } }, was = console.error;
+  console.error = () => {};
+  const less = await tool.finish({ ...broken, ready: await tool.prepare(broken) }).finally(() => { console.error = was; });
+  assert.deepEqual(less.files.map((f) => path.basename(f.path)), ['Hi.gif', 'Hi.html']);
+  assert.match(less.tells.join(), /couldn’t join it to an MP4/);
+  const ctl = new AbortController(), halted = { ...broken, signal: ctl.signal, run: async () => { ctl.abort(); throw new Error('stopped'); } };
+  await assert.rejects(tool.finish({ ...halted, ready: await tool.prepare(halted) }));
   const real = ['/usr/bin/ffmpeg', '/usr/local/bin/ffmpeg'].find((f) => fs.existsSync(f));
   if (!real) return;
   ff.known = real;

@@ -257,6 +257,8 @@ module.exports = (ctx) => {
     return true;
   };
 
+  if (ctx.note) jobs.fault = (what) => ctx.note(what); // what is his own fault goes into bob.log, as the card only has room for a few words
+
   /** A command that a shortcut would take word by word, with "it" and "the winner" put into words by one small question to the model. */
   jobs.spellOut = async (job) => {
     if (!LEANS.test(job.text) || !job.after.some((j) => j.result) || !talk.skillFor(job.text, { brief: true })) return '';

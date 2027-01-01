@@ -4,6 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
+const { aside } = require('./small-model');
 
 const OUT = path.join(__dirname, '..', 'test-output');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -22,10 +23,10 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, home, windows, 
   const script = [], captions = [], questions = [];
   socket.ready = async () => {};
   socket.prewarm = null; // what is kept warm for later takes none of the answers below
-  socket.create = async (body, { onDelta }) => {
+  socket.create = aside(async (body, { onDelta }) => {
     onDelta('tool', script.shift() || 'done ok\n');
     return { id: `r${Math.random()}`, usage: { input_tokens: 1000, output_tokens: 20 }, output: [{ type: 'custom_tool_call', call_id: 'c1' }] };
-  };
+  });
   talk.on('caption', (c) => ['done', 'ask'].includes(c.kind) && captions.push(c.text));
   talk.on('approval', (a) => {
     if (!a) return;
@@ -113,10 +114,11 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, home, windows, 
     check('a fact that he has just kept goes at the first word', knew && !parts.memory.memory.items.some((f) => /Omar/.test(f.text)), captions.at(-1));
 
     await say('Zip them', `disk zip ${dir}\\*.jpg => ${at('Photos.zip')}`);
-    check('so are the twenty that go into one zip', shown.length === 2 && !shown[1].files.includes('Photos.zip'), shown.length);
+    check('so are the twenty that go into one zip', shown.length === 2 && !shown[1].files.includes('Photos.zip'), `${shown.length}; ${captions.at(-1)}; the zip is there: ${fs.existsSync(at('Photos.zip'))}`);
     const opens = spawn('powershell.exe', ['-NoProfile', '-Command', `Add-Type -A System.IO.Compression.FileSystem; [IO.Compression.ZipFile]::OpenRead('${at('Photos.zip')}').Entries.Count`], { windowsHide: true });
     started.push(opens);
-    const count = await new Promise((r) => opens.stdout.once('data', (d) => r(String(d).trim())));
+    // It may say nothing at all: without a zip this must not wait for ever, and what Windows said has to be read.
+    const count = await new Promise((r) => { let out = ''; for (const s of [opens.stdout, opens.stderr]) s.on('data', (d) => (out += d)); opens.once('error', (e) => r(e.message)); opens.once('close', () => r(out.trim().slice(0, 300))); });
     check('Windows can read the zip', count === '20', count);
 
     // By hand in File Explorer.

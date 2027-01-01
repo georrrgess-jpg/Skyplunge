@@ -22,7 +22,7 @@ class Screen {
     this.next = 1;
     this.chosen = null;
     ipcMain.on('capture:reply', (e, { id, ok, value }) => {
-      if (e.sender !== this.window?.webContents) return;
+      if (!this.window || this.window.isDestroyed?.() || e.sender !== this.window.webContents) return; // the last picture may come while he closes
       const p = this.pending.get(id);
       if (!p) return;
       ok ? p.resolve(value) : p.reject(new Error(value));
