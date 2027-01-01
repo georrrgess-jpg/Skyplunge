@@ -206,7 +206,7 @@ function command(text, { connected = false, recent = false, several = null, know
   const clean = words.replace(/\b(?:on|in|from|to) (?:my |the )?calendar\b/i, '').replace(/\s+/g, ' ').trim().replace(/^(\w+(?: \w+)?) ?: ?(?=\D)/, '$1 ');
   let m = /^(?:what(?:'s| is) (?:(?:on|in) (?:my |the )?(?:calendar|schedule|agenda)|my (?:schedule|agenda))|(?:show(?: me)?|read(?: me)?|check|list) (?:my |the )?(?:schedule|agenda|(?:calendar )?events)|what (?:do i have|have i got)(?: (?:scheduled|planned))?(?: on(?: (?:my |the )?calendar)?)?|do i have (?:anything|any events)(?: scheduled)?)(?: (.+))?$/i.exec(words);
   if (m && (scope || (m[1] ? period(m[1], now) : /schedule|agenda|events/i.test(words)))) return { kind: 'list', when: m[1] || 'today' };
-  m = /^(?:what(?:'s| is) on|do i have (?:anything|any events))(?: for)? (.+)$/i.exec(clean);
+  m = /^(?:what(?:'s| is)(?: happening| going)? on|what(?:'s| is) happening|(?:(?:do i have|have i got|i(?:'ve)? got|got|is there|are there|have we got) )?(?:anything|any events|something)(?: (?:on|planned|scheduled|happening|going on|in))?)(?: for)? (.+)$/i.exec(clean);
   if (m && period(m[1], now)) return { kind: 'list', when: m[1] };
   m = /^what (?:does|will) my (day|week|month|calendar|schedule) look like(?: (.+))?$/i.exec(words);
   if (m) return { kind: 'list', when: m[2] || (/^(week|month)$/i.test(m[1]) ? m[1] : 'today') };

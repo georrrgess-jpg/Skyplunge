@@ -2,6 +2,7 @@
 // What somebody who thinks along would mention: the hour that is taken, the letter that is due tomorrow, the file that a
 // mail speaks of and that is not there, the cheaper row in the list. Found on this PC, from what is known for certain.
 const { clockText } = require('../tasks/when');
+const { AWAY, noDay } = require('../calendar/fills');
 const { momentIn } = require('./moment');
 const { amount } = require('../web/result');
 const { serious } = require('../sense/care');
@@ -33,9 +34,7 @@ const dayText = (ms, now) => {
   return n === 0 ? 'today' : n === 1 ? 'tomorrow' : `on ${new Date(ms).toLocaleDateString('en-US', { weekday: 'long', ...(n > 6 ? { month: 'long', day: 'numeric' } : {}) })}`;
 };
 /** A birthday fills no day. Being away does, and so does whatever goes on over several. */
-const AWAY = /\b(?:trip|away|vacation|holidays?|travel(?:ling|ing)?|flight|conference|retreat|leave|day off|out of (?:office|town)|visiting|festival|training|course|camp(?:ing)?|hospital|surgery)\b/i;
-const NO_DAY = /\b(?:birthday|anniversary|name day|holiday\s*:|bank holiday|day of|week \d+|due|deadline|payday|rent|bin|bins|trash)\b/i;
-const fills = (e, len = Math.round((e.end - e.start) / 86400e3)) => e.allDay && !NO_DAY.test(e.title || '') && (len > 1 || AWAY.test(e.title || ''));
+const fills = (e, len = Math.round((e.end - e.start) / 86400e3)) => e.allDay && !noDay(e.title) && (len > 1 || (AWAY.test(e.title || '') || /\bholidays?\b/i.test(e.title || '')));
 
 /**
  * What stands against it in the calendar.

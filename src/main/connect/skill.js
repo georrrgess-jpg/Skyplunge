@@ -300,7 +300,8 @@ class Skill {
     // What he himself will remind them of is a part of their day as well.
     const due = days === 1 ? this.reminders?.(Math.max(hours ? onClock(from, hours[0]) : from, now), hours ? onClock(from, hours[1]) : to) || [] : [];
     const also = due.length ? ` I’ll also remind you: ${due.length > 3 ? `${due[0]}, and ${due.length - 1} more` : and(due)}.` : '';
-    if (!left.length) return { answer: `${gone ? `Nothing more today. ${gone === 1 ? 'One thing is' : `${gone} things are`} already over.` : `Nothing on your calendar ${on(label)}.`}${also}${this.but(got)}`, known: known(`Bob told them that the calendar is empty ${on(label)}`) };
+    const born = this.born?.(from, to, { events: left.map((e) => e.title), one: days === 1 }) || '';
+    if (!left.length) return { answer: `${gone ? `Nothing more today. ${gone === 1 ? 'One thing is' : `${gone} things are`} already over.` : `Nothing on your calendar ${on(label)}.`}${also}${born}${this.but(got)}`, known: known(`Bob told them that the calendar is empty ${on(label)}`) };
     const say = (list) => and([...list.filter((e) => e.allDay).map((e) => `${title(e.title)} all day`), ...list.filter((e) => !e.allDay).map((e) => `${e.start < now && today ? `now ${title(e.title)}, until ${clock(e.end)}` : this.time(e)}`)]);
     this.toldOf = { at: now, events: left.slice(0, 8) }; // what "how long does it take" is about, see hand/told.js
     let answer;
@@ -312,7 +313,7 @@ class Skill {
       const all = [...by].map(([day, list]) => `${cap(day)}: ${say(list.slice(0, 4))}${list.length > 4 ? `, and ${list.length - 4} more` : ''}.`);
       answer = `${cap(number(left.length))} thing${left.length === 1 ? '' : 's'} ${label}. ${all.join(' ')}`;
     }
-    return { answer: answer + also + this.but(got), known: known(`Bob told them what is on ${on(label)}: ${left.slice(0, 4).map((e) => `event ${e.n} “${cut(e.title, 24)}”`).join(', ')}${left.length > 4 ? ' and more' : ''}; “calendar list” has it all`) };
+    return { answer: answer + also + born + this.but(got), known: known(`Bob told them what is on ${on(label)}: ${left.slice(0, 4).map((e) => `event ${e.n} “${cut(e.title, 24)}”`).join(', ')}${left.length > 4 ? ' and more' : ''}; “calendar list” has it all`) };
   }
 
   async next() {
