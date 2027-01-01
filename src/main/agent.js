@@ -2536,6 +2536,7 @@ class Agent extends EventEmitter {
         if (cmd.op === 'done') await this.wasAccepted(cmd.text, batch, signal);
         if (cmd.op === 'done' && this.steps && !this.refused && !this.proven) this.proven = await this.prove(this.steps.list.length, signal, true);
         if (cmd.op === 'done') this.eachPart(batch);
+        if (cmd.op === 'done') this.jobs?.claimed?.(cmd.text); // "stopped it", and the job behind the windows still runs
         if (cmd.op === 'done' && !this.bareTold && !this.refused && this.stuck < GIVE_IN && !GIVING_UP.test(cmd.text.replace(/’/g, "'"))) {
           const bare = require('./finish').unfinished({ wish: this.goal.text, entries: this.trail.entries, front: batch.shot?.front || this.input.front?.() });
           if (bare) {

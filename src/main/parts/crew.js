@@ -11,7 +11,8 @@ const path = require('path');
 const { read, meant } = require('../crew/phrases');
 const planner = require('../crew/plan');
 const { deal, missing, unsure, twin } = require('../crew/deal');
-const { last } = require('../crew/order');
+const { last, switchesOff } = require('../crew/order');
+const { remarks, TELLS } = require('../crew/remarks');
 const { whose, by: namedBy } = require('../crew/whose');
 const { wishes: apartIn, apart, akin, marked, needsWork, onlyNamed, LEANS, FRONT } = require('../crew/wishes');
 const { about } = require('../crew/about');
@@ -182,7 +183,10 @@ module.exports = (ctx) => {
         const mode = settings.get('approval'), question = mode === 'never' ? '' : plan.question || (mode === 'always' ? plan.short : '');
         if (question && !(await approve(question, signal, job))) return { said: 'The user did not approve it; do not try it again.' };
         job.changed = true; // an interrupted write may have succeeded even if nothing came back
-        const before = book.job.steps.length, said = await plan.run(signal);
+        // "Stop, not by year, by place!": the rest of the files stays where it is, and the job itself goes on with what they say.
+        const cut = new AbortController();
+        job.halt = () => cut.abort();
+        const before = book.job.steps.length, said = await plan.run(AbortSignal.any([signal, cut.signal])).finally(() => (job.halt = null));
         // What is not where it should be by now has not happened, whatever was said.
         const done = book.job.steps.slice(before).filter((s) => !s.failed), lost = done.filter((s) => s.to && !fs.existsSync(s.to)), count = done.filter((s) => s.op !== 'folder' || cmd.act === 'folder').length - lost.length;
         return { said: lost.length ? `${said} But ${lost.length} of them can’t be found there now, such as ${path.basename(lost[0].to)}. Look again.` : said, sure: !lost.length && !AMISS.test(said), count };
@@ -526,6 +530,19 @@ module.exports = (ctx) => {
   }
   // Before the making of something new, for which "make the model bigger" would be a wish as well, and before what was asked
   // earlier: "how much has it cost so far?" said twice is no going back to an answer.
+  /** Begins again what was stopped, with what belonged to it. @param list as in jobs.gone, with `kind` and `title` */
+  function revive(list) {
+    jobs.gone = jobs.gone.filter((x) => !list.some((y) => y.job === x.job));
+    const made = new Map(), now = list.length > 1 ? ++groups : 0;
+    if (now) wishes.set(now, { text: wishes.get(list[0].job.group)?.text || list.map((x) => x.title).join(', '), at: Date.now() });
+    jobs.bundle(list.map((x) => x.kind), () => {
+      for (const x of list) {
+        const { after = [], group = 0, project = '', context } = x.job, on = after.map((j) => made.get(j) || j).filter((j) => !['failed', 'stopped'].includes(j.ended));
+        made.set(x.job, start({ kind: x.kind, title: x.title, text: x.text }, { now: true, group: now || group, after: on, ...(project && { project }), ...(context && { context }), ...(x.carry && { carry: x.carry }) }));
+      }
+    });
+    return [...made.values()];
+  }
   // "No wait, keep the beat", "go on with them": what was stopped can be had back for a few minutes.
   function backAgain(text) {
     const gone = jobs.gone.filter((x) => Date.now() - x.at < FRESH_MS && (['craft', 'think'].includes(x.job.kind) || (x.job.kind === 'web' && !x.job.changed && !x.job.agreed))).map(({ job: j, at }) => ({ n: `job:${j.id}`, kind: j.kind === 'craft' ? `craft:${j.tool || ''}` : j.kind, title: j.title, text: j.text, job: j, at }));
@@ -535,15 +552,7 @@ module.exports = (ctx) => {
     const list = name && !it ? who(name, gone).slice(-1) : (it && Date.now() - gone.at(-1).at < WHICH_MS) || ((toldToGoOn(text) || anew) && idle) ? (it ? gone.slice(-1) : all) : [];
     if (!list.length || (name && !it && who(name, around().live).length)) return null;
     return { care: 'certain', run: async () => {
-      jobs.gone = jobs.gone.filter((x) => !list.some((y) => y.job === x.job));
-      const made = new Map(), now = list.length > 1 ? ++groups : 0;
-      if (now) wishes.set(now, { text: wishes.get(list[0].job.group)?.text || list.map((x) => x.title).join(', '), at: Date.now() });
-      jobs.bundle(list.map((x) => x.kind), () => {
-        for (const x of list) {
-          const { after = [], group = 0, project = '', context } = x.job, on = after.map((j) => made.get(j) || j).filter((j) => !['failed', 'stopped'].includes(j.ended));
-          made.set(x.job, start({ kind: x.kind, title: x.title, text: x.text }, { now: true, group: now || group, after: on, ...(project && { project }), ...(context && { context }) }));
-        }
-      });
+      revive(list);
       return done(list.length > 1 ? `All right, ${both(list.map(quoted))} go on after all.` : `All right, ${quoted(list[0])} goes on after all.`);
     } };
   }
@@ -554,6 +563,7 @@ module.exports = (ctx) => {
   }
   /** Whether it is about something that a tool makes, and not only about a search or a text. */
   const aboutMade = (list, now) => list.some((x) => x.act === 'cost' || x.act === 'list' || x.act === 'where' || x.act === 'later' || x.act === 'place' || x.over || x.both || (x.act === 'change' && (now.live.some((l) => isCraft(l.kind)) || x.items.some((i) => i.past))) || x.items.some((i) => isCraft(i.kind)));
+  const readers = new Set(), hears = (skill) => (readers.add(skill), talk.use(skill)); // those who know the jobs, asked first by talk.ofJobs
   const minding = {
     order: 5.95, heeds: 'all', yields: true,
     brief: true,
@@ -582,7 +592,7 @@ module.exports = (ctx) => {
       return { care: asks ? 'now' : 'certain', ...(asks && { weak: true }), run: () => heeding(found) }; // asked twice is not said again because it was wrong
     },
   };
-  talk.use(minding);
+  hears(minding);
 
   // --- which of them is meant ------------------------------------------------------------------------
   /** What ../crew/whose.js looks at: what is under way or waits, and what was looked up or written a moment ago. */
@@ -624,13 +634,152 @@ module.exports = (ctx) => {
     return { care: 'certain', run: () => heeding(found) };
   }
   // Before "no, I mean Tuesday" of ./speech.js: "no, skip the helmet" is about the helmet.
-  talk.use({
+  hears({
     order: 4.97, heeds: 'all', yields: true, brief: true, fickle: true, // which parts there are may be found out while they are still speaking
     match(text, { practice } = {}) {
       if (practice || placed() || within || talk.passing || agent.approval || (asked && Date.now() - asked.at < WHICH_MS && picked(text, asked.items))) return null;
       return aimed(text);
     },
   });
+  // --- more than one plain word about them ---------------------------------------------------------------
+  const DEED_MS = 60e3;
+  let lastDeed = null; // { act, item, at }: what "no, the other one" puts right
+  const REDO = 'What is done already in the old way is put right as well: look first at how things are, and do nothing twice.';
+  /** "That" of "cancel that": the one they spoke of last, or what they have wished for last. Nothing when both could be. */
+  function spokenLast(live, near) {
+    if (near) return [near];
+    const list = [...live].sort((a, b) => (a.job.since || 0) - (b.job.since || 0)), newest = list.at(-1), wish = list.filter((x) => x === newest || (newest.job.group && x.job.group === newest.job.group));
+    if (wish.length === live.length) return wish;
+    // Something else was talked about since, and a while ago: then it may be any of them.
+    return (talk.said?.at || 0) > newest.job.since + 2000 && Date.now() - newest.job.since > 3 * 60e3 ? [] : wish;
+  }
+  /** Files and documents that are being changed are what has to stand still at once. */
+  const changing = (live) => { const some = live.filter((x) => ['pc', 'hands'].includes(x.kind) && x.job.state === 'background'); return some.length ? some : live; };
+  /** What there is of a job by now that they could use, or ''. */
+  function soFar(j) {
+    const ripe = j.written && jobs.ripe(j), rows = j.rows?.rows?.length, files = j.data?.files?.length;
+    return ripe ? ripe.spoken : j.filled?.length || files ? `${files || j.filled.length} file${(files || j.filled.length) === 1 ? '' : 's'} so far` : rows || j.detail ? short(String(j.detail || ''), 120) : '';
+  }
+  /** It goes first, and if there is no place, one that takes longer makes room and goes on by itself afterwards. */
+  function goesFirst(one) {
+    const { job } = one;
+    jobs.first(job.id);
+    jobs.side();
+    jobs.hurry(job.id);
+    if (job.state !== 'waiting' || job.after?.some((x) => !x.ended) || job.kind === 'hands') return job.state === 'waiting' ? `${quoted(one)} is next.` : `${quoted(one)} goes first from here on.`;
+    const on = jobs.asides.filter((x) => x !== job && x.state === 'background' && !x.own && !x.paused && (x.kind === 'craft') === (job.kind === 'craft')), gives = on.sort((a, b) => (b.kind === 'craft') - (a.kind === 'craft') || (b.at || 0) - (a.at || 0))[0];
+    if (!gives) return `${quoted(one)} is next.`;
+    gives.madeRoom = job;
+    jobs.pause(gives.id, true);
+    return `${quoted(one)} goes first now. ${quoted(gives)} waits meanwhile and goes on by itself.`;
+  }
+  jobs.whenOver.push((job) => { for (const x of [...jobs.asides, ...jobs.queue]) if (x.madeRoom === job) { x.madeRoom = null; if (x.paused) jobs.pause(x.id, false); } });
+  /** "And once it is there, mail it to Anna": a job of its own, that waits. What they only want to hear is told when it is there. */
+  function onceDone(one, then) {
+    const { job } = one, t = then.replace(/^(?:then|please|and|also)[, ]+/i, '');
+    if (TELLS.test(t)) return (job.wanted = t), /\bshort\b|\bsummar/i.test(t) ? `I’ll read you the short version of ${quoted(one)} as soon as it’s there.` : `I’ll tell you as soon as ${quoted(one)} is there.`;
+    const [p] = partsOf(t).parts, local = switchesOff(t) || atOnce(t), kind = local || !p || ['', 'now', 'front'].includes(p.kind) ? 'hands' : p.kind;
+    start({ kind, title: '', text: t.charAt(0).toUpperCase() + t.slice(1) }, { after: [job], group: job.group || 0, ...(local && { local: true }) });
+    return `When ${quoted(one)} is there: “${short(t, 60)}”.`;
+  }
+  /** "Put the prices on the back of the poster": whoever makes the one gets the other, as soon as both are there. */
+  function joins(into, piece, said) {
+    const { job } = into, waits = job.state !== 'background' && !job.ended && !jobs.leadsTo?.(piece.job, job);
+    if (waits) {
+      job.after = [...new Set([...(job.after || []), piece.job])];
+      jobs.steer(job.id, said);
+    } else start({ kind: isCraft(into.kind) ? into.kind : 'pc', title: into.title, text: said }, { after: [job, piece.job], group: job.group || piece.job.group || 0, now: true, ...(isCraft(into.kind) && { project: job.made || job }) });
+    return `${quoted(into)} gets ${quoted(piece)}, as soon as ${waits || piece.job.ended ? 'that is' : 'both are'} there.`;
+  }
+  /** Does one deed. @returns what he says to it, or null when he has to ask which one */
+  async function doDeed(d, live) {
+    const [one] = d.items, { act } = d, said = (d.text || '').replace(/^./, (c) => c.toUpperCase());
+    if (act === 'state') return jobs.status();
+    if (act === 'fact') {
+      for (const x of d.items) jobs.steer(x.job.id, `${said}.`);
+      return `Okay, I’ll work that into ${both(d.items.map(quoted))}.`;
+    }
+    if (d.instead) { // it was meant for this one, and not for the one before
+      const was = d.instead, gone = jobs.gone.find((x) => x.job === was.job);
+      if (lastDeed?.act === 'pause') jobs.pause(was.job.id, false);
+      const again = act === 'drop' && gone ? revive([{ ...was, job: was.job }]).length : 0;
+      const line = await heed({ act, items: [one], text: '' });
+      return `${line} ${quoted(was)} ${again ? 'begins again' : 'goes on'}.`;
+    }
+    if (act === 'sofar' && d.items.length === 1) { const got = soFar(one.job); return got ? `${quoted(one)} so far: ${got.replace(/[.\s]+$/, '')}. It isn’t finished.` : `${quoted(one)}: ${jobs.standing(one.job)}. There is nothing of it yet that you could use.`; }
+    if (act === 'sofar') return jobs.status();
+    if (act === 'once') return onceDone(one, d.then);
+    if (act === 'join') return joins(one, d.piece, said);
+    if (act === 'first') return goesFirst(one);
+    if (act === 'enough') {
+      if (!one.job.work && jobs.ripe(one.job)) return (one.job.enough = true), one.job.ctl?.abort(), `Okay, I finish ${quoted(one)} with what I have.`;
+      if (!one.job.work && !d.text) return heed({ act: 'drop', items: [one], text: '' });
+      jobs.steer(one.job.id, `That is enough: stop looking and answer now, only with what you have found so far. Say that it is what you had by then.${d.text ? ` They want: ${d.text}.` : ''}`);
+      return `Okay, I stop ${quoted(one)} there and give you what I have.`;
+    }
+    if (d.all && act === 'pause') {
+      for (const x of d.items) if (!x.job.paused) jobs.pause(x.job.id, true);
+      return `Paused: ${both(d.items.map(quoted))}. Nothing of it is lost; say “go on” when you want ${d.items.length > 1 ? 'them' : 'it'} back.`;
+    }
+    if (act === 'pause') return `${(await Promise.all(d.items.map((x) => heed({ act, items: [x], text: '' })))).join(' ')}${d.until !== undefined ? ` Say “go on” when you want ${d.items.length > 1 ? 'them' : 'it'} back.` : ''}`;
+    if (act === 'resume' && !one.job.paused && live.length) return `${quoted(one)} goes on.`;
+    return d.items.length > 1 && act === 'drop' ? (await Promise.all(d.items.map((x) => heed({ act, items: [x], text: '' })))).join(' ') : heed({ act, items: [one], text: said });
+  }
+  /**
+   * What ../crew/remarks.js reads, done. Asked before the plain "stop", as "cancel that" with three jobs under way is none that ends them all.
+   * @returns a promise of what is left to do of their words, or null when it is for somebody else
+   */
+  talk.ofJobs = (text, { stopping = false, look = false } = {}) => {
+    const live = whoseNow().live.filter((x) => !x.job.own && !x.job.ended);
+    if (!live.length || placed() || within || talk.passing || agent.approval || (asked && Date.now() - asked.at < WHICH_MS && picked(text, asked.items))) return null;
+    const near = whoseNow().focus, prior = lastDeed && Date.now() - lastDeed.at < DEED_MS ? lastDeed : null;
+    const known = prior && !live.some((x) => x.job === prior.item.job) ? null : near;
+    const read = remarks(text, { live, at: known, last: prior, busy: agent.running });
+    if (!read) return null;
+    const { deeds, rest, halt } = read, alone = deeds.length === 1 && !rest.length, [d] = deeds;
+    if (stopping && (!alone || d.act !== 'drop' || live.length < 2 || talk.speaking || !/\b(?:cancel|drop|scrap|forget|skip|never ?mind|abort)\b/i.test(text))) return null;
+    // One plain command has readers of its own, who know more forms of it.
+    if (!stopping && alone && read.pieces === 1 && !halt && !['once', 'fact', 'sofar', 'join', 'state'].includes(d.act) && !d.instead && !d.until && !d.plain) return null;
+    // Whoever reads such a sentence as a whole already knows the things behind it better than one who has cut it.
+    if (!stopping && !(alone && d.act === 'drop' && d.items.length === 1) && !(d.act === 'join' && /\b(?:when|once|as soon as|after)\b|\bof (?:the|my)\b/i.test(text)) && [...readers].some((r) => r.match(text, {}))) return null;
+    if (talk.asked && deeds.some((x) => ['fact', 'change', 'sofar'].includes(x.act))) return null;
+    // A fact is for what was wished for just now; another time it is news and no order.
+    if (deeds[0].all && agent.running) return stopping || alone && read.pieces === 1 ? null : Promise.resolve({ stop: true });
+    if (deeds.some((x) => x.act === 'fact')) { const newest = spokenLast(live, near); for (const x of deeds) if (x.act === 'fact') x.items = x.items.filter((i) => newest.includes(i) || (i.job.group && newest.some((n) => n.job.group === i.job.group))); }
+    for (const x of deeds) if (x.items.length > 1 && !x.all && !['state', 'sofar', 'fact'].includes(x.act)) {
+      const some = x.act === 'change' && halt ? changing(live) : x.act === 'pause' && halt ? live : spokenLast(live, known);
+      if (some.length === 1 || (some.length && ['drop', 'pause'].includes(x.act))) x.items = some; else if (some.length) x.items = some;
+    }
+    if (deeds.some((x) => !x.items.length)) return null;
+    if (look) return read;
+    return (async () => {
+      asked = null;
+      // The files stand still before anything is said or thought about.
+      const held = halt ? [...new Set(deeds.filter((x) => x.act === 'change').flatMap((x) => x.items))].filter((x) => !x.job.paused) : [], far = new Map(held.map((x) => [x, jobs.standing(x.job)]));
+      for (const x of held) jobs.pause(x.job.id, true), x.job.halt?.();
+      const lines = [];
+      for (const [i, x] of deeds.entries()) {
+        const same = i && deeds[i - 1].act === x.act && deeds[i - 1].items[0] === x.items[0];
+        if (same && x.act !== 'change') continue;
+        if (x.items.length > 1 && !['state', 'sofar', 'fact', 'pause', 'drop'].includes(x.act)) {
+          const { text: ask } = await heeding({ act: x.act === 'enough' ? 'drop' : x.act, items: x.items, text: x.text }).then((r) => ({ text: r.answer }));
+          lines.push(ask);
+          continue;
+        }
+        if (x.act === 'change' && held.includes(x.items[0])) {
+          const [one] = x.items;
+          jobs.steer(one.job.id, `${x.text.replace(/^./, (c) => c.toUpperCase())}. ${REDO}`);
+          if (!same) lines.push(`Stopped ${quoted(one)} there (${far.get(one)}). It goes on like this now: ${x.text}.`);
+        } else lines.push(await doDeed(x, live));
+        if (['drop', 'pause', 'resume', 'first'].includes(x.act) && x.items.length === 1) { lastDeed = { act: x.act, item: x.items[0], at: Date.now() }; if (x.act === 'drop') focus = null; }
+        else if (x.items.length === 1) focus = { n: x.items[0].n, at: Date.now() };
+      }
+      for (const x of held) if (deeds.every((y) => y.act !== 'change' || y.items.length === 1)) jobs.pause(x.job.id, false);
+      changed();
+      return { told: { ...done(lines.filter(Boolean).join(' ')), ...(asked && { ask: true }) }, rest: rest.join('. ') };
+    })();
+  };
+
   // --- what the model knows of them --------------------------------------------------------------------
   /** How they stand, in a line each. Only what is so: nobody makes up how long it takes. */
   const standings = (list) => list.slice(0, 5).map((j) => `“${short(j.title || j.text, 44)}”: ${short(jobs.standing(j), 70)}`).join('; ') + (list.length > 5 ? `; and ${list.length - 5} more` : '');
@@ -647,8 +796,20 @@ module.exports = (ctx) => {
   // And whoever has the mouse can pass on a change that has come to him by mistake.
   agent.lore?.push(({ fresh }) => {
     const list = fresh || agent.interrupted ? beside().filter((j) => j !== jobs.current) : [];
-    return list.length ? `Others are at these for the same user, so leave them alone: ${standings(list)}. If what the user asks is a change to one of them, that is one command: tell TITLE: THE CHANGE.` : '';
+    return list.length ? `Others are at these for the same user, so leave them alone: ${standings(list)}. What they say of one of them is one command each, and nothing on the screen ends or changes it: tell TITLE: THE CHANGE IN THEIR WORDS, drop TITLE, pause TITLE, unpause TITLE, first TITLE.` : '';
   });
+
+  // "Stopped the dinosaur." is only said once that is so: what goes on behind the windows is not seen on the screen.
+  const ENDED = /\b(?:stopped|dropped|cancell?ed|ended|aborted|called off|paused|on hold)\b/i, ENDS = /\b(?:stop|cancel|drop|skip|forget|scrap|abort|kill|end|pause|hold|no longer)\b/i;
+  let claim = null;
+  jobs.claimed = (text) => {
+    const said = `${agent.goal?.words?.() || agent.goal?.text || ''} ${agent.wish || ''}`;
+    if (!ENDED.test(text) || !ENDS.test(said) || claim === agent.goal) return;
+    const on = beside().filter((j) => j !== jobs.current && !j.paused), heard = new Set(`${said} ${text}`.toLowerCase().match(/[\p{L}\d-]{4,}/gu) || []), one = on.filter((j) => (String(j.title || j.text).toLowerCase().match(/[\p{L}\d-]{4,}/gu) || []).some((w) => heard.has(w) && namedBy(w, [j]).length));
+    if (!one.length) return;
+    claim = agent.goal; // he is told once: after that it is for the model to say what is so
+    throw Object.assign(new Error(`Not said to the user yet: ${both(one.map((j) => quoted({ title: j.title || j.text })))} still ${one.length > 1 ? 'run' : 'runs'} behind their windows. If they want that ended, \`drop TITLE\` or \`pause TITLE\` first; otherwise say that it goes on.`), { pushedBack: true });
+  };
 
   /** Whether a sentence is for one of the jobs under way, whatever question is open. */
   talk.aimed = (text) => !!mine().length && ['drop', 'pause', 'resume', 'first', 'change'].includes(whose(text, whoseNow())?.act);
@@ -1512,7 +1673,7 @@ module.exports = (ctx) => {
     },
   });
 
-  talk.use({
+  hears({
     heeds: 'all', order: 17, // before the background browser, which would take the first half of "find a hotel and write to Sam"
     match(text, { practice } = {}) {
       if (practice || talk.passing || jobs.submitting()?.fromSide) return null;

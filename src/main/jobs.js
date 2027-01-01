@@ -272,7 +272,7 @@ class Jobs {
 
   /** Whether this one may begin or go on now. A model in Blender takes no place from an essay, unless one at a time is wanted. */
   roomFor(job) {
-    const under = this.asides.filter((j) => j !== job && j.state === 'background' && !j.parked), made = (j) => j.kind === 'craft';
+    const under = this.asides.filter((j) => j !== job && j.state === 'background' && !j.parked && !(j.paused && j.madeRoom)), made = (j) => j.kind === 'craft';
     if (this.places < 2) return under.length < this.places;
     return under.filter((j) => made(j) === made(job)).length < (made(job) ? Math.max(1, MAKERS - this.lanes + this.places) : this.places);
   }
@@ -1025,10 +1025,11 @@ class Jobs {
     const at = Date.now(), mine = list.filter((j) => j?.text && j.kind && !j.own && !j.goal && !this.gone.some((x) => x.job === j));
     this.gone = [...this.gone, ...mine.map((job) => ({ job, at }))].slice(-12);
   }
-  clear() {
-    const had = this.busy;
-    this.remember([...this.asides, ...this.queue]);
-    for (const j of [...this.queue, ...this.asides, this.starting, this.rendering, this.awaiting, this.current?.source]) {
+  /** @param beside what they have asked for besides the job in front goes on: "cancel that" means one thing, and not all */
+  clear({ beside = false } = {}) {
+    const had = this.busy, stays = beside ? this.asides.filter((j) => !j.own && !j.ended && !(j.after || []).some((x) => x === this.current || x === this.current?.source || this.queue.includes(x))) : [], ends = this.asides.filter((j) => !stays.includes(j));
+    this.remember([...ends, ...this.queue]);
+    for (const j of [...this.queue, ...ends, this.starting, this.rendering, this.awaiting, this.current?.source]) {
       if (j) j.ended = 'stopped';
     }
     clearTimeout(this.timer);
@@ -1046,12 +1047,13 @@ class Jobs {
     this.held = [];
     this.out = [];
     this.queue = [];
-    this.asides.forEach((j) => this.leave(j));
-    this.asides = [];
+    ends.forEach((j) => this.leave(j));
+    this.asides = stays;
     this.recent = [];
     this.starting = null;
     this.rendering = null;
     if (had) this.show();
+    if (stays.length) this.side();
     return had;
   }
 

@@ -24,7 +24,7 @@ function worthAWord(job, { how = 'answers', finished, waited = false }) {
   if (kind === 'bad' && STOPPED.test(`${job.problem || ''} ${job.line || ''}`)) return true;
   if (kind === 'bad' && job.partial && job.retryBlocked) return true; // a step may be half done, and only they can look
   if (how === 'none') return false;
-  if (job.answers) return true;
+  if (job.answers || job.wanted) return true;
   if (waited || asksToBeTold(job.text) || asksToBeTold(job.wish)) return true;
   return (kind === 'done' || kind === 'part') && ANSWERS.has(job.kind) && !job.data?.tool && !job.data?.files?.length;
 }
