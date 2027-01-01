@@ -129,13 +129,16 @@ module.exports = (ctx) => {
       const w = windowOf(hwnd), page = w && pageOf({ ...w, exe: w.exe || it.exe });
       if (!w || page === it.page) return !!w;
       // Many a page puts what is typed into its title, "New contact" becomes "Dana Fox", and is the same one all the same. That
-      // counts only when something of his stands in that title, and when each box still says what he or they have put there.
-      if (!it.wrote.some((x) => clear(w.title).toLowerCase().includes(clear(x.c.put).toLowerCase()))) return false;
+      // counts only when something of his stands in that title and in its box as well, and when every other box still says what he
+      // or they have put there. One that has not taken its text says what it said before.
+      const named = (x) => clear(w.title).toLowerCase().includes(clear(x.c.put).toLowerCase()), mine = new Map(it.wrote.map((x) => [x.key, x]));
+      if (!it.wrote.some(named)) return false;
       for (let i = 0; i < 3; i++) {
         if (i) await wait(150 * i);
-        const seen = await look({ id: hwnd, title: w.title }).catch(() => null), mine = new Map(it.wrote.map((x) => [x.key, x]));
+        const seen = await look({ id: hwnd, title: w.title }).catch(() => null), says = (key) => seen.boxes.get(key)?.target?.value;
         if (!seen || addressOf(seen.page) !== addressOf(now.page) || seen.fields.length !== now.fields.length) continue;
-        if (now.fields.every((f) => { const box = seen.boxes.get(f.key)?.target; return !!box && (mine.has(f.key) ? good(mine.get(f.key), box.value) : clear(seen.fields.find((x) => x.key === f.key)?.was) === clear(f.was)); })) { it.page = page; return true; }
+        const kept = now.fields.every((f) => seen.boxes.has(f.key) && ((mine.has(f.key) && good(mine.get(f.key), says(f.key))) || clear(seen.fields.find((x) => x.key === f.key)?.was) === clear(f.was)));
+        if (kept && it.wrote.some((x) => named(x) && good(x, says(x.key)))) { it.page = page; return true; }
       }
       return false;
     };
