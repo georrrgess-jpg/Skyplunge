@@ -71,6 +71,7 @@ async function everyone(t, options) {
   // In the order of the app, which goes by the names of the files.
   add('aides');
   add('around');
+  add('unsaved');
   add('bar');
   add('browsers');
   add('company', { system: null });

@@ -68,8 +68,28 @@ module.exports = (ctx) => {
     return { answer: kind === 'faster' ? 'Nothing is running right now. What should I do?' : `Nothing is running right now.${lately}` };
   }
 
+  let turned = null; // { at, from }: how loud it was before he turned it, over several steps in a row
+  const SOUND = (step) => step.kind === 'volume' || /^volume(?:up|down|mute)$/.test(step.combo || '');
+  talk.loudness = (step) => {
+    if (!SOUND(step)) return;
+    const is = pc.getVolume?.();
+    turned = is ? { at: Date.now(), from: turned && Date.now() - turned.at < LATELY_MS ? turned.from : is } : null;
+  };
+  /** The sound as it was before he turned it. @returns what he says, or null when he did not */
+  function asItWas(down = false) {
+    const is = pc.getVolume?.(), was = turned && Date.now() - turned.at < LATELY_MS ? turned.from : null;
+    if (!is || !was || (is.level === was.level && is.muted === was.muted) || (down && (was.muted || (is.level >= was.level && !is.muted)))) return null;
+    const off = is.muted && !was.muted;
+    turned = null; // once: if it still can't be heard, it was not that
+    if (is.muted !== was.muted) pc.setMuted(was.muted);
+    if (is.level !== was.level) pc.setVolume(was.level);
+    return { answer: down ? `That was me: I had turned it ${off ? 'off' : `down to ${is.level}%`}. It’s back ${off ? 'on' : 'up'}, at ${was.level}% as before.` : was.muted ? 'The sound is off again, as it was.' : `The volume is back at ${was.level}%.` };
+  }
+
   /** Why nothing can be heard, as far as Windows tells it, put right at once. */
   function silent() {
+    const mine = asItWas(true);
+    if (mine) return mine;
     const is = pc.getVolume?.();
     if (!is) return ctx.parts.trouble?.mute?.() ?? null; // there may be no speakers at all. Otherwise the model can look
     if (is.muted) {
@@ -131,6 +151,15 @@ module.exports = (ctx) => {
       if (asking()) return null;
       if (kind === 'okay') return does(() => (spoken ? (talk.setState('ready'), true) : { answer: 'Okay.' }));
       return does(() => ({ answer: 'I have no question open right now. What should I do?' }));
+    },
+  });
+  // "Put it back how it was at the start", right after he turned the sound: that and nothing else is meant.
+  const BACK = /^(?:(?:oh|okay|ok|no|just|please|actually|then|now|can you|could you) )*(?:put|turn|set|make|bring) (?:it|that|the (?:volume|sound)) (?:back )?(?:to )?(?:how|where|what|the way|like) it was(?: (?:before|at the (?:start|beginning)|at first|originally))?(?: please)?$/i;
+  talk.use({
+    order: -3, // before the history: one step back is not how it was at the start
+    match(text, { running = false, wasAsked = false } = {}) {
+      const did = talk.wrong?.did;
+      return !running && !wasAsked && turned && BACK.test(flat(text)) && (!did?.step || SOUND(did.step)) ? { care: 'soon', weak: true, run: async () => asItWas() } : null;
     },
   });
   talk.use({

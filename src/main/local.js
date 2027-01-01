@@ -200,7 +200,7 @@ function context(env, before = []) {
 const R = new Phrases({
   ...P.groups,
   again: "(again|once more|one more time|one more|another|another one|do (it|that) [once] (again|once more)|do the same [thing] again|same again|repeat [(that|it)]|encore)",
-  more: '(more|further|higher|a bit higher|keep going|carry on|go on|continue|some more|a bit more|a little more|a bit further|a little further|even more|go further|keep scrolling|a little bit more|not enough)',
+  more: '(more|[and] [just] (bit|little|little bit|tad|touch) more|[and] [just] a (tad|touch) more|[still] not (quiet|loud|low|high|bright|dark) enough|further|higher|a bit higher|keep going|carry on|go on|continue|some more|a bit more|a little more|a bit further|a little further|even more|go further|keep scrolling|a little bit more|not enough)',
   less: "([a bit] less|a little less|(a bit|a little) (lower|quieter|softer)|not (that|so) much|[that's] too much|[a bit] too much|[(go)] back a bit|back a little|the other way|[go] the other way)",
   same: '((do|try) (the same [thing]|that|it)|the same [thing]|same [thing]|open (it|that)|now|try|search [for] (it|that)|show (it|that)|(it|that))',
 });

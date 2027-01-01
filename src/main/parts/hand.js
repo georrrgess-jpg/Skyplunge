@@ -68,6 +68,7 @@ module.exports = (ctx) => {
     }
     const e = steps && instantly(steps, { level: loud });
     if (e) hand.note({ ...e, id: e.kind, request: request() });
+    else if (steps?.length) hand.forget('volume'); // after "scroll down", "more" is about the page and no longer about the sound
     if (e?.kind === 'volume') loud = e.level, setTimeout(listenHow, 700).unref?.();
   });
   let turned = null; // what they had switched: there may be a question and its answer in between
