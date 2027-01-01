@@ -69,14 +69,20 @@ async function pressOn(bob, batch, p) {
   return true;
 }
 
-/** Whether nothing at all has come of a press: the same things in the same words on the same page, and no wheel turns. */
-async function silent(bob, p, signal) {
-  const { input } = bob, before = p?.list, names = (l) => [...(l.spots || []), ...(l.notes || []), ...(l.headings || [])].map((r) => plain(r.name || '')).sort().join('|');
+/**
+ * Whether the same things are still there on the same page as at the press. What stands in the boxes may have gone.
+ * @param loose a line may read another way by now, as long as no line has come or gone
+ */
+async function unanswered(bob, p, { loose = true } = {}) {
+  const { input } = bob, before = p?.list, lines = (l) => [...(l.notes || []), ...(l.headings || [])], names = (l) => [...(l.spots || []), ...(loose ? [] : lines(l))].map((r) => plain(r.name || '')).sort().join('|') + lines(l).length;
   const inBox = !!before?.spots?.some((r) => r.front); // it was pressed in a box, and that box is still there
   if (!before?.spots?.length || String(input.foreground()) !== String(p.hwnd) || input.foregroundTitle() !== p.title) return false;
   const list = await outline(bob);
-  return !!list?.spots && (inBox || !list.items.some((r) => r.front)) && names(list) === names(before) && !(await loading(bob, signal));
+  return !!list?.spots && (inBox || !list.items.some((r) => r.front)) && names(list) === names(before);
 }
+
+/** Whether nothing at all has come of a press: the same, and no wheel turns either. */
+const silent = async (bob, p, signal) => (await unanswered(bob, p, { loose: false })) && !(await loading(bob, signal));
 
 /**
  * What the page has written since the press about why it does not go on, or ''. Only where it is still the same page: the next one
@@ -138,4 +144,4 @@ async function keepOn(bob, names, { pressed, left, soon, slow }, signal) {
   return bob.awaited(names, signal, { max: 1 }); // it may have come up while he looked at the wheel
 }
 
-module.exports = { boxGone, loading, pressOn, silent, refusal, goOn, keepOn };
+module.exports = { boxGone, loading, pressOn, silent, unanswered, refusal, goOn, keepOn };

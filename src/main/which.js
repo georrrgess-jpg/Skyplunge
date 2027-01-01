@@ -4,6 +4,9 @@
 // goes by the same: rows, columns, headings, what has only just come up, and what the user has asked for.
 const { pick, plain, holds, short, tidyName } = require('./outline');
 
+const { labelRisk } = require('./risk');
+const { deed } = require('./stakes');
+
 const LINK = 50005, WORDS = 50020;
 const FRESH_MS = 6000; // what came up after a press of his is news for that long
 const MOST = 900; // things to number; no more than three digits
@@ -18,18 +21,24 @@ function distance(text, it) {
   if (off < 0) return across > 0 ? 2e3 + top(it) - bottom(text) : 2.5e3 - off;
   return (across > 0 ? 3e3 : 2.5e3) + off * 1.5;
 }
-const LINE = 2e3; // below that it is on the same line, or around it
+const LINE = 2e3, AROUND = 1e3; // below the first it is on the same line, or around it, and below the second around it
 
 /** The things of `many` that belong to a text rather than to another one of its kind: a row's label, a heading, the name on a card. */
 function owned(text, many, texts) {
   const kin = texts.filter((r) => r !== text && r.type === text.type && Math.abs(r.h - text.h) <= 4);
   const under = kin.filter((r) => Math.abs(left(r) - left(text)) <= 6 || Math.abs(r.x - text.x) <= 6), next = kin.filter((r) => Math.abs(r.y - text.y) <= 6);
-  return many.filter((it) => {
+  const its = many.filter((it) => {
     const far = distance(text, it);
     return !under.some((r) => distance(r, it) < far) && (far < LINE || !next.some((r) => distance(r, it) < far));
   });
+  // The button over a list is next to its first row as well, but the one in that row is the row's own.
+  const inside = its.filter((it) => distance(text, it) < AROUND), line = inside.length ? inside : its.filter((it) => distance(text, it) < LINE);
+  // Three names with an X each, side by side: each X goes with the name next to it.
+  const own = line.length > 1 ? line.filter((it) => !next.some((r) => distance(r, it) < distance(text, it))) : [];
+  return own.length ? own : line.length ? line : its;
 }
 
+const dear = (name) => !!(labelRisk(name) || deed(name, {}));
 const FILLERS = new Set('the a an of in on at for to my your this that and or with from by it is are please can could you me i up row line entry item list card section part group column box button link icon field tab one page window here there all new first last next open show click press select go'.split(' '));
 const wordsIn = (s) => plain(s).split(' ').filter(Boolean);
 const has = (whole, part) => !!part && ` ${whole} `.includes(` ${part} `);
@@ -46,8 +55,15 @@ function mentioned(phrase, texts, own) {
   return { level: 1, texts: inIt.map((t) => t.r) };
 }
 
-/** The one of `many` that a phrase such as "Invoice 3" or "Wednesday 10:00" points at, or null. `said` when the model wrote it for this very purpose. */
-function pointed(phrase, many, texts, said) {
+// "Delete the drafts, the signed one stays": what these words are about is named to be left alone, and points at nothing.
+const SPARES = /\b(?:keep|leave|except(?: for)?|apart from|other than|without|not|never|don't|do not)\b[^,.;!?\n]*|[^,.;!?\n]*\b(?:stays?|remains?|is to stay|has to stay|must stay|can stay)\b/gi;
+const unspared = (wish, name) => (/^(?:keep|leave|stay|don't|do not|not)\b/i.test(name) ? wish : wish.replace(/\u2019/g, "'").replace(SPARES, ' , '));
+
+/**
+ * The one of `many` that a phrase such as "Invoice 3" or "Wednesday 10:00" points at, or null.
+ * @param said when the model wrote it for this very purpose  @param surely only what is called by its whole name counts, and no single word of it
+ */
+function pointed(phrase, many, texts, said, surely = false) {
   const own = plain(many[0].name), hit = mentioned(phrase, texts, own);
   const sets = hit.texts.map((text) => ({ text, its: owned(text, many, texts) })).filter((s) => s.its.length);
   let some = [];
@@ -56,7 +72,7 @@ function pointed(phrase, many, texts, said) {
     some = many.filter((it) => sets.every((s) => s.its.includes(it)));
     if (!some.length && said) some = many.filter((it) => sets.some((s) => s.its.includes(it)));
   }
-  if (!sets.length && !hit.texts.length) {
+  if (!sets.length && !hit.texts.length && !surely) {
     // Not word for word: "the ACME one" for "ACME Ltd". A single telling word will do when it is at one of them only.
     const asked = wordsIn(phrase).filter((w) => w.length > 3 && !FILLERS.has(w) && !has(own, w));
     const by = texts.map((text) => ({ text, n: wordsIn(text.name).filter((w) => asked.includes(w)).length })).filter((t) => t.n && t.text.name.length < 120);
@@ -145,7 +161,8 @@ function choose(bob, hwnd, many, all, { where = '', nth = 0 } = {}) {
   if (many.length === 1) return done(many[0], '');
   const fresh = news(bob, many);
   if (fresh) return done(fresh, 'the one that has just come up');
-  const p = pointed(bob.wish || '', many, texts, false);
+  // A wrong Delete, Pay or Send is worse than a question.
+  const p = pointed(unspared(bob.wish || '', many[0].name), many, texts, false, dear(many[0].name));
   if (p) return { item: p.item, by: p.by, why: `the one ${p.how} ${said(p.by.name)}, going by the request`, mark: `${p.how} ${said(p.by.name)}` };
   const form = ofForm(bob, hwnd, many);
   if (form) return done(form, 'the one nearest to the box you filled in');
@@ -160,7 +177,7 @@ function called(all, what, options) {
 }
 
 /** Of several with that name the user is told which one it is: Click “Delete” beside “Invoice 3”? */
-const saying = (question, by) => (question && by ? question.replace(/”\?$/, `” ${by}?`) : question);
+const saying = (question, by) => (question && by ? question.replace(/”\?(?=$| )/, `” ${by}?`) : question);
 
 /** The ways to read a name: as it stands, and then with a place in it. */
 const readings = (name) => [{ what: name, whole: true }, ...split(name)];

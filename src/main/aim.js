@@ -229,7 +229,12 @@ async function locate(bob, names, signal, { exact = false, types = null, patienc
       continue;
     }
     if (hit?.many && fits) throw missing(`${hit.many.length} things fit "${hit.wanted}": ${tellApart(bob, list, hit.many)}. Press the right one by its number`, { waited: true });
-    if (hit?.many) hit = await oneOf(bob, hwnd, hit, list, { exact, types });
+    if (hit?.many) hit = await oneOf(bob, hwnd, hit, list, { exact, types }).catch(async (e) => {
+      // "plus | + in Oat milk": the first is there on every row, and the second says which.
+      const at = e.missing && !exact && names.length > 1 && names.some((n) => split(n).some((w) => w.where)) ? await placed(bob, hwnd, names, { types, signal }) : null;
+      if (at?.item) return at;
+      throw e;
+    });
     if (hit) return { ...hit.item, wanted: hit.wanted, near: hit.near, ...(hit.mark ? { mark: hit.mark } : {}), ...(hit.by ? { by: hit.by } : {}), ...(hit.check ? { check: hit.check } : {}), ...(hit.why ? { why: hit.why } : {}) };
     if (Date.now() >= end) break;
     await sleep(90);

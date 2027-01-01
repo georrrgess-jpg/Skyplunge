@@ -312,7 +312,7 @@ class Disk {
     const what = `${files.length === 1 ? (files[0].dir ? `the folder ${some}` : some) : `${files.length} ${files.some((f) => f.dir) ? 'files and folders' : 'files'} from ${this.where.name(path.dirname(files[0].file))} (${some}${files.length > 3 ? ', …' : ''})`}`;
     const about = `${plural(files.length)}: ${files.slice(0, 5).map((f) => f.name).join('; ')}${files.length > 5 ? '; …' : ''}.`;
     return {
-      count: affected(files), say: `It would put in the Recycle Bin ${about}`, question: `Put ${what} in the Recycle Bin?`,
+      count: affected(files), say: `It would put in the Recycle Bin ${about}`, question: `Put ${what} in the Recycle Bin?`, bins: files.map((f) => ({ name: f.name, at: f.time || 0, dir: !!f.dir })),
       ...choices(files.map((f) => ({ f })), 'Recycle', this.where, (picked) => this.recycling(picked.map((j) => j.f))),
       run: async (signal) => {
         const failed = [];

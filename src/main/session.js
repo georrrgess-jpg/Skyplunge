@@ -7,6 +7,7 @@ const { plan, planEarly, rehearse, careFor, isStop, isUnfinished, waitsFor, clea
 const { hums } = require('./breath');
 const { findWindow, isBrowser, pickTab, shortNames } = require('./apps');
 const { classifyAnswer } = require('./risk');
+const { echoes, spared } = require('./agreed');
 const { activeLauncher, launcherInFront, editorField } = require('./active-field');
 const { clicksOf } = require('./pace');
 const { menuRoute } = require('./menus/spoken');
@@ -1719,7 +1720,7 @@ class Session extends EventEmitter {
     const game = this.sidekick?.match(text, { direct: whole ? null : source, turn }); // what covers the screen wants the whole sentence
     if (game) return game.run();
     if (this.agent.approval) {
-      const a = classifyAnswer(text);
+      const plainly = classifyAnswer(text), a = plainly === 'other' && echoes(text, this.agent.approval.question) ? 'yes' : plainly;
       if (reviewed || (!by && a === 'other' && this.review?.match(text))) {
         this.emit('caption', { kind: 'ask', text: 'Please answer the open question first. Then ask me to preview the request again.', voice: '' });
         return;
@@ -1733,6 +1734,8 @@ class Session extends EventEmitter {
       // What is typed as an answer comes with the number of its question instead (island:answer).
       if ((!spoken || during === this.agent.approval) && this.agent.approval.each?.(text)) return; // several on one card, see crew/asking.js
       if (a === 'yes' && during !== this.agent.approval) return;
+      const but = open === this.agent.approval && during === open && spared(text); // "yes, but keep the train ticket"
+      if (but && !open.local && !open.budget) return this.agent.remember('user', text), this.agent.answer(false, text, null, null, but);
       if (!sure && (a === 'yes' || THANKS.test(text.trim())) && this.doubt(text, spoken && this.heard?.began)) return;
       if (a === 'yes') return this.agent.answer(true);
       // "No, to Anna" is more than a no.

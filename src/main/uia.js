@@ -2,7 +2,7 @@
 const path = require('path');
 const { Worker } = require('worker_threads');
 const { sign, leave, known } = require('./leave');
-const { Outline, PRESSABLE, pick, stateOf } = require('./outline');
+const { ADDRESS, SEARCHES, Outline, PRESSABLE, pick, stateOf } = require('./outline');
 const { nameOf } = require('./icons');
 const privateView = require('./private-view');
 const { isProtected, version } = privateView;
@@ -454,11 +454,13 @@ class Uia {
   async find(hwnd, names, { exact = false, types = null } = {}) {
     const all = await this.scout.ask({ kind: 'named', hwnds: this.layers(hwnd), names, partly: !exact }, this.running?.hwnd === hwnd ? 4000 : 1500); // a program that is busy listing all it holds answers this after that
     if (!Array.isArray(all)) return null;
+    // "Search" is half the name of the address bar, and never the page's own search.
+    const search = names.some((n) => SEARCHES.test(n.trim()));
     for (const partly of exact ? [false] : [false, true]) {
       for (const away of [false, true]) {
         // Half a name is only good enough for a real button.
         const able = types || (partly ? PRESSABLE : CLICKABLE);
-        const hit = pick(all.filter((e) => !!e.away === away && able.has(e.type)), names, { exact: !partly });
+        const hit = pick(all.filter((e) => !!e.away === away && able.has(e.type) && !(search && ADDRESS.test((e.name || '').trim()))), names, { exact: !partly });
         if (hit?.many) return { many: hit.many.length, wanted: hit.wanted };
         if (!hit) continue;
         const { value, toggle, selected, open, ...rest } = hit.item;
