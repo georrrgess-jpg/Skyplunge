@@ -18,7 +18,6 @@ test.after(() => browser?.close());
 async function page(t, { motion = 'auto' } = {}) {
   if (!browser) return t.skip(why);
   const p = await filmed(browser, t, 'island', 600, 500, (ease) => { window.bobApi = { ease, on() {}, send: () => (window.ready = true) }; }, easeOf({ motion }));
-  await p.context().newCDPSession().send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   await p.evaluate(async () => {
     window.m = await import('/motion.js');
     for (let i = 0; i < 1e4; i++) clearTimeout(i), cancelAnimationFrame(i); // the bar itself is out of it from here on
@@ -95,6 +94,18 @@ test('rows that vanish on their way, or for good, leave nothing behind and nobod
     return { said, layers: document.querySelectorAll('.parting').length, body: document.body.children.length };
   });
   assert.deepEqual([r.said.includes('gone'), r.said.includes(true), r.said.includes('done all the same'), r.layers, r.body], [true, true, true, 0, 0]);
+  assert.deepEqual(p.errors, []);
+});
+
+test('when Windows is told to show less motion, or more again, the page hears of it although something asks with every picture', async (t) => {
+  if (!browser) return t.skip(why);
+  const p = await filmed(browser, t, 'overlay', 600, 500, (ease) => { window.bobApi = { ease, on() {}, send: () => (window.ready = true) }; }, easeOf({})), cdp = p.context().newCDPSession();
+  await p.evaluate(async () => { const { calm } = await import('/ease.js'); (function ask() { window.asked = calm(); requestAnimationFrame(ask); })(); });
+  for (const [value, mark] of [['reduce', 'less'], ['no-preference', ''], ['reduce', 'less']]) {
+    await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });
+    await new Promise((r) => setTimeout(r, 400));
+    assert.deepEqual(await p.evaluate(() => [window.asked, document.documentElement.dataset.motion || '']), [!!mark, mark], value);
+  }
   assert.deepEqual(p.errors, []);
 });
 
