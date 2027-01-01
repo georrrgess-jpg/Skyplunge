@@ -1732,7 +1732,9 @@ class Session extends EventEmitter {
       if (open.unsure) return void this.emit('caption', { kind: 'ask', text: 'Is that a yes?', voice: 'Do you want me to?' });
       // A "yeah" that began before the question appeared was meant for something else, spoken or typed.
       // What is typed as an answer comes with the number of its question instead (island:answer).
-      if ((!spoken || during === this.agent.approval) && this.agent.approval.each?.(text)) return; // several on one card, see crew/asking.js
+      const card = (!spoken || during === this.agent.approval) && this.agent.approval.each?.(text); // several on one card, see crew/asking.js
+      if (card?.rest) return void (await Promise.all(card.rest.map((part) => this.submit(part, { spoken, during, turn, direct: source }))));
+      if (card) return;
       if (a === 'yes' && during !== this.agent.approval) return;
       const but = open === this.agent.approval && during === open && spared(text); // "yes, but keep the train ticket"
       if (but && !open.local && !open.budget) return this.agent.remember('user', text), this.agent.answer(false, text, null, null, but);

@@ -53,6 +53,7 @@ function meaning(label) {
 
 // The same thing in other words. Only where one word may stand for the other on any page.
 const SAME = [
+  'copy|duplicate|make a copy|create a copy',
   '+|plus|plus sign|increase|increase quantity|increment|one more|add one', '−|-|–|minus|minus sign|decrease|decrease quantity|decrement|one less|one fewer',
   'sign in|log in|login|signin|log on', 'sign up|signup|register|create account|create an account|create your account', 'sign out|log out|logout|signout',
   'settings|preferences|options', 'cart|basket|bag|shopping cart|shopping basket|shopping bag|view cart|view basket|view bag|your cart|your basket', 'add to cart|add to basket|add to bag|add to trolley',

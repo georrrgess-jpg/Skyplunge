@@ -101,8 +101,12 @@ function split(name) {
     const what = name.slice(0, m.index).replace(/^the\s+/i, '').trim(), where = PLACE.exec(name.slice(m.index + m[0].length).trim())?.[1];
     if (what && where && !(VERB.test(what) && /^\s+(?:in|on)\s/i.test(m[0]))) ways.push({ what, where });
   }
+  // "Remove Ann Berg": the button of that name that belongs to her, when nothing has all of it as its name.
+  const deed = DEED.exec(name);
+  if (deed && !ways.some((w) => w.where)) ways.push({ what: deed[1], where: PLACE.exec(deed[2])?.[1] || deed[2] });
   return ways;
 }
+const DEED = /^(remove|delete|dismiss|edit|rename|duplicate|copy|download|star|unstar|pin|unpin|mute|unmute|archive|snooze|expand|collapse|like|reply|entfernen|löschen|bearbeiten|supprimer|modifier|eliminar|editar|elimina|modifica|verwijderen|bewerken)\s+(\S.*)$/i;
 
 const texted = (all) => [...all.notes, ...all.headings, ...all.items].filter((r) => r.name);
 const said = (s, n = 30) => `“${short(tidyName(s), n)}”`;
@@ -177,7 +181,7 @@ function called(all, what, options) {
 }
 
 /** Of several with that name the user is told which one it is: Click “Delete” beside “Invoice 3”? */
-const saying = (question, by) => (question && by ? question.replace(/”\?(?=$| )/, `” ${by}?`) : question);
+const saying = (question, by) => (question && by && !/” of “[^”]*”\?/.test(question) ? question.replace(/”\?(?=$| )/, `” ${by}?`) : question);
 
 /** The ways to read a name: as it stands, and then with a place in it. */
 const readings = (name) => [{ what: name, whole: true }, ...split(name)];

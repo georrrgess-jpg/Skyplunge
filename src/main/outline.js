@@ -410,6 +410,8 @@ function searchBox(pool, wanted) {
   return hits.length ? { ...(hits.length === 1 ? { item: hits[0] } : { many: hits }), wanted: w.n, near: true } : null;
 }
 
+const ENDING = /(?<=\S)\.(?=\w*[a-z])\w{2,5}$/i;
+
 /**
  * The item that goes by one of these names, in order of preference.
  * @param exact only the whole name counts
@@ -420,21 +422,23 @@ function pick(items, names, { exact = false, types = null } = {}) {
   const wanted = names.map((n) => {
     const name = plain(n).replace(/^(?:the|a|my) (?=.)/, '');
     const hint = HINTS.find(([re]) => re.test(name));
-    return { n, name, bare: hint ? name.replace(hint[0], '') : null, kinds: hint?.[1] };
+    return { n, name, whole: plain(n), bare: hint ? name.replace(hint[0], '') : null, kinds: hint?.[1] };
   });
   const pool = pageOwn(types ? items.filter((r) => types.has(r.type)) : items, wanted);
   const named = pool.map((item) => ({ item, name: plain(item.name) }));
   const ways = [
+    ({ whole }, r) => r.name === whole,
     ({ name }, r) => r.name === name,
     ({ bare, kinds }, r) => bare && r.name === bare && kinds.includes(r.item.type),
     ({ name }, r) => r.item.name && uncounted(r.item.name) === name,
+    ({ name }, r) => ENDING.test(r.item.name || '') && plain(r.item.name.replace(ENDING, '')) === name, // a file, said without its ending
     ({ name }, r) => name.length > 1 && r.name.length < 60 && within(name, r.name),
     ({ bare, kinds }, r) => bare?.length > 1 && r.name.length < 60 && kinds.includes(r.item.type) && within(bare, r.name),
   ];
-  for (const [i, way] of (exact ? ways.slice(0, 1) : ways).entries()) {
+  for (const [i, way] of (exact ? ways.slice(0, 2) : ways).entries()) {
     for (const w of wanted) {
       const hits = likeliest(named.filter((r) => way(w, r)).map((r) => r.item), w.kinds);
-      if (hits.length) return { ...(hits.length === 1 ? { item: hits[0] } : { many: hits }), wanted: w.n, near: i > 2 };
+      if (hits.length) return { ...(hits.length === 1 ? { item: hits[0] } : { many: hits }), wanted: w.n, near: i > 4 };
     }
   }
   return exact ? null : searchBox(pool, wanted) || inOtherWords(named, wanted) || bySign(named, wanted);

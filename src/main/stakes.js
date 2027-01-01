@@ -167,4 +167,32 @@ async function told(bob, question, label, box = {}) {
 /** They have said yes to a sum: another one later on is another question. */
 const agreed = (question) => (BUYS.test(clean(question).replace(/^(?:click|press) /i, '').replace(/^[“"]/, '')) || /\b(?:buy|pay|order|book|purchase)\b/i.test(question) ? sums(question) : []);
 
-module.exports = { told, agreed, harmlessTick, deed, lost, warns, onward, reads, tell, replacing, replaceable, approves, against, price, sums, when, form, already, clauses };
+/**
+ * The name in a To line, a tag or a filter that a small X belongs to: a thing of its own that is no wider than its words, in a
+ * form that has not gone out yet. Taking it out of there can be made good with a click. A row in a list is as wide as the list.
+ * @param thing the X, { x, y, w, h, name }  @param scale of the screen  @returns what it is the X of, as { name, harmless }, or null
+ */
+function chip(thing, list, scale = 1) {
+  if (!thing?.w || thing.w > 32 * scale || thing.h > 32 * scale || !list?.items) return null;
+  const all = [...list.items, ...(list.spots || [])], off = (r) => Math.abs(r.x - thing.x) <= r.w / 2 && Math.abs(r.y - thing.y) <= r.h / 2;
+  const of = all.filter((r) => r.name && r.name !== thing.name && off(r) && r.w * r.h > thing.w * thing.h * 1.5 && r.h <= 48 * scale).sort((a, b) => a.w * a.h - b.w * b.h)[0];
+  if (!of) return null;
+  return { name: of.name, harmless: of.w <= 320 * scale && all.some((r) => WRITES.has(r.type)) };
+}
+const WRITES = new Set([50003, 50004]);
+/**
+ * "Delete the selected file?" says neither how many nor which: with what Windows and the program's own count say is marked.
+ * @param list the outline of the window  @returns the question
+ */
+function chosen(question, list) {
+  const m = /^((?:Permanently )?[Dd]elete) the selected (?:file|item)\?$/.exec(question || ''), names = (list?.items || []).filter((r) => [50007, 50029].includes(r.type) && r.on === true && r.name).map((r) => r.name);
+  if (!m || !names.length) return question;
+  const count = Math.max(names.length, ...[...(list.notes || []), ...list.items].map((r) => Number(/^(\d{1,5}) (?:items?|files?|elemente?|éléments?|elementos?|elementi|elementen|objekte?) (?:selected|ausgewählt|markiert|sélectionnés?|seleccionados?|selezionati?|geselecteerd)/i.exec(r.name || '')?.[1] || 0)));
+  const quote = (n) => `“${n.length > 40 ? `${n.slice(0, 39)}…` : n}”`, some = names.slice(0, count > 4 ? 3 : 4).map(quote);
+  if (count === 1) return `${m[1]} ${some[0]}?`;
+  return some.length === count ? `${m[1]} ${count} files: ${some.slice(0, -1).join(', ')} and ${some.at(-1)}?` : `${m[1]} ${count} files, among them ${some.length > 1 ? `${some.slice(0, -1).join(', ')} and ${some.at(-1)}` : some[0]}?`;
+}
+/** The thing of this name at a point. */
+const at = (list, name, p) => [...(list?.items || []), ...(list?.spots || [])].filter((r) => r.name === name && Math.abs(r.x - p.x) <= r.w / 2 + 4 && Math.abs(r.y - p.y) <= r.h / 2 + 4)[0] || null;
+
+module.exports = { at, chosen, chip, told, agreed, harmlessTick, deed, lost, warns, onward, reads, tell, replacing, replaceable, approves, against, price, sums, when, form, already, clauses };

@@ -132,6 +132,7 @@ function assess(cmd, ctx = {}) {
     if (overwrites && replaces(name)) return stakes.replaceable(wish) ? null : stakes.replacing(ctx);
     if (loses(name)) return THROWS;
     const mail = MAIL.has(ctx.app) && [ctx.elementName, cmd.label].filter(Boolean).every((n) => OPENS_DRAFT.test(mnemonic(n).trim()));
+    if (ctx.chip?.harmless && /^(?:remove|delete|clear|entfernen|löschen|supprimer|retirer|eliminar|quitar|rimuovi|verwijderen)\b/i.test(name.trim())) return null;
     if (stakes.harmlessTick(ctx.type, ctx.on, name)) return null;
     if (stakes.approves(wish, name) || (/^publish$/i.test(name.trim()) && PDF_BOX.test(title + (ctx.over || []).join()))) return null;
     if ((hit && !mail) || stakes.deed(name, ctx)) return `Click “${mnemonic(name).slice(0, 60)}”?`;

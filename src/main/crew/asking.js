@@ -22,7 +22,7 @@ const TO = /^(yes|yeah|yep|sure|ok|okay|go ahead|no|nope|don't|do not)[, ]+(?:pl
 
 const CARD = 4; // no more than this at once: nobody keeps more in mind
 const NTH = ['first', 'second', 'third', 'fourth'], AND = ['', '', 'both', 'all three', 'all four'], NUMBER = ['', 'One', 'Two', 'Three', 'Four'];
-const YES_TO = "yes|yeah|yep|sure|ok|okay|go ahead(?: with)?|do|allow|approve|only|just", NO_TO = "no|nope|not|don't(?: do)?|do not(?: do)?|skip|leave(?: out)?|without|refuse";
+const YES_TO = "yes|yeah|yep|sure|ok|okay|go ahead(?: with)?|do|allow|approve|only|just", NO_TO = "no|nope|not|don't(?: do)?|do not(?: do)?|skip|leave(?: out)?|without|refuse", KEEP = /^(?:(?:please )?(?:keep|don't touch|leave)) (.{2,40}?)(?: (?:alone|there|as (?:they|it) (?:are|is)|where (?:they|it) (?:are|is)))?$/i, TAKES = /\b(?:delete|remove|bin|discard|erase|replace|overwrite|empty|throw (?:out|away))\b/i;
 // The noes come first: "do not" begins with "do".
 const CLAUSE = new RegExp(`^(?:please )?(${NO_TO}|${YES_TO})(?: please)?,?(?: (?:to|for|on|with))? (.{2,60}?)(?: please)?$`, 'i'), ONLY = /^(?:only|just)$/i, NOT = new RegExp(`^(?:${NO_TO})$`, 'i');
 const BARE = /^(?:yes|yeah|yep|sure|ok|okay|all ?right|please|go ahead)(?: please)?$/i, TURNED = /\b(?:not|never|no|don't|nothing|nobody|except|without|wait|later|unless|if)\b/i;
@@ -34,23 +34,54 @@ const DEED = /^(send|book|reserve|buy|order|pay|delete|remove|bin|move|copy|repl
  * What an answer says to each of several questions: "yes to both", "yes to the first, no to the second", "only the first",
  * "yes to the downloads". Nothing is taken for granted: what it does not speak of stays open.
  * @param list [{ job, question }] in the order in which they were asked
+ * @param past those that were answered a moment ago: to name one of them again is no mistake
  * @returns Map of question to true or false, an empty one when it is about one of them and cannot be told which, or null
  */
-function each(text, list) {
+function each(text, list, past = []) {
   const t = String(text).trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(/^(?:hey |ok |okay )?bob\b[,!. ]*/i, '');
   if (/^(?:(?:yes|yeah|sure|ok|okay)[, ]+)?(?:to )?(?:both|all)(?: of (?:them|those|these)| (?:two|three|four))?$|^do (?:both|all)(?: of them)?$/i.test(t)) return new Map(list.map((q) => [q, true]));
   if (/^(?:no[, ]+)?(?:neither|none)(?: of (?:them|those|these))?$|^(?:no|not|skip) (?:to )?(?:both|all|either)(?: of them)?$/i.test(t)) return new Map(list.map((q) => [q, false]));
+  const about = (words) => list.filter((q) => names(words, q));
   const out = new Map();
-  let only = false, last = null;
+  let only = false, last = null, nay = false;
   const doing = (deed) => list.filter((q) => new RegExp(`\\b${deed[1]}`, 'i').test(q.question || '')), alone = DEED.exec(t);
   if (alone?.[0] === t && t !== alone[1] && doing(alone).length) last = true; // "send it", without a yes before it
-  for (const part of t.split(/\s*(?:[,;]\s*(?:and |but )?|\s(?:and|but)\s)\s*/i).filter(Boolean)) {
+  for (const said of t.split(/\s*(?:[,;]\s*(?:and |but )?|[.!]+\s+(?:and |but )?|\s(?:and|but)\s)\s*/i).filter(Boolean)) {
+    const part = said.replace(/^(.{2,40}?) (yes|no)$/i, '$2 $1'); // "the photos yes, the mail no"
+    if (/^(?:no|nope)$/i.test(part) && last === null) {
+      nay = true;
+      continue;
+    }
+    // "Send the mail", "don't delete the photos": in the words of the question itself.
+    const own = /^(don't|do not|not|never)?\s*(.+)$/i.exec(part), does1 = DEED.exec(own[2]), one1 = does1 && does1[0] !== own[2] ? doing(does1).filter((q) => names(own[2].slice(does1[1].length), q)) : [];
+    if (one1.length === 1) {
+      last = !own[1];
+      out.set(one1[0], last);
+      continue;
+    }
+    const kept = KEEP.exec(part), safe = kept && about(kept[1]);
+    if (safe?.length === 1 && TAKES.test(safe[0].question || '')) { // what they keep is not to be deleted
+      out.set(safe[0], false);
+      last = false;
+      continue;
+    }
     const m = CLAUSE.exec(part), yes = m ? !NOT.test(m[1]) : last, what = (m ? m[2] : part).replace(/^(?:the |that )/i, '').replace(/ (?:ones?|questions?|jobs?)$/i, '').toLowerCase();
     if (BARE.test(part) && last === null) {
       last = true;
       continue;
     }
-    if (yes === null) return null;
+    if (yes === null) { // "The mail." to the question which of them
+      const one = !/\?\s*$/.test(String(text)) && about(part);
+      if (one && !one.length && past.some((q) => names(part, q))) {
+        last = true;
+        continue;
+      }
+      if (one?.length !== 1) return null;
+      if (nay) return new Map(); // "no, the mail": not that one, or that one and not the other?
+      out.set(one[0], true);
+      last = true;
+      continue;
+    }
     last = yes;
     only ||= !!m && ONLY.test(m[1]);
     if (TURNED.test(what)) return null; // whatever it says, it is no plain yes or no to one of them
@@ -72,10 +103,26 @@ function each(text, list) {
   return out.size ? out : null;
 }
 
+const SMALL = /^(?:the|a|an|my|your|our|that|this|those|these|one|ones|to|of|for|from|with|job|task|question)$/;
+/** Whether these few words say nothing but which question is meant: "the mail", "the double photos". */
+function names(words, q) {
+  const w = words.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [], own = ` ${`${q.question || ''} ${q.job?.title || ''}`.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')} `, telling = w.filter((x) => !SMALL.test(x));
+  return w.length <= 6 && telling.length > 0 && telling.every((x) => own.includes(` ${x} `) || own.includes(` ${x.replace(/s$/, '')} `) || own.includes(` ${x}s `));
+}
+
+/** What a question is about, in a few words: "the mail", "the 14 double photos". */
+function matter(q) {
+  const m = /\b(?:send|book|buy|order|pay|delete|remove|bin|move|copy|replace|overwrite|install|post|publish|submit|share|close|open|make|create|print|empty|rename)\s+(?:off |out )?((?:the|your|all|these|those|that|this|my)\s+(?:[\p{L}\p{N}-]+\s*){1,4}?)(?=\s*(?:\b(?:to|for|from|in|into|on|at|with|by|of|and|now|as|of)\b|[?,.:“]|$))/iu.exec(q.question || '');
+  return m ? m[1].trim().replace(/^your\b/i, 'your') : q.job ? `“${quote(q.job.title)}”` : `“${quote(q.question || '')}”`;
+}
+
+// A yes with more behind it. To one question that is a yes; to several nobody can say whether it is for all of them.
+const AND_MORE = /^(?:yes|yeah|yep|yup|sure|ok|okay|all ?right)\b(?: please)?\s*[,.!;:]?\s*(?:(?:and|but|also|then)\b,?\s*)?(?=\S)(.{6,})$/is;
+
 class Asking {
   /** @param quiet () => whether nobody talks and nothing else is asked  @param changed told when there is something new to show */
   constructor({ agent, talk, quiet, changed = () => {} }) {
-    Object.assign(this, { agent, talk, quiet, changed, open: [], next: 1, times: { ...TIMES } });
+    Object.assign(this, { agent, talk, quiet, changed, open: [], past: [], next: 1, times: { ...TIMES } });
   }
 
   /** Whether it has to be said which of them wants to know. */
@@ -145,7 +192,8 @@ class Asking {
           if (list.length > 1) this.card(list).catch((e) => console.error('Questions:', e.message)); // not waited for: the first may be answered before the others
           else {
             agent.halted = false; // an earlier stop is over
-            const card = agent.askApproval(job && this.several() && !question.includes(job.title) ? `${question.replace(/\s+$/, '')} (for “${quote(job.title)}”)` : question), { id } = agent.approval || {};
+            const card = agent.askApproval(job && this.several() && !question.includes(job.title) ? `${question.replace(/\s+$/, '')} (for “${quote(job.title)}”)` : question, { each: (text) => this.parted(text, [q]) }), { id } = agent.approval || {};
+            q.shown = true;
             const gone = () => agent.answer(false, 'it is off', id);
             signal?.addEventListener('abort', gone, { once: true });
             q.up = (yes) => agent.answer(yes, yes ? '' : 'they said no', id);
@@ -169,6 +217,8 @@ class Asking {
       return false;
     } finally {
       this.open = this.open.filter((x) => x !== q);
+      q.over = Date.now();
+      this.past = [q, ...this.past].slice(0, 6);
       if (job?.asks === question) job.asks = '';
       this.changed();
     }
@@ -179,6 +229,27 @@ class Asking {
     return this.talk.jobs.asides.some((j) => j !== q.job && j.state === 'background' && !j.own && !j.asks && ['pc', 'web'].includes(j.kind));
   }
 
+  /**
+   * What is said to a card, when it says more than yes or no to all of it.
+   * @param list those that the card is about  @returns false when it is for somebody else to understand, true when that was it, or { rest } with what else they want
+   */
+  parted(text, list) {
+    const open = this.open.filter((q) => !q.answered && (list.includes(q) || q.shown)), all = this.open.filter((q) => !q.answered);
+    if (open.length < 2 && ['yes', 'no'].includes(classifyAnswer(text))) return false;
+    const said = each(text, open, this.past.filter((q) => Date.now() - q.over < this.times.plain)), more = !said && all.length > 1 && AND_MORE.exec(String(text).trim());
+    if (!said && !more) return false;
+    if (more || !said.size) {
+      // Nothing is sent or deleted on a yes that may have been for something else. What they said besides is done meanwhile.
+      const some = (more ? all : open).slice(0, CARD), which = some.map(matter), one = which.length > 1 ? `${which.slice(0, -1).join(', ')} or ${which.at(-1)}` : which[0];
+      for (const q of some) q.shown = true;
+      this.talk.emit('caption', { kind: 'ask', text: `${one[0].toUpperCase()}${one.slice(1)}?${some.length > 1 ? ` Or ${AND[some.length]}?` : ''}`, voice: '' });
+      if (more) return { rest: more[1].split(/[,.;]?\s+(?:and |also |then )+(?=(?:what|who|when|where|why|how|which|is|are|do|does|can|could|will)\b)|(?<=[?.!])\s+(?:and |also )?/i).filter((p) => /\w/.test(p)) };
+    }
+    for (const [q, yes] of said) this.answer(q.id, yes);
+    this.changed();
+    return true;
+  }
+
   /** One card for several of them. A yes is for all that stand on it; one of them alone can be answered as well, and its job goes on at once. */
   async card(list) {
     const { agent, talk, times } = this;
@@ -186,16 +257,9 @@ class Asking {
     let id = null;
     const left = () => list.filter((q) => !q.answered && this.open.includes(q));
     const settle = () => left().length || agent.answer(false, 'all of them are answered', id);
-    const reply = (text) => {
-      const said = each(text, list);
-      if (!said) return false;
-      if (!said.size) talk.emit('caption', { kind: 'say', text: `Which one do you mean? Say yes to the ${list.map((_, i) => NTH[i]).join(' or the ')}, or to ${AND[list.length]}.` });
-      for (const [q, yes] of said) this.answer(q.id, yes);
-      this.changed();
-      return true;
-    };
+    for (const q of list) q.shown = true;
     for (const q of list) q.up = settle;
-    const card = agent.askApproval(`${this.together(list)} Yes to ${AND[list.length]}?`, { items: this.items(list), each: reply });
+    const card = agent.askApproval(`${this.together(list)} Yes to ${AND[list.length]}?`, { items: this.items(list), each: (text) => this.parted(text, list) });
     ({ id } = agent.approval || {});
     // A job that is stopped meanwhile takes its question along. The others still stand.
     const look = setInterval(settle, times.look);
@@ -231,4 +295,4 @@ class Asking {
   }
 }
 
-module.exports = { Asking, each };
+module.exports = { Asking, each, matter };

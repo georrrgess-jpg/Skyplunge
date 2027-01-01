@@ -262,6 +262,15 @@ const comingUp = ({ pressed }, some) => !!pressed?.opens && Date.now() - pressed
 /** A list that was cut from a larger one, or one made by hand, has its numbers in order. */
 const numberIn = (list, id) => (list.byId ? list.byId(id) : list.items[id - 1]);
 
+const MARKABLE = new Set([50007, 50029]); // files, photos, mails, rows: the parts of a list
+/** Keeps which entries of a list he has marked himself for this wish: a plain click marks one and nothing else, one with ctrl adds to them. */
+function marks(bob, hwnd, hit, mods = []) {
+  if (!MARKABLE.has(hit.type) || !hit.name) return;
+  const old = marking(bob, hwnd), others = old.filter((n) => n !== hit.name), names = !mods.length ? [hit.name] : mods.includes('ctrl') && hit.on === true ? others : [...others, hit.name];
+  bob.marking = { hwnd: String(hwnd), wish: bob.wish || bob.request, names };
+}
+const marking = ({ marking: m, wish, request }, hwnd) => (m?.hwnd === String(hwnd) && m.wish === (wish || request) ? m.names : []);
+
 /** The thing that has this number in the last list, once it is certain that it is still the same thing. */
 async function byNumber(bob, id, signal, { again = false } = {}) {
   const { uia } = bob, old = uia.numbered, was = old && numberIn(old, id);
@@ -486,6 +495,7 @@ async function hitIt(bob, find, how, { signal, notes = [] }, { mods = [], unless
     if (asks && spot && (await onTop(bob, hit, spot))) throw new Error('the screen changed while the user was asked; look again');
     agreed = question;
     const told = () => {
+      if (how === 'click') marks(bob, hwnd, hit, mods);
       if (hit.near) notes.push(`Pressed "${name}", the closest to "${hit.wanted}".`);
       if (hit.why) notes.push(`${hit.why}.`);
       return hit;
@@ -603,4 +613,4 @@ async function barePart(bob, hit) {
   return best?.p || null;
 }
 
-module.exports = { uncover, dated, missing, barePart, noted, stillThere, sameSpot, sameThing, reach, bring, press, hitIt, fromInside, workIn, locate, byNumber, isNumber, onTop, fresh, tellApart };
+module.exports = { MARKABLE, marking, uncover, dated, missing, barePart, noted, stillThere, sameSpot, sameThing, reach, bring, press, hitIt, fromInside, workIn, locate, byNumber, isNumber, onTop, fresh, tellApart };

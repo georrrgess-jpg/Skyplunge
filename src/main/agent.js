@@ -2285,7 +2285,7 @@ class Agent extends EventEmitter {
       }
       case 'move': {
         const p = cmd.names ? null : at(cmd.x, cmd.y);
-        if (p) await input.glide(p.x, p.y, signal);
+        if (p) await pointer.hoverAt(this, cmd, p, batch);
         else await pointer.hover(this, cmd, batch);
         batch.touched = true;
         break;
@@ -3084,6 +3084,8 @@ class Agent extends EventEmitter {
       // They have said yes to sending exactly this text when it was pasted, so the Enter after it is no second question.
       if (mode === 'risky' && sending && cmd.op === 'key' && cmd.combos[0].join('+') === 'enter' && sending.window === String(input.foreground()) && sending.typed === this.typed) return null;
       question = assess(cmd, { windowTitle, elementName, typed: this.typed, unseen: cmd.op === 'type' && !(this.typed + cmd.text).trim(), wish: this.wish || this.request, app: run ? 'terminal' : appOf(this.front()), browser: isBrowser(this.front() || {}), ...thing, ...box });
+      if (/elete the selected (?:file|item)\?$/.test(question || '')) question = stakes.chosen(question, await Promise.resolve(uia.outline?.(input.foreground(), { patience: 500 })).catch(() => null));
+      if (question && box.chip) question = saying(question, `of “${short(box.chip.name, 40)}”`);
       if (question) question = await stakes.told(this, question, elementName || cmd.label, box);
       if (question?.startsWith('Send ') && ['paste', 'write'].includes(cmd.op)) this.sending = { window: String(input.foreground()), typed: this.typed + (cmd.op === 'write' ? toRich(cmd.text).text : cmd.text) };
       // Run's OK button executes the same command as Enter.
@@ -3106,10 +3108,11 @@ class Agent extends EventEmitter {
     const { input, uia } = this, id = input.foreground();
     const over = [...(input.popupsOver?.(id) || []), p && input.windowAt?.(p.x, p.y)].filter(Boolean).map((h) => input.titleOf?.(h) || '');
     const label = name || cmd.label || '', leads = !!stakes.deed(label);
-    if (!replaces(label) && !stakes.reads(label) && !leads) return { over };
+    const takesOut = p && /^(?:remove|delete|clear|x|×|entfernen|löschen|supprimer|retirer|eliminar|quitar|rimuovi|verwijderen)\b/i.test(label.trim());
+    if (!replaces(label) && !stakes.reads(label) && !leads && !takesOut) return { over };
     const known = uia.seen && String(uia.seen.hwnd) === String(id) && uia.seen.at > (input.injectedAt || 0) && uia.seen.items?.some((r) => r.name === name) ? uia.seen : await Promise.resolve(uia.outline?.(id, { patience: 500 })).catch(() => null);
     const notes = known?.notes || [], top = notes.filter((n) => n.front), small = (known?.items?.length || 0) <= 12;
-    return { over, words: (top.length ? top : small ? notes : []).map((n) => n.name).join('\n').slice(0, 2000), items: known?.items || [], list: known, form: stakes.form(known, this.filled && String(this.filled.hwnd) === String(id)) };
+    return { over, words: (top.length ? top : small ? notes : []).map((n) => n.name).join('\n').slice(0, 2000), items: known?.items || [], list: known, form: stakes.form(known, this.filled && String(this.filled.hwnd) === String(id)), ...(takesOut && { chip: stakes.chip(p.w ? p : stakes.at(known, name, p), known, input.windowInfo?.(id)?.scale || 1) }) };
   }
 
   /**
