@@ -11,6 +11,7 @@ const { named } = require('../talk/call-it');
 const IT = /^(?:it|that|this|that one|this one|that thing|them|those|that again|it again)$/i;
 const CLOCKED = ['timer', 'alarm', 'reminder'], SET = ['alarm', 'reminder'];
 const NO = /^(?:(?:no|nope|wait|oh|actually|sorry|hang on|hold on|hmm)[\s,.]+)+/i;
+const EXCEPT = /\b(?:timers|alarms|reminders|all|everything|every one|them)\b.*\b(?:except|but not|but|apart from|other than|excluding)\b/i;
 const ALSO = /[\s,]+(?:too|as well|also|while you're at it)$/i;
 const WANT = '(?:cancel|delete|remove|drop|scrap|stop|kill|end|forget(?: about)?|lose|get rid of|turn off|switch off|ditch|clear|bin|call off|take off|take back)';
 
@@ -30,6 +31,7 @@ const small = (s) => (/^(?:\p{Lu}{2}|I\b)/u.test(s) ? s : s.charAt(0).toLowerCas
 function follow(text, c) {
   const t = plain(text), { hand } = c;
   if (!t || t.length > 140 || /[\n?].*\S/.test(t)) return null;
+  if (EXCEPT.test(t)) return null; // what stays is named there, and not what goes
   const s = t.replace(NO, '').replace(/(?!^)[\s,]+(?:sorry|actually|i mean|rather)$/i, ''), low = s.toLowerCase();
 
   /** Which things these words mean. @returns { all: [hits], named } all of them equally likely */
@@ -188,6 +190,12 @@ function follow(text, c) {
     }
     // From here on it is about the list just spoken of.
     if (!now) return null;
+    // "Undo that. No, only the last one", of several that were put there in one breath
+    if (c.now() - now.at < 3 * 60e3 && hand.latest()?.id === now.id) {
+      if (/^(?:(?:undo|take back|reverse) (?:that|it|this)|take (?:it|that) back)[\s.,;!-]+(?:(?:no|wait|actually|sorry|i mean|well|or rather)[\s,.]+)*(?:only|just) the last (?:one|thing|item)$/i.test(t) && now.items.length) return { first: true, whole: true, run: () => now.can.drop(now.items.at(-1)) };
+      const gone = /^(?:only|just) the last (?:one|thing|item)$/i.test(s) && !c.running && (c.dropped?.(now.id) || []).filter((i) => !now.items.includes(i));
+      if (gone?.length > 1) return { first: true, run: () => now.can.more(gone.slice(1).reverse()) };
+    }
     if (c.missing && /^(?:(?:yes|yeah|ok(?:ay)?|sure|please|then)[, ]+)*(?:add|put) (?:it|that|them)(?: (?:on|there|on there|on it|then))*$/i.test(s)) return { run: () => c.missing.entry.can.more([cap(c.missing.add)]) };
     // "Put the rice back": what was taken off a moment ago, by its own words
     m = /^(?:put|bring|add|have|get) (.+?) back(?: (?:on|in|to|onto)(?: (?:it|there|that|the list|my list))?)?(?: again| please| too| then)*$/i.exec(s) || /^(?:we|i) (?:do|did) (?:still )?(?:need|want) (.+?)(?: after all)?$/i.exec(s);

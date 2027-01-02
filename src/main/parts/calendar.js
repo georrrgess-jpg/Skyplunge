@@ -381,7 +381,7 @@ module.exports = (ctx) => {
     // The exam of a subject that they learn with him is for the study plan. And what is only told is taken from themselves alone.
     const looks = ['list', 'next', 'free', 'lookup', 'until', 'conflicts', 'follow', 'show'].includes(request.kind);
     // What was not said to him in these words is for the model, which has the calendar and asks. It was refused here with “Ask me directly”.
-    if (!looks && (request.kind || request.words) && 'direct' in info && info.direct === null && !info.agreed) return;
+    if (!looks && (request.kind || request.words) && 'direct' in info && info.direct === null && !info.agreed) return { care: 'soon', run: () => null };
     if (request.told && (info.direct === null || ctx.parts.study?.skill?.match(text, info))) return;
     if (request.kind === 'undo' && (parts.last || !(back && back.revision === revision && Date.now() - back.at < AFTER_MS))) return;
     if (info.agreed && request.words && !entry(request.words, Date.now())) return; // a yes to "add the flight?": the day stands in the talk before it, which the model has

@@ -53,6 +53,9 @@ function asked(text) {
   if (m) return `ping me ${m[1]}`;
   if (/^alarms? (?:for|at|in) /i.test(text)) return `set an ${text.replace(/^alarms/i, 'alarm')}`;
   if (/^(?:set|create|make|add) (?:two|three|four|2|3|4|a couple of|some|my) alarms (?:for|at) /i.test(text)) return text.replace(/^\w+ (?:two|three|four|\d|a couple of|some|my) alarms/i, 'set an alarm');
+  // “What else have I got you reminding me of tomorrow?”
+  m = /^(?:and |so )?what(?: else| other things?| all)? (?:have i got you|have i asked you to be|are you|will you be|do i have you|did i have you|am i having you) remind(?:ing)? me (?:of|about)(?: (today|tonight|tomorrow|this \w+|next \w+|(?:on )?(?:mon|tues|wednes|thurs|fri|satur|sun)day))?\??$/i.exec(text);
+  if (m) return `what are my reminders${m[1] ? ` for ${m[1].replace(/^on /i, '')}` : ''}`;
   // "Ten minutes before my 3 o'clock meeting"
   m = BEFORE_ONE.exec(text);
   return m && NAMES_HOUR.test(m[1]) ? text.replace(m[0], `before ${m[1]}`) : text;
@@ -315,7 +318,8 @@ function remind(text, c) {
   const last = !rest && c.recent?.length === 1 && c.list.get(c.recent[0]);
   if (last && m[2] === '' && last.prompt) return { act: 'kind', ids: [last.id], job: false, care: care.certain };
   if (last && spec.found && !last.when) return { act: 'when', ids: [last.id], spec, care: care.certain };
-  if (!rest) return spec.found || !m[2] ? { act: 'askTitle', when: spec.found ? settle(spec, times(c)).when || null : null, noun: 'reminder', care: care.certain } : null;
+  if (/^(?:to|about|of|that)$/i.test(rest)) rest = ''; // they stopped in the middle: “remind me to, uh...”
+  if (!rest) return spec.found || !m[2] || /^(?:to|about|of|that)$/i.test(m[2].trim()) ? { act: 'askTitle', when: spec.found ? settle(spec, times(c)).when || null : null, noun: 'reminder', care: care.certain } : null;
   // "Remind me when it rains", "remind me how this works", "10 minutes before my flight"
   if (!link && !isVerb(rest) && !(/^don'?t let me forget/i.test(t) && /^(?:the|my|our) /i.test(rest))) return null; // "don't let me forget the milk"
   if (/^(?:in|on|with|using|via) (?:outlook|google|teams|slack|my calendar|the calendar|my phone)/i.test(rest)) return null;
@@ -541,10 +545,20 @@ function matchingTimes(t, { spec, day }, c) {
  * @param sure how much must fit: 'named' any fitting name will do, 'strict' it must be called a task or named almost in full
  * @returns { ids } one or, for "all my reminders", several; { many } when it is not clear which; or null
  */
+const BUT = /^(.+?),? (?:except|but not|but|apart from|other than|save|excluding|bar)(?: for)? (?!if\b|when\b)(.+)$/;
 function refer(said, c, sure = 'strict') {
   const r = said.toLowerCase().trim().replace(/^(?:just|only) /, '').replace(/[.,!?]+$/, '');
   const { list, recent = [] } = c;
   const pool = list.open();
+  // "All the timers except the rice": without knowing which one is to stay, nothing goes.
+  const but = BUT.exec(r), whole = but && /\b(?:timer|alarm|reminder|task|to-?do)s\b|^(?:all|everything|every)\b/.test(but[1]);
+  if (whole) {
+    const noun = /\b(timer|alarm|reminder|task|to-?do)s?\b/.exec(but[1])?.[1];
+    const all = refer(/^(?:all|every)/.test(but[1]) ? but[1] : `all ${but[1]}`, c, sure), stays = but[2].split(/,? and |, /).map((x) => refer(noun ? x.replace(/\bones?$/, '').trim().replace(/^(.+?)$/, (said) => (new RegExp(`\\b${noun}s?\\b`).test(said) ? said : `${said} ${noun}`)) : x, c, 'named') || refer(x, c, 'named'));
+    if (!all?.ids || !stays.every((x) => x?.ids?.length)) return null;
+    const keep = new Set(stays.flatMap((x) => x.ids)), ids = all.ids.filter((id) => !keep.has(id));
+    return ids.length && ids.length < all.ids.length ? { ids, all: true } : null;
+  }
   if (/^(?:it|that|this|that one|this one|the last one|them|those)$/.test(r) && recent.length) return { ids: recent };
   if (/^(?:them|it|that|this|that one|this one|those)$/.test(r)) return null;
   if (/^(?:it|that|this) an? (?:task|reminder|to-?do)$/.test(r)) return recent.length ? { ids: recent } : null; // "make that a reminder for 6"
