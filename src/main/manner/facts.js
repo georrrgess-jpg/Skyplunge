@@ -263,7 +263,9 @@ function bounds(old, now, was, is) {
     if (!way) continue;
     const ones = now.filter((n) => n.kind === 'number' && near(n.value, x.value)), ways = ones.map((n) => of(n, is));
     if (!ones.length || ways.includes(way)) continue;
-    const bad = ones.find((n, i) => ways[i] === -way && !/\b(?:more|less|fewer) than $/i.test(is.slice(Math.max(0, n.from - 12), n.from))) || (ones.every((n) => !SOME_BOUND.test(even(is.slice(Math.max(0, n.from - 50), n.from)).split(/[.;,!?\n]|\b(?:and|but)\b/i).at(-1)) && !SOME_BOUND.test(even(is.slice(n.to, n.to + 50)).split(/[.;,!?\n]|\b(?:and|but)\b/i)[0])) && ones[0]);
+    // "You only pay for more than 5" says "up to 5" from the other side. The very same words with and without a "not" do not.
+    const than = (t, n) => /\b(?:more|less|fewer) than $/i.exec(t.slice(Math.max(0, n.from - 12), n.from))?.[0].toLowerCase(), turnedRound = (n) => than(is, n) && than(is, n) !== than(was, x);
+    const bad = ones.find((n, i) => ways[i] === -way && !turnedRound(n)) || (ones.every((n) => !SOME_BOUND.test(even(is.slice(Math.max(0, n.from - 50), n.from)).split(/[.;,!?\n]|\b(?:and|but)\b/i).at(-1)) && !SOME_BOUND.test(even(is.slice(n.to, n.to + 50)).split(/[.;,!?\n]|\b(?:and|but)\b/i)[0])) && ones[0]);
     if (!bad) continue;
     const lead = (way > 0 ? LEAST : MOST).before.exec(even(was.slice(Math.max(0, x.from - 24), x.from)))?.[0] || '', tail = lead ? '' : (way > 0 ? LEAST : MOST).after.exec(even(was.slice(x.to, x.to + 40)))?.[0] || '', head = (way > 0 ? MOST : LEAST).before.exec(even(is.slice(Math.max(0, bad.from - 24), bad.from)))?.[0] || '';
     out.push({ kind: 'number', was: `${lead}${was.slice(x.from, x.to)}${tail}`, is: `${head}${is.slice(bad.from, bad.to)}`, at: bad.from - head.length, in: x.from });
@@ -363,6 +365,7 @@ function facts(was, is, { less = false } = {}) {
     if (x.kind === 'time') return clock(x, list);
     if (x.kind === 'number') {
       const fit = list.filter((n) => n.kind === 'number' && near(n.value, x.value));
+      if (x.unit === 'year' && /^[ -](?:years?[ -])?old\b/i.test((list === old ? is : was).slice(x.to)) && fit.some((n) => !n.unit)) return true; // "under 18" is an age as well
       if (fit.some((n) => !x.unit || !n.unit || n.unit === x.unit || !same)) return !(x.unit && same && !fit.some((n) => n.unit === x.unit)) || !UNIT_TELLS.test(x.unit) || fit.some((n) => n.written && !n.unit && x.written);
       if (fit.length) return false;
       if (x.unit === 'day' && x.value % 7 === 0 && list.some((n) => n.unit === 'week' && n.value === x.value / 7)) return true;
