@@ -216,6 +216,9 @@ function changing(t, { live, find, stray, into, together, of }) {
     if (!p) continue;
     const named = (SHOULD.exec(p) || AS_SAID.exec(p) || COMPLAINT.exec(p))?.[1], verb1 = CHANGE.exec(p)?.[0];
     if (!verb1 && !named) {
+      // "Make the bees one ten slides, and the essay in simpler words": the verb is the same, and the thing is another one.
+      const next = open && !begins(p) && /^(?:the|my) \S+ \S/i.test(p) && verb && phrases(p).filter((x) => p.toLowerCase().startsWith(x.toLowerCase()) && p.length > x.length + 2).map((x) => [x, find(x)]).find(([, some]) => some.length === 1 && !open.items.includes(some[0]));
+      if (next) { list.push(open = { act: 'change', items: next[1], phrase: next[0], text: `${verb} ${p}` }); continue; }
       if (!open || begins(p)) return null; // something new, which ./made.js takes apart
       open.text += `${parts[i - 1]}${p}`; // "red and blue" is one change
       continue;
