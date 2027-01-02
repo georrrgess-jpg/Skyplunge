@@ -90,3 +90,14 @@ test('a picture of the screen that is only saved: he says where it is', async (t
   assert.equal(await say('take a screenshot'), 'Took a screenshot. The picture is in Pictures, in the folder Bob.');
   assert.equal(await say('take a screenshot and paste it'), 'Took a screenshot and pasted it');
 });
+
+test('a note is written once with its quotation marks, and read back on "read it back to me"', () => {
+  const now = Date.now(), a = { id: 'a', kind: 'note', data: { text: 'Buy stamps' } }, b = { id: 'b', kind: 'note', data: { text: 'Call Theo' } };
+  const at = (text, more = {}) => understand(text, { now, shown: [a, b], items: [a, b], recent: { id: 'b', at: now - 2000 }, ...more });
+  const down = at('Write this down word for word: Aunt May said, quote, never wash a good pan, unquote, and she was right.');
+  assert.equal(down.act, 'note');
+  assert.match(down.text, /^Aunt May said, "never wash a good pan", and she was right/);
+  assert.deepEqual([at('Read it back to me.'), at('read that out')].map((r) => [r?.act, r?.id]), [['say', 'b'], ['say', 'b']]);
+  assert.equal(at('what’s my latest note', { recent: null })?.id, 'b');
+  assert.equal(at('read it back to me', { recent: null }), null, 'nothing was just written');
+});
