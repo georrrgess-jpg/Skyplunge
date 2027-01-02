@@ -260,10 +260,13 @@ const FINDS = /^(?:(?:can|could|would|will) you )?(?:please )?(?:find out|look u
 /** "whether it's legal" -> "is it legal" */
 const asAsked = (t) => t.replace(/^(?:if|whether) (it|that|there|this)['’]s /i, 'is $1 ').replace(/^(?:if|whether) /i, 'is ');
 
+/** "Is it a good price?", and that is all: nothing says what "it" is, so it stands before them. "Is it okay to freeze milk" says it. */
+const WHATEVER_IT_IS = /^(?:is|was|are|were|isn't|aren't) (?:it|that|this|they) (?:really |actually |still |even |any |such )*(?:an? )?(?:too )?(?:good|bad|okay|ok|normal|fair|decent|better|worse|best|safe|weird|worth it)(?: (?!(?:to|if|when|for|that|idea|as|than|in|on|at|with|how)\b)[\w-]+)?(?=\s*(?:$|[,.?!]| and (?:what|how|does|is|should|why|would)\b))/i;
 /** @param after true when the last thing Bob did was answer such a question */
 function isQuestion(text, { after = false } = {}) {
   const t = text.trim().replace(/[‘’]/g, "'").replace(/^(?:(?:hey|hi|ok|okay|so|um|and)[ ,]+)*(?:bob[ ,.!]+)?(?:(?:can|could|would) you (?:please )?(?=tell|explain|define|translate|convert|name|give|recommend|suggest|say|spell|sing))?/i, '');
   if (!t || onceOver(t)) return false;
+  if (!after && WHATEVER_IT_IS.test(t)) return false;
   const told = judged(text); // how things are, and then the question: what is asked decides, see sense/told.js
   if (told) return told === 'known' && !wantsMade(text);
   if (FINDS.test(t)) { const asks = t.replace(FINDS, ''); return !SOMEBODY.test(asks) && !/\band (?:then )?\w+ (?:it|them|that|me|the|my)\b/i.test(asks) && isQuestion(asAsked(asks)); }

@@ -680,7 +680,8 @@ class Agent extends EventEmitter {
     this.objections = new Set(); // see wasAccepted
     this.spoke = null; // the last of them, and how much had been done by then
     this.postponed = ''; // “Later” to a program that wants a restart, see steps/answer.js
-    this.copiesTold = false; // see steps/copies.js
+    this.copiesTold = this.printedTold = false; // see steps/copies.js
+    this.printed = null; // and what has gone to the printer
     this.cutShort = null; // what a reply did not get to
     this.beside = new Beside(); // see steps/beside.js
     this.madeUp = new MadeUp(); // see steps/made-up.js
@@ -2312,7 +2313,7 @@ class Agent extends EventEmitter {
         }
         await between(this, batch, cmd);
         if (cmd.names?.[0] && !cmd.id && !batch.known) await this.beside.check(this, cmd.names[0]);
-        if (cmd.names?.[0] && !batch.known) await copies.check(this, cmd.names[0]);
+        const printed = cmd.names?.[0] && !batch.known && (await copies.check(this, cmd.names[0]));
         {
           // A box that is filled in again on the way does not make this press another one.
           const { committed, sentOff, before, since, awaits, unseen, kind } = batch;
@@ -2322,6 +2323,7 @@ class Agent extends EventEmitter {
         // What was on or chosen already stays as it was.
         {
           const hit = await replay.named(this, cmd, batch);
+          printed?.();
           if (hit?.on) batch.unseen = true;
           else if (hit && CHOICES.has(hit.type)) replay.chosen(this, hit.name, 'chosen');
         }

@@ -140,6 +140,19 @@ test('two copies from the last time are noticed before they are printed', async 
   assert.doesNotMatch(all(r), /a box is still open/);
 });
 
+test('the same page is not printed a second time because nothing shows that the first went out', async () => {
+  const world = (ask) => ({ ask, start: 'p', state: {}, screens: { p: () => ({ title: 'form.pdf - Reader', exe: 'reader', id: 5, text: 'Page 3', items: [button('Print options', (x) => ((x.values['b/Copies'] = '1'), x.show('b')))] }),
+    b: (d) => ({ over: 'p', title: 'Print', exe: 'reader', id: 5, text: 'Copies', items: [field('Copies'), button('Print', (x) => ((x.s.jobs ||= []).push(x.values['b/Copies']), x.show('p')))] }) } });
+  const one = 'press Print options\nexpect Copies\npress Print\n', said = 'done It is printing.';
+  const r = await scene(world('print this page'), [`${one}look`, `${one}${said}`, said, said]);
+  assert.match(all(r), /“Print” was not pressed: just this was printed once already/);
+  assert.deepEqual(r.d.s.jobs, ['1']);
+  const two = await scene(world('print this page twice'), [`${one}look`, `${one}${said}`, said, said]);
+  assert.deepEqual(two.d.s.jobs, ['1', '1']);
+  const other = await scene(world('print this page'), [`${one}look`, `press Print options\nexpect Copies\nset Copies: 2\npress Print\n${said}`, `press Print\n${said}`, said]);
+  assert.doesNotMatch(all(other), /printed once already/, 'other settings are another print');
+});
+
 test('not one of his tries has worked, and he says that it is gone', async () => {
   const said = 'done The drafts are gone.', list = () => site('Drafts', [1, 2, 3].flatMap((n) => [row(`Draft ${n}`, { y: 200 + n * 60 }), beside('Delete', (d) => (d.s.gone = n), { y: 200 + n * 60 })]));
   const r = await scene({ ask: 'clear out the garage drafts', start: 'l', state: {}, screens: { l: list } }, ['press Delete\nlook', 'press Delete\nlook', `press Delete\n${said}`, said, said, said]);

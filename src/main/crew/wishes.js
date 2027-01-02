@@ -192,10 +192,13 @@ const TELL_FACT = /^tell me (?:the (?:capital|population|height|age|size|currenc
 const TIMES = /^check (?:the |for )?(?!.*\b(?:my|our|calendar|inbox|mail)\b)(?:[\w-]+ ){0,3}?(?:times?|timetable|schedule|hours|prices?|rates?|scores?|results|departures|arrivals|traffic|availability|rules|requirements|regulations|laws?|reviews|ratings|specs|ingredients)\b(?= (?:of|for|to|from|in|at|on|about) )/i;
 /** "Put the ingredients into a list": of the recipe that was looked for, which is not named again. */
 const OF_IT = /^(?:put|add|list|copy|enter|collect|type|paste|note down) (?:all )?the (?!(?:files?|folders?|photos?|pictures|screenshots?|downloads?|date|title|name|same)\b)[\w-]+(?: [\w-]+)? (?:in|into|to|onto|on|down)\b/i;
+const NOTES_IT = /^(?:make|take|keep|write|jot down) (?:me )?an? note of the \S|^(?:write|note|jot|copy) down the \S/i;
+/** Somebody is to be told, and nothing says what. */
+const PASSES_ON = /^(?:(?:tell|message|text|inform|warn|ring|call|e-?mail|write(?: to)?) (?!me\b|us\b)(?:(?:the|my|our|his|her|their) )?[\p{L}'-]+|let (?!me\b|us\b)(?:(?:the|my|our|his|her|their) )?[\p{L}'-]+ know)(?: (?:too|as well|please|then))?$/iu;
 /** "How tall the CN Tower is and how old it is": of what stands in the same words. */
 const OWN_IT = /^(?:[Ff]ind out|[Ll]ook up|[Cc]heck|[Tt]ell me|[Rr]esearch|[Ee]xplain|[Ww]hat|[Ww]ho|[Ww]hen|[Ww]here|[Hh]ow|[Ww]hy)\b.*?(?<=\S )\p{Lu}[\p{L}\d]+.* \bit\b(?!.*\b(?:them|that|those|these|this)\b)/u;
 const REWORKED = /^(?:convert|scale|adjust|adapt|double|halve|sort|order|rank|shorten|simplify|expand|turn) (?:it|them|that|the (?:list|recipe|text|results?))\b/i;
-const LEANS = /\b(?:it|its|them|they|their|that|those|these|this|ones?|which|both|results?|there|each|same|all of|whichever|everything|the (?:best|cheapest|winner|first|second|third|last|other))\b/i;
+const LEANS = /\b(?:(?:something|anything|somewhere) (?:cheaper|nearer|closer|smaller|bigger|better|quicker|faster|similar|like (?:it|that))(?! than\b)|it|its|them|they|their|that|those|these|this|ones?|which|both|results?|there|each|same|all of|whichever|everything|the (?:best|cheapest|winner|first|second|third|last|other))\b/i;
 // "The cheapest flights to Tokyo" says itself what it is about, and "a note to IT" is for the people with that name.
 const ITSELF = /\bthe (?:best|cheapest|fastest|nearest|latest)(?= (?:[\w-]+ ){1,3}?(?:from|to|in|for|near|under|around|on)\b)/gi, IT_DESK = /\bIT\b(?=[^a-z]*[a-z])|(?<=[a-z][^a-z]*)\bIT\b/g;
 /** "A florist that delivers" says which one, and points at nothing before it. */
@@ -246,8 +249,16 @@ const TOLD = /^(?:tell|message|text|call|remind|invite|thank|wish) (?!me\b|us\b)
 const PAPERS = "(?:invoices?|receipts?|contracts?|leases?|scans?|bank statements?|payslips?|pay stubs?|insurance (?:policy|papers?|letter)|tax (?:return|forms?|papers?)|letters?|certificates?|warrant(?:y|ies)|minutes|offers?|quotes?|boarding pass(?:es)?|transcripts?)";
 const OWN_PAPER = new RegExp(`^(?:please )?(?:find|look for|search for|get(?: me)?|open|compare|check|read|go through|print|summari[sz]e|scan)(?: me)? (?:(?:the|my|our|his|her|their|both|all|two|last|latest|old)\\b.*?\\b${PAPERS}\\b(?! (?:templates?|examples?|samples?|law|online))|${PAPERS} (?:[A-Z]|\\d+|from|with)\\b)`, 'i');
 /** @returns 'web' | 'think' | 'pc' | 'hands', 'front' for what only the one at the screen can mean, or '' when the words do not say */
+/**
+ * "Who hasn't paid yet", "what did she say about the price", "how many are missing": the answer stands in their sheet, their mail or
+ * their list, and neither the web nor a chat without a picture can know it. Not when somebody or something is named.
+ */
+const AMONG_THEIRS = /^(?:who|which(?: (?:ones?|of (?:them|these|those)))?|how many(?: of (?:them|these|those))?)\b(?:.*(?:\byet|\bstill (?:owes?|needs?|ha(?:s|ve) to|missing|open|outstanding|waiting|to \w+|hasn't|haven't|not))\b|.*\bowes? me\b| (?:is|are|was|were)(?:n't| not)? (?:still )?(?:on (?:shift|duty|the list|leave|holiday)|coming|off|away|absent|missing|overdue|late|left|unpaid|open|free|ill|sick|in (?:today|tomorrow))\b| (?:came|comes|was|were|is|are) (?:to|at|in) (?:the|our|my) (?:last |next )?(?:meeting|party|class|lesson|call|team|group)\b)|^(?:what|when|where|how much) (?:did|does|do|has|have|is|was) (?:he|she|they)\b/i;
+const amongTheirs = (p) => AMONG_THEIRS.test(p) && !/\p{Lu}/u.test(p.slice(1).replace(/\bI\b/g, ''));
+
 function place(p) {
   p = unquoted(p);
+  if (amongTheirs(p)) return '';
   if (HANDS.test(p) || /^(?:please )?play \S/i.test(p)) return 'hands';
   if (pointsAt(p) || stepThere(p) || (MAKES_IT.test(p) && planner.maker?.atHand?.(p))) return 'front';
   if (FRONT.test(p.replace(PLAIN_TIME, 'a').replace(TO_WRITE, 'write a '))) return 'front';
@@ -259,6 +270,8 @@ function place(p) {
   if (/^translate the (?:words?|phrase|expression|terms?|saying)\b(?! (?:doc\w*|files?)\b)/i.test(p)) return 'think'; // and not the program of that name
   if ((SKY.test(p) && LOOKUP.test(p)) || TELL_FACT.test(p)) return 'think';
   if (TIMES.test(p)) return 'web';
+  // "Check if pets are allowed": where? That stands on what is before them. "Check if the Louvre is open on Monday" says it.
+  if (/^(?:check|see|find out) (?:if|whether)\b/i.test(p) && !/\p{Lu}|\d/u.test(p.slice(1).replace(/\b(?:I|(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day)\b/g, '')) && !/\b(?:in|near|around|online|web|rain\w*|snow\w*|weather|sunny)\b/i.test(p)) return '';
   if (/^check (?:which|if|whether|what|when|how)\b(?!.*\b(?:my|our|calendar|inbox|mail)\b)/i.test(p)) return 'web';
   if (/^(?:write|draft|compose)\b/i.test(p) && !HERE.test(p)) return 'think'; // "a poem about trains" is no trip
   if (HERE.test(p) || (ONLINE.test(p) && !MAKES_IT.test(p)) || KNOWN.test(p)) return kindOf(p); // "make a price tag" is no shopping
@@ -400,6 +413,13 @@ function wishes(text, { known = () => false, several = false } = {}) {
     // "Write a letter, find three cafes and make a list of them": of the cafes.
     if (many && !all && LOOKUP.test(before?.text || '') && /\b(?:list|table|comparison|overview|chart|map) of (?:them|these|those|both)\b/i.test(instruction)) after = after.filter((n) => LOOKUP.test(parts[n - 1].text));
     if (!after.length && !alone && before && before === parts.at(-1) && ['web', 'think'].includes(before.kind) && OF_IT.test(instruction)) after = [before.n];
+    // "… and make a note of the address": of what was found, or else of what stands in front.
+    if (NOTES_IT.test(instruction) && !after.length) {
+      if (!alone && before && before === parts.at(-1) && ['web', 'think'].includes(before.kind)) after = [before.n];
+      else kind = 'front';
+    }
+    // "Find out when the match starts and tell the boys": what they are to be told is the answer.
+    if (!alone && !after.length && before && before === parts.at(-1) && LOOKUP.test(before.text) && PASSES_ON.test(instruction)) (after = [before.n]), (kind = 'hands');
     // "A birthday speech and a shorter version for a card": of the speech.
     if (!after.length && !alone && before && before === parts.at(-1) && ['web', 'think'].includes(before.kind) && /^write an? (?:[\w-]+ )?versions?\b(?! of\b)/i.test(instruction)) after = [before.n];
     if (next && before && after.length && !after.includes(before.n)) after.push(before.n);

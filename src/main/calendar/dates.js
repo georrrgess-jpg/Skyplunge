@@ -60,7 +60,7 @@ function consistent(spec, now, words = '') {
 
 const periods = { morning: [6, 12], afternoon: [12, 17], evening: [17, 22], night: [18, 24], tonight: [18, 24] };
 function period(text, now, first = 0) {
-  let words = text.trim().toLowerCase().replace(/^(?:for|to|on|in|during|over) /, '').replace(/^the /, '');
+  let words = text.trim().toLowerCase().replace(/^(?:for|to|on|in|during|over) /, '').replace(/^(?:at (?=the weekend$))?the /, '');
   const today = dayOf(now);
   const make = (d, count, mode, window) => {
     const day = dayKey(d);

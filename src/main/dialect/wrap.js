@@ -23,8 +23,13 @@ const BACK = [
 // words are a condition, somebody else's words, or a no.
 const HOLDS = /\b(?:if|when|once|after|before|until|till|unless|while|not|don't|dinnae|never|no|nobody|says?|said|told|tells?|tell|asks?|asked|type|write|called|he|she|they|because|except|but|instead|word|between|dear|hi|hello)\b/i;
 const DOES = /^(?:please |kindly |can you |could you |would you |will you |now |then |and |so )*(?:open|close|shut|turn|put|make|set|play|pause|stop|undo|take|give|show|move|go|lock|mute|minimi[sz]e|maximi[sz]e|remind|wake|what|will|is|bring|get|send|start|scroll|zoom|switch|hide|read|copy|paste|save|find|search|next|skip|any|do|check|refresh|reload)\b/i;
+// "The chat window is annoying, close it": the few words say what "it" is, and without them it would be the window in front. What
+// is in front anyway, or is heard, needs no name.
+const SAYS_WHICH = /^(?:the|my|this|that|these|those|his|her|our) (?!(?:(?:whole|bloody|damn|stupid) )?(?:page|site|website|web ?page|tab|window|program|app|sound|music|song|volume|noise|radio|movie|film|video|picture|image|photo|screen|laptop|computer|pc)\b)(?:\S+ ){1,4}?(?:is|are|was|were|has|have|looks?|won['’]?t|isn['’]?t|aren['’]?t|doesn['’]?t|keeps?|went|got|seems?|[a-z]+s)\b/i, IT = /\b(?:it|them|that|this|those|these)\b/i;
+const HEARD = /\b(?:mute|unmute|pause|quieter|louder|turn (?:it|that|this|them) (?:down|up))\b/i; // "the kids are asleep, turn it down" says why
 function afterComma(t) {
   const m = /^([^,;.!?]{2,34})[,;.!]\s+(.{4,})$/.exec(t);
+  if (m && SAYS_WHICH.test(m[1]) && IT.test(m[2]) && !HEARD.test(m[2])) return t;
   return m && m[1].split(' ').length <= 5 && !HOLDS.test(m[1]) && !DOES.test(m[1]) && DOES.test(m[2]) ? m[2] : t;
 }
 
