@@ -255,6 +255,8 @@ const OWN_PAPER = new RegExp(`^(?:please )?(?:find|look for|search for|get(?: me
  */
 const AMONG_THEIRS = /^(?:who|which(?: (?:ones?|of (?:them|these|those)))?|how many(?: of (?:them|these|those))?)\b(?:.*(?:\byet|\bstill (?:owes?|needs?|ha(?:s|ve) to|missing|open|outstanding|waiting|to \w+|hasn't|haven't|not))\b|.*\bowes? me\b| (?:is|are|was|were)(?:n't| not)? (?:still )?(?:on (?:shift|duty|the list|leave|holiday)|coming|off|away|absent|missing|overdue|late|left|unpaid|open|free|ill|sick|in (?:today|tomorrow))\b| (?:came|comes|was|were|is|are) (?:to|at|in) (?:the|our|my) (?:last |next )?(?:meeting|party|class|lesson|call|team|group)\b)|^(?:what|when|where|how much) (?:did|does|do|has|have|is|was) (?:he|she|they)\b/i;
 const amongTheirs = (p) => AMONG_THEIRS.test(p) && !/\p{Lu}/u.test(p.slice(1).replace(/\bI\b/g, ''));
+/** "Whether the museum is open on Monday": that has hours, which are known out there. A door, a file or a window has none. */
+const OPENS = /\bthe (?!(?:[\w-]+ )?(?:door|gate|window|file|document|tab|app|program|folder|sheet|page|chat|ticket|order|case)s? )(?:[\w-]+ ){1,3}(?:is|are|will be) (?:still |also )?(?:open|closed|shut)\b/i;
 
 function place(p) {
   p = unquoted(p);
@@ -271,7 +273,7 @@ function place(p) {
   if ((SKY.test(p) && LOOKUP.test(p)) || TELL_FACT.test(p)) return 'think';
   if (TIMES.test(p)) return 'web';
   // "Check if pets are allowed": where? That stands on what is before them. "Check if the Louvre is open on Monday" says it.
-  if (/^(?:check|see|find out) (?:if|whether)\b/i.test(p) && !/\p{Lu}|\d/u.test(p.slice(1).replace(/\b(?:I|(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day)\b/g, '')) && !/\b(?:in|near|around|online|web|rain\w*|snow\w*|weather|sunny)\b/i.test(p)) return '';
+  if (/^(?:check|see|find out) (?:if|whether)\b/i.test(p) && !/\p{Lu}|\d/u.test(p.slice(1).replace(/\b(?:I|(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day)\b/g, '')) && !/\b(?:in|near|around|online|web|rain\w*|snow\w*|weather|sunny)\b/i.test(p) && !OPENS.test(p)) return '';
   if (/^check (?:which|if|whether|what|when|how)\b(?!.*\b(?:my|our|calendar|inbox|mail)\b)/i.test(p)) return 'web';
   if (/^(?:write|draft|compose)\b/i.test(p) && !HERE.test(p)) return 'think'; // "a poem about trains" is no trip
   if (HERE.test(p) || (ONLINE.test(p) && !MAKES_IT.test(p)) || KNOWN.test(p)) return kindOf(p); // "make a price tag" is no shopping
