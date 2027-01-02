@@ -94,11 +94,11 @@ function afterMidnight(text, now = new Date()) {
   return `It is past midnight and they may not have slept: with “tomorrow” they most likely mean ${day(0)}, with “the day after” ${day(1)}. Go by that, and name weekday and date of what you set, so that a slip shows at once`;
 }
 
-/** The same for a sentence that is done here: nobody guesses which day they are woken. @returns [{ to, text }, { to, text }] or null */
-function twoDays(text, now = new Date()) {
+/** The same for a sentence that is done here: nobody guesses which day they are woken. @param plans (text) → whether something is put down or moved without any of those words  @returns [{ to, text }, { to, text }] or null */
+function twoDays(text, now = new Date(), plans = () => false) {
   const t = String(text).replace(/[‘’]/g, "'");
   if (now.getHours() > 3 || t.length > 110 || (t.match(/\btomorrow\b/gi) || []).length !== 1 || /\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\bday after\b/i.test(t)) return null;
-  if (!/\b(?:remind|wake|alarm|calendar|appointment|schedule|book|put|add)\b/i.test(t)) return null;
+  if (!/\b(?:remind(?:ers?)?|wake|alarms?|calendar|appointments?|schedule|book|put|add)\b/i.test(t) && !plans(t)) return null;
   const name = (n) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + n).toLocaleDateString('en-US', { weekday: 'long' });
   const put = (day) => t.replace(/\btomorrow('s)?(?: (morning|afternoon|evening|night))?\b/i, (_, s, part) => day(part) + (s || ''));
   return [{ to: `today, ${name(0)},`, text: put((part) => (part === 'night' ? 'tonight' : part ? `this ${part}` : 'today')) }, { to: name(1), text: put((part) => `${name(1)}${part ? ` ${part}` : ''}`) }];
