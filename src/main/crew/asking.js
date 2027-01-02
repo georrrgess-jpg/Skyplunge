@@ -241,7 +241,7 @@ class Asking {
     if (more || !said.size) {
       // Nothing is sent or deleted on a yes that may have been for something else. What they said besides is done meanwhile.
       const some = (more ? all : open).slice(0, CARD), which = some.map(matter), one = which.length > 1 ? `${which.slice(0, -1).join(', ')} or ${which.at(-1)}` : which[0];
-      for (const q of some) q.shown = true;
+      for (const q of some) (q.shown = true), (q.choice = Date.now());
       this.talk.emit('caption', { kind: 'ask', text: `${one[0].toUpperCase()}${one.slice(1)}?${some.length > 1 ? ` Or ${AND[some.length]}?` : ''}`, voice: '' });
       if (more) return { rest: more[1].split(/[,.;]?\s+(?:and |also |then )+(?=(?:what|who|when|where|why|how|which|is|are|do|does|can|could|will)\b)|(?<=[?.!])\s+(?:and |also )?/i).filter((p) => /\w/.test(p)) };
     }
@@ -279,7 +279,11 @@ class Asking {
    */
   heard(text) {
     const { agent, talk } = this, told = this.open.filter((q) => q.told && !q.answered && !q.up);
-    if (!told.length || agent.approval) return null;
+    if (agent.approval) return null;
+    // "The mail or the photos?" was asked, and something else has been said or done since: words that name one of them still answer it.
+    const chosen = this.open.filter((q) => !q.answered && Date.now() - q.choice < this.times.plain), picked = chosen.length ? each(text, chosen) : null;
+    if (picked?.size) return { q: [...picked.keys()][0], yes: [...picked.values()].includes(true), all: [...picked] };
+    if (!told.length) return null;
     const list = told.filter((q) => q.line === talk.lastLine), some = list.length > 1 && !talk.asked ? each(text, list) : null;
     if (some && !some.size) return { again: list[0] };
     if (some) return { q: [...some.keys()][0], yes: [...some.values()].includes(true), all: [...some] };

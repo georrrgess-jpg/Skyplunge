@@ -38,3 +38,14 @@ test('a yes with other wishes behind it approves nothing while two questions are
   await Promise.all(jobs.map((j) => j.over));
   assert.deepEqual(log.sort(), ['Double photos: false', 'Mail to the landlord: true']);
 });
+test('which of them was asked is still known after something else was said in between, and other words are no answer', async (t) => {
+  const b = await bob(t), log = [], a = b.crew.asking, q = (x, id) => ({ ...x, id, choice: Date.now(), told: 0 });
+  const was = a.open;
+  a.open = [q(mail, 91), q(photos, 92)];
+  assert.deepEqual(a.heard('The mail. Keep the photos.').all.map(([x, yes]) => [x.id, yes]), [[91, true], [92, false]]);
+  for (const s of ['yes', 'open the mail', 'what is in the mail?', 'make it darker']) assert.equal(a.heard(s), null, s);
+  a.open.forEach((x) => (x.choice = Date.now() - 1e7));
+  assert.equal(a.heard('The mail. Keep the photos.'), null, 'long after that it is no answer any more');
+  a.open = was;
+  assert.deepEqual(log, []);
+});
