@@ -51,6 +51,7 @@ function asked(text) {
   if (m) return `remind me to ${m[1]}`;
   m = /^(?:give|send) me (?:a|another) (?:quick )?(?:reminder|nudge|shout|ping|heads[- ]?up|poke|buzz|alert) (.+)$/i.exec(text) || /^(?:poke|buzz|nudge|prod|holler at|shout at) me (.+)$/i.exec(text);
   if (m) return `ping me ${m[1]}`;
+  if (/^(?:set|put) my (?:morning )?alarm (?:for|at) /i.test(text)) return text.replace(/^\w+ my/i, 'set the');
   if (/^alarms? (?:for|at|in) /i.test(text)) return `set an ${text.replace(/^alarms/i, 'alarm')}`;
   if (/^(?:set|create|make|add) (?:two|three|four|2|3|4|a couple of|some|my) alarms (?:for|at) /i.test(text)) return text.replace(/^\w+ (?:two|three|four|\d|a couple of|some|my) alarms/i, 'set an alarm');
   // “What else have I got you reminding me of tomorrow?”
