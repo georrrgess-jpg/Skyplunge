@@ -327,14 +327,20 @@ class Pen extends EventEmitter {
 
   /** What is still to come, all at once and without a request: for the spelling of a dialect, or another word. @returns the words that are different now */
   respell(change) {
-    const { now } = this, { all, at } = this.place(), from = all.lastIndexOf('\n', at - 1) + 1, typed = all.slice(from, at), rest = all.slice(at);
+    const { all, at } = this.place(), from = all.lastIndexOf('\n', at - 1) + 1, typed = all.slice(from, at), rest = all.slice(at);
     // A word that he is in stays as it is, and so does the one after "a" or "an", which may ask for the other one of the two.
     let skip = /[\p{L}\p{N}'’-]$/u.test(typed) ? /^[\p{L}\p{N}'’-]*/u.exec(rest)[0].length : 0;
     if (/(?:^|\s)an?$/i.test(typed + rest.slice(0, skip))) skip += /^\s*[^\s]*/.exec(rest.slice(skip))[0].length;
     else if (/(?:^|\s)an?\s+$/i.test(typed + rest.slice(0, skip))) skip += /^[^\s]*/.exec(rest.slice(skip))[0].length;
+    // Unless what stands of that word is the beginning of the new one as well.
+    const word = /[\p{L}\p{N}'’-]+$/u.exec(typed)?.[0], anew = word && !/(?:^|\s)an?\s+\S+$/i.test(typed) && change(word + rest);
+    if (anew && anew.startsWith(word) && anew !== word + rest) return this.respelt(rest, anew.slice(word.length), change);
     const stays = typed + rest.slice(0, skip), old = rest.slice(skip), whole = change(stays + old), next = whole.startsWith(stays) ? whole.slice(stays.length) : change(old);
+    return this.respelt(old, next, change);
+  }
+  respelt(old, next, change) {
+    const { now } = this, { held } = now;
     if (next === old) return false;
-    const { held } = now;
     if (held) {
       // What is held back is changed by whoever holds it.
       const text = change(held.text), tail = change(held.tail), here = next.length - text.length - tail.length;

@@ -146,7 +146,7 @@ module.exports = (ctx) => {
     const { now } = pen, set = chosen(), how = now ? { ...now.how, speed: Math.round(now.how.speed * now.pace) } : set;
     return { key: now ? now.how.key || '' : set.key, ...sound(how) };
   };
-  let note = { text: '', at: 0 }, asking = false, aiming = false, starting = false, given = false; // given: what he types was written in the panel
+  let note = { text: pen.left?.own ? 'I was rewriting this text when I was closed. This is how it was.' : '', at: Date.now() }, asking = false, aiming = false, starting = false, given = false; // given: what he types was written in the panel
   const say = (text, tone = '') => {
     note = { text, tone, at: Date.now() };
     panel.tell();

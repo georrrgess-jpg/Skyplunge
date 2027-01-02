@@ -106,6 +106,7 @@ class Reworder {
   /** The spelling and the words of a dialect need no model, where the grammar is the same. @returns null when they are not enough */
   dialect(key, upto) {
     const { pen } = this, rest = pen.remains(), made = manner.swap(rest, key), name = manner.dialectOf(key)?.name || manner.say(key);
+    upto += /^[\p{L}\p{N}'’-]*/u.exec(pen.all().slice(upto))[0].length; // the word that he is in counts as written
     if (made.how === 'whole') return null;
     const stood = pen.all().slice(0, upto), other = manner.swap(stood, key).text;
     pen.respell((t) => manner.swap(t, key).text);
@@ -224,7 +225,7 @@ class Reworder {
   }
   /** Another word for one of the text, in what is still to come and, once that is typed, in what stands there. */
   word({ was, is }) {
-    const { pen } = this, { now } = pen, upto = pen.place().at, like = (m) => (/^\p{Lu}{2,}$/u.test(m) ? is.toUpperCase() : /^\p{Lu}/u.test(m) ? cap(is) : is), swap = (t) => t.replace(Reworder.finds(was), like);
+    const { pen } = this, { now } = pen, here = pen.place(), upto = here.at + /^[\p{L}\p{N}'’-]*/u.exec(here.all.slice(here.at))[0].length, like = (m) => (/^\p{Lu}{2,}$/u.test(m) ? is.toUpperCase() : /^\p{Lu}/u.test(m) ? cap(is) : is), swap = (t) => t.replace(Reworder.finds(was), like);
     const old = now.feed?.dress, stands = Reworder.finds(was).test(pen.all().slice(0, upto));
     return this.between(() => {
       pen.respell(swap);

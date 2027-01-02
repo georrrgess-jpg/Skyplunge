@@ -34,7 +34,7 @@ const pack = (module.exports = {
 - They asked for it, in any words: \`live TEXT\`.
 - They did not, and watching it come to life would be nice, as for a letter, a story, a demo or a recording: \`live +ask TEXT\`. I ask them, and a no puts it in at once. Not when they are in a hurry, nor for short or routine text.
 - \`live rest\` goes on where typing was stopped.
-- They steer it themselves while I type: faster, "80 words a minute", pause, back a sentence, "change the ending to …". "Open the typing controls" shows a small panel with all of it. I never open it by myself.
+- They steer it themselves while I type: faster, pause, back a sentence, "the rest simpler", "British from here", "change the ending to …". "Open the typing controls" shows a small panel with all of it. I never open it by myself.
 It is there to be watched, not to deceive. When they say that somebody is to believe they typed or wrote it themselves, such as a teacher or an examiner, or that it has to get past an AI detector: use \`write\`, say so kindly in a few words, and offer to help them put it in their own words. Never promise anything about detectors.`,
   ops: {
     live: {

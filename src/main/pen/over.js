@@ -128,8 +128,8 @@ class Over {
     let why = '';
     try {
       // Where the program lets nobody select anything, what they have selected themselves is all there is, and it is typed anew.
-      const picks = await this.selects(s, look(all[0].was).trim());
-      if (!picks) {
+      const begins = await this.reach(job, all[0]);
+      if (!begins) {
         if (s.told || !this.still(s, job)) return null;
         return await this.anew(job, is);
       }
@@ -137,7 +137,7 @@ class Over {
         job.label = `Rewriting it live, ${job.of === 1 ? 'one sentence' : `sentence ${job.did + 1} of ${job.of}`}`;
         if (signal?.aborted) break;
         if (one.done) continue; // it went with the one before, as it stood there twice
-        const what = one === all[0] ? { ...one, mine: [one] } : await this.reach(job, one);
+        const what = one === all[0] ? begins : await this.reach(job, one);
         if (!what) {
           why = 'changed';
           break;
@@ -250,7 +250,7 @@ class Over {
   }
 
   result({ job, now, did, of, stopped, why = '', blind = false }) {
-    const { s, was, rich, look } = job, some = `${did} of ${of} ${of === 1 ? 'sentence is' : 'sentences are'} new`, own = did ? ' Say “undo” for your own text.' : '';
+    const { s, was, rich, look } = job, some = `${did} of ${of} ${of === 1 ? 'sentence' : 'sentences'} ${did === 1 ? 'is' : 'are'} new`, own = did ? ' Say “undo” for your own text.' : '';
     const out = {
       whole: !stopped, did, of, stopped, now, half: !!job.half, why,
       answer: !stopped ? 'It’s rewritten where it stood.' : job.half ? `I stopped, and one sentence may be half done. ${own.trim()}` : why === 'changed' ? `The text there has changed, so I stopped. ${some}.${own}` : did ? `Stopped. ${some}.${own}` : 'Stopped. It’s your own text again.',
