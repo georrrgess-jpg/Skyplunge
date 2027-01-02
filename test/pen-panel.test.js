@@ -264,7 +264,7 @@ test('the rest in other words: the model is asked once, and what it cost is said
   r.says('do', { what: 'reword', value: 'again' }); // pressed twice
   await until(() => /cost/.test(r.last('state')?.note?.text));
   assert.equal(asked.length, 1);
-  assert.deepEqual(asked[0], ['Here comes the second one, which is a little longer. And the third one ends it.', 'make the rest shorter']);
+  assert.deepEqual(asked[0], ['Here comes the second one, which is a little longer. And the third one ends it.', 'make it shorter']);
   assert.match(r.last('state').note.text, /The rest is shorter now: 3 words instead of 16\. That cost 0\.2¢\./);
   assert.equal(r.desk.cost, 0.0021, 'and it is counted with all else');
   r.pen.steer('speed', 240);

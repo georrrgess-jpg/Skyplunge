@@ -7,7 +7,10 @@ const { Reader } = require('../text/reader');
 const { TextCard } = require('../text/card');
 const { Lane } = require('../text/lane');
 const { toRich } = require('../markup');
+const { warmSlowly } = require('../text/craft');
 const pack = require('../packs/text');
+
+const QUIET_MS = 25000; // after the start, when Bob has settled
 
 /** "English", by how this PC is set. */
 const ownLanguage = () => new Intl.DisplayNames(['en'], { type: 'language' }).of(new Intl.Locale(Intl.DateTimeFormat().resolvedOptions().locale).language) || 'English';
@@ -34,6 +37,8 @@ module.exports = (ctx) => {
     copy: press(() => take(card)),
     replace: press(() => lane.replaceCard()),
     read: press(async () => (reader.active ? (reader.stop(), null) : lane.read(card.now.text))),
+    /** A level, another version, old and new side by side: see 7.1 of docs/100/DESIGN-wording.md. What comes of it is said on the bar. */
+    act: (what, value) => press(() => lane.act(what, value))(),
   });
   // An answer that is kept on the screen, from the bar: a card of its own, in the corner, until it is closed. A few at once.
   const KEPT = 3, kept = [];
@@ -69,6 +74,11 @@ module.exports = (ctx) => {
   }
   lane = new Lane({
     talk, agent, selected, writer, reader, card, copy, undo: () => ctx.parts.undo?.inside || null,
+    manner: (about) => ctx.parts.manner?.inForce?.(about),
+    over: (...about) => {
+      const pen = ctx.parts['live-typing'];
+      return pen?.over ? pen.over(...about) : Promise.resolve(null);
+    },
     newer: (time) => !!ctx.parts.canvas?.attention?.().fresh && (ctx.parts.canvas.current()?.at || 0) > time,
   });
 
@@ -82,10 +92,16 @@ module.exports = (ctx) => {
     card.reset();
     kept.forEach((c) => c.reset());
   });
+  // Before ./last.js, which would leave a bare "undo" to the program in front.
+  talk.use({ heeds: 'all', order: 4.41, match: (text, about) => lane.takesBack(text, about, (time) => !!ctx.parts.last?.last?.all().some((e) => (e.at > time + 50 || e.request > lane.last?.request) && !e.keys && (!e.job || e.job !== lane.last?.entry?.job))) });
   talk.use({ heeds: 'limits', order: 16.01, match: (text, about) => lane.follow(text, about) });
   talk.use({ heeds: 'limits', order: 26, yields: 'it', match: (text, about) => lane.begin(text, about) }); // after the mails: "read it to me" may be about one
+  const idle = setTimeout(warmSlowly, QUIET_MS);
+  idle.unref?.();
   pack.reword = (wish, how) => lane.reword(wish, how);
+  pack.adopt = (about) => lane.adopt(about);
   onQuit(() => {
+    clearTimeout(idle);
     lane.dismissReview();
     reader.close();
     card.close();

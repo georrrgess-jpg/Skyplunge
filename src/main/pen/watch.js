@@ -56,6 +56,13 @@ class Watch {
     if (look) this.lookedAt = 0;
     if (look || this.steps - this.askedAt >= (this.often ? 2 : LETTERS) || /[\s.,;:!?)]$/.test(real)) this.glance();
   }
+  /** So much of it is left while a sentence is being taken back: it counts from here on, and is looked at only once he is done or held up. */
+  back(real) {
+    const was = this.now.real;
+    if (real.length < was.length && was.startsWith(real)) this.slip = { at: real, gone: was.slice(real.length) + (this.slip?.at === was ? this.slip.gone : '') };
+    this.now.real = real;
+    this.cut();
+  }
   /** Some of what he has seen there is taken back since. What stands behind his place is the same as before. */
   cut() {
     const { good, now: { real } } = this;
@@ -76,10 +83,12 @@ class Watch {
     this.slip = null;
     this.beyond = null;
     this.start = '';
+    this.first = null;
   }
   /** What stands around the cursor before the first letter. */
   begins(at) {
     this.start = this.shown = typeof at.text === 'string' ? at.text : '';
+    this.first = typeof at.text === 'string' ? at.text : null;
     this.beyond = typeof at.after === 'string' ? at.after : null;
   }
   /** All is well: this is his place, up to `real`. */
@@ -358,7 +367,7 @@ class Watch {
       if (gone !== null) return this.without(gone, true), true;
     }
     if (is === false) return (this.trouble = !!(await this.elsewhere(at))); // settle() fetches them back
-    const fix = seen && mending(seen, this.now.real), less = fix ? bare(fix.put).length - bare(fix.was).length : 0;
+    const fix = seen && this.righted(seen), less = fix ? bare(fix.put).length - bare(fix.was).length : 0;
     if (less > 0 && less <= 3) this.trouble = true;
     return less > 0 && less <= 3;
   }
@@ -423,10 +432,17 @@ class Watch {
     }
     return until((text) => exact(at.text).endsWith(text.slice(-60)));
   }
+  /** What makes it read as he has typed it, see mending(). Of his first words what stood before them belongs to it, or the very first one could not be told from another place. */
+  righted(seen) {
+    const { now: { real }, first } = this, early = typeof first === 'string' && bare(real).length < 20;
+    const fix = mending(seen, (early ? first : '') + real, undefined, early && first.length < 120);
+    return fix && fix.put.length <= real.length ? fix : null;
+  }
   /** From now on it counts as it stands there. */
   takes(seen, after = this.beyond) {
     this.slip = null;
     this.start = '';
+    this.first = null;
     this.now.real = seen.replace(/\r\n?/g, '\n');
     this.trail = [{ n: ++this.steps, real: this.now.real }];
     this.good = this.now.real;
@@ -452,7 +468,7 @@ class Watch {
         return;
       }
       if (seen !== was) [was, since] = [seen, Date.now()];
-      const fix = seen === null ? null : mending(seen, now.real), other = fix && bare(fix.was).length > bare(this.since()).length;
+      const fix = seen === null ? null : this.righted(seen), other = fix && bare(fix.was).length > bare(this.since()).length;
       if (Date.now() - since > (other ? CHANGED_MS : ASIDE_MS) || Date.now() - began > STUCK_MS) break;
     }
     const moved = () => Object.assign(now, { touched: 'moved', pressed: Date.now() });
@@ -461,7 +477,7 @@ class Watch {
     if (inBar) return this.without(graphemes(this.lately()).slice(-Math.abs(inBar)).join(''), inBar < 0), void moved();
     if (seen === null) return void moved();
     if (!seen.trim() && now.real.endsWith('\n')) this.sent();
-    const lately = bare(this.since()), fix = mending(seen, now.real), there = fix && bare(fix.was), less = fix && bare(fix.put).length - there.length;
+    const lately = bare(this.since()), fix = this.righted(seen), there = fix && bare(fix.was), less = fix && bare(fix.put).length - there.length;
     const here = this.same(at), right = fix && fix.cut <= 90;
     // His place, and what stands there is not what he has typed.
     if (right && here) return this.put(fix, at, signal);
@@ -617,9 +633,9 @@ class Watch {
   /**
    * Takes away the letters `more` that stand behind `keep` before the cursor. Each key goes out only when the place is seen to be
    * the right one and the letter before it is gone, so that the cursor may jump at any moment without costing them a letter.
-   * @param pause what comes before each of them  @returns what is still there
+   * @param pause what comes before each of them, and gets what is still there  @param says is told that as well when a key went out just before they stepped in  @returns what is still there
    */
-  async clears(keep, more, after, signal, pause) {
+  async clears(keep, more, after, signal, pause, says) {
     const { now, pen } = this, letters = Math.min(4000, more.length + 60);
     for (let left = more, pressed = null, waited = false, since = Date.now(); ; ) {
       const at = await this.look(letters), same = !!at && (at.after === after || typeof after !== 'string'), is = same ? remains(at.text, keep, left) : null;
@@ -629,13 +645,17 @@ class Watch {
         let lost = 0;
         if (same && is === null && pressed !== null) for (let n = 1; n <= 12 && n < keep.length && !lost; n++) if (remains(at.text, keep.slice(0, -n), '') === '') lost = n;
         if (lost) return (await this.step(signal, () => pen.input.type(keep.slice(-lost)))) ? '' : left;
-        if (Date.now() - since > TAKES_MS || now.touched) return left;
+        if (Date.now() - since > TAKES_MS || now.touched) {
+          // The last key was still in time, most likely. Where it was not, its letter is found behind his place.
+          if (pressed !== null && now.touched) says?.(left = graphemes(left).slice(0, -1).join(''));
+          return left;
+        }
         await sleep(15);
         continue;
       }
       left = is;
       if (pause && !waited) {
-        await pause();
+        await pause(left);
         [waited, pressed, since] = [true, null, Date.now()]; // and it is looked at once more, right before the key
         continue;
       }
@@ -724,7 +744,7 @@ class Watch {
 
   /** Whether all of it has arrived at its place, once the last letter is out. What went elsewhere is still to come then. */
   async arrived(signal) {
-    const { now, pen } = this, due = () => now.at < now.list.length || now.turns.length;
+    const { now, pen } = this, due = () => now.at < now.list.length || now.turns.length || pen.more?.();
     for (let i = 0; i < 4 && this.sees && !due(); i++) {
       await this.looking;
       await this.glance(true);

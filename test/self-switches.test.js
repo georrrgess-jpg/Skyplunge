@@ -55,6 +55,7 @@ const SWITCHES = [
   ['proofCloud', 'turn on your second look by OpenAI', 'turn off your second look by OpenAI', windows('proofCloud')],
   ['marks', 'turn on your template marks', 'turn off your template marks', windows('marks')],
   ['liveOffer', 'turn on your offering to type live', 'turn off your offering to type live', windows('liveOffer')],
+  ['rewriteStrip', 'turn on your choices after a rewrite', 'turn off your choices after a rewrite', windows('rewriteStrip')],
   ['launchAtLogin', 'start with Windows', 'don’t start with Windows', windows('launchAtLogin')],
   ['ring', 'turn on the ring', 'turn off the ring', (b) => b.parts.ring.state().on],
   ['ringSigns', 'show only signs in the ring', 'show the words in the ring', (b) => b.parts.ring.state().signs],

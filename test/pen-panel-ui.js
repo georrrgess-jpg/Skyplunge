@@ -10,6 +10,7 @@ const { launch } = require('./ui-browser');
 const { nameless, look } = require('./access-checks');
 const { easeOf } = require('../src/main/ease');
 const { rig, until, sleep } = require('./pen-rig');
+const { model } = require('./pen-bench');
 
 const TEXT = 'Dear all,\n\nthis is the **first** sentence of it. Here comes the second one, which is a little longer. And the third one ends it.';
 const SLOW = { liveStyle: 'own', liveOwn: { speed: 60, slips: 0, thinks: 0, steady: 90, rephrase: 0 } };
@@ -165,5 +166,81 @@ test('with the keys alone: arrows go through tabs and styles, and what cannot be
   await p.evaluate(() => (document.getElementById('t-new').click(), document.querySelector('.place[aria-checked=true]').focus()));
   await p.keyboard.press('ArrowDown');
   assert.equal(await p.evaluate(() => document.activeElement.dataset.v), 'click', 'over the spreadsheet');
+  assert.deepEqual(p.errors, []);
+});
+
+test('level, dialect and style: for a new text, for what is still to come, and for what is selected', async (t) => {
+  const it = await open(t), { r, p, click } = it, asked = [], does = r.heard['pen:do'];
+  r.heard['pen:do'] = (d) => (asked.push([d.what, d.value]), does(d));
+  const named = (box) => p.evaluate((b) => [...document.querySelectorAll(`#${b} .mp-pill`)].filter((x) => !x.closest('.parting')).map((x) => x.getAttribute('aria-label')), box);
+  // A dialect costs nothing, a level asks OpenAI, and that is said before.
+  await click('#newReads [data-k=dialect]');
+  await click('#newReads [data-v=en-GB]');
+  await p.waitFor(() => /for nothing/.test(document.querySelector('#newReads > .help').textContent));
+  await click('#newReads [data-k=level]');
+  await click('#newReads [data-v=simple]');
+  await p.waitFor(() => /asks OpenAI once/.test(document.querySelector('#newReads > .help').textContent));
+  assert.deepEqual(await named('newReads'), ['Level: Simple', 'English: British', 'Style: as it is']);
+  await click('#t-text');
+  await click('#over');
+  await click('#textReads [data-k=level]');
+  await click('#textReads [data-v=""]');
+  await click('#t-new');
+  await begin(it);
+  await until(() => asked.some(([w]) => w === 'start'));
+  const sent = (w) => asked.filter(([x]) => x === w).map(([, v]) => v);
+  assert.deepEqual(sent('over'), [{ choice: { dialect: 'en-GB', level: 'simple' } }]);
+  assert.deepEqual(sent('start').map((v) => v.choice), [{ dialect: 'en-GB' }]);
+  await click('#t-text');
+  await click('#textReads [data-k=style]');
+  await click('#textReads [data-v=friendly]');
+  await until(() => asked.some(([w]) => w === 'choose'));
+  assert.deepEqual(sent('choose'), [{ tone: 'friendly' }]);
+  assert.equal(await p.evaluate(() => document.getElementById('overIt').checkVisibility()), false, 'one text at a time');
+  assert.deepEqual(p.errors, []);
+});
+
+test('chosen while he types: the rest is British at once and for nothing, what stands there on a press, and a level goes through the model', async (t) => {
+  const writer = model({ first: 60, say: (text) => text.replace(/one comes last\b/, 'one is the last') });
+  const it = await open(t, { writer }), { r, p, click } = it;
+  const COLOURS = 'The color of the door is gray, as it was before. My neighbor likes that color very much. The center of town has many colors. A gray one comes last of all here.';
+  await click('#fresh');
+  await p.waitFor(() => document.activeElement.id === 'fresh');
+  await p.type(COLOURS);
+  await p.waitFor(() => !document.getElementById('start').disabled);
+  await click('#start');
+  await until(() => r.doc.text.length > 24, 8000);
+  await click('#t-text');
+  await click('#textReads [data-k=dialect]');
+  await click('#textReads [data-v=en-GB]');
+  await until(() => /neighbour likes that colour/.test(r.pen.remains()), 6000);
+  assert.equal(writer.asked.length, 0);
+  await p.waitFor(() => document.getElementById('held').checkVisibility() && /British/.test(document.querySelector('#textReads [data-k=dialect]').getAttribute('aria-label')));
+  await click('#held');
+  await p.waitFor(() => !document.getElementById('held').checkVisibility());
+  await click('#textReads [data-k=level]');
+  await click('#textReads [data-v=simple]');
+  await until(() => writer.asked.length, 8000);
+  assert.ok(!/door is gray/.test(writer.asked[0].text), 'only what is still to come goes to the model');
+  r.pen.now.how.speed = 2000;
+  await until(() => !r.pen.now && /colour of the door/.test(r.doc.text), 40000);
+  assert.match(r.doc.text, /^The colour of the door is grey, as it was before\. My neighbour likes that colour very much\. The centre of town has many colours\. A grey one is the last of all here\./);
+  assert.deepEqual(p.errors, []);
+});
+
+test('what is selected is rewritten live through the rewriter, in their window, and nothing selected is said', async (t) => {
+  const it = await open(t), { r, p, click } = it, got = [];
+  const said = () => p.evaluate(() => document.getElementById('note')?.textContent || document.body.textContent);
+  r.ctx.parts.text.inside.lane = { async start({ live, choice }) { got.push([{ live, choice }, r.input.foreground()]); return got.length > 1 ? null : { answer: 'Made it simple.' }; } };
+  await click('#t-text');
+  await click('#textReads [data-k=level]');
+  await click('#textReads [data-v=simple]');
+  await click('#over');
+  await until(() => got.length);
+  assert.deepEqual(got[0], [{ live: true, choice: { level: 'simple' } }, 7]);
+  await until(async () => /Made it simple\./.test(await said()));
+  await sleep(300);
+  await click('#over');
+  await until(async () => /Select the text in your document first/.test(await said()));
   assert.deepEqual(p.errors, []);
 });

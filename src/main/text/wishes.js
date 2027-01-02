@@ -8,6 +8,8 @@ const { tidy } = require('../language');
 const { linear } = require('../linear');
 const { lineWish } = require('./lines');
 const { NUMBER, SCOPE, scopeIn, demands } = require('./demands');
+const ways = require('./ways');
+const manner = require('../manner');
 
 const PART = '(?:text|part|bit|passage|paragraphs?|sentences?|words?|lines?|section|piece|selection|phrase|quote|wording|copy|draft)';
 const NOTE = '(?:e-?mail|mail|message|letter|reply|note|post|comment|description|bio|intro(?:duction)?|title|headline|caption|essay|answer|text message)';
@@ -35,10 +37,10 @@ const IT = '(?:[\u0001-\u0003\u0005]|this one|all (?:of )?(?:this|that|it)|this|
 const ASKED = '(?:[\u0001\u0002\u0004\u0005]|all (?:of )?this|this|these)';
 
 const BIT = "(?:(?:just |only |maybe |perhaps )?(?:a (?:little|bit|lot|touch|tad|whole lot)(?: bit)?|slightly|somewhat|much|way|far|even|still|really|very|super|so|as|too|not (?:so|too|as|that|quite so)|less|more|most|nice and|completely|totally|fully) )*";
-const ADJ = "(?:friendl(?:y|ier)|warm(?:er)?(?! up)|nicer?|kinder|kind|polite(?:r)?|gentler?|softer(?! colou?rs?)|tactful|diplomatic|courteous|respectful|formal|informal|casual|relaxed|chatty|conversational|professional|business-?like|corporate|confident|assertive|persuasive|convincing|compelling|concise|succinct|brief(?:er)?|short(?:er)?|long(?:er)?|tight(?:er)?|snappy|snappier|punch(?:y|ier)|crisp(?:er)?|clear(?:er)?|simpler?|plain(?:er)?|easy to (?:read|understand|follow)|easier to (?:read|understand|follow)|easier|readable|understandable|wordy|verbose|detailed|specific|vague|descriptive|vivid|funn(?:y|ier)|humou?rous|witt(?:y|ier)|playful|serious|sarcastic|enthusiastic|excited|exciting|energetic|engaging|interesting|catch(?:y|ier)|natural|human|robotic|stiff|direct|blunt|honest|harsh|cold|rude|dry|dull|boring|repetitive|complicated|complex|long-?winded|rambling|clunky|awkward|fancy|flowery|dramatic|cheesy|soft|hard|heavy|like (?:ai|a robot|an? ai)|respectable|welcoming|encouraging|motivating|inspiring|reassuring|calm(?:er)?|harsh|aggressive|angry|angrier|firm(?:er)?|strict(?:er)?|strong(?:er)?|neutral|objective|academic|scholarly|technical|scientific|legal|poetic|romantic|dramatic|emotional|heartfelt|sincere|apologetic|grateful|thankful|empathetic|sympathetic|understanding|caring|positive|optimistic|negative|urgent|elegant|eloquent|sophisticated|fluent|grammatical|grammatically correct|correct|coherent|flowing|smooth(?:er)?|better|salesy|pushy|modest|humble|inclusive|gender[- ]neutral|personal|impersonal|creative|original|british|american|rhyme|flow(?: better)?|less wordy)";
+const ADJ = "(?:friendl(?:y|ier)|warm(?:er)?(?! up)|nicer?|kinder|kind|polite(?:r)?|gentler?|softer(?! colou?rs?)|tactful|diplomatic|courteous|respectful|formal|informal|casual|relaxed|chatty|conversational|professional|business-?like|corporate|confident|assertive|persuasive|convincing|compelling|concise|succinct|brief(?:er)?|short(?:er)?|long(?:er)?|tight(?:er)?|snappy|snappier|punch(?:y|ier)|crisp(?:er)?|clear(?:er)?|simpler?|plain(?:er)?|easy to (?:read|understand|follow)|easier to (?:read|understand|follow)|easier|readable|understandable|wordy|verbose|detailed|specific|vague|descriptive|vivid|funn(?:y|ier)|humou?rous|witt(?:y|ier)|playful|serious|sarcastic|enthusiastic|excited|exciting|energetic|engaging|interesting|catch(?:y|ier)|natural|human|robotic|stiff|direct|blunt|honest|harsh|cold|rude|dry|dull|boring|repetitive|complicated|complex|long-?winded|rambling|clunky|awkward|fancy|flowery|dramatic|cheesy|soft|hard|heavy|like (?:ai|a robot|an? ai)|respectable|welcoming|encouraging|motivating|inspiring|reassuring|calm(?:er)?|harsh|aggressive|angry|angrier|firm(?:er)?|strict(?:er)?|strong(?:er)?|neutral|objective|academic|scholarly|technical|scientific|legal|poetic|romantic|dramatic|emotional|heartfelt|sincere|apologetic|grateful|thankful|empathetic|sympathetic|understanding|caring|positive|optimistic|negative|urgent|elegant|eloquent|sophisticated|fluent|grammatical|grammatically correct|correct|coherent|flowing|smooth(?:er)?|better|salesy|pushy|livel(?:y|ier)|upbeat|cheer(?:ful|y)|hopeful|thoughtful|considerate|patient|sweet(?:er)?|official|authoritative|trustworthy|credible|balanced|fair(?:er)?|precise|accurate|exact|logical|well[- ]structured|structured|accessible|relatable|memorable|powerful|impactful|touching|gripping|thrilling|suspenseful|careful|cautious|sober|factual|matter-of-fact|critical|presentable|polished|pleasant|appealing|intriguing|nostalgic|modest|humble|inclusive|gender[- ]neutral|personal|impersonal|creative|original|british|american|rhyme|flow(?: better)?|less wordy)";
 const ADJS = `${BIT}${ADJ}(?:(?:,? and|,? but|,)(?: also)? ${BIT}${ADJ})*`;
 const LIMIT = '(?:about |around |roughly |approximately |under |below |within |over |at most |at least |at |no more than |not more than |no longer than |less than |fewer than |more than |up to |a max(?:imum)? of |max(?:imum)?(?: of)? |between \\d+ and |exactly |only |just |(?:the )?(?:first |last )?)';
-const SIZE = `(?:${LIMIT}?(?:half (?:as long|(?:of )?(?:the |its )?(?:length|size))|twice (?:as long|the length)|a third (?:as long|of the length)|a (?:third|quarter|half) shorter|${NUMBER}(?: (?:or|to) ${NUMBER})? (?:short |long |single )?(?:words?|sentences?|lines?|paragraphs?|characters?|letters|bullets?|bullet[- ]?points?|points)(?: long| or (?:less|fewer|more)| at (?:most|least)| max(?:imum)?| tops)?)|fit (?:in|into|on) (?:a tweet|one (?:line|page|paragraph)|\\d+ (?:words|characters)))`;
+const SIZE = `(?:(?<=\\b(?:to|in|by) )half|${LIMIT}?(?:half (?:as long|(?:of )?(?:the |its )?(?:length|size))|twice (?:as long|the length)|a third (?:as long|of the length)|a (?:third|quarter|half) shorter|${NUMBER}(?: (?:or|to) ${NUMBER})? (?:short |long |single )?(?:words?|sentences?|lines?|paragraphs?|characters?|letters|bullets?|bullet[- ]?points?|points)(?: long| or (?:less|fewer|more)| at (?:most|least)| max(?:imum)?| tops)?)|fit (?:in|into|on) (?:a tweet|one (?:line|page|paragraph)|\\d+ (?:words|characters)))`;
 
 const TONGUES = 'afrikaans|albanian|arabic|armenian|basque|belarusian|bengali|bosnian|bulgarian|cantonese|catalan|chinese|croatian|czech|danish|dutch|english|esperanto|estonian|farsi|filipino|finnish|flemish|french|gaelic|galician|georgian|german|greek|gujarati|hebrew|hindi|hungarian|icelandic|indonesian|irish|italian|japanese|kannada|kazakh|korean|kurdish|latin|latvian|lithuanian|luxembourgish|macedonian|malay|malayalam|maltese|mandarin|marathi|mongolian|nepali|norwegian|pashto|persian|polish|portuguese|punjabi|romanian|russian|serbian|slovak|slovenian|somali|spanish|swahili|swedish|tagalog|tamil|telugu|thai|turkish|ukrainian|urdu|uzbek|vietnamese|welsh|yiddish|zulu';
 const TONGUE = `((?:(?:brazilian|european|mexican|latin american|canadian|swiss|austrian|simplified|traditional|british|american|australian|modern|old|plain) )?(?:${TONGUES}))`;
@@ -78,7 +80,7 @@ const WANTED = re(`(?:i(?:'d| would)? (?:want|need|like|prefer|love) ${THIS}(?: 
 const VERSION = re(`(?:give me|write|make(?: me)?|create|i(?:'d)? (?:want|need|like)|come up with|suggest|do|show me|get me) (?:an?|another|some|\\d+|two|three) (?:(${ADJS}) )?(?:version|rewrite|rewording|rephrasing|variant|draft|wording)s? (?:of|for) ${IT}${TAIL}`, "give|write|make|create|i|i'd|come|suggest|do|show|get", SOME);
 const WAY = '(?:politely|nicely|kindly|gently|softly|tactfully|diplomatically|professionally|formally|informally|casually|clearly|simply|plainly|briefly|concisely|succinctly|directly|firmly|confidently|persuasively|elegantly|eloquently|naturally|carefully|respectfully|positively|differently|better|smoother|clearer|simpler|shorter|nicer|friendlier|softer|warmer)';
 const TERMS = "(?:(?:much |far |a bit )?(?:simpler?|plain(?:er)?|easy|easier|fewer|less|other|different|better|nicer|kinder|everyday|normal|clear(?:er)?|proper|good|correct|layman'?s|my own|your own|short(?:er)?|modern|natural|formal|fancier|strong(?:er)?|short and simple)(?:,? (?:and )?(?:simpler?|shorter|clearer|plain))? (?:terms|words|english|language|sentences|wording|phrases))";
-const WORDED = re(`(?:write|say|put|phrase|word|express|state|formulate|explain|rewrite|re-?phrase|re-?word|frame) ${IT} (?:(${BIT}${WAY}(?:(?:,? and|,) ${BIT}${WAY})*)|(?:in|using|with) (?:${TERMS}))(?: please)?${TAIL}|use ${TERMS}(?: (?:in|here|for|throughout)(?: ${IT})?)?${TAIL}|(?:dumb|water|tone|cut|slim|trim|boil) ${IT} down (?:a (?:bit|little|lot|touch)|slightly|some)${TAIL}`, 'write|say|put|phrase|word|express|state|formulate|explain|rewrite|re-?phrase|re-?word|frame|use|dumb|water|tone|cut|slim|trim|boil');
+const WORDED = re(`(?:write|say|put|phrase|word|express|state|formulate|explain|rewrite|re-?phrase|re-?word|frame) ${IT} (?:(${BIT}${WAY}(?:(?:,? and|,) ${BIT}${WAY})*)|(?:in|using|with) (?:${TERMS})|(?:in )?(?:another|a different|some other) way)(?: please)?${TAIL}|use ${TERMS}(?: (?:in|here|for|throughout)(?: ${IT})?)?${TAIL}|(?:dumb|water|tone|cut|slim|trim|boil) ${IT} down (?:a (?:bit|little|lot|touch)|slightly|some)${TAIL}`, 'write|say|put|phrase|word|express|state|formulate|explain|rewrite|re-?phrase|re-?word|frame|use|dumb|water|tone|cut|slim|trim|boil');
 const SIZED = re(`(?:say|put|get|cut|keep|shorten|trim|write|make|rewrite|express|condense|bring|squeeze|fit|reduce|compress|limit|expand|extend|summari[sz]e|sum up) ${IT} (?:up |down )?(?:(?:in|into|to|at|by|under) )?(${SIZE})${TAIL}`, 'say|put|get|cut|keep|shorten|trim|write|make|rewrite|express|condense|bring|squeeze|fit|reduce|compress|limit|expand|extend|summari[sz]e|sum', SOME);
 const FROM_IT = re(`(?:make|create|write|get|build|give me|do) (${FORM}) (?:out of|from|of|for|with|based on) ${THIS}${TAIL}`, 'make|create|write|get|build|give|do', SOME);
 const TITLED = re(`(?:give|add|write|put|find|suggest|make|come up with) (?:(?:${THIS}) an? (?:(?:short|good|better|new|catchy|fitting|nice) )*(title|headline|heading|subject line)|an? (?:(?:short|good|better|new|catchy|fitting|nice) )*(title|headline|heading|subject line) (?:to|for|on top of|above|over) ${THIS})${TAIL}`, 'give|add|write|put|find|suggest|make|come', SOME);
@@ -136,21 +138,115 @@ const language = (s) => s.split(' ').map((w) => (/^(?:simplified|traditional|mod
 const saying = (doing, done) => ({ doing, done: `${done}.` });
 function make(how) {
   how = how.replace(/\s+/g, ' ').trim();
+  if (/^half$/i.test(how)) return saying('Cutting it in half', 'Cut it in half');
   if (/^(?:not|too|as|so)\b|\btoo\b/i.test(how)) return saying('Changing it', 'Changed it');
   if (how.length > 44) return saying('Rewriting it', 'Rewrote it');
   return saying(`Making it ${low(how)}`, `Made it ${low(how)}`);
 }
 
-/** What the sentence says to do with a text, or null. @returns { do: 'change', wish, doing, done, local?, to? } | { do: 'ask', about, wish, to? } | { do: 'read' } */
+/**
+ * Some say for whom it is, or what is wrong with it, and leave the wish itself open: "my grandma has to understand this",
+ * "every sentence starts the same way, can you mix it up". The same in the words that the rules below know, or ''.
+ */
+const ASKS_TOO = '(?:(?:,|;| -)? ?(?:so |and |then |please )*(?:(?:can|could|will|would) you )?(?:please )?(?:redo|rewrite|change|fix|adapt|adjust|simplify|help me with|make) (?:it|this|that)(?: (?:for (?:her|him|them|me)|accordingly|please|work))*)?';
+const OTHERWISE = [
+  // "My boss has to read this", "has to get this" say what is to become of it, not how it is to be.
+  [/\b(?:understand|follow|read)\b/i, new RegExp(`^(?!(?:i|we|you|they|he|she|it)\\b)((?:my|our|the|an?|some|even|any|every) [\\w' -]{2,40}?) (?:has to|have to|needs? to|should|must|ought to|is supposed to|are supposed to) (?:also |still )?(?:(?:be able to )?(?:understand|follow)|be able to read) (?:this|these)${ASKS_TOO}$`, 'i'), 'make this understandable for $1'],
+  [/\bsomething\b/i, /^(?:turn|make|change|rewrite|write|put) (this|these|it|that) (?:into |as |to )?something (?:that )?(.{2,50}?) (?:(?:would|will|can|could|might) )?(?:actually )?(?:gets?|understands?|follows?|reads?|enjoys?)$/i, 'make $1 for $2'],
+  [/\bsentences?\b/i, /^(?:break|split|cut|chop|divide) (?:up )?(?:this|that|the|those|these) (?:(?:one|very|really|super|huge|long|endless|giant|enormous|massive|monster|never-?ending|big|crazy|run-?on) )+(sentences?)(?: up)?(?: (?:in the middle|at the (?:start|beginning|end|top|bottom)|(?:in|of) (?:this|it|there|here)|here|there))*$/i, 'split the long sentences in this'],
+  [/\bsame\b/i, /^say (?:exactly )?the same(?: thing)?,? (?:but|only|just) (?:in an? )?(.{3,60})$/i, 'say this $1'],
+];
+const otherwise = (t) => {
+  for (const [gate, rule, same] of OTHERWISE) if (gate.test(t) && rule.test(t)) return t.replace(rule, same);
+  return '';
+};
+
+/**
+ * What the sentence says to do with a text, or null. @returns { do: 'change', wish, doing, done, local?, to?, choice?, step?, sentences?, versions?, live? } |
+ *   { do: 'ask', about, wish, to? } | { do: 'read' }
+ */
 function understand(text) {
   const t = tidy(text);
   if (!t || t.length > 320) return null;
+  // "Write this like a scientist" is for the rewriter, as ../parts/compose.js leaves it alone.
+  if (/^write this like an? /i.test(t) && saysHow(t)) return understand(t.replace(/^write this/i, 'make this sound'));
+  const same = otherwise(bare(t)), known = same && (whole(same, same) || beyond(same));
+  if (known?.do === 'change') return { ...known, wish: t };
   const lines = lineWish(t);
   if (lines) return lines;
+  const asked = manner.read(bare(t)); // "how hard is this to read" goes to no model
+  if (asked && /^(?:level|dialect)$/.test(asked.asks) && objectOf(asked.left, t)) return { do: 'ask', about: asked.asks, wish: t };
+  const unseen = ways.live(t), w = unseen && understand(unseen);
+  if (w) return w.do === 'change' && !w.local && !w.swap ? { ...w, wish: t, live: true } : w;
+  // "As if a fifth grader had written it" may be for readers of that age, or a voice in a story. He asks which.
+  if (asked?.doubt && !asked.hold && objectOf(asked.left, t)) return { do: 'change', wish: t, doubt: asked.doubt, ...ways.saying({}) };
+  return whole(t, text) || beyond(t, text);
+}
+function whole(t, text) {
+  const of = scopeIn(bare(t)), some = signed(of ? bare(t).replace(of.words, 'this') : bare(t)), several = ways.several(some.t) || (HOW_ELSE.test(some.t) && !/^how (?:can|could|should|would|might) (?:i|you|we|one) \w+ [^ ]+$/i.test(some.t) ? { count: ways.many(/\b(?:two|four|2|4)\b/i.exec(some.t)?.[0]) } : null);
+  if (several) {
+    const one = several.rest ? whole(`make this ${several.rest.replace(/^[ ,;]*(?:that (?:is|are|sounds?)|which are|but|and)?\s*/i, '')}`.trim(), text) : null, part = scopeIn(t);
+    return finished({ ...(one?.do === 'change' ? { choice: one.choice, step: one.step, sentences: one.sentences } : {}), do: 'change', wish: t, versions: several.count, ...(part ? { part: part.part } : {}), ...saying('Writing a few versions', 'Here are the versions') }, t);
+  }
   const w = plainly(t, text);
   if (w && w.do !== 'change') return w;
   if (w && !scopeIn(t)) return finished(w, t);
   return partly(t, text) || (w && finished(w, t));
+}
+
+/**
+ * "Write this more politely" says how, while "write this more milk" is to be written down. A colon or any words
+ * that are no manner leave it with the dictation, see ../parts/compose.js.
+ */
+function saysHow(text) {
+  const t = bare(tidy(text));
+  if (!/^write this [^:]+$/i.test(t) || t.length > 140) return false;
+  const r = manner.read(t), s = signed(t).t;
+  if (r && !r.hold && !r.off && !r.asks && /^(?:this)?$/i.test(r.left) && (r.step || r.sentences || r.doubt || Object.keys(r.choice || {}).length)) return true;
+  return WORDED.test(s) || SIZED.test(s) || /^write this (?:as if (?:it's |it is |it was )?(?:for |to |written by )|like (?:an? |the )|without (?:any |the |so much )?(?:jargon|slang|emojis?|contractions|buzzwords|clich[eé]s|filler|repetitions?))[\w' -]{0,40}$/i.test(t);
+}
+
+// --- beyond the rules below: what ../manner knows -------------------------------------------------------
+const DOING = /^(?:please |can you |could you |let's |now )*(?:make|put|write|use|change|turn|switch|convert|rewrite|re-write|reword|rephrase|paraphrase|translate|fix|mend|correct|split|break|join|combine|merge|connect|link|tie|vary|mix|add|improve|work on|sort out|clean up|shorten|lengthen|simplify|raise|lower|restructure|reorgani[sz]e|re-?order|rearrange|begin|start|lead|open|anglici[sz]e|americani[sz]e|britishi[sz]e|canadiani[sz]e|dumb|bring|get|give|keep|adapt|adjust|set|say|word|have|cut|chop|swap|do|check|no|fewer|less|more|stop)\b/i;
+const SENTENCES = /\b(?:sentences?|run-?ons?|paragraphs?|transitions?|wording|spelling|phrasing)\b/i;
+const REBUILT = re(`(?:restructure|reorgani[sz]e|re-?build|re-?order|rearrange) ${IT}(?: (?:better|logically|properly|a (?:bit|little)|from scratch|completely))?|break ${IT} up(?: (?:a (?:bit|little)|more))?|(?:restructure|reorgani[sz]e|rearrange|re-?order) (?:the|my) (?:text|paragraph|sentences?|wording)`, 'restructure|reorgani[sz]e|re-?build|re-?order|rearrange|break');
+/** "This sounds clunky", "this reads like a robot wrote it": what is wrong with it is what he is to mend. */
+const COMPLAINT = re(`(?:[\u0001-\u0003\u0005]|this|these|that) (?:(?:still |just |all )?(?:sounds?|reads?|feels?|comes across(?: as)?|is|are)) ((?:${BIT})?(?:clunky|awkward|stilted|choppy|wordy|robotic|repetitive|long-?winded|rambling|wooden|stiff|jumbled|hard to (?:read|follow)|badly (?:written|worded)|poorly (?:written|worded))|like (?:a |an )?(?:(?:\\w+ ){0,2}(?:robot|machine|ai|a\\.i\\.|lawyer|textbook|contract|manual|brochure|advert|telegram|list))\\b.{0,40}|all over the place)(?:,? (?:and |so |please )*(?:fix|change|mend|improve|sort out) (?:this|that|it))?${TAIL}`, '[\u0001-\u0005]|this|these|that');
+/** "They all begin with the same word". */
+const ALIKE = /^(?:(?:all |most of )?(?:these|the|my|those) sentences|they|these|(?:every|each) sentence)(?: all| mostly)? (?:begins?|starts?|sounds?|(?:are|is) (?:built|made)) (?:with the same (?:words?|thing)|the same(?: way)?|alike)(?:,? (?:and |so |please )*(?:(?:can|could) you |please )?(?:(?:fix|change|mend|vary|improve) (?:this|that|it|them)|(?:mix|shake|break) (?:this|that|it|them) up))?$/i;
+/** "How else could I put this?" wants to see some, not to have one in the text. */
+const HOW_ELSE = re(`how (?:else )?(?:could|can|would|might|should) (?:i|you|we|one) (?:(?:also|otherwise) )?(?:say|put|phrase|word|write|express) ${THIS}(?: (?:differently|better|instead|another way|in other words))?(?:[?.,;]* (?:give|show) me (?:a few|some|two|three|four|several|\\d)(?: (?:options|versions|ways|ideas|alternatives|suggestions))?)?`, 'how');
+const WHOLE_TEXT = /^(?:the|my|this|that) (?:whole |entire )?(?:text|paragraph|passage|wording|draft|selection|sentences?|lot)$/i;
+/** What is left of a sentence once its manner was taken out: nothing, the text, a part of it, or something that is none of his. */
+function objectOf(left, t) {
+  const l = signed(left.trim()).t.trim();
+  if (!l) return DOING.test(t) || SENTENCES.test(t) ? { all: true, bare: true } : null;
+  if (/^(?:[\u0001-\u0003\u0005]|this|that|these|those|it|them|all(?: of (?:this|that|it))?)$/i.test(l) || WHOLE_TEXT.test(left)) return { all: true };
+  if (/^(?:(?:this|that|it|these|those|they)(?: is| are|'s)? )?(?:(?:fix|change|mend|correct|improve|sort) (?:this|that|it)|(?:fix|mend|tie|join|link|connect|combine|merge|glue|split|break|cut|put) (?:this|that|it|them)(?: (?:together|up|apart))?)$|^(?:[\u0001-\u0005]|this|that|it)(?: (?:at|for|to|in|about|around|roughly|an?|the|level|more or less|please|now))+$/i.test(l)) return { all: true };
+  const some = scopeIn(left);
+  return some && !left.replace(some.words, '').replace(/\b(?:only|just|in|of|this|that|it|the|text|make|put|to)\b/gi, '').trim() ? { part: some.part, words: some.words } : null;
+}
+function beyond(t) {
+  const u = bare(t), r = manner.read(u);
+  const change = (about) => {
+    const w = finished({ do: 'change', wish: t, ...about }, t);
+    return { ...w, ...(about.doing ? {} : ways.saying(w)) };
+  };
+  if (r && !r.hold && !r.off) {
+    const on = objectOf(r.left || '', u);
+    if (r.asks) return null;
+    if (on && (r.sentences || r.step || Object.keys(r.choice || {}).length) && !ELSEWHERE.test(r.choice?.level ? u.replace(/\bput (it|this|that|them) at\b/i, '$1') : u) && !SCREENS.test(u) && (!on.bare || r.sentences || r.choice?.dialect || SENTENCES.test(u))) {
+      // "Merge the first two sentences" was understood whole, and still is about those two.
+      const part = on.part || scopeIn(u)?.part;
+      return change({ ...(part ? { part } : {}) });
+    }
+  }
+  const s = signed(u);
+  if (REBUILT.test(s.t)) return change({ sentences: [/^break/i.test(u) ? 'split' : 'order'] });
+  if (ALIKE.test(u)) return change({ sentences: ['vary'] });
+  const m = COMPLAINT.exec(s.t);
+  if (m) return change({ sentences: ['flow'], ...saying('Smoothing it out', 'Smoothed it out') });
+  return null;
 }
 
 /** "Make the second paragraph shorter" is "make this shorter", and only about that one. "But keep the first line" is about all the others. */
@@ -167,8 +263,18 @@ function partly(t, text) {
   return finished({ ...w, wish: whole, part: some.part, said: some.words.toLowerCase().replace(/ (?:of|in) (?:this|it|the text|that|this text)$/, '') }, whole);
 }
 const finished = (w, t) => {
-  const d = demands(t, { to: w.to });
-  return { ...w, ...(d.to ? { to: d.to } : {}), demands: d };
+  const d = demands(t, { to: w.to }), kept = ways.stays(t);
+  if (kept.length) d.keep = kept;
+  const { left, ...how } = w.local || w.swap ? {} : ways.mannerOf(t);
+  if (w.fix) delete how.choice?.change, delete how.step;
+  if (d.size || d.than) delete how.choice?.length; // that is measured by ./demands.js
+  // Nothing but a dialect: the words of it may well be enough, and those the PC knows.
+  const only = how.choice?.dialect && Object.keys(how.choice).length === 1 && !how.step && !how.sentences && !Object.keys(d).some((k) => !/^(?:to|spoken|free|keep)$/.test(k)) && ((w.do === 'tweak' && !left) || objectOf(left, t));
+  if (only) Object.assign(w = { ...w }, { dialectOnly: true }, d.to || w.versions ? {} : ways.saying(how));
+  if (only || how.sentences) delete d.free; // "change this to British spelling" adds nothing
+  const made = { ...how, ...w, ...(how.choice || w.choice ? { choice: { ...how.choice, ...w.choice } } : {}), ...(d.to ? { to: d.to } : {}), demands: d };
+  for (const k of ['choice', 'step', 'sentences']) if (made[k] === undefined || (k === 'choice' && !Object.keys(made[k]).length)) delete made[k];
+  return made;
 };
 const SPARED = new RegExp(`(?:,|;| -)? ?(?:(?:and|but|just|only) )*(?:keep|leave|don't (?:touch|change|alter)|do not (?:touch|change)|except(?: for)?|apart from|not|without (?:touching|changing)) (?:${SCOPE})(?: (?:alone|as (?:it is|it was|is)|the way it (?:is|was)|unchanged|untouched|the same|out of it))?`, 'i');
 
@@ -194,7 +300,7 @@ function plainly(said, text) {
   const change = (about) => ({ do: 'change', wish: said, ...about });
   if ((m = TRANSLATE.exec(t) || SPOKEN_IN.exec(t))) {
     const to = language(m[1] || m[3]);
-    return change({ to, ...saying(`Translating it to ${to}`, `It’s in ${to} now`) });
+    return change({ to, ...saying(`${/^plain /.test(to) ? 'Putting it in' : 'Translating it to'} ${to}`, `It’s in ${to} now`) });
   }
   for (const [about, rule] of QUESTIONS) {
     const q = rule.exec(t);
@@ -203,7 +309,7 @@ function plainly(said, text) {
     const to = about === 'translate' && q.slice(1).find((x) => x && new RegExp(`^${TONGUE}$`, 'i').test(x));
     return { do: 'ask', about, wish: said, ...(to ? { to: language(to) } : {}) };
   }
-  if ((m = MAKE.exec(t) || MORE.exec(t))) return change(make(back(m[1]))); // "but keep the names" need not be said back
+  if ((m = MAKE.exec(t) || MORE.exec(t))) return change({ one: true, ...make(back(m[1])) }); // "but keep the names" need not be said back
   if ((m = LIKE.exec(t))) return change(m[1].length > 40 ? saying('Rewriting it', 'Rewrote it') : saying(`Making it sound ${low(back(m[1]))}`, `Made it sound ${low(back(m[1]))}`));
   if ((m = FIX.exec(t))) {
     const what = m[1].replace(/^(?:any|all(?: of)?(?: the)?|my|its|the) /i, '').replace(/^(?:the|my) /i, '');
@@ -284,8 +390,11 @@ const VERSIONS = [
   [-2, new RegExp(`^(?:(?:go |switch |change |take me |return |revert )?(?:back|to|with)(?: to)? (?:the )?(?:previous|last|one before|version before)(?: ${ONES})?|(?:go )?back (?:one|a) (?:version|step)|(?:use |take |i want |i prefer |back to )?the (?:one|version) before(?: that| this| it)?|(?:i (?:like|liked|prefer|preferred|want)|use|take|keep|give me|restore) (?:the )?(?:previous|last|earlier) ${ONES}(?: (?:better|more|back|again|please))*|the (?:previous|last|earlier) ${ONES} (?:was|is) (?:better|nicer|good))$`, 'i')],
   [0, new RegExp(`^(?:(?:go |switch |change |return |revert )?(?:back )?to (?:your |the )?(?:very )?(first|second|third|fourth) ${ONES}|(?:i (?:like|liked|prefer|preferred|want)|use|take|keep|give me|restore|put back|bring back) (?:your |the )?(?:very )?(first|second|third|fourth) ${ONES}(?: (?:better|more|back|again|please|most|best))*|(?:your |the )(?:very )?(first|second|third|fourth) ${ONES} (?:was|is) (?:better|nicer|best|good|the best|perfect|fine))$`, 'i')],
 ];
-const MINE = /^(?:(?:forget (?:it|that)|never ?mind|no)[, ]+(?:go back|put it back|(?:the|my) original)|(?:put|give me|get|bring|i want|restore|use|keep|take)(?: me)? (?:back )?(?:mine|my (?:own )?(?:text|version|words|wording|one))(?: back)?(?: (?:again|please|instead))*|(?:i (?:like|liked|prefer|preferred) )?(?:mine|my (?:own )?(?:text|version|wording|one))(?: (?:was|is))? (?:better|nicer|fine|good|more)|i prefer(?:red)? mine)$/i;
+const MINE = /^(?:(?:forget (?:it|that)|never ?mind|no)[, ]+(?:go back|put it back|(?:the|my) original)|(?:put|give me|get|bring|i want|restore|use|keep|take)(?: me)? (?:back )?(?:mine|my (?:own )?(?:text|version|words|wording|one))(?: back)?(?: (?:again|please|instead))*|(?:i (?:like|liked|prefer|preferred) )?(?:mine|my (?:own )?(?:text|version|wording|one))(?: (?:was|is))? (?:better|nicer|fine|good|more)|(?:go |change |switch )?back to (?:mine|my (?:own )?(?:text|version|wording|one|words))|i prefer(?:red)? mine|(?:i (?:like|liked|prefer|preferred) (?:it )?(?:better |more )?(?:what i (?:had|wrote)|how (?:it was|i had it)|the way (?:it was|i had it|i wrote it))|(?:what i (?:had|wrote)|how i had it) (?:was|is))(?: (?:better|nicer|fine|good|more|before))*)$/i;
 const CHANGES = /^(?:(?:what|which) (?:words?|parts?|sentences?|bits?|things?) (?:did you|have you|has|have|was|were|is|are)(?: been)? (?:changed?|fix(?:ed)?|correct(?:ed)?|different|new)|what(?: all)? (?:did you|have you|has|was|got|is|'s)(?: been)? (?:just )?(?:changed?|fix(?:ed)?|correct(?:ed)?|do(?:ne)? to it|different)(?: (?:there|in it|about it|exactly))*|what's (?:changed|different|new)(?: (?:now|in it))?|what(?:'s| is| are| was| were) the (?:differences?|changes|mistakes|errors|typos)|(?:show|tell) me (?:what (?:you(?:'ve| have)? )?(?:changed|fixed|corrected|was wrong)|the (?:changes|differences?|mistakes|corrections))|what was (?:wrong|the mistake)(?: (?:with|in) (?:it|that|this))?|(?:what|which) (?:mistakes|errors|typos) (?:did you (?:find|fix|correct)|were there))$/i;
+// Old and new beside each other. "Put them side by side" is said of windows.
+const TWO = '(?:them|both|the two|it|this|both (?:versions|texts)|(?:the )?(?:old|before) and (?:the )?(?:new|after)(?: (?:one|version|text))?|mine and yours|yours and mine|my (?:text|version) and yours)';
+const SIDE = new RegExp(`^(?:(?:(?:can|could|may) i|let me|i(?:'d| would)? (?:want|like) to) (?:see|compare|read)|show(?: me)?|compare) ${TWO} (?:side by side|next to each other|beside each other|together|(?:with|to|beside|next to) (?:mine|the original|my (?:text|version|original)|what i (?:had|wrote)))$|^(?:(?:can|could) i compare|compare|let me compare|show me) (?:both(?: versions)?|the two(?: versions)?|(?:the )?(?:old|before) and (?:the )?(?:new|after)(?: one)?|mine and yours|yours and mine)$`, 'i');
 const ENDS = '(?:greeting|salutation|sign-?off|closing(?: line)?|ending|signature|title|headline|heading|subject line|thank[- ]you|thanks|apology|call to action|question(?: mark)?|emojis?|smileys?|ps|deadline|date)';
 const SOME_ENDS = new RegExp(`\\b(?:it|this|that)\\b.*\\b${ENDS}\\b`, 'i');
 const SOME_LINE = /^(?:add|include|mention) (?:a |an |one |some )?(?:(?:short|quick|little|more|final|last) )*(?:line|sentence|word|bit|something) (?:about|on|saying|that says) .{2,}/i;
@@ -304,16 +413,52 @@ function freely(core) {
   if (AWAY.test(t) || SCREENS.test(t) || NO_TEXT.test(t)) return false;
   return SOME_LINE.test(t) || SOME_MARKS.test(t) || (HANDS.test(t) && /^(?:\w+ )(?:\w+ )?(?:it|this|that|these|them|the (?:opening|opener|ending|closing|tone|wording|greeting|headline|title|conclusion|intro(?:duction)?))\b/i.test(t) && !/^(?:move|switch|start)\b/i.test(t) && (OF_TEXT.test(t.replace(/\b(?:to|in|into|from) word\b/i, '')) || SOME_ENDS.test(t)));
 }
+/** What only makes sense right after a change, and goes before all else: what went missing, a part once more, more versions. */
+function later(t, core) {
+  const part = ways.partAgain(t) || ways.partAgain(core);
+  if (part) return { do: 'again', part, doing: 'Trying that part again', done: 'Here’s another version of that.' };
+  const gone = ways.lost(t);
+  if (gone) return { do: 'tweak', mend: true, wish: t, lost: gone, doing: 'Putting that back in', done: 'It’s in there again.' };
+  if (ways.meaning(t)) return { do: 'tweak', mend: true, wish: t, doing: 'Going back to what yours says', done: 'I stayed closer to your text.' };
+  const keep = ways.onlyStays(core).length ? ways.onlyStays(core) : ways.onlyStays(t);
+  if (keep.length) return { do: 'tweak', mend: true, wish: t, demands: { keep }, doing: 'Keeping those', done: 'They’re all in there now.' };
+  const more = ways.moreOnes(core) || ways.moreOnes(t);
+  if (more) return { do: 'versions', versions: more.count, more: more.more, wish: t, ...saying('Writing a few versions', 'Here are the versions') };
+  if (/^(?:do|show|make|write|put in) (?:it|that|this)(?: again)? live(?: (?:again|please|instead))*$/i.test(t)) return { do: 'live' };
+  return null;
+}
+/** A level, a dialect or a wish about the sentences by itself: "grade 6", "Canadian instead", "merge the first two". */
+function tweaked(t, core) {
+  // "Not quite that simple": a bit back, and not all the way.
+  const less = /^not (?:(?:quite|that|so|too|as|all that) )+([a-z]{4,14})(?:,? please)?$/i.exec(core);
+  if (less && new RegExp(`^${ADJ}$`, 'i').test(less[1])) return { ...(tweaked(t, `a bit less ${less[1]}`) || { do: 'tweak', demands: {} }), wish: `a bit less ${less[1]} than that`, ...saying('Taking some of that back', `It’s less ${low(less[1])} now`) };
+  core = core.replace(/^(?:could it be |can it be )?(?:a (?:bit|little) |much |some(?:what)? )?more (?:grown-?up|mature|adult)$/i, 'one level up');
+  const two = /^(?:merge|join|combine|connect) the (?:first|last) (?:two|three)$/i.test(core) ? `${core} sentences` : core;
+  const r = manner.read(two);
+  if (r && !r.hold && !r.off && !r.asks && (r.sentences || r.step || Object.keys(r.choice || {}).length)) {
+    const on = /^(?:that(?:'s| is))?$|^(?:(?:is |would be |will be |'s )?(?:enough|fine|ok(?:ay)?|plenty|better|right|good)|like an? would(?: \w+)? it)$/i.test(r.left) ? { all: true } : objectOf(r.left, two), some = scopeIn(two)?.part;
+    if (!on) return null;
+    const how = finished({ do: 'tweak', wish: two, ...(on.part || some ? { part: on.part || some } : {}) }, two);
+    return { ...how, ...ways.saying(how) };
+  }
+  if (/^(?:it |that |this )?(?:still )?(?:sounds?|reads?) (?:like (?:a |an )?(?:\w+ ){0,2}(?:robot|machine|ai|a\.i\.|lawyer|textbook|contract|manual)\b|(?:a (?:bit|little) |very |too |so |rather |quite )?(?:stiff|clunky|awkward|choppy|robotic|wooden|stilted|jumbled|repetitive)$)/i.test(core) || ALIKE.test(core) || COMPLAINT.test(signed(core).t)) return finished({ do: 'tweak', wish: t, sentences: ['flow'], ...saying('Smoothing it out', 'Smoothed it out') }, t);
+  if (/^(?:as if|like|so that it's|suitable|fit) (?:it's |it is |it was |meant )?for (?:an? |the |my |our )?[\w -]{2,40}$/i.test(core)) return finished({ do: 'tweak', wish: t, ...saying('Changing it', 'Changed it') }, t);
+  return null;
+}
+
 /** What is said about the text that he has just changed or explained. @returns { do: 'again' | 'original' } or { do: 'tweak', wish, doing, done } or null */
 function followUp(text) {
   const t = bare(text), core = t.replace(LEAD, '').trim();
   if (!t || t.length > 200) return null;
+  const mine = later(t, core);
+  if (mine) return mine;
   for (const [which, rule] of VERSIONS) {
     const m = rule.exec(t) || rule.exec(core);
     if (m) return { do: 'version', which: which || { first: 1, second: 2, third: 3, fourth: 4 }[(m[1] || m[2] || m[3]).toLowerCase()] };
   }
   if (MINE.test(t) || MINE.test(core)) return { do: 'original' };
   if (CHANGES.test(t.replace(/^(?:and|so|okay|ok|wait) /i, ''))) return { do: 'changes' };
+  if (SIDE.test(t) || SIDE.test(core)) return { do: 'changes', beside: true };
   if (ORIGINAL.test(t) || ORIGINAL.test(core)) return { do: 'original' };
   if (AGAIN.test(t) || AGAIN.test(core)) return { do: 'again', doing: 'Trying another version', done: 'Here’s another version.' };
   const anew = AFRESH.exec(t);
@@ -330,19 +475,32 @@ function followUp(text) {
   if (one) return { do: 'tweak', wish: t, only: one, mine: true, ...saying('Taking that from mine', 'That part is mine now, the rest is yours') };
   if ((p = part(SPARE)) || (p = /^but /i.test(core) && part(SPARE))) return { do: 'tweak', wish: t, spare: p, ...saying('Putting that back', 'That part is yours again') };
   if ((p = part(DROP))) return { do: 'tweak', wish: t, drop: p, ...saying('Taking that out', 'Took it out') };
+  // "Put it in British English", "say it in simpler words": what is left is a choice and nothing else, so it is no place.
+  const put = /^(?:(?:put|write|say|get|set|have) (?:it|this|that|them|the (?:text|whole thing|rest)) (?:all )?(?:back )?|(?:go )?back )(?=(?:in|into|at|to) )(.+)$/i.exec(core), asks = put && manner.read(put[1].replace(/^(?:into|to) /i, 'in '));
+  if (put && ((asks && (asks.step || Object.keys(asks.choice || {}).length) && !asks.left && !asks.hold && !asks.off && !asks.sentences) || new RegExp(`^(?:in|into|to) ${TONGUE}$`, 'i').test(put[1]))) return followUp(put[1].replace(/^(?:into|to) /i, 'in ')) || tweaked(t, put[1]);
+  if (/^make (?:the|its) (?:spelling|words) /i.test(core)) {
+    const f = followUp(core.replace(/^make (?:the|its) (spelling|words) (.+)$/i, 'use $2 $1'));
+    if (f?.dialectOnly) return f;
+  }
   if (!core || ELSEWHERE.test(core.replace(/\b(?:read|send)\b.*$/i, (x) => (/^say |^mention /i.test(core) ? '' : x))) || NO_TEXT.test(core)) return null;
+  const only = manner.read(core); // "in British English" by itself is no translation
+  if (only?.choice?.dialect && !only.left && !only.hold && !only.off && !only.step && !only.sentences && Object.keys(only.choice).length === 1) return tweaked(t, core);
   const whole = understand(t);
   if (whole) return whole.do === 'change' && !(whole.swap && AWAY.test(whole.swap[0])) ? { ...whole, do: 'tweak' } : null;
   const swap = /^(?:change|replace|swap|make) (?!(?:it|this|that)\b)(.{1,50}?) (?:to|with|for|by|into) (.{1,50})$/i.exec(core);
   if (swap && !AWAY.test(swap[1])) return { do: 'tweak', wish: t, swap: [unquoted(swap[1]), unquoted(swap[2])], demands: { free: true }, ...saying(`Changing it to ${unquoted(swap[2])}`, `It says ${unquoted(swap[2])} now`) };
   const m = TWEAK.exec(core) || MORE_TWEAKS.exec(core) || freely(core) || freely(t);
-  if (!m) return null;
+  if (!m) return tweaked(t, core);
   const same = /^(?:the )?same .*?(?:in|to) (.+)$/i.exec(core);
   if (same && new RegExp(`^${TONGUE}$`, 'i').test(same[1])) return followUp(`in ${same[1]}`);
-  const wants = demands(t);
+  const wants = demands(t), kept = ways.stays(t), { left: _, ...how } = ways.mannerOf(t);
+  if (kept.length) wants.keep = kept;
+  if (wants.size || wants.than) delete how.choice?.length;
+  if (how.choice && !Object.keys(how.choice).length) delete how.choice;
+  if (how.choice?.dialect && !how.step && Object.keys(how.choice).length === 1) return finished({ do: 'tweak', wish: t }, t);
   const tongue = new RegExp(`^(?:in|to|into) ${TONGUE}`, 'i').exec(core);
-  if (tongue) return { do: 'tweak', wish: t, to: language(tongue[1]), demands: demands(t, { to: language(tongue[1]) }), ...saying(`Translating it to ${language(tongue[1])}`, `It’s in ${language(tongue[1])} now`) };
-  return { do: 'tweak', wish: t, demands: wants, ...(LISTS.test(core) && !wants.flat ? { shape: true } : {}), ...(new RegExp(`^(?:${ADJS}|${SIZE})$`, 'i').test(core) ? make(core) : saying('Changing it', 'Changed it')) };
+  if (tongue && !(how.choice?.level || how.choice?.tone)) return { do: 'tweak', wish: t, ...how, to: language(tongue[1]), demands: demands(t, { to: language(tongue[1]) }), ...saying(`Translating it to ${language(tongue[1])}`, `It’s in ${language(tongue[1])} now`) };
+  return { do: 'tweak', wish: t, ...how, demands: wants, ...(LISTS.test(core) && !wants.flat ? { shape: true } : {}), ...(new RegExp(`^(?:${ADJS}|${SIZE})$`, 'i').test(core) ? make(core) : saying('Changing it', 'Changed it')) };
 }
 
 // --- while the card with a text is up, or he is reading one ------------------------------------------
@@ -369,4 +527,4 @@ const READING = [
 ];
 const onReading = (text) => READING.find(([, r]) => r.test(bare(text)))?.[0] || null;
 
-module.exports = { understand, followUp, onCard, onReading, language };
+module.exports = { understand, followUp, onCard, onReading, language, bare, saysHow };

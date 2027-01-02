@@ -1,5 +1,6 @@
 'use strict';
-// Typing like a person on a real Windows desktop: real keys into the real Notepad, told what to do meanwhile.
+// Typing like a person on a real Windows desktop: real keys into the real Notepad, told what to do meanwhile, and a
+// text that stands there rewritten live, with a stop and an undo. The same in Word where there is one.
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
@@ -18,6 +19,9 @@ const until = async (ok, ms = 5000) => {
 const FIRST = 'The bakery on our street opens at five, long before anybody else is up. From the window you can see them carry the trays, and the whole corner smells of bread and burnt sugar. My father went there every Sunday, and quite often he took one of us along.';
 const SECOND = 'It’s smaller than you’d think: one counter, two ovens, 3 chairs. “Same as always?” she asks.\\nThen she laughs, because it is.';
 const THIRD = 'Nobody in the village could say when the clock on the tower had last been right. It struck eleven at noon, and the children had learnt to add one.';
+const US = 'My neighbor has a garden that is open to all of us. My favorite color is there in June. The center of it is a small pond.';
+const OLD = 'The old house stands by the river. Most people never see it. Nobody has lived there for 40 years. The children call it the castle.';
+const NEW = 'An old house stands beside the river. Few people ever see it. Nobody has lived there for 40 years. To the children it is the castle.';
 const OTHER = `
 Add-Type -AssemblyName System.Windows.Forms
 $f = New-Object Windows.Forms.Form; $f.Text = 'Other window'; $f.StartPosition = 'Manual'; $f.Left = 500; $f.Top = 60; $f.Width = 420; $f.Height = 260
@@ -28,7 +32,7 @@ $box.Add_TextChanged({ $f.Text = 'Other window has ' + $box.Text })
 
 module.exports = async ({ app, settings, input, uia, socket, agent, talk, wake, eyes, parts }) => {
   fs.mkdirSync(OUT, { recursive: true });
-  const watchdog = setTimeout(() => (console.log('FAIL  timed out'), app.exit(1)), 230000);
+  const watchdog = setTimeout(() => (console.log('FAIL  timed out'), app.exit(1)), 330000);
   const script = [], captions = [], labels = [], errors = [], sent = [];
   for (const e of ['uncaughtException', 'unhandledRejection']) process.on(e, (x) => errors.push(x?.stack || String(x)));
   socket.ready = async () => {};
@@ -62,6 +66,34 @@ module.exports = async ({ app, settings, input, uia, socket, agent, talk, wake, 
     };
     const idle = (ms) => until(() => !agent.running, ms);
     const plain = (s) => s.replace(/\\n/g, '\n');
+
+    /** Rewrites OLD live in such a program: all of it, back again, and once more with a stop in the middle. */
+    const lives = async (at, read, put, name, app, rich) => {
+      const { over } = parts['live-typing'], has = async (words) => (await read()).includes(words);
+      const go = async (signal) => {
+        input.focusWindow(at);
+        await sleep(300);
+        check(`${name}: the passage is selected`, await uia.again(OLD));
+        await sleep(200);
+        const w = input.listWindows().find((x) => x.id === at);
+        return over({ win: { id: at, title: w.title, exe: app === 'word' ? 'winword' : 'notepad' }, app, rich, told: true, editable: true, seen: OLD, text: OLD, since: Date.now() }, { was: OLD, is: NEW }, { signal });
+      };
+      await put(OLD);
+      let made = await go(new AbortController().signal);
+      check(`${name}: rewritten live where it stands`, made?.whole && (await until(() => has(NEW), 4000)), made ? made.answer : 'he did not touch it');
+      fs.writeFileSync(path.join(OUT, `typing-over-${app}.png`), await eyes.full().catch(() => Buffer.alloc(0)));
+      check(`${name}: one undo, and it is their own text`, made && (await made.undo()) && (await until(() => has(OLD), 4000)), (await read()).slice(0, 200));
+      const stop = new AbortController(), half = go(stop.signal);
+      await until(() => has(NEW.split('. ')[0]), 30000);
+      await sleep(500);
+      stop.abort();
+      made = await half;
+      await sleep(400);
+      const words = await read(), is = (k) => words.includes(NEW.split(/(?<=\.) /)[k]) !== words.includes(OLD.split(/(?<=\.) /)[k]);
+      check(`${name}: a stop leaves whole sentences`, made?.stopped && [0, 1, 3].every(is), words.slice(0, 300));
+      check(`${name}: ...and he says how many are new`, /of 3 sentences|your own text again/.test(made?.answer || ''), made?.answer);
+      check(`${name}: ...and one undo brings all of theirs back`, made && (await made.undo()) && (await until(() => has(OLD), 4000)), (await read()).slice(0, 200));
+    };
 
     // --- the whole way, faster once told ---
     const pen = require('../src/main/packs/live-typing').pen;
@@ -183,7 +215,44 @@ module.exports = async ({ app, settings, input, uia, socket, agent, talk, wake, 
     await sleep(500);
     const rest = (await text()).slice(there.length).trim();
     check('...without a wrong letter left', FIRST.startsWith(rest), rest);
+
+    // --- told how the rest should read: British at once, without the model ---
+    pen.left = null;
+    await combo(['ctrl', 'a']);
+    await combo(['delete']);
+    await begin(`live +fast ${US}\ndone There.\n`);
+    await until(async () => (await text()).length > 30, 15000);
+    const asked = sent.length;
+    talk.submit('British spelling from here');
+    check('British from here is understood', await until(() => pen.now?.choice?.dialect === 'en-GB', 4000));
+    await until(() => !pen.now, 60000);
+    check('...the rest is British, and every letter is right', (await text()) === US.replace('favorite color', 'favourite colour').replace('center', 'centre'), await text());
+    check('...and it cost nothing', sent.length === asked || !sent.slice(asked).some((x) => /favorite color/.test(x) && /British/.test(x)));
+    await idle(8000);
+
+    // --- a text that stands there, rewritten where it stands ---
+    await lives(id, text, async (words) => {
+      await combo(['ctrl', 'a']);
+      await combo(['delete']);
+      await input.type(words);
+      await until(async () => (await text()) === words, 20000);
+    }, 'Notepad', 'notepad', false);
     pad.kill();
+
+    // --- and in Word, which most machines that test this do not have ---
+    const doc = path.join(OUT, 'letter.rtf');
+    fs.writeFileSync(doc, `{\\rtf1\\ansi ${OLD}\\par}`);
+    const isWord = (w) => /^winword/i.test(w.exe), theirs = input.listWindows().some(isWord); // one that is open already is somebody's own
+    const word = theirs ? null : spawn('cmd.exe', ['/c', 'start', '', 'winword.exe', '/q', doc], { stdio: 'ignore', windowsHide: true });
+    word?.on('error', () => {});
+    const paper = () => input.listWindows().find((w) => isWord(w) && /letter/i.test(w.title));
+    if (word && (await until(paper, 15000))) {
+      const at = paper().id, inWord = async () => String((await uia.text(at).catch(() => '')) || '').replace(/\r\n?/g, '\n').trim();
+      input.focusWindow(at);
+      await until(async () => (await inWord()).includes(OLD), 15000);
+      await lives(at, inWord, async () => {}, 'Word', 'word', true);
+      spawn('taskkill.exe', ['/pid', String(input.programOf(at).pid), '/f'], { stdio: 'ignore' }); // this script has opened it
+    } else console.log('note  there is no Word on this machine, or it is in use, so live rewriting in Word was not tried');
   } catch (e) {
     errors.push(e.stack);
   }

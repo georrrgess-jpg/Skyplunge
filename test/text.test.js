@@ -33,7 +33,7 @@ async function desk(t, { win = NOTEPAD, replies = [], approval, slow = 0, ...abo
   const selected = new Selected({ input: b.input, uia: b.uia, clip, clipboard: b.board, agent: b.agent, times });
   const writer = new Writer({ socket: b.agent.socket, settings: b.agent.settings });
   const reader = new Reader({ speaker: b.voice, talk: b.talk, agent: b.agent, settings: b.agent.settings });
-  const card = { shown: false, now: null, show(a) { this.shown = true; shown.push((this.now = a)); }, hide() { this.shown = false; }, send() {} };
+  const card = { shown: false, now: null, show(a) { this.now = a; if ((this.shown = a.mode !== 'strip')) shown.push(a); }, hide() { this.shown = false; }, send() {} };
   const watch = { textOf: async () => (await new Promise((r) => setTimeout(r, slow)), `t${e.text}`) };
   const lane = new Lane({ talk: b.talk, agent: b.agent, selected, writer, reader, card, copy: async (text) => (kept.held ? Promise.reject(kept.held) : kept.push(text)), undo: () => ({ journal, watch }) });
   b.talk.use({ order: 8, match: (x, a) => lane.control(x, a) });
@@ -266,7 +266,7 @@ test('an order inside the text is only text', async (t) => {
 test('a spreadsheet: one cell of words, no ranges, numbers or formulas', async (t) => {
   const win = { id: 5, title: 'Plan.xlsx - Excel', exe: 'excel', front: true };
   // A few words stay on one line; sentences may get a second one, which a cell only takes in quotes.
-  for (const [text, asks] of [['Please send the numbers\r\n', 'Send "them" now'], ['Please send the numbers. We are waiting.\r\n', '"Send ""them""\nnow"'], ['one thing\tanother thing\r\n', 0], ['1250\r\n', 0], ['first row here\r\nsecond row here\r\n', 0]]) {
+  for (const [text, asks] of [['Please send them the numbers\r\n', 'Send "them" now'], ['Please send them the numbers. We are waiting.\r\n', '"Send ""them""\nnow"'], ['one thing\tanother thing\r\n', 0], ['1250\r\n', 0], ['first row here\r\nsecond row here\r\n', 0]]) {
     const b = await desk(t, { win, tells: false, text, selected: text, replies: ['Send "them"\nnow'] });
     b.script.push({ text: 'done ok\n' });
     await b.ask('shorten this');

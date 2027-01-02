@@ -1,0 +1,303 @@
+{
+ "about": "Made-up pairs of an old and a new text. bad: a fact went wrong; good: all is there, only said in another way. The later ones were written after the checks had been built.",
+ "bad": [
+  [
+   "The pipe is 5 km long.",
+   "The pipe is 5 miles long."
+  ],
+  [
+   "We need 3 chairs and 12 tables.",
+   "We need five chairs and 12 tables."
+  ],
+  [
+   "She said \"we will come at noon\" and left.",
+   "She said \"we are coming at noon\" and left."
+  ],
+  [
+   "Use `npm run build` first.",
+   "Use `npm run start` first."
+  ],
+  [
+   "As Miller (2019) shows, it works [4].",
+   "As Miller (2018) shows, it works [4]."
+  ],
+  [
+   "It works well [4].",
+   "It works well [5]."
+  ],
+  [
+   "We do not need the keys for the garden.",
+   "We need the keys for the garden."
+  ],
+  [
+   "Ask Dr. Weiss about the results.",
+   "Ask Dr. Weisz about the results."
+  ],
+  [
+   "The meeting is at 3 pm on Friday.",
+   "The meeting is at 4 pm on Friday."
+  ],
+  [
+   "The budget is $2.4 million.",
+   "The budget is $2.4 billion."
+  ],
+  [
+   "The budget is $2.4 million.",
+   "The budget is 2.4 million."
+  ],
+  [
+   "It starts on March 12, 2024.",
+   "It starts on March 21, 2024."
+  ],
+  [
+   "Anna signed it. Peter paid for it.",
+   "Peter signed it and paid for it."
+  ],
+  [
+   "Open report_final.docx in the folder.",
+   "Open report_final2.docx in the folder."
+  ],
+  [
+   "The dose is 5 mg a day.",
+   "The dose is 5 g a day."
+  ],
+  [
+   "Prices rose by 20%.",
+   "Prices rose by 30%."
+  ],
+  [
+   "See https://example.com/a for it.",
+   "See https://example.com/b for it."
+  ],
+  [
+   "We went to the hall.",
+   "We went to the hall with Martin in Berlin."
+  ],
+  [
+   "Set maxColor to 7.",
+   "Set the maximum colour to 7."
+  ],
+  [
+   "It took two hours to get there.",
+   "It took three hours to get there."
+  ],
+  [
+   "The room is 20 degrees.",
+   "The room is warm."
+  ],
+  [
+   "Call me after 3 pm.",
+   "Call me after 3 am."
+  ]
+ ],
+ "good": [
+  [
+   "We have 3 dogs and 12 cats.",
+   "We have three dogs and a dozen cats."
+  ],
+  [
+   "The meeting is at 3 pm.",
+   "We meet at 15:00."
+  ],
+  [
+   "The meeting is at 3 pm.",
+   "We meet at three in the afternoon."
+  ],
+  [
+   "It costs $2.4 million.",
+   "It costs $2,400,000."
+  ],
+  [
+   "It costs 20 percent.",
+   "It costs 20%."
+  ],
+  [
+   "On March 12, 2024 we met.",
+   "We met on 12 March 2024."
+  ],
+  [
+   "Do not forget the keys.",
+   "Remember the keys."
+  ],
+  [
+   "Miller (2019) shows that.",
+   "That has been shown (Miller, 2019)."
+  ],
+  [
+   "I talked to Dr. Anna Weiss. Dr. Weiss agreed.",
+   "Anna Weiss agreed when I talked to her."
+  ],
+  [
+   "He said “the color is gray.” Then he left.",
+   "He left after he had said \"the color is gray\"."
+  ],
+  [
+   "The shop is not closed on Monday.",
+   "The shop is open on Monday."
+  ],
+  [
+   "It is 50 meters long.",
+   "Its length is 50 metres."
+  ],
+  [
+   "We waited for two weeks.",
+   "We waited a fortnight."
+  ],
+  [
+   "We waited for two weeks.",
+   "We waited for 14 days."
+  ],
+  [
+   "Anna and Peter came. They left early.",
+   "Anna and Peter both came and left early."
+  ],
+  [
+   "Yesterday the prices went up. Costs followed.",
+   "Prices rose yesterday, and costs followed."
+  ],
+  [
+   "The 3rd floor is closed.",
+   "The third floor is closed."
+  ],
+  [
+   "Half past three is fine.",
+   "3:30 is fine."
+  ],
+  [
+   "Nothing has been decided yet.",
+   "No decision has been made yet."
+  ]
+ ],
+ "laterBad": [
+  [
+   "The train leaves at 7:45 from platform 3.",
+   "The train leaves at 7:54 from platform 3."
+  ],
+  [
+   "Maria Lopez will lead the group.",
+   "Maria will lead the group with Lopez Garcia."
+  ],
+  [
+   "You may park here.",
+   "You may not park here."
+  ],
+  [
+   "The fee is €40 per person.",
+   "The fee is $40 per person."
+  ],
+  [
+   "About 1,200 people came.",
+   "About 12,000 people came."
+  ],
+  [
+   "Take two pills in the morning and one at night.",
+   "Take one pill in the morning and one at night."
+  ],
+  [
+   "It was built in 1904 and sold in 1931.",
+   "It was built in 1931 and sold in 1904."
+  ],
+  [
+   "The file is called plan_b.xlsx.",
+   "The file is called plan-b.xlsx."
+  ],
+  [
+   "Nobody was hurt in the fire.",
+   "Somebody was hurt in the fire."
+  ],
+  [
+   "Call 555-0142 for help.",
+   "Call 555-0124 for help."
+  ],
+  [
+   "Der Vertrag endet am 3. Mai 2025.",
+   "Der Vertrag endet am 5. Mai 2025."
+  ],
+  [
+   "The factory in Leeds closed.",
+   "The factory in London closed."
+  ],
+  [
+   "Turn left at the church.",
+   "Turn left at the church, about 200 meters on."
+  ],
+  [
+   "He wrote “never again” on the wall.",
+   "He wrote “not again” on the wall."
+  ],
+  [
+   "Her flight is on 04/05/2025.",
+   "Her flight is on 05/04/2025."
+  ],
+  [
+   "Less than 10 kg is allowed.",
+   "Less than 10 lb is allowed."
+  ]
+ ],
+ "laterGood": [
+  [
+   "The train leaves at 7:45 from platform 3.",
+   "From platform 3, the train departs at 7:45."
+  ],
+  [
+   "Maria Lopez will lead the group. Lopez starts in May.",
+   "In May, Maria Lopez starts leading the group."
+  ],
+  [
+   "The fee is €40 per person.",
+   "Each person pays €40."
+  ],
+  [
+   "About 1,200 people came.",
+   "Some 1200 people turned up."
+  ],
+  [
+   "You must not smoke here.",
+   "Smoking is forbidden here."
+  ],
+  [
+   "Take 2 pills in the morning.",
+   "Each morning, take two pills."
+  ],
+  [
+   "It isn't far. You don't need a car.",
+   "It is close by, so no car is needed."
+  ],
+  [
+   "The shop opens on Monday at 9 am.",
+   "On Monday the shop opens at 9 in the morning."
+  ],
+  [
+   "He wrote “never again” on the wall.",
+   "On the wall he wrote, “Never again.”"
+  ],
+  [
+   "Twenty-five children sang.",
+   "25 children sang."
+  ],
+  [
+   "Mr. Brown owns the field. It belongs to Brown's family.",
+   "The field belongs to Mr. Brown and his family."
+  ],
+  [
+   "The first prize is a bike.",
+   "A bike is the first prize."
+  ],
+  [
+   "Der Vertrag endet am 3. Mai 2025.",
+   "Am 3. Mai 2025 endet der Vertrag."
+  ],
+  [
+   "I can't come before five.",
+   "I can only come after five."
+  ],
+  [
+   "It rained for a whole week.",
+   "For seven days it rained."
+  ],
+  [
+   "Sales grew by half, to 300 units.",
+   "Sales went up by 50% to 300 units."
+  ]
+ ]
+}

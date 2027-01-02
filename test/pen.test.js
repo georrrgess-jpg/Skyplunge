@@ -239,6 +239,36 @@ test('`live` types, also over several lines, and with what is wanted', async (t)
   assert.match(JSON.stringify(r.requests[0].input), /# Live typing/);
 });
 
+test('he begins to type while the model still writes, and keeps all of it in his books', async (t) => {
+  for (const breaks of [false, true]) {
+    const r = office(t), seen = [];
+    pack.pen.write = async (text, { feed }) => {
+      seen.push(text, feed.open);
+      while (feed.open) await sleep(5);
+      seen.push(feed.all, feed.broken);
+      return { ms: 60e3, sure: true, wrong: [], broken: feed.broken };
+    };
+    const reply = 'live Once there was a keeper.\\nHe could not swim. Nobody knew.\ndone Typed.\n', create = r.agent.socket.create;
+    let n = 0;
+    r.agent.socket.create = async (body, o) => {
+      if (n++) return create(body, o);
+      r.requests.push(body);
+      const half = breaks ? 52 : reply.length;
+      for (const part of reply.slice(0, half).match(/[^]{1,6}/g)) await sleep(3), o.onDelta('tool', part);
+      if (breaks) throw Object.assign(new Error('The line is gone.'), { code: 'closed' });
+      return { id: 'r1', usage: { input_tokens: 10, output_tokens: 1 }, output: [{ type: 'custom_tool_call', call_id: 'c1' }] };
+    };
+    await go(r, 'type it out like a person');
+    assert.deepEqual(seen.slice(0, 2), ['Once there was a keeper.', true], 'before the reply is over');
+    assert.equal(seen[3], breaks);
+    if (breaks) assert.match(seen[2], /^Once there was a keeper\.\nHe could/);
+    else {
+      assert.equal(seen[2], 'Once there was a keeper.\nHe could not swim. Nobody knew.');
+      assert.ok(r.agent.trail.entries.some((e) => JSON.stringify(e).includes('Nobody knew.')), 'the whole line is kept, not its beginning');
+    }
+  }
+});
+
 test('the model is told what was compared, and called right only then', async (t) => {
   const notes = async (did) => {
     const r = office(t);

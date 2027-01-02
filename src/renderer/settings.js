@@ -18,7 +18,7 @@ import { atMouse } from './settings-ring.js';
 const $ = (id) => document.getElementById(id);
 const call = (name, data) => bobApi.invoke(`settings:${name}`, data);
 
-const CHOICES = ['liveStyle', 'voice', 'listening', 'conversation', 'pace', 'mouse', 'approval', 'check', 'critic', 'forward', 'units', 'look', 'wakeEase', 'callMe', 'ends'], SWITCHES = ['narrate', 'craftOpen', 'claudeCode', 'suggest', 'proof', 'proofCloud', 'marks', 'liveOffer', 'launchAtLogin', 'wakeWord', 'wakeBare', 'wakeSound', 'learning', 'quicker', 'sayTimes', 'share', 'goOn', 'readAll', 'updates'];
+const CHOICES = ['liveStyle', 'voice', 'listening', 'conversation', 'pace', 'mouse', 'approval', 'check', 'critic', 'forward', 'units', 'look', 'wakeEase', 'callMe', 'ends'], SWITCHES = ['narrate', 'craftOpen', 'claudeCode', 'suggest', 'proof', 'proofCloud', 'marks', 'rewriteStrip', 'liveOffer', 'launchAtLogin', 'wakeWord', 'wakeBare', 'wakeSound', 'learning', 'quicker', 'sayTimes', 'share', 'goOn', 'readAll', 'updates'];
 let current = {}, ez = null, mouse = null, often = null, newest = null; // what is known about newer versions, see main/parts/updates.js
 const drafts = new Set(); // a settings broadcast must not overwrite a pending or failed text edit
 
@@ -41,6 +41,7 @@ function show(s) {
   $('dropKey').hidden = !current.hasKey;
   if (current.version && !newest) $('versionSaid').textContent = `You have Bob ${current.version}`;
   for (const id of SWITCHES) $(id).checked = current[id];
+  $('mannerNow').textContent = mannerWords(current.mannerSaid || '');
   $('doze').value = String(current.doze);
   for (const [id, one] of [['askOverMinutes', 'minute'], ['askOverCents', 'cent']]) {
     // A limit that they have named by voice may be none of those that stand here.
@@ -328,6 +329,8 @@ $('shortcut').onclick = () => {
 
 // --------------------------------------------------------------- the version ---
 const page = (name, data) => bobApi.invoke('home:call', { page: 'news', name, data }).then((r) => { if (!r?.ok) throw new Error(r?.message || 'I couldn’t look just now.'); return r.value; });
+/** What holds for all that he writes, in a few words. */
+const mannerWords = (words) => (words ? `${words[0].toUpperCase()}${words.slice(1)}, for all that I write, rewrite and type for you.` : 'As your text is. Choose how simple or how expert I write, and which English.');
 const visit = (name, part) => document.dispatchEvent(new CustomEvent('go', { detail: { name, part } }));
 function versions(v) {
   if (!v?.version) return;
@@ -342,6 +345,7 @@ function versions(v) {
 $('versionAct').onclick = () => page(newest?.newer ? 'install' : 'check').then(versions).catch((e) => toast(e.message));
 $('whatsNew').onclick = () => visit('news');
 $('openWriting').onclick = () => visit('writing');
+$('openManner').onclick = () => visit('writing', { open: 'manner' });
 $('openStudio').onclick = () => visit('studio', 'programs');
 $('openProof').onclick = () => visit('proof');
 $('openTemplates').onclick = () => visit('templates');

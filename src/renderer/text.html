@@ -6,15 +6,30 @@
 <title>Bob’s card</title>
 <link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="panel.css">
+<link rel="stylesheet" href="manner-pick.css">
 <link rel="stylesheet" href="text.css">
 </head>
 <body>
   <section class="panel rim" id="panel" aria-label="Text from Bob">
     <header class="panel-head" id="head"><h1 class="grow" id="title"></h1><button class="icon-btn" id="close" aria-label="Close" title="Close"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button><i class="thread" aria-hidden="true"></i></header>
+    <div class="strip" id="strip" role="toolbar" aria-label="How the new text reads" hidden>
+      <i class="grip" id="grip" aria-hidden="true"></i>
+      <div class="which" id="which" role="radiogroup" aria-label="Which text stands there" hidden></div>
+      <div class="pills" id="pills"></div>
+      <div class="ends">
+        <button class="tool" id="compare" aria-label="Compare old and new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6.500h14M5 10.500h9M5 14.500h14M5 18.500h9"/></svg><span>Compare</span></button>
+        <button class="icon-btn" id="live" aria-label="Type it live, where it stands" title="Type it live"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.500" y="6.500" width="17" height="11" rx="2.500"/><path d="M7 10h.01M10.300 10h.01M13.700 10h.01M17 10h.01M8 14h8"/></svg></button>
+        <button class="icon-btn" id="shut" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
+      </div>
+      <i class="thread" aria-hidden="true"></i>
+    </div>
+    <div class="picks" id="picks"></div>
+    <p class="always" id="always" hidden><span class="grow" id="alwaysSaid"></span><button class="link" id="alwaysYes">Yes</button><button class="link quiet" id="alwaysNo">No</button></p>
     <div class="scroll" id="scroll"><div id="body"></div><div class="bones" id="bones" aria-hidden="true" hidden><i></i><i></i><i></i></div></div>
-    <footer>
+    <footer id="foot">
       <button class="icon-btn" id="read" aria-label="Read it out loud" title="Read it out loud"><svg viewBox="0 0 24 24"><path d="M4.500 9.750v4.500h3.250l4.500 3.750V6L7.750 9.750zM15.500 9.250a4 4 0 0 1 0 5.500M17.900 6.700a7.500 7.500 0 0 1 0 10.600"/></svg></button>
       <span class="grow" id="count"></span>
+      <button class="act" id="back" hidden>Back</button>
       <button class="act" id="copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="sheets" d="M9 9h10v11H9zM15 9V4.500H5V15h4"/><path class="tick" d="M5.500 12.500l4.200 4.200 8.800-9.400"/></svg><span id="copying">Copy</span></button>
       <button class="act main" id="replace">Replace my text</button>
     </footer>

@@ -4,6 +4,7 @@ import { applyTheme } from './themes.js';
 import { startTips, setTip } from './tooltips.js';
 import { clearAnnouncements, say } from './live.js';
 import { calm } from './ease.js';
+import { mannerPills } from './manner-pick.js';
 
 const api = window.bobApi, $ = (id) => document.getElementById(id), body = document.body, panel = $('panel');
 const send = (channel, data) => api.send(`pen:${channel}`, data);
@@ -127,6 +128,42 @@ $('ask').addEventListener('submit', (e) => {
   done();
 });
 
+// --- how it reads ------------------------------------------------------------------------------------------------
+let wished = {}; // for the new text, or for what is selected: sent along with it
+const without = (all) => Object.fromEntries(Object.entries(all).filter(([, v]) => v));
+/** The same choices in two places: above the wish for what is still to come, and below a new text. */
+function reads(box, styles, pick) {
+  const pills = mannerPills({ styles, pick, opened: () => fade($('views')) }), help = make('p', { className: 'help' });
+  $(box).append(pills.row, pills.sheet, help);
+  return { set(choice, said) {
+    const { manner } = state;
+    $(box).hidden = !manner?.offers;
+    if (!manner?.offers) return;
+    pills.set({ offers: manner.offers, choice, tongue: manner.tongue, measured: box === 'textReads' && state.typing ? manner.measured : null });
+    help.textContent = said;
+  } };
+}
+const costs = (c) => (c.level || c.tone || c.length ? 'A level, tone or length asks OpenAI once.' : c.dialect ? 'Spelling and words of a dialect I change here, for nothing.' : '');
+const ahead = reads('textReads', ['length', 'tone'], (patch) => {
+  if (state.typing) return act('choose', patch);
+  wished = without({ ...wished, ...patch });
+  manner();
+});
+const fresh = reads('newReads', ['tone'], (patch) => {
+  wished = without({ ...wished, ...patch });
+  manner();
+});
+function manner() {
+  const on = !!state.typing, choice = on ? state.manner?.choice || {} : wished;
+  ahead.set(choice, on ? (state.manner?.held === 'rest' ? 'I’m writing the rest anew…' : 'For what is still to come. What stands there already stays.') : '');
+  fresh.set(wished, costs(wished));
+  $('held').hidden = state.manner?.held !== 'over'; // he has asked that, and a press is a yes
+  $('overIt').hidden = on || !!state.left || !state.manner?.offers;
+  $('over').disabled = !!state.starting;
+}
+$('held').addEventListener('click', () => act('held', true));
+$('over').addEventListener('click', () => act('over', { choice: wished }));
+
 // --- the rhythm ----------------------------------------------------------------------------------------------------
 const some = (v, words) => words.find(([most]) => v <= most)[1];
 const SLIDERS = [
@@ -231,7 +268,7 @@ $('places').addEventListener('click', (e) => {
 });
 $('fresh').addEventListener('input', () => (size(), fade($('fresh'))));
 $('start').addEventListener('click', () => {
-  act('start', { text: $('fresh').value, window: target });
+  act('start', { text: $('fresh').value, window: target, ...(Object.keys(wished).length && { choice: wished }) });
 });
 $('goOn').addEventListener('click', () => act('left'));
 $('forget').addEventListener('click', () => act('forget'));
@@ -246,6 +283,7 @@ function turn(to, { focus = false } = {}) {
     $(`v-${b.dataset.v}`).hidden = !on;
     if (on && focus) b.focus();
   }
+  $('honest').hidden = to !== 'new'; // it stands below what scrolls, so that it is always read
   if (to === 'text') text();
   if (to === 'new') act('places');
 }
@@ -319,6 +357,7 @@ api.on('pen:state', (s) => {
   $('left').hidden = !s.left || !!s.typing;
   if (s.left) $('leftWords').textContent = `${s.left.words.toLocaleString('en')} ${s.left.words === 1 ? 'word is' : 'words are'} left after “…${s.left.ends.trim().split(/\s+/).slice(-6).join(' ')}”${s.left.title ? ` in ${s.left.title}` : ''}.`;
   rhythm();
+  manner();
   places();
   size();
   if (view === 'text' && !editing) text();

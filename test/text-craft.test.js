@@ -139,7 +139,8 @@ test('only the part they mean goes out, and nothing else can change', async (t) 
   const b = await desk({ t, text: 'Secret one.\n\nThe box is here.\n\nSecret two.', answer: () => 'Your box is here!' });
   await b.ask('Make the second paragraph friendlier');
   assert.equal(b.e.text, 'Secret one.\n\nYour box is here!\n\nSecret two.');
-  assert.ok(!wanted(b.asked[0]).includes('Secret'));
+  assert.equal(given(b.asked[0]), 'The box is here.');
+  assert.match(wanted(b.asked[0]), /Around it, not to be repeated:\n<around \w+>\nbefore it: Secret one\.\nafter it: Secret two\.\n/, 'the sentences beside it are only looked at');
   assert.equal(locate('one. two.', { unit: 'paragraph', from: 1, count: 1 }), null);
   assert.equal(sentences('Dr. Who came at 5 p.m. on Monday. He left! Really?').length, 3);
   assert.equal(spliced('a\n\nb', 'x', { unit: 'paragraph', from: 0, count: 1 }), null, 'not built alike');

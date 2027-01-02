@@ -11,6 +11,7 @@ Bob lives at the top of your Windows screen. Press **Ctrl+Shift+Space**, say wha
 - **Several things at once**: each part of a wish has a job of its own, and waits only for what it really needs. *“Actually, drop the poem”*, *“Do the slides first”* and *“How far is it?”* reach the right job.
 - **Finishing**: before he says done, Bob looks whether a form was saved, whether a box still holds what he put in, and whether something is missing. He asks before steps that cannot be undone and says what is at stake.
 - **Following a conversation**: *“And one for the soup”*, *“Not that one”*, *“The second”*, *“Make it 20”*. One order of undo that says what it takes back.
+- **Better rewriting**: *“Rewrite this for grade 6”*, *“in simple British English”*, *“vary the sentences”*, *“give me three versions”*. Level, dialect, tone and how much is changed are one click away beside the text. Names, numbers, dates, quotes and links are compared on your PC. Live typing takes the same choices, also while it types.
 - **New makers**: documents (CV, invoice, report, letter, handout) as Word and PDF, and moving pictures (explainers, intros, GIFs). Web pages begin with a design kit of their own; slides use the whole page.
 - **Movement**: the bar, Bob's window, tasks, widgets and cards change as one piece. With less motion switched on in Windows, things only fade.
 
@@ -549,6 +550,8 @@ For local edits, try “Sort the selected lines Z to A”, “Remove duplicate l
 Select text in any program and say what should happen to it. Bob changes it in place, without a look at your screen, and one undo brings yours back.
 
 - **Change it:** "make this friendlier", "shorten it", "fix the grammar", "turn this into bullet points", "translate this to Spanish". Then "shorter", "try again" or "go back to the original".
+- **Choose how it reads:** six levels from *very simple* to *expert* or a school grade for its readers, 18 dialects in English, Portuguese, Spanish, German and French, a tone, and how much is changed. After a rewrite a small strip stands beside the text for a few seconds with these choices, *Compare* and your own words again. A dialect is mostly changed on your PC for nothing; anything else is one request.
+- **For good:** "always British English", "in Gmail friendly", or **Writing help → Style and phrases**, with examples and a place to try a text of yours.
 - **Ask about it:** "explain this", "what does this mean?", "is this true?"
 - **Listen to it:** "read this to me", then "pause", "go on", "say that again".
 - **Look it over first:** mistakes can be taken one by one, long texts go in parts, and tables, links and pictures stay as they are.
@@ -941,6 +944,7 @@ Working on this with Claude, from several accounts or chats? Read [CLAUDE.md](CL
 | `src/main/holo`, `src/main/parts/holo.js`, `src/renderer/holo*.js` | Holograms: the ready ones, changing them, 3D files |
 | `src/main/buildplan`, `src/main/parts/buildplan.js`, `src/renderer/holo-plan.js` | Building plans |
 | `src/main/refs`, `src/main/parts/refs.js`, `src/renderer/refs.js` | The board of references |
+| `src/main/manner`, `src/main/parts/manner.js`, `src/renderer/manner-pick.js` | How texts read: level, dialect, tone, sentences and facts, and the choices for them |
 | `src/main/pen`, `src/main/parts/live-typing.js`, `src/renderer/pen-panel.js` | Live typing and its controls |
 | `src/main/writing`, `src/main/parts/writing.js` | Suggestions while the user writes; the marks, cards and lines that templates and the proofreader share |
 | `src/main/photos`, `parts/photos.js`, `src/renderer/home/photos*.js` | Find your photos: the network on the PC, dates and places, the wall, doubles, face groups |
