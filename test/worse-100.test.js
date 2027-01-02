@@ -54,3 +54,11 @@ test('a few words in front of an order that say what “it” is are not taken o
   for (const s of ['the map is stuck, refresh it', 'the captcha won’t load, can you refresh it', 'the second paragraph is wrong, undo it', 'the chat window is annoying, close it', 'get rid of the blank page at the end']) assert.deepEqual((await p.turn(s)).handed, [s], s);
   for (const s of ['the page is stuck, refresh it', 'the kids are asleep, turn it down', 'this tab is useless, close it']) assert.deepEqual((await p.turn(s)).handed, [], s);
 });
+
+test('“How many are left?” after two timers is asked of the timers', async (t) => {
+  const p = await someone(t), lore = (s) => p.b.talk.chat.lore(s);
+  await p.turn('set a timer for 5 minutes for the eggs');
+  await p.turn('set a timer for 20 minutes for the bread');
+  for (const s of ['how many are left?', 'which one goes first?']) assert.match(lore(s), /Bread timer.*Eggs timer/, s);
+  for (const s of ['how many countries are there in Africa?', 'who was the first man on the moon?', 'shorter, please']) assert.doesNotMatch(lore(s), /timer/, s);
+});

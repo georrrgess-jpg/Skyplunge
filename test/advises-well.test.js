@@ -62,3 +62,9 @@ test('a question that hangs on their day brings the day, others do not', async (
   }
   for (const s of ['what is the capital of Portugal', 'how do I ask my boss for a raise', 'who won the match today', 'write a poem about the sea']) assert.ok((await b.tell(s)).asked.every((a) => !/Send the budget/.test(a.last)), s);
 });
+
+test('what is left of their timers, lists and reminders is known to whoever answers the question', async () => {
+  const { aboutDay } = require('../src/main/crew/day');
+  for (const s of ['is there anything I have to do before five?', 'what have I still got to do?', 'how much do I still have to do today?']) assert.equal(aboutDay(s), true, s);
+  for (const s of ['what do I have to do to get a visa', 'what did they do to get the contract', 'is there anything good on']) assert.equal(aboutDay(s), false, s);
+});
