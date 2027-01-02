@@ -9,6 +9,8 @@ const { sense } = require('./sense/kind');
 const { advises } = require('./sense/advice');
 const { judged, replies } = require('./sense/told');
 const { question: asked } = require('./crew/conditions');
+const { late } = require('./late');
+const making = late(() => require('./craft/wish')); // most of what is said never asks it
 
 /** One of them, and not the one they have just heard. */
 const pick = (list) => {
@@ -240,19 +242,24 @@ function weatherQuestion(text, { forBob = true } = {}) {
 const ASKS = /^(?:who|what|when|where|why|how|which|whose|is|are|was|were|do|does|did|can|could|should|would|will|has|have|am|tell me|explain|define|translate|convert|name|give me|recommend|suggest|say|spell|sing|tell|compare|describe|summari[sz]e the (?:book|movie|film|history)|what's|who's|where's|how's|i'm|i feel|i am|let's talk|any)\b/i;
 const NEEDS_EYES = /\b(?:this|that|these|those|here|screen|page|tab|tabs|window|windows|click|button|menu|icon|cursor|mouse|selected|highlighted|clipboard|desktop|taskbar|my (?!name is|favou?rite)\w+|open|opened|close|closed|file|files|folder|document|spreadsheet|email|emails|inbox|calendar|show me|draw|circle|(?<!\b(?:nought|naught|zero|one|two|three|four|five|six|seven|eight|nine|ten|\w+teen|\w+ty) )point|drawing|bubble|install|installed|download|downloaded|settings?|turn (?:on|off|up|down)|see|look(?:ing)? at|read|it|them|mails?|emailed|texted|messaged|did i|(?<=^)do i have(?! to)|how (?:much|many) .{1,30} do i have|have i got|are we free|am i (?:free|busy|online|offline|connected)|(?:which|what) (?:printer|network|wi-?fi|account) am i|(?:storage|disk space|space) (?:is|do i|have i|left)|bluetooth (?:is )?(?:on|off)|the (?:meeting|appointment)|in the background|(?:slack|teams|whatsapp) messages?|messages? (?:on|in|from)|the (?:\w+ )?monitor|(?:wr[oi]te|written|replied|reply|answer(?:ed)?|respond(?:ed)?|got back)(?: to me| back| yet))\b|\b(?:did|has|have) .{2,30} (?:replied|answered|responded|written)\b/i;
 // Theirs, though no such word is in it: a cell or a total in their sheet, what to press next, a paper they have, a connection, a rule for later.
-const THEIRS = /\bremind me\b|\bthing i (?:just )?copied$|\bcell [a-z]{1,2}\d{1,4}\b|\b(?:is|are|was) in (?!g(?:7|8|20)\b)[a-z]{1,2}\d{1,4}$|^what's in (?!g(?:7|8|20)\b)[a-z]{1,2}\d{1,4}$|\bcolumn [a-z]$|\brow \d{1,4}$|^what(?:'s| is) the (?:grand |sub ?)?(?:total|sum|average)$|^i(?:'m| am) (?:done|finished) with (?:the|my)\b|^when(?:'s| is) (?:the|my|our) (?:dentist|doctor|appointment|interview|exam|test|call|meeting|flight|train|party|haircut|deadline|viewing|delivery)\W*$|\b(?:do|should|must) i (?:press|click|tap|choose|pick|do) (?:now|next|then)\b|\bwhere i (?:was|left off)\b|^when i (?:say|press|click|open|type)\b|\b(?:wi-?fi|internet|network|vpn|printer|microphone|webcam|camera) (?:on|off|down|working|connected|slow|online|offline)\b|^how (?:long|much)(?:'s| is) left$|^i(?:'ve| have| just)? (?:lost|deleted|closed) (?:the|a|an|all) (?:\w+ )?(?:letter|text|essay|report|message|note|picture|photo|table|sheet|draft|form)\b|^(?:when|what|how much|who)(?:'s| is| was) the (?:invoice|bill|receipt|contract|lease|letter|report|form|order)\b/i;
+const THEIRS = /\b(?:mistakes?|typos?|errors?|misspel\w+) in (?:there|it|this|that)$|\bremind me\b|\bthing i (?:just )?copied$|\bcell [a-z]{1,2}\d{1,4}\b|\b(?:is|are|was) in (?!g(?:7|8|20)\b)[a-z]{1,2}\d{1,4}$|^what's in (?!g(?:7|8|20)\b)[a-z]{1,2}\d{1,4}$|\bcolumn [a-z]$|\brow \d{1,4}$|^what(?:'s| is) the (?:grand |sub ?)?(?:total|sum|average)$|^i(?:'m| am) (?:done|finished) with (?:the|my)\b|^when(?:'s| is) (?:the|my|our) (?:dentist|doctor|appointment|interview|exam|test|call|meeting|flight|train|party|haircut|deadline|viewing|delivery)\W*$|\b(?:do|should|must) i (?:press|click|tap|choose|pick|do) (?:now|next|then)\b|\bwhere i (?:was|left off)\b|^when i (?:say|press|click|open|type)\b|\b(?:wi-?fi|internet|network|vpn|printer|microphone|webcam|camera) (?:on|off|down|working|connected|slow|online|offline)\b|^how (?:long|much)(?:'s| is) left$|^i(?:'ve| have| just)? (?:lost|deleted|closed) (?:the|a|an|all) (?:\w+ )?(?:letter|text|essay|report|message|note|picture|photo|table|sheet|draft|form)\b|^(?:when|what|how much|who)(?:'s| is| was) the (?:invoice|bill|receipt|contract|lease|letter|report|form|order)\b/i;
 // "What does she want?", with nobody named: whoever it is was in a mail or is on the screen.
 const WHO_IS_MEANT = /^(?:\w+ (?:does|did|is|was|has|will|would|should)|\w+'s|is|does|did|has|was|will) (?:he|she)\b|^what (?:just )?happened\W*$|^what(?:'s| is|’s) on(?:\W*$| (?:for |on )?(?:today|tomorrow|tonight|this|next|mon|tues|wednes|thurs|fri|satur|sun))/i;
 const FOLLOW_UP = /^(?:and|what about|how about|why|really|are you sure|who|when|where|how|which|more|tell me more|go on|another one|in \w+)\b/i;
 
 const MAKES = new Set(['timer', 'interval', 'pomodoro', 'stopwatch', 'countdown', 'clock', 'timetable', 'plan', 'cards', 'table', 'progress', 'score', 'note', 'habits', 'counter', 'diagram', 'chart', 'picture', 'hologram', 'sheet', 'slides']);
 
+/** "I want a small picture that is moving. What do you call this, a gif?": they want it made, and the question is beside that. */
+const WANTS = /^(?:(?:so|well|hi|hey|bob|and|now)[ ,]+)*(?:i|we)(?:'d| would)? (?:want|need|like) (?!to\b|you\b|help\b|advice\b)/i;
+const WHAT_NAME = /\b(?:how|what)(?:'s|’s)? (?:do |does |is |would |did )?(?:you|one|people|they|it|this|that|these|those)\b.*\bcall(?:ed)?\b|\bwhat(?:'s|’s| is) the (?:word|name) for\b/i;
+const wantsMade = (text) => WHAT_NAME.test(text) && making.sentences(text).some((s) => !/\?$/.test(s) && WANTS.test(s.replace(/[‘’]/g, "'")) && (making.described(s).length > 0 || making.named(s)));
+
 /** @param after true when the last thing Bob did was answer such a question */
 function isQuestion(text, { after = false } = {}) {
   const t = text.trim().replace(/[‘’]/g, "'").replace(/^(?:(?:hey|hi|ok|okay|so|um|and)[ ,]+)*(?:bob[ ,.!]+)?(?:(?:can|could|would) you (?:please )?(?=tell|explain|define|translate|convert|name|give|recommend|suggest|say|spell|sing))?/i, '');
   if (!t) return false;
   const told = judged(text); // how things are, and then the question: what is asked decides, see sense/told.js
-  if (told) return told === 'known';
+  if (told) return told === 'known' && !wantsMade(text);
   if (after && replies(text)) return true;
   if (t.length > (advises(t) ? 400 : 300)) return false;
   if (orders(text)) return false;

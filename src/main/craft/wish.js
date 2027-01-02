@@ -104,7 +104,11 @@ const facts = (text) => FACTS.test(text) || numbers(text).filter((n) => n > 9).l
 const NAMED_FILE = /[^\s\\/:"<>|,;()]+\.(?:png|jpe?g|webp|svg|heic|gif|tiff?|pdf|docx)\b/i;
 /** One for an occasion or a cause has to say what it is for; one for a wall may be a picture only. */
 const FOR_WHAT = /\b(?:posters?|banners?|placards?) for (?!(?:(?:my|our|the|his|her|a|an) )?(?:[\w'’-]+ )?(?:rooms?|bedrooms?|walls?|kitchen|nursery|hallway|living room|birthday of)\b)/i;
-const designed = (text) => WORDED.test(text) || FOR_WHAT.test(text) || (MAY.test(text) && (facts(text) || NAMED_FILE.test(text)));
+/** Photos of their own belong on it, which the painter cannot put there. */
+const THEIR_PHOTOS = /\b(?:pictures?|photos?|pics?|images?) (?:of (?:her|him|it|them|us|me)\b|(?:\w+ ){0,3}?(?:from|in|on) (?:my|our) )|\b(?:in|from) (?:my|our) (?:pictures|photos|camera roll|phone)\b/i;
+/** "Our cat is gone, I need a poster": what hangs on a lamp post says who is missing and whom to ring. */
+const MISSING = /\b(?:cat|kitten|dog|puppy|parrot|budgie|tortoise|rabbit|pet|bike|bicycle|she|he)(?:'s| is| has| went| ran) (?:been )?(?:gone|missing|lost|stolen|away|run away|disappeared)\b|\b(?:lost|missing) (?:cat|dog|pet|bike|person)\b/i;
+const designed = (text) => WORDED.test(text) || FOR_WHAT.test(text) || (MAY.test(text) && (facts(text) || NAMED_FILE.test(text) || THEIR_PHOTOS.test(text) || MISSING.test(text)));
 
 const NOUN = new RegExp(`^(?:${DO}|i need|i want|i['’]d like|i would like) (?:me |us )?(?:${ARTICLE} |my |our |the )?(?:(?!(?:of|for|from|about|with|on|in|to|and|that)\\b)[\\w'’-]+ ){0,5}?(?:${WORDED.source}|${MAY.source})`, 'i');
 /** An order for a design with something that has to stand on it, as it is told to begin. */

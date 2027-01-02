@@ -50,6 +50,7 @@ const { numbered } = require('./sense/items');
 const { loses } = require('./sense/kept');
 const { halves, alarms } = require('./talk/halves');
 const { wishes, asking, some, skips, kindOf, theirWords, holds, inTurn } = require('./talk/wishes');
+const { reasoned, reasonFirst } = require('./talk/reason'), { straight } = require('./language');
 const unpraised = (t) => require('./crew/made').unpraised(t); // it brings all the workshops along, which a start can do without
 const { heard: heardAll, all: allOf, here: partsHere, does: hasDeeds } = require('./sense/covers');
 const { spelled } = require('./sense/refs');
@@ -388,7 +389,7 @@ class Session extends EventEmitter {
       if (this.passing && s.yields && (s.yields !== 'it' || !THIS_ONE.test(text))) continue;
       const now = { running: this.agent.running, wasAsked: this.asked, beside: () => this.answers.elsewhere(text), ...about }, found = (!about.brief || s.brief || s.briefly) && notes.ask(s, text, now);
       if (!found || (about.brief && !s.brief && !found.brief) || !(now.running || now.wasAsked || heardAll(notes.double(s), text, now, found))) continue;
-      yield s.own || s.spot || s.heeds === 'all' ? { ...found, own: !!s.own, spot: !!s.spot, sees: s.heeds === 'all' } : found; // sees: it takes several things and gives each its place
+      yield s.own || s.spot || s.heeds === 'all' ? { ...found, own: !!s.own, spot: !!s.spot, sees: s.heeds === 'all', makes: !!s.yields } : found; // sees: it takes several things and gives each its place; makes: something new comes of it
       notes.close(); // it was tried, and passed on: whatever it has done, the others look anew
     }
   }
@@ -588,6 +589,9 @@ class Session extends EventEmitter {
 
   /** A reading that has left out something which he can do as well. */
   skips(text, reading) {
+    // "A handout for my scouts, they're ten or eleven": for whoever makes it, the reason says for whom and with what.
+    const why = (reasoned(text) || reasonFirst(text))?.why;
+    if (why && !reading.toLowerCase().includes(straight(why).toLowerCase()) && this.skillFor(reading)?.makes) return true;
     return skips(text, reading, (p) => this.knows(p, true) && !smallTalk(p) && unpraised(`${p}. so be it`) !== 'so be it'); // "I like the jingle. Now make …": praise is no order
   }
 

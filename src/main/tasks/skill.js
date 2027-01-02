@@ -245,7 +245,8 @@ class TaskSkill {
     if (r.ask) return this.ask(r.ask === 'past' ? 'That time has already passed. When should I remind you?' : saved(t, { ask: true }), { ask: 'time', ids });
     if (r.guessed) this.ask('', { ask: 'time', soft: true, ids }); // "at 8" is enough to change it
     if (r.offer) this.offer(t.id);
-    return { answer: [saved(t, { now: this.now(), h12: !this.h24, guessed: r.guessed }), catchIn(t.when, !this.h24)].filter(Boolean).join(' ') };
+    const told = saved(t, { now: this.now(), h12: !this.h24, guessed: r.guessed }), more = catchIn(t.when, !this.h24);
+    return { answer: more && !/\bshorter months\b/.test(told) ? `${told} ${more}` : told };
   }
 
   /** "Ten minutes before the dentist" */

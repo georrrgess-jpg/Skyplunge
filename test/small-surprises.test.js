@@ -17,7 +17,7 @@ test('a month without that day, and an hour that is left out', () => {
 
 test('said with the reminder that is just being made', async (t) => {
   const b = await day(t, { bare: true });
-  assert.match((await b.tell('On the thirty-first of every month at five pm I want a reminder to hand in my hours.')).said.join(' '), /31st of every month at 5 PM.*In shorter months that is the last day\.$/);
+  assert.match((await b.tell('On the thirty-first of every month at five pm I want a reminder to hand in my hours.')).said.join(' '), /31st of every month at 5 PM[^.]*\. In shorter months it’s on the last day\.$/);
   assert.doesNotMatch((await b.tell('remind me on the 5th of every month at 5 pm to pay the rent')).said.join(' '), /shorter/);
   await b.tell('set an egg timer for 3 minutes and 40 seconds');
   await b.tell('set a pasta timer for 7 minutes');

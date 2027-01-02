@@ -15,7 +15,9 @@ const THANKS = /[\s,.;!–-]+(?:(?:please|thanks|thank you|cheers|ta|bob|now)(?:
 
 /** After "stop" and "drop" what they need is a reason, and no order: "stop everything, I need the computer". */
 const HALTS = /^(?:(?:please|bob|ok(?:ay)?|no|just)[\s,]+)*(?:stop|drop|forget|cancel|pause|hold|abort|scrap|quit|be quiet|quiet|shh?|hush)\b/i, NEEDS = /^(?:i|we) (?:really |just )?(?:need (?:the|my|some|this|that|quiet|silence|peace|to)|want to)\b/i;
-const isWhy = (s, halts = false) => CLAUSE.test(s) && !/^(?:what|who|where|when|how|which|why|let)\b/i.test(s) && (!WISHES.test(s) || (halts && NEEDS.test(s)));
+/** "Good, off it goes to them", "fine, it can go out": that has the form of a reason and is the order. */
+const GOES_OUT = /^(?:(?:off|out|away|over) (?:it|they|that|this|those) goes?\b|(?:it|they|that|this|those) (?:can|may|should|must|could) (?:now )?(?:go (?:out|off|to)\b|be (?:sent|printed|posted|mailed|ordered|booked)\b))/i;
+const isWhy = (s, halts = false) => CLAUSE.test(s) && !GOES_OUT.test(s) && !/^(?:what|who|where|when|how|which|why|let|whenever|wherever|if|unless|until|till|once)\b/i.test(s) && (!WISHES.test(s) || (halts && NEEDS.test(s)));
 const end = (s) => s.replace(/[\s,.;:!…–-]+$/, '').trim();
 
 /**

@@ -111,7 +111,10 @@ function stays(text, off) {
 /** What the model is told of their notes and lists when a sentence speaks of one, by its name or without. @returns a line, or '' */
 function told(text, items) {
   const said = words(text), asks = /\?\s*$|^(?:what|when|who|where|which|how|is|are|does|do|did)\b/i.test(text), speaks = /\b(?:notes?|noted|memo|wrote|written|jot\w*|wr[io]te? (?:it |that |this )?down|lists?|checklist|sticky|cards?)\b/i.test(text), q = (s, n) => `"${String(s).replace(/"/g, "'").replace(/\s*\n\s*/g, ' / ').slice(0, n)}"`;
-  const mine = items.filter((w) => ['note', 'list'].includes(w.kind)), hit = mine.filter((w) => words(w.title).some((h) => h.length > 3 && !/^(?:note|list|checklist)$/.test(h) && said.some((s) => same(h, s))) || (w.kind === 'note' && words(w.data.text).some((h) => h.length > (speaks ? 4 : asks ? 6 : 99) && said.includes(h))));
+  // "Cross milk and eggs off and put oat milk on instead": no list is named, and what stands on it says which.
+  const off = /\b(?:cross|tick|strike|scratch|take|check)\b.*\boff\b|\b(?:put|add)\b.*\b(?:on|instead)\b/i.test(text);
+  const mine = items.filter((w) => ['note', 'list'].includes(w.kind)), hit = mine.filter((w) => words(w.title).some((h) => h.length > 3 && !/^(?:note|list|checklist)$/.test(h) && said.some((s) => same(h, s))) || (w.kind === 'note' && words(w.data.text).some((h) => h.length > (speaks ? 4 : asks ? 6 : 99) && said.includes(h)))
+    || (w.kind === 'list' && off && w.data.items.some((i) => { const has = words(i.text); return has.length > 0 && has.every((h) => said.some((x) => same(x, h))); })));
   if (!hit.length && !(speaks && mine.length)) return '';
   const whole = (w) => (w.kind === 'note' ? `note ${q(w.title, 60)}: ${q(w.data.text, 900)}` : `list ${q(w.title, 60)}: ${w.data.items.slice(0, 40).map((i, n) => `${n + 1}. ${i.done ? '[x] ' : ''}${q(i.text, 80)}`).join(', ') || 'empty'}`);
   const rest = speaks ? mine.filter((w) => !hit.includes(w)).slice(0, 14).map((w) => `${w.kind} ${q(w.title === 'Note' ? w.data.text || 'empty' : w.title, 50)}`) : [];
