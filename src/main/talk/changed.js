@@ -88,10 +88,12 @@ function turned(t) {
   return found;
 }
 
+const NARROWS = /^(?:undo|take back) (?:that|it|this)\b.*\b(?:only|just) the last (?:one|thing|item)\W*$/i;
 /**
  * @returns the sentence as they want it in the end, the likeliest reading first; [] when they never changed their mind
  */
 function mended(text) {
+  if (NARROWS.test(text)) return []; // not the last thing he did, but the last one of what was put down by it: see ../hand/follow.js
   const heard = straight(text).replace(/[.!?…\s]+$/, '');
   if (!heard || heard.length > LONGEST) return [];
   const t = smooth(heard), out = [], add = (s) => s && s !== heard && !out.includes(s) && out.push(s.replace(/ {2,}/g, ' ').trim());

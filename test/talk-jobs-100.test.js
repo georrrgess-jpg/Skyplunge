@@ -73,3 +73,9 @@ test('quiet for a child does not throw his work away, and what is over is only s
   assert.ok(!(b.talk.softUntil > Date.now()));
   assert.deepEqual((await b.say('Stop everything')).left, []);
 });
+
+test('“stop with what you have” wants to see that, and “stop what you’re doing” ends all of it', () => {
+  const { plainOrder } = require('../src/main/crew/order');
+  for (const say of ['stop with what you have', 'stop with what you’ve got so far', 'stop with everything you have']) assert.notEqual(plainOrder(say), 'stop everything', say);
+  for (const say of ['stop what you’re doing', 'stop with all of it', 'cancel everything you’re working on']) assert.equal(plainOrder(say), 'stop everything', say);
+});
