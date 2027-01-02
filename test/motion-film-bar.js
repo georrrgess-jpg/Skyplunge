@@ -59,8 +59,14 @@ async function bar(browser, t, { motion = 'auto', textSize = 100, look = 'dark' 
     await document.fonts.ready;
   }, look);
   await wait(700);
+  await atRest(p);
   return p;
 }
+/** Until nothing is on its way any more: on a busy computer the first bar may still be coming up after that time, and would be filmed along with the change. */
+const atRest = (p) => p.evaluate(async () => {
+  const moving = () => document.getAnimations().some((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime)), until = performance.now() + 5000;
+  for (let still = 0; still < 6 && performance.now() < until; still = moving() ? 0 : still + 1) await new Promise((r) => setTimeout(r, 30));
+});
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 /** @param what the name of a case, or [before, change, { again }] */
 async function film(browser, t, what, o = {}) {
