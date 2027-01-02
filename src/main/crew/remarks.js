@@ -10,7 +10,7 @@ const { clauses } = require('./clauses');
 const { by, bare, headWord } = require('./whose');
 const { who } = require('./aware');
 const { begins } = require('./wishes');
-const { switchesOff } = require('./order');
+const { switchesOff } = require('./last');
 
 const straight = (t) => String(t).trim().replace(/[‘’]/g, "'").replace(/…/g, '...').replace(/\s+/g, ' ');
 const HEY = /^(?:(?:ah|oh|ooh|no|nah|nope|hey|ok(?:ay)?|well|so|and|but|please|bob|sorry|actually|hm+|u[hm]+|also|then|just|right|yeah|yes|thanks|alright|all right|in that case|on second thoughts?|i mean|(?:can|could|would|will) you(?: please)?|you (?:can|may|could)|go ahead and|let's|maybe)(?:\s*[,.!–—-]+\s*|\s+|$))+/i;

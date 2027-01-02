@@ -2,6 +2,7 @@
 // Understands what people say to the widgets on their screen, on this PC and in a blink.
 // What it is not sure of it leaves alone. Then the model decides, who can fill them too.
 const { clean } = require('../local');
+const byName = require('./by-name');
 const { readWhen, readSpan, spanIn, toNumber, NUMBER, cap } = require('../tasks/when');
 const { readLook, COLOUR, FONT, fontOf, colourOf } = require('./look');
 const { rx, rxi } = require('../patterns');
@@ -9,6 +10,7 @@ const { ANOTHER_TIME } = require('../sense/kind');
 const { isShopping, which } = require('./shopping');
 const { named: calledSo } = require('../talk/call-it');
 
+const BACK_MS = 300000; // and for this long what was taken off a list can be missed there
 const FRESH_MS = 120000; // for this long "it" may be the widget they just talked about
 const BARE_MS = 45000; // ...and "make it blue", which could be about a document, only for this long
 const WRITING_MS = 12000; // with a document before them it soon means the document
@@ -149,11 +151,24 @@ const zoneWords = { utc: 'UTC', gmt: 'UTC', eastern: 'America/New_York', pacific
 function understand(raw, c) {
   const text = clean(String(raw).replace(/[‘’]/g, "'")).replace(/[“”]/g, '"');
   if (!text || text.length > 600) return null;
-  for (const read of [meeting, setup, tickOff, stopwatch, counting, sticky, picks, clocks, habits, days, countdown, shelf, list, looks, screens]) {
+  for (const read of [meeting, setup, called, tickOff, stopwatch, counting, sticky, picks, clocks, habits, days, countdown, shelf, list, looks, screens]) {
     const got = read(text, c);
     if (got) return { care: care.certain, ...got };
   }
   return null;
+}
+
+/** What stands in their notes, more for one of them, and entries of a list by their place. See by-name.js. */
+function called(text, c) {
+  const back = c.off && c.now - c.off.at < BACK_MS && c.shown.some((w) => w.id === c.off.id) && byName.stays(text, c.off);
+  if (back) return { act: 'put', id: c.off.id, texts: back };
+  const lists = c.shown.filter((w) => w.kind === 'list'), last = lists.find((w) => w.id === c.recent?.id && c.now - c.recent.at < FRESH_MS) || (lists.length === 1 ? lists[0] : null);
+  const place = byName.byPlace(text, {
+    fresh: !!last && last.id === c.recent?.id && c.now - c.recent.at < BARE_MS,
+    list: (said) => { const ids = said ? refer(said, c, { kinds: ['list'] }) : null; return said ? ids?.length === 1 && lists.find((w) => w.id === ids[0]) : last; },
+    entry: (said, w) => entry(said, { ...c, shown: [w] })?.items[0] || null,
+  });
+  return place || byName.reads(text, c.items) || (c.running ? null : byName.addsTo(text, c.items));
 }
 
 /** With a meeting open, "note that ...", "we agreed ..." and "action item for Dana: ..." are for its own notes and list, and not for his memory. */

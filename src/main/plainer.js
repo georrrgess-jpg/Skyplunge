@@ -6,6 +6,7 @@
 // See Session.reading().
 const { straight, figures } = require('./language');
 const { reasoned, reasonFirst } = require('./talk/reason');
+const { limits } = require('./mended');
 
 const NAME = '(?:bob|bobby|mate|buddy|bruv?h?|bro|fam|pal|my friend|love|darling|dear|dude|my dear(?: bob)?)';
 const FRONT = new RegExp(`^(?:${[
@@ -176,7 +177,7 @@ const USUAL = [
   [/^(?:put|stick|chuck|pop|add) (?!(?:it|this|that|these|those|them|the)\b)(.+) on the list$/i, (m) => `add ${m[1]} to my list`],
   [/^(?:and |also |oh |plus )*(?:the other (?:thing|one)|another (?:thing|one)|one more(?: thing)?)[\s,:]+([\w' ]{3,30})$/i, (m) => `add ${m[1]}`],
   [/^(?:and|also|oh and|plus) (?:some )?(?!(?:then|now|the|in|on|at|for|what|how|if|so)\b)([\w' ]{3,30})$/i, (m) => `add ${m[1]}`],
-  [/^(?:(?:actually|no|sorry|wait|oh)[\s,.]+)+(?:make (?:it|that) )?((?:tomorrow|today|tonight|next|on|at|in|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d{1,2}(?::\d\d)?(?: ?[ap]m)?$|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|half past \w+|quarter (?:past|to) \w+)$).*)$/i, (m) => `make it ${m[1]}`],
+  [/^(?:(?:actually|no|sorry|wait|oh)[\s,.]+)+(?:make (?:it|that) )?((?:(?:tomorrow|today|tonight|next|on|at|in)\b|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d{1,2}(?::\d\d)?(?: ?[ap]m)?$|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|half past \w+|quarter (?:past|to) \w+)$).*)$/i, (m) => `make it ${m[1]}`],
   [/^((?:on |at |in |next |this )?[\w: ]{3,25}) instead$/i, (m) => `make it ${m[1]}`],
   [/^(?:i(?:'ve| have)? got|i have|there's|there is) (.+?)[\s,.]+(?:so |can you |could you |please )*remind me(?: (?:about|of) (?:it|that))?$/i, (m) => `remind me about ${m[1]}`],
   [/^(?:cross|scratch|strike|tick) (?:the )?(.+?) off(?: (?:the|my) list)?$/i, (m) => `tick off ${m[1]}`],
@@ -203,7 +204,7 @@ const LONGEST = 160;
 function readings(text, about = {}) {
   if (require('./crew/made').praises(text)) return []; // "nice jingle" is no wish for a jingle
   const t = straight(text).replace(/[.!?…\s]+$/, '');
-  if (!t || t.length > LONGEST) return [];
+  if (!t || t.length > LONGEST || limits(t)) return []; // "and no onions" stays as it is, or its "no" gets lost on the way
   const out = [], add = (s) => s && s !== t && !out.includes(s) && out.push(s);
   const plain = unwrapped(t);
   add(plain);

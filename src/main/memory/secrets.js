@@ -5,7 +5,7 @@ const PASS = "(?:pass ?(?:words?|codes?|phrases?|keys?)(?! manager)|(?<!\\b(?:i|
 const SAID = new RegExp(`\\b${PASS}\\b[^.\\n]{0,40}?(?:\\bis\\b|\\bare\\b|\\bwas\\b|[:=])\\s*\\S`, 'i');
 const SAID_BACK = new RegExp(`\\bis (?:my|our|the) (?:\\w+ ){0,3}${PASS}(?:\\b|$)`, 'i');
 // "Bank password sunflower441", "PIN 4471": said without an "is". Only what looks like one: a word with figures in it, or four to eight figures.
-const SAID_BARE = /\b(?:pass ?(?:word|code|phrase)|pin(?: (?:code|number))?|cvv|cvc|(?:alarm|door|gate|safe|lock|locker|entry|entrance|garage|security|sim) code)\s+(?!(?:19|20)\d\d\b)(?:\d{4,8}(?![\p{L}\d./-])(?! (?:times|people|photos|pictures|files|euros|dollars|pounds|minutes|hours|days|pages))|(?=[\p{L}\d!#$%&*@_-]*\d)(?=[\d!#$%&*@_-]*\p{L}{2})[\p{L}\d!#$%&*@_-]{6,}(?!\.\p{L}))/iu;
+const SAID_BARE = /\b(?:pass ?(?:word|code|phrase)|pin(?: (?:code|number))?|cvv|cvc|(?:alarm|safe|security|sim) code)\s+(?!(?:19|20)\d\d\b)(?:\d{4,8}(?![\p{L}\d./-])(?! (?:times|people|photos|pictures|files|euros|dollars|pounds|minutes|hours|days|pages))|(?=[\p{L}\d!#$%&*@_-]*\d)(?=[\d!#$%&*@_-]*\p{L}{2})[\p{L}\d!#$%&*@_-]{6,}(?!\.\p{L}))/iu;
 // A pass phrase has several words, so all of them go, up to the end of the clause.
 const LINE = new RegExp(`(\\b${PASS}\\b[^.\\n]{0,30}?(?:\\bis\\b|[:=])\\s*)(\\S{3,}?(?:[ \\t]+[^\\s,;]+?)*?)(?=\\s*(?:[,;\\n]|\\.(?:\\s|$)|$))`, 'gi');
 // The last one is a sign-in token as sites hand it out: three runs of letters with dots between.
@@ -81,8 +81,11 @@ const isDelicate = (text) => DELICATE.test(text);
 
 // Not the secret itself but something about it: "the wifi password is on the fridge", "my PIN is wrong".
 const ABOUT_IT = /\b(?:is|was|are) (?:on|in|under|behind|at|with|wrong|too|expired|needed|gone|old|new|weak|strong|stored|written|missing|due|not|still|being|blocked|the same|required|changed|going to)\b/i;
+// The code of the gate or the front door is given to every guest and courier, and a note or a reminder is where people keep it
+// for them. They may; he only does not remember it by himself, see isSecret.
+const FOR_GUESTS = /\b(?:gate|front door|door|entry|entrance|building|garage|locker|lock) codes?\b|\bcodes? (?:for|to|of) (?:the |my |our )?(?:gate|front door|door|entry|entrance|building|garage|locker|lock)\b/gi;
 /** Whether they have just said one: a little narrower than isSecret, as he answers it instead of passing on it. */
-const tellsSecret = (text) => isSecret(text) && !(ABOUT_IT.test(text) && blot(text.replace(/[‘’]/g, "'").replace(ABOUT_IT, ' ')) === text.replace(/[‘’]/g, "'").replace(ABOUT_IT, ' '));
+const tellsSecret = (said) => ((text) => isSecret(text) && !(ABOUT_IT.test(text) && blot(text.replace(/[‘’]/g, "'").replace(ABOUT_IT, ' ')) === text.replace(/[‘’]/g, "'").replace(ABOUT_IT, ' ')))(String(said).replace(FOR_GUESTS, 'number'));
 /** For whoever writes something down for them: the reason as a sentence, or nothing. */
 function refuseSecret(...texts) {
   if (texts.flat().some((t) => t && tellsSecret(String(t)))) throw Object.assign(new Error(NO_SECRETS), { code: 'secret', spoken: true });

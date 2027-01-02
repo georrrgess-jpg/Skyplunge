@@ -61,6 +61,7 @@ class Wake {
       this.stir();
     });
     talk.on('overheard', () => (this.strangers++, this.enoughOf()));
+    talk.deafen = () => this.dismissed('deaf', true).answer;
     talk.use({ order: 45, match: (text, about) => this.asked(text, about) });
   }
 
@@ -260,7 +261,7 @@ class Wake {
   /** @param about { running, wasAsked, spoken } see Session.use */
   asked(text, about = {}) {
     this.farewell &&= !('spoken' in about); // they go on after all
-    const { running = false, wasAsked = false } = about, on = listening(text), to = on === null && toRest(text, { wasAsked });
+    const { running = false, wasAsked = false } = about, on = listening(text), to = on === null && toRest(text, { wasAsked, running });
     if (on === null && !to) return null;
     return { care: 'soon', run: async () => (to ? this.dismissed(to, running) : this.prefer(on)) };
   }
@@ -272,6 +273,16 @@ class Wake {
 
   /** “That’s all.” He rests at once, but finishes what he has begun. @returns what there is to say about it, or true */
   dismissed(how, running) {
+    if (how === 'deaf') {
+      // Shut first, and told then: what follows is a call, or nobody's business. He rests once he has said how to get him back.
+      this.talk.muted = true;
+      this.mic();
+      this.talk.emit('deaf');
+      this.farewell = true;
+      this.linger(BUSY);
+      const back = this.settings.get('wakeWord') ? 'Say “Hey Bob” when you need me.' : 'Click me when you need me.';
+      return { answer: `I’ve stopped listening${running ? ', and I’ll finish this first' : ''}. ${back}` };
+    }
     if (how === 'rest' && !running) {
       this.rest();
       return true;

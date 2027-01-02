@@ -11,7 +11,7 @@ const { unfold } = require('./unfold');
 const { opening, placed } = require('./opening');
 const { checked, pointsAt } = require('./at-hand');
 const conditions = require('./conditions');
-const { asOrder, switchesOff, last } = require('./order');
+const { asOrder, switchesOff, last } = require('./last');
 
 const straight = (t) => String(t).trim().replace(/[‘’]/g, "'").replace(/[ \t]+/g, ' ').replace(/[.!?\s]+$/, '');
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);

@@ -9,7 +9,7 @@ const { clauses, unquoted } = require('./clauses');
 const planner = require('./plan');
 const { SCENES } = require('../craft/parts');
 const { unfold } = require('./unfold');
-const { asOrder, last } = require('./order');
+const { asOrder, last } = require('./last');
 const { opening } = require('./opening');
 const { checked } = require('./at-hand');
 const { starts, MEANS, PROVIDED, OWN_IT, REWORKED, PAPER: FILES, begins, ASKED, JOINT, POLITE, LEAD, COUNTED, place, theirs, LEANS, FRONT, NAMED_FILE, PLAIN_TIME } = require('./wishes');
@@ -119,10 +119,15 @@ function fitting(phrase, all) {
   if (/^(?:it|that|this|them|those|these|the (?:thing|result|file|whole thing))$/i.test(phrase.trim())) return parts.filter(lately).slice(-1);
   const said = words(phrase.replace(/^(?:the|my|our|that|this|its|their|a|an) /i, '')).filter((w) => !EMPTY.has(w));
   if (!said.length) return [];
+  // “The music”, “the slides”: every piece of that sort, whatever it is called.
+  const sort = said.length === 1 && { music: 'craft:music', slide: 'craft:slides', presentation: 'craft:slides' }[said[0]], pieces = sort ? parts.filter((p) => p.kind === sort && (p.job || lately(p))) : [];
+  if (pieces.length > 1 && pieces.every((p) => p.job && !p.job.ended)) return pieces;
   const known = parts.map((p) => ({ p, ...namesOf(p) })), named = (is) => known.filter((n) => said.some((w) => is(n).has(w)) && said.every((w) => is(n).has(w) || n.about.has(w))).map((n) => n.p);
   // First by its own name, then by what its program is for: "the model" is the fox in Blender, too.
   // And "the poster" is the poster, even though the logo is a picture as well, and not the job that has put it into a letter.
-  const kin = named((n) => n.is), literal = kin.length > 1 ? kin.filter((p) => said.some((w) => words(`${headOf(p.text.split('\n')[0])} ${headOf(p.title || '')}`).includes(w))) : [], nearer = literal.length ? literal : kin, selves = nearer.filter((p) => !['pc', 'hands'].includes(p.kind)), own = selves.length ? selves : nearer, fit = own.length ? own : named((n) => new Set(isCraft(n.p.kind) ? words(n.p.makes || planner.maker?.makes?.(n.p.kind.slice(6)) || '').filter((w) => !EMPTY.has(w)) : []));
+  // Of two of the same sort it only settles which when the word stands nowhere in the other: “the climate slides” may be both, when both are about the climate, and “the music” is every piece of it.
+  const kin = named((n) => n.is), twins = kin.length > 1 && kin.every((p) => p.kind === kin[0].kind) && kin.every((p) => said.every((w) => words(`${p.text.split('\n')[0]} ${p.title || ''}`).includes(w) || ROWS.some((row) => row.includes(w) && row.some((x) => words(headOf(p.text.split('\n')[0])).includes(x))))) && said.some((w) => !ROWS.some((row) => row.includes(w)));
+  const literal = kin.length > 1 && !twins ? kin.filter((p) => said.some((w) => words(`${headOf(p.text.split('\n')[0])} ${headOf(p.title || '')}`).includes(w))) : [], nearer = literal.length ? literal : kin, selves = nearer.filter((p) => !['pc', 'hands'].includes(p.kind)), own = selves.length ? selves : nearer, fit = own.length ? own : named((n) => new Set(isCraft(n.p.kind) ? words(n.p.makes || planner.maker?.makes?.(n.p.kind.slice(6)) || '').filter((w) => !EMPTY.has(w)) : []));
   if (fit.length) return fit;
   const about = known.filter((n) => said.every((w) => n.about.has(w))).map((n) => n.p), made = about.filter((p) => isCraft(p.kind));
   return made.length === 1 ? made : about; // "the fox" is the model of one, rather than the essay about them

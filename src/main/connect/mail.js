@@ -254,7 +254,7 @@ class Mail {
 const when = (ms) => `${dayName(ms).replace(/^(\w{3})\w*, (\w{3})\w* /, '$2 $1 ').replace(/^\w{3} \w{3} /, (s) => s.slice(4))} ${clock(ms)}`;
 
 function lines(mails, several) {
-  return mails.map((m) => `${m.n} ${cut(nameOf(m.from), 40)} ${m.usual ? ` <${m.from.address}, not the usual ${m.usual}>` : ''} | ${cut(m.subject || '(no subject)', 90)} | ${when(m.date)}${m.unread ? ' | unread' : ''}${several ? ` | ${m.account.address}` : ''}`).join('\n');
+  return mails.map((m) => `${m.n} ${cut(nameOf(m.from), 40)}${m.usual ? ` <${m.from.address}, not the usual ${m.usual}>` : ''} | ${cut(m.subject || '(no subject)', 90)} | ${when(m.date)}${m.unread ? ' | unread' : ''}${several ? ` | ${m.account.address}` : ''}`).join('\n');
 }
 
 /** One mail for the model. @param whole with the older ones quoted in it */

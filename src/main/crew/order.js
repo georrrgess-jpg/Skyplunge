@@ -1,83 +1,73 @@
 'use strict';
-// What ends something comes last. "Save the budget in Excel and close Excel", "export it and shut the computer down", "copy the
-// photos to the stick and delete them here": whoever closes, switches off, empties or deletes takes the ground from under what
-// is still at work there. So such a part waits for every earlier one that touches the same program or file, and switching the
-// computer off waits for all of them, whether or not they said "then". When the earlier one fails, this one is not done.
-const PC = '(?:(?:the|my|this) )?(?:computer|pc|laptop|machine|windows)';
-/** "Then the computer can go to sleep", "you can turn the PC off after that": as a wish. */
-const MAY = new RegExp(`^(?:and |then |so |after (?:that|this),? )*(?:${PC}|you) (?:can|may|should|could)(?: then)? (.+?)(?: (?:then|after that|afterwards))?$`, 'i');
-const DOWN = new RegExp(`^(?:please )?(?:(?:shut ?down|power (?:off|down)|turn off|switch off|shut off|restart|reboot|hibernate) ${PC}|(?:shut|turn|switch|power) ${PC} (?:off|down)|(?:put|send) ${PC} (?:to|into|in) (?:sleep|hibernation|standby)(?: mode)?|(?:make|let|have) ${PC} (?:go to )?sleep|(?:log|sign) (?:me )?(?:off|out)(?: of (?:windows|${PC}|my account))?)(?: (?:now|please|for (?:me|the night)|for now|again|then|after that|afterwards))*$`, 'i');
-const SELF = [[/^(?:go|switch|be put) (?:in)?to (?:sleep|standby)(?: mode)?$|^sleep$/i, 'put the computer to sleep'], [/^(?:be )?(?:shut|turned?|switched?|powered?) (?:itself )?(?:off|down)$|^(?:go|power) (?:off|down)$|^shut ?down$/i, 'shut down the computer'], [/^(?:be )?(?:restart|reboot)(?:ed)?$/i, 'restart the computer']];
+// The plain order in what people say about a job: "forget the dinosaur picture, my son wants something else now" is "forget the
+// dinosaur picture", "could you maybe use drawings from now on instead of photos?" is "use drawings instead of photos", and "I
+// need the grades before two, do that first" is "do the grades first". It only puts the sentence plainly; who it is for and
+// whether anybody is, is found out as for every other. Nothing that may be a wish of its own is left out, see ../talk/reason.js.
+const { straight } = require('../language');
+const { reasoned, reasonFirst } = require('../talk/reason');
 
-/** "The computer can go to sleep" as an order; everything else stays as it is. */
-function asOrder(p) {
-  const may = MAY.exec(String(p).trim());
-  if (!may) return p;
-  const own = SELF.find(([re]) => re.test(may[1]))?.[1];
-  return own || (DOWN.test(may[1]) ? may[1] : p);
-}
-const LOCKS = new RegExp(`^(?:please )?lock (?:${PC}|(?:the|my) screen)(?: (?:now|please|again|then))*$`, 'i');
-const switchesOff = (p) => DOWN.test(String(p).trim().replace(/[.!\s]+$/, ''));
-
-const CLOSES = /^(?:close|quit|exit|end|kill|shut(?: down)?)(?: (?:all (?:of )?)?)? ?(.+)$/i, EMPTIES = /^(?:empty|clear out|wipe|format)\b (.+)$/i, DELETES = /^(?:delete|remove|erase|get rid of|throw (?:away|out)|bin|trash|uninstall|eject)\b (.+)$/i;
-const DULL = new Set(['the', 'my', 'our', 'all', 'and', 'that', 'this', 'from', 'with', 'into', 'then', 'window', 'windows', 'program', 'app', 'file', 'files', 'folder', 'everything', 'both', 'please', 'again', 'down', 'them', 'there', 'here', 'for', 'old']);
-const words = (s) => (String(s).toLowerCase().match(/[\p{L}\d]{3,}/gu) || []).filter((w) => !DULL.has(w)).map((w) => w.replace(/(?:ies|es|s)$/, ''));
-/** What a program holds, by the words that people use for it. */
-const HOLDS = [[/\bword\b/i, /\b(?:word|document|letter|report|essay|docx?|text|pdf)\b/i], [/\bexcel\b/i, /\b(?:excel|(?:spread)?sheets?|workbooks?|budget|tables?|xlsx?|csv|figures|numbers|pdf)\b/i], [/\bpower ?point\b/i, /\b(?:power ?point|slides?|presentations?|deck|pptx?|pdf)\b/i],
-  [/\b(?:outlook|mail)\b/i, /\b(?:outlook|e?-?mails?|inbox|messages?|calendar)\b/i], [/\b(?:chrome|edge|firefox|browser|brave|opera)\b/i, /\b(?:chrome|edge|firefox|browser|tabs?|pages?|sites?|download(?:s|ed)?|form)\b/i], [/\b(?:paint|photoshop|gimp|photos)\b/i, /\b(?:paint|photoshop|gimp|photos?|pictures?|images?|drawings?)\b/i], [/\bnotepad\b/i, /\b(?:notepad|notes?|text)\b/i]];
-const PROGRAM = /\b(?:word|excel|power ?point|outlook|chrome|edge|firefox|brave|opera|paint|photoshop|gimp|notepad|spotify|discord|slack|teams|zoom|blender|onenote|steam|vlc)\b/gi;
-/** Work that leaves something in a program open until it is over. */
-const KEEPS = /\b(?:save|export|print|copy|store|send|back ?up|finish|type|paste|write|fill|convert|turn|make|put|add|sort|format|update|rename|share|e?-?mail|upload|save as)\b/i;
-const FOLDERS = /\b(?:downloads|desktop|documents|pictures|music|videos) ?(?:folder)?\b|\bfolders?\b/i;
-
-/** @returns { all } for what switches the computer off, { what, how } for what closes, empties or deletes, or null */
-function ending(text) {
-  const p = String(text || '').split('\n')[0].trim().replace(/[.!\s]+$/, '').replace(/^(?:(?:and|then|please|also|finally)[, ]+)+/i, '');
-  if (switchesOff(p)) return { all: true };
-  if (LOCKS.test(p)) return { lock: true };
-  for (const [how, re] of [['close', CLOSES], ['empty', EMPTIES], ['delete', DELETES]]) { const m = re.exec(p); if (m && !(how === 'close' && /^(?:call|to)\b/i.test(m[1]))) return { how, what: m[1] }; }
-  return null;
-}
-
-/** Whether what an earlier part is at is what the ending would take away. Only what plainly is somewhere else goes on beside it. */
-function touches(before, { how, what, all, lock }) {
-  if (all) return true;
-  if (lock) return ['hands', 'front', ''].includes(before.kind); // behind a locked screen only the mouse has to stop, and nobody wants to leave it open for a search
-  const text = String(before.text || '').split('\n')[0], lean = /^(?:it|them|that|this|those|these|everything|all(?: of (?:it|them))?|both)\b/i.test(what);
-  if (lean) return true;
-  const mine = words(what), shared = words(text).some((w) => mine.includes(w));
-  if (shared) return true;
-  if (how === 'close') {
-    const held = HOLDS.find(([name]) => name.test(what))?.[1];
-    if (held?.test(text)) return !['web', 'think'].includes(before.kind) || KEEPS.test(text);
-    if (['web', 'think'].includes(before.kind) || /^craft\b/.test(before.kind || '')) return false;
-    if (text.match(PROGRAM) || FOLDERS.test(text)) return false; // another program, or files that no program holds
-    return before.kind === 'now' ? KEEPS.test(text) : true;
-  }
-  if (/\b(?:recycle )?bin\b|\btrash\b/i.test(what)) return /\b(?:delete|remove|restore|bin|trash|throw|clean|tidy|get back|recover)\b/i.test(text);
-  return false;
-}
+const HI = /^(?:(?:ok(?:ay)?|hey|and|so|oh|now|alright|right|bob|please|well|just|no|wait|actually|look|listen|sorry)[\s,.!]+)*/i;
+const HALTS = /^(?:stop|cancel|drop|forget(?: about)?|abort|scrap|skip|pause|hold|ditch|never ?mind|you can (?:stop|drop|forget|skip|cancel|pause)|(?:don't|do not) (?:bother|make|do|write)|(?:i|we) (?:don't|do not|no longer) (?:need|want))\b/i;
+/** "Everything you're working on", "all that stuff": all of his jobs. */
+const ALL = "(?:everything|all(?: of)?(?: (?:it|that|this|them|these|those|the jobs|your jobs|the work|your work))?|whatever|anything|what|the (?:jobs|tasks|work)|all the (?:jobs|tasks|work|stuff)|all (?:that|your) (?:jobs|tasks|work|stuff))";
+const YOURS = "(?:that |which )?(?:you(?:'re| are)|you've got|you have)(?: (?:currently|still|now|just))?(?: (?:working on|doing|busy with|making|running|going|up to|at))?(?: (?:right now|at the moment|now|there))?";
+const WHOLE = new RegExp(`^(stop|cancel|drop|abort|pause|hold|halt)(?: with)? (?:${ALL} ${YOURS}|(?:all of (?:it|that|this|them|these|those)|all (?:that|your|the) (?:jobs|tasks|work|stuff)))$`, 'i');
+const A_WHILE = /^(?:stop|pause|rest)(?: (?:working|your work|the work|all work))?(?: (?:for (?:a (?:while|moment|minute|bit|second)|now|the moment)))$/i;
+const FIRST = [
+  /^(?:i|we)(?:'ll| will| do)? (?:really |badly |urgently )?need (the .{2,50}?|my .{2,50}?)(?: (?:before|by|until|till|at|in|for|today|tonight|this|soon|urgently|really|asap)\b[^,.;]*)?[,.;]+ (?:so |and |please )*(?:do|make|start|finish|begin with|take) (?:that|it|this|those|them)(?: one)?(?: (?:first|now|next|before the rest))$/i,
+  /^(the .{2,50}?|my .{2,50}?) (?:is|are|has to|have to|must|needs? to)(?: be| really| very| most| more)*(?: (?:urgent|important|due|ready|done|finished|first)\b[^,.;]*)[,.;]+ (?:so |and |please )*(?:do|make|start|finish|begin with|take) (?:that|it|this|those|them)(?: one)?(?: (?:first|now|next|before the rest))$/i,
+];
+/** "Can the music be a bit faster?", "could the slides have drawings?": a wish, and no question. */
+const CAN_BE = /^(?:can|could|might|may|should(?!n't)) ((?:the|my|that|this) (?:(?!(?:be|have|get|look|sound)\b)[\w'-]+ ){1,5}?)(be|look|sound|have|get|become) (?!(?:too|sent|opened|found|seen|used|shared|printed|downloaded|trusted|wrong|true|that|possible|done by|ready)\b)(.{2,80})$/i;
+const COULD_YOU = /^(?:can|could|would|will) you (?:(?:maybe|perhaps|possibly|please|just|also|rather) )*(make|use|put|add|give|take|leave|change|turn|keep|let|have|do|write|remove|swap|replace|shorten|set|translate|draw|show|include|move|paint|colou?r) (.{3,120})$/i;
+const ON = /,? (?:from (?:now|here) on|for all of (?:them|it)|everywhere|please|maybe|then|instead(?! of))(?= |$)/gi;
 
 /**
- * Gives every part that ends something the parts it has to wait for. One that this PC does at once, but after work that takes
- * its time, becomes a job in line: `local` says that it needs no mouse.
- * @param parts [{ n, kind, text, after }], changed in place  @param others parts before them that are under way already
- * @returns the numbers of those that are ordered now and leave no doubt
+ * @returns the order in plain words, or '' when it is plain already or nothing of this kind
  */
-function last(parts, others = []) {
-  const sure = [];
-  parts.forEach((p, i) => {
-    const end = ending(p.text);
-    if (!end) return;
-    p.text = p.text.replace(/,? (?:after (?:that|this)|afterwards|then)$/i, '');
-    const before = [...others, ...parts.slice(0, i)], waits = before.filter((b) => p.after.includes(b.n) || touches(b, end)).map((b) => b.n);
-    p.after = [...new Set([...p.after, ...waits])];
-    const work = p.after.some((n) => { const b = before.find((x) => x.n === n); return !b || b.kind !== 'now' || b.local; });
-    // Who switches the computer off asks first, and that question has a place of its own in the line.
-    if ((p.kind === 'now' && work) || (end.all && p.kind !== 'now' && before.length)) Object.assign(p, { kind: 'hands', local: true });
-    if (p.local) sure.push(p.n);
-  });
-  return sure;
+function plainOrder(text) {
+  const said = straight(String(text || '')).trim(), t = said.replace(HI, '').replace(/[.!?…\s]+$/, '').trim();
+  if (!t || t.length > 240 || /["“]/.test(t)) return '';
+  for (const r of FIRST) { const m = r.exec(t); if (m) return `do ${m[1]} first`; }
+  const told = HALTS.test(t) && !/\?\s*$/.test(said) ? reasoned(t)?.order : null, first = !told && reasonFirst(t)?.order, order = told || (first && HALTS.test(first) && !/\b(?:it|that|this|them)\b/i.test(first) ? first : t);
+  const all = WHOLE.exec(order);
+  if (all) return `${/^(?:pause|hold)$/i.test(all[1]) ? 'pause' : 'stop'} everything`;
+  if (A_WHILE.test(order)) return 'pause everything';
+  if (order !== t) return order;
+  const be = CAN_BE.exec(t);
+  if (be && !/ (?:why|how|what|or)\b/i.test(be[3])) return `make ${be[1].trim()} ${/^(?:have|get)$/i.test(be[2]) ? `have ${be[3]}` : be[3]}`.replace(/^make (.+?) have /, 'give $1 ');
+  const you = COULD_YOU.exec(t);
+  if (you) return `${you[1]} ${you[2]}`.replace(ON, '').replace(/\s+/g, ' ').trim();
+  return '';
 }
 
-module.exports = { asOrder, switchesOff, ending, touches, last };
+const ANEW = /^(.{6,80}?)(?:,? (?:and|then|but)(?: then)?|[,.;]) ((?:make|write|create|paint|draw|compose|build|find|research|design|plan|translate|summari[sz]e) (?:me )?(?:an?|some|two|three|the) .{3,})$/i;
+/** "Forget the logo and make a poster of a lion instead": an end and a beginning. @returns [the order, the new wish], or null */
+function andAnew(text) {
+  const t = straight(String(text || '')).trim().replace(HI, '').replace(/[.!?\s]+$/, ''), m = HALTS.test(t) && ANEW.exec(t);
+  return m && !/\b(?:it|that|them)$/i.test(m[1]) ? [m[1].trim(), m[2].replace(/,? instead$/i, '').trim()] : null;
+}
+
+const SWAPS = /^(?:use|take|put in|have|do|make (?:them|it all)|go for) (?!(?:the|my|that|this) (?:mouse|keyboard|browser|other)\b).{2,60}? (?:instead of|rather than|and not) .{2,40}$/i;
+/** "Use drawings instead of photos": a change that names no job, and can be meant for the only one there is. */
+const swaps = (text) => SWAPS.test(straight(String(text)).replace(HI, '').replace(/[.!?\s]+$/, '').replace(ON, '').trim());
+
+// What is done to a text, and what it consists of.
+const TEXTS = /\b(?:paragraphs?|sentences?|words?|headings?|title|headline|line|lines|text|font|letters|page|pages|slide|shorter|longer|simpler|bold|italic|underlined?|formal|spelling|typos?)\b/i;
+const PARTS = new Set('the and for with about from into more less bit last first second third next previous title heading headline paragraph sentence word line text font letter page section chapter document doc file part end beginning top bottom make delete remove change'.split(' '));
+const bits = (s) => (String(s).toLowerCase().match(/[\p{L}\d]{3,}/gu) || []).map((w) => w.replace(/(?<=\w{3})(?:es|s)$/, ''));
+/** With a document of their own in front: whether a change is meant for that, as it names no job and is about text. */
+const EDITS = /^(?:make|delete|remove|add|put|change|shorten|lengthen|cut|fix|correct|rewrite|rephrase|underline|turn|move|replace|translate|format|set|take|swap|split|merge|insert|cross) (?!(?:(?:me|us) )?(?:an?|another|some|two|three|\d+) )/i;
+const forTheirs = (text, items) => EDITS.test(straight(text).replace(HI, '')) && TEXTS.test(text) && !/\byours?\b/i.test(text) && !items.some((x) => { const own = new Set([...bits(x.title), ...bits(String(x.text).split('\n')[0])]); return bits(text).some((w) => !PARTS.has(w) && own.has(w)); });
+
+/** What every piece of a sort is called, whatever its title says: the jazz piece is music as well. */
+const SORTS = new Set('music slides presentation deck picture pictures image photo document doc file video film animation piece one job task'.split(' '));
+/** Of several that fit, the one of which the sentence says more: "the planets for class 5". @returns [it], or all of them */
+function toldApart(text, items) {
+  if (items.length < 2) return items;
+  const said = new Set(String(text).toLowerCase().match(/[\p{L}\d]+/gu) || []), own = items.map((x) => new Set(String(x.title).toLowerCase().match(/[\p{L}\d]+/gu) || []));
+  const only = items.filter((_, i) => [...own[i]].some((w) => w.length + /\d/.test(w) > 1 && !PARTS.has(w) && !SORTS.has(w) && said.has(w) && !own.some((o, n) => n !== i && o.has(w))));
+  return only.length === 1 ? only : items;
+}
+
+module.exports = { andAnew, toldApart, plainOrder, swaps, forTheirs };

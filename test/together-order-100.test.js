@@ -5,7 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { wishes } = require('../src/main/crew/wishes');
 const { deal } = require('../src/main/crew/deal');
-const order = require('../src/main/crew/order');
+const order = require('../src/main/crew/last');
 const { bob, until } = require('./crew-rig');
 const { sleep } = require('./rig');
 

@@ -13,7 +13,7 @@ const { activeLauncher, launcherInFront, editorField } = require('./active-field
 const { clicksOf } = require('./pace');
 const { menuRoute } = require('./menus/spoken');
 const { open: openOffer, asQuestion } = require('./packs/offer');
-const { answered: toOffer } = require('./crew/offers');
+const { answered: toOffer, which } = require('./crew/offers');
 const { Listener, LISTEN_PER_MINUTE, join, meant, GOES_ON } = require('./listen');
 const { aloud } = require('./spoken');
 const { judge, missing } = require('./over');
@@ -43,9 +43,11 @@ const { serious } = require('./sense/care');
 const { readings, pieces, onward, switched, refused, pardon } = require('./plainer');
 const dialect = require('./dialect');
 const { mended, takenBack } = require('./talk/changed');
+const { quieting } = require('./talk/quiet');
+const { numbered } = require('./sense/items');
 const { loses } = require('./sense/kept');
 const { halves, alarms } = require('./talk/halves');
-const { wishes, some, skips, kindOf, theirWords, holds } = require('./talk/wishes');
+const { wishes, some, skips, kindOf, theirWords, holds, inTurn } = require('./talk/wishes');
 const { heard: heardAll, all: allOf, here: partsHere, does: hasDeeds } = require('./sense/covers');
 const { spelled } = require('./sense/refs');
 const { mendTerms } = require('./hearing-terms');
@@ -66,6 +68,7 @@ const aim = require('./aim');
 const { tabStep, whichTab } = require('./desk/sure-tabs');
 const { searching, siteOf, landing, onSite, stillThere } = require('./talk/search');
 
+const SOFT_MS = 3 * 3600e3; // so long after "the baby is asleep" the end of a job is only shown
 const HOLD_MS = 1500; // how long half a sentence waits for its other half, unless breath.js knows better
 const THINK_MS = 4500; // and how long when they have said that they are thinking
 const SEEMS_MS = 700; // until the words of what they said are usually there
@@ -523,8 +526,12 @@ class Session extends EventEmitter {
     // "At 7, wait, no, 7:30": what they ended up with comes first, or somebody takes "wait, no" for a part of it.
     // "Draw a dog. No saving." describes a constraint on the drawing.
     if (this.agent.studio?.paintAsSaid?.(text)) return as;
+    const counted = !this.agent.running && this.counted(text);
+    if (counted) return { text, parts: counted };
     const meant = mended(text).find((t) => this.knows(t) && !loses(text, t));
     if (meant) return { text: meant };
+    const order = this.jobOrder?.(text); // "drop the logo, I don't need it any more", see crew/order.js
+    if (order) return Array.isArray(order) ? { text, parts: order } : { text: order };
     // "With eggs and, uh, bread", "can you like merge these". What is to be written down as it stands is known already.
     const quiet = noNoise(text).replace(/\b((?:can|could|would) you|and|to) like,? (?=\w)/gi, '$1 ');
     if (quiet !== text && !this.knows(text) && this.knows(quiet) && !loses(text, quiet)) return { text: quiet };
@@ -582,6 +589,13 @@ class Session extends EventEmitter {
     return this.ponder('in brief', p, () => (this.knows(p, true) ? p : [...readings(p, { named: (n) => this.named(n) }), ...dialect.readings(p, { terms: this.terms?.() || [] })].find((t) => this.knows(t, true) && !this.skips(p, t)) || (/^(?:open|show(?: me)?|pull up|bring up) \S/i.test(p) && this.desktopCommand?.(p, null) ? p : ''))); // a page of his own is no skill; "go to" may mean a tab
   }
 
+  /** "One, … Two, …": they have said themselves where each wish ends. What the model does need not keep the others waiting. @returns the parts, or null */
+  counted(text) {
+    const all = numbered(text), here = all?.map((p) => [this.inBrief(p), p].find((t) => t && this.knows(t) && !loses(p, t)) || '');
+    if (!here?.some(Boolean) || (inTurn(all.join('. ')) && !here.every(Boolean))) return null;
+    return here.every(Boolean) ? here : [...here.filter(Boolean), all.filter((_, i) => !here[i]).join('. ')];
+  }
+
   /**
    * "Open Word and set a timer for 20 minutes": whoever knows about timers would set one, and Word would stay shut.
    * See talk/halves.js. @returns { text, parts }, { text, deep: true } when it takes the model as a whole, or null
@@ -589,17 +603,18 @@ class Session extends EventEmitter {
   halves(text) {
     const two = alarms(text);
     if (two?.every((p) => this.knows(p))) return { text, parts: two };
+    const asks = (p) => (/^(?:what|when|where|how|who|which|is|are|do|does|did|have)\b/i.test(p) && this.knows(p) ? p : ''); // a question is a wish of its own, whoever answers it
     // What takes words of theirs along would swallow the next wish, see talk/wishes.js.
     const both = (p) => { const at = alarms(p); return at?.every((x) => this.knows(x)) ? at : null; }; // "set an alarm for 6:45 and one for 7"
-    const own = wishes(text, { known: (p) => this.inBrief(p) || (both(p) ? p : '') }), takes = own?.parts?.slice(0, -1).some((p) => kindOf(p));
+    const own = wishes(text, { known: (p) => this.inBrief(p) || (both(p) ? p : asks(p)) }), takes = own?.parts?.slice(0, -1).some((p) => kindOf(p));
     if (own?.ask) return { text: own.whole, ask: own.ask };
     if (own && (takes || (!this.understand(text).complete && !['all', 'sees'].some((k) => this.skillFor(text)?.[k])))) return { text, parts: own.parts.flatMap((p) => both(p) || [p]) };
     const ways = pieces(text).filter((w) => holds(text, w));
     if (ways.length && this.skillFor(text)?.all) return null; // "move it to the left and make it bigger" is one wish, and is taken back as one
     if (!ways.length || this.understand(text).complete) return null;
     // `spot`: such a skill does it at once and takes no words of theirs along, as a switch of Windows.
-    const known = (p) => this.knows(p, true), here = (p) => this.understand(p).complete || !!this.skillFor(p, { brief: true })?.spot;
-    return halves(text, ways, { known, here, alone: (p) => this.knows(p), taken: () => this.knows(text) });
+    const known = (p) => this.knows(p, true), atOnce = (p) => this.understand(p).complete || !!this.skillFor(p, { brief: true })?.spot;
+    return halves(text, ways, { known, here: atOnce, alone: (p) => this.knows(p), taken: () => this.knows(text) });
   }
 
   /** Several wishes beside a job, when every one of them is done here at once and none can be meant for the job. @returns them, or null */
@@ -944,10 +959,15 @@ class Session extends EventEmitter {
     this.answers.over();
   }
 
-  /** Double Escape, the Stop button, or saying "stop". */
-  /** @param text what they have said, if it was said: "cancel that" while he is at the mouse ends what he does there, and not what they have asked for besides */
+  /**
+   * Double Escape, the Stop button, or saying "stop".
+   * @param text what they have said, if it was said: "be quiet" and "shh" end what he is saying, and not what he is doing; "cancel that" while he is at the mouse ends what he does
+   * there, and not what they have asked for besides
+   */
   stopEverything(text = '') {
     if (!this.active) return void this.emit('stopped', false); // a task may just be about to begin
+    const hush = text && !this.agent.approval && (this.agent.running || this.jobs.asides.some((j) => !j.ended) || this.jobs.queue.length) && quieting(text);
+    if (hush) return this.hush(hush);
     const one = (this.agent.running || this.busy > 0) && /\b(?:cancel|stop|drop|forget|scrap) (?:it|that|this)\b|\bnever ?mind\b/i.test(text) && !/\b(?:everything|all)\b/i.test(text);
     const wasBusy = [this.agent.running || this.busy > 0 || !!this.agent.studio?.job, this.jobs.clear({ beside: one })].some(Boolean); // what was waiting is off as well
     const on = one ? this.jobs.asides.filter((j) => !j.own && !j.ended) : [];
@@ -964,6 +984,16 @@ class Session extends EventEmitter {
     this.asked = false; // whatever he wanted to know, it is off as well
     this.emit('stopped', wasBusy);
     this.setState('ready');
+  }
+
+  /** He says no more of this, and his work goes on. @param softer when somebody sleeps: nothing that is over is told aloud for a while */
+  hush({ softer = false } = {}) {
+    this.discardTurn();
+    this.voice?.stop();
+    this.answering?.abort();
+    this.softUntil = softer ? Date.now() + SOFT_MS : this.softUntil;
+    this.emit('hushed');
+    if (!this.agent.running) this.setState('ready');
   }
 
   // --- microphone ---------------------------------------------------------
@@ -1140,7 +1170,7 @@ class Session extends EventEmitter {
     if (heard?.epoch !== undefined && heard.epoch !== this.epoch) return;
     if (this.protectedSpeech(heard)) {
       this.ahead.over();
-      if (text && isStop(text)) this.stopEverything();
+      if (text && isStop(text)) this.stopEverything(text);
       return;
     }
     if (!this.scribe?.on && (this.otherVoice(text, heard) || this.personal(text))) return this.ahead.over();
@@ -1576,7 +1606,7 @@ class Session extends EventEmitter {
     const said = text, read = this.heardAs(text);
     text = read.text;
     if (text !== said && this.personal(text)) return;
-    if (isStop(text)) return turn.outcome === 'stopped' ? undefined : this.stopEverything();
+    if (isStop(text)) return turn.outcome === 'stopped' ? undefined : this.stopEverything(text);
     if (turn.outcome === 'held' && this.held?.turn === turn) return void Object.assign(this.held, { text, said, ask: read.ask, direct: null });
     if (turn.epoch === this.epoch && this.review?.revise?.(turn, text)) return;
     if (this.live?.revised(text, turn)) return;
@@ -1687,7 +1717,7 @@ class Session extends EventEmitter {
     route ||= this.agent.assistRoute?.();
     if (route) {
       if (guarded || reviewed || by || localOnly || this.localTask()) return interrupted('Administrator access needs a fresh request.');
-      if (isStop(text)) return this.stopEverything();
+      if (isStop(text)) return this.stopEverything(text);
       if (this.agent.running || this.agent.approval) {
         this.agent.halt();
         return interrupted();
@@ -1842,8 +1872,8 @@ class Session extends EventEmitter {
         const { epoch } = this, told = await offer.run().catch((e) => ({ answer: `That didn’t work: ${String(e.message).replace(/[.\s]+$/, '')}.` }));
         return epoch === this.epoch && this.active ? this.say(text, told) : interrupted();
       }
-      const one = offer.among?.map((x) => ({ x, s: alike(text.replace(/^(?:the |i (?:mean|meant|said) |no,? )+/i, ''), x.to) })).sort((p, q) => q.s - p.s)[0]; // "Word or WordPad?" "Word."
-      if (one?.s > 0.75) text = one.x.text;
+      const one = offer.among && which(text, offer.among, alike); // "Word or WordPad?" "Word."
+      if (one) text = one.text;
       else if (a === 'yes') (text = offer.request), (agreed = offer), (this.agent.declined = 0);
     }
     text = rightAtTheStart(text);
@@ -2430,9 +2460,10 @@ class Session extends EventEmitter {
     throw new Error(`${name} is taking long to open`);
   }
 
-  leftOpen(step, name) {
+  /** @param asks what its question says, and `id` the window: whether to save goes on to them as a question of his own, see parts/unsaved.js */
+  leftOpen(step, name, asks = '', id = 0) {
     step.leftOpen = true;
-    step.note = step.answer = `${name || 'It'} is still open, because it wants to know something first. Have a look.`;
+    step.note = step.answer = this.asksToSave?.(name, asks, id) || `${name || 'It'} is still open, because it wants to know something first. Have a look.`;
   }
 
   /** How loud it is before he changes it, so that it can go back to that. Undefined when Windows does not say so at once. */
@@ -2448,6 +2479,7 @@ class Session extends EventEmitter {
     };
     checkAccess();
     this.review?.checkTarget?.();
+    this.hearsBefore?.(step); // how loud it was before, see parts/around.js
     this.seen = null;
     // A stop counts from here on, whatever this is waiting for.
     const { epoch, stopped: { signal } } = this;
@@ -2556,7 +2588,7 @@ class Session extends EventEmitter {
         // The keys go to whatever has the keyboard, which need not be this window, and nothing tells whether it went.
         await this.agent.vet({ op: 'key', combos: [['alt', 'f4']] });
         const r = await this.agent.shut(w, signal);
-        if (r.asks) this.leftOpen(step, r.name);
+        if (r.asks) this.leftOpen(step, r.name, r.asks, w.id);
         else step.shut = r.name;
         return;
       }
@@ -2634,11 +2666,11 @@ class Session extends EventEmitter {
       const all = await Promise.all(windows.map((w) => this.agent.shut(w, signal)));
       still();
       const asks = all.find((r) => r.asks);
-      if (asks) this.leftOpen(step, asks.name || step.name);
+      if (asks) this.leftOpen(step, asks.name || step.name, asks.asks, windows[all.indexOf(asks)]?.id);
     } else if (step.kind === 'dismiss') {
       this.agent.granted = this.settings.get('approval') === 'always'; // they have just said yes to it
       const r = await this.agent.dismiss(signal, step.own).finally(() => (this.agent.granted = false));
-      if (r?.asks) this.leftOpen(step, r.what);
+      if (r?.asks) this.leftOpen(step, r.what, r.asks, r.id);
       else if (r?.what && r.what !== 'it') step.note = `Closed ${r.what}`;
     }
     else if (step.kind === 'scroll') await input.scroll(null, null, step.amount, false, signal);

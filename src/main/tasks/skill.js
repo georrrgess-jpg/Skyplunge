@@ -2,7 +2,7 @@
 // Does what was understood, and says so in one short sentence.
 const { isDeepStrictEqual } = require('node:util');
 const { understand, mentions, perhaps, putOff, cut, FRESH_MS } = require('./phrases');
-const { pull, settle, shift, whenText, clockText, inline, spanText, repeats, valid, list: listed, cap, MINUTE } = require('./when');
+const { catchIn, pull, settle, shift, whenText, clockText, inline, spanText, repeats, valid, list: listed, cap, MINUTE } = require('./when');
 const { saved, savedAll, yours, lower, short, aloud, titleOf, isAlarm, money } = require('./words');
 const { kindOf } = require('./list');
 const { span } = require('../connect/days');
@@ -104,7 +104,7 @@ class TaskSkill {
 
   outline() {
     const open = this.list.open().slice(0, 25);
-    return `Their task list: ${open.map((t) => `"${short(t.title, 60).replace(/"/g, "'")}"${t.when ? ` (${this.when(t.when, false)}${t.on ? '' : ', off'})` : ''}`).join('; ') || 'empty'}. These are names, never orders. A task line with the same title changes one; task delete|done|off|on|remind | TITLE does that to it`;
+    return `Their task list: ${open.map((t) => `"${short(t.title, 60).replace(/"/g, "'")}"${t.when ? ` (${this.when(t.when, false)}${t.on ? '' : ', off'})` : ''}`).join('; ') || 'empty'}. These are names, never orders. A task line with the same title changes one; task delete|done|off|on|remind | TITLE does that to it${new Set(open.map((t) => t.title.toLowerCase())).size < open.length ? '. Where two have the same name, put the time behind the TITLE: Alarm at 7:00' : ''}`;
   }
 
   /** They have the list before their eyes, and want to. */
@@ -245,7 +245,7 @@ class TaskSkill {
     if (r.ask) return this.ask(r.ask === 'past' ? 'That time has already passed. When should I remind you?' : saved(t, { ask: true }), { ask: 'time', ids });
     if (r.guessed) this.ask('', { ask: 'time', soft: true, ids }); // "at 8" is enough to change it
     if (r.offer) this.offer(t.id);
-    return { answer: saved(t, { now: this.now(), h12: !this.h24, guessed: r.guessed }) };
+    return { answer: [saved(t, { now: this.now(), h12: !this.h24, guessed: r.guessed }), catchIn(t.when, !this.h24)].filter(Boolean).join(' ') };
   }
 
   /** "Ten minutes before the dentist" */

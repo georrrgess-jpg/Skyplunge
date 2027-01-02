@@ -14,6 +14,10 @@ const OUT = /^(?:(?:no|oh|wait|actually|sorry|hm+|and|but)[\s,.]+)*(?:(?:leave|t
 const OUT_ONE = /^(?:(?:no|oh|wait|actually|sorry|hm+|and|but)[\s,.]+)*(?:(?:leave|take|cross) (?:the |my )?(.+?) (?:out|off)|(?:skip|drop|scratch|strike|forget|cancel|remove|lose) (?:about )?(?:the |my )?(.+?))(?: again| after all| please| then)*$/i;
 const END = /^(?:(?:no|oh|actually|okay|ok)[\s,.]+)*(?:never ?mind|forget (?:it|them|all of (?:it|them|that)|everything|the whole (?:thing|lot))|cancel (?:everything|all of (?:it|them|that)|them all|it all)|(?:don't|do not) do (?:any of (?:it|them|that)|anything)(?: after all)?|stop|drop (?:it|them) all|scrap (?:it|them|that|all of it))(?: then| please| after all)*$/i;
 const READ = /^(?:what (?:have you got|do you have|is on it|'s on it|is there|did i say|have i said|are (?:they|you holding))(?: so far| now| down)?|what(?:'s| is) (?:on the list|on it|next|so far|noted|collected)(?: so far)?|read (?:it|them|that)(?: all)?(?: back)?(?: to me)?|so far\??|list them)$/i;
+/** The waiting is a sentence of its own, and no part of what is to be written or told. */
+const OWN = /[.;!?] +(?:(?:but|and|please|okay|ok|so|now|bob)[\s,]+)*(?:don't|do not|never|wait|hold|hang|just wait)\b[^.;!?]*$/i;
+/** "I'm going to tell you a few things": what comes, and no wish yet. */
+const TELLS = /^(?:(?:okay|ok|so|right|now|and|bob|listen|hey)[\s,]+)*(?:(?:i(?:'ll| will| am going to|'m going to| am gonna|'m gonna| want to| need to| have to)|let me|i'm about to) (?:just |quickly )?(?:give|tell|list|say|dictate|read|go through|run through)|i(?:'ve| have)(?: got)?|there(?:'s| is| are)|here (?:come|are)|(?:this|that|it)(?:'s| is| will be| might be| may be)|(?:i|we) have) (?:you )?(?:a (?:few|couple|bunch|lot|long list|list|whole list)(?: of)?|several|some|many|lots of|\w+|what i (?:want|need))(?: (?:things|jobs|tasks|orders|commands|wishes|steps|points|it|stuff|list|long|one))?(?: (?:for you|to do|to tell you|now|in a row|at once|in one go))*$/i;
 const words = (s) => s.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [];
 const short = (s) => s.replace(/^(?:(?:and|also|then|first|next|after that|please|lastly|finally|second|third)[\s,]+)+/i, '').replace(/[.!?\s]+$/, '');
 const quoted = (all) => all.map((s, i) => `${i + 1}. ${short(s).replace(/^./, (c) => c.toUpperCase())}.`).join(' ');
@@ -33,11 +37,11 @@ class Collect {
   hear(raw) {
     const text = straight(String(raw || '')).trim(), t = text.replace(/[.!?\s]+$/, '').replace(/[,\s]+(?:bob|please)$/i, '');
     const from = START.exec(t) || LISTEN.exec(t);
-    if (from && !/^(?:the|a|an|my|when|if|why|how|remind|note|write|type|say|tell|text|message|search|google|what|who|don't|do not)\b(?!.*[.;:] )/i.test(from[1] && START.test(t) ? from[1] : '') &&
+    if (from && !/^(?:the|a|an|my|when|if|why|how|remind|note|write|type|say|tell|text|message|search|google|what|who|don't|do not)\b(?!.*[.;:] )/i.test(from[1] && START.test(t) && !OWN.test(t) ? from[1] : '') &&
       !/^[^,.;]*\b(?:timer|stopwatch|countdown|pomodoro)\b[^,.;]*$/i.test(START.test(t) ? from[1] || '' : '')) { // "set up a timer but wait until I say go": that one can stand ready
       const listen = !START.test(t), word = listen ? from[1] : from[2], before = listen ? '' : from[1], after = listen ? '' : from[3];
       const held = this.on ? this.open.all : [];
-      for (const s of [before, after]) if (s && words(s).length && !/^(?:okay|ok|bob|hey|listen|right|so|now|and)[\s,]*$/i.test(s)) held.push(short(s));
+      for (const s of [before, after]) if (s && words(s).length && !TELLS.test(s) && !/^(?:okay|ok|bob|hey|listen|right|so|now|and)[\s,]*$/i.test(s)) held.push(short(s));
       this.open = { all: held, at: this.now(), word: (word || 'go').toLowerCase() };
       return { answer: `Okay, I’ll wait until you say “${/^(?:now|start|ready|so|done)$/.test(this.open.word) && this.open.word !== 'so' ? this.open.word : 'go'}”.${held.length ? ` Noted so far: ${quoted(held)}` : ''}` };
     }
