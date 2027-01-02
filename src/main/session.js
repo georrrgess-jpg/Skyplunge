@@ -46,14 +46,14 @@ const { told: isTold } = require('./sense/told');
 const { serious } = require('./sense/care');
 const { readings, pieces, onward, switched, refused, pardon } = require('./plainer');
 const dialect = require('./dialect');
-const { mended, takenBack } = require('./talk/changed');
+const { mended, takenBack, sameHalf } = require('./talk/changed');
 const { unhurried } = require('./crew/whose');
 const { mended: putRight } = require('./mended');
 const { quieting } = require('./talk/quiet');
 const { numbered } = require('./sense/items');
 const { loses } = require('./sense/kept');
 const { halves, alarms } = require('./talk/halves');
-const { wishes, asking, some, skips, kindOf, theirWords, holds, inTurn } = require('./talk/wishes');
+const { wishes, asking, some, sameDay, skips, kindOf, theirWords, holds, inTurn } = require('./talk/wishes');
 const { reasoned, reasonFirst } = require('./talk/reason'), { straight } = require('./language');
 const { opening: openingIn, inFront } = require('./crew/opening'), { starts } = require('./crew/wishes');
 const unpraised = (t) => require('./crew/made').unpraised(t); // it brings all the workshops along, which a start can do without
@@ -546,7 +546,7 @@ class Session extends EventEmitter {
     for (const t of new Set([...(right === text ? [] : [right]), ...mended(text)])) {
       const two = !this.agent.running && t === right && this.halves(t);
       if (two?.parts) return { ...two, text };
-      if (this.knows(t) && !loses(text, t)) return { text: t };
+      if (this.knows(t) && !loses(text, t)) return { text: sameHalf(text, t) };
     }
     // "A timer for twelve minutes for the eggs and another one for forty for the bread", "…, oh and how long is it until Easter?"
     const full = !this.agent.running && inFull(text), two = full && full !== text && this.readAs(full);
@@ -566,6 +566,8 @@ class Session extends EventEmitter {
     const it = this.said && Date.now() - this.said.at < ONWARD_MS && switched(text, this.said.text);
     if (it && this.knows(it)) return { text: it };
     if (!this.agent.running) {
+      const day = sameDay(text, (p) => this.knows(p)); // "what's Thursday like, am I free?"
+      if (day) return day.length > 1 && this.knows(day[0]) ? { text, parts: day } : day.length > 1 ? { text, deep: true } : { text: day[0] };
       const two = this.halves(text), known = (p) => this.besides(p);
       // One of the halves is for the model: what else can be done here at once is taken out of it first.
       const more = two?.parts?.some((p) => !known(p)) && some(text, { known });

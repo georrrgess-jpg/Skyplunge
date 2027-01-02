@@ -168,6 +168,7 @@ const joints = understood((text) => {
     if (from < 3 || to >= text.length || !/[\s,.;!?…]$/.test(m[0]) || !(ORDER.test(rest) || QUESTION.test(rest) || BOOKS.test(rest))) continue;
     const words = m[0].replace(/[\s,.;!?…:]+/g, ' ').trim().toLowerCase(), stop = /[.;!?…]/.test(m[0]);
     if (!words && !stop && !/,/.test(m[0])) continue;
+    if (/\b(?:an?|one|two|three|four|five|six|\d+) (?:hours?|minutes?|mins?|years?|weeks?|months?|days?|metres?|meters?|miles?|cups?|kilos?)$/i.test(text.slice(0, from)) && /^(?:an? )?(?:half|quarter)\b(?! (?:past|to)\b)/i.test(rest)) continue; // "an hour and a half"
     out.push({ from, to, oh: stop && /\b(?:oh|also|another thing|one more thing|plus)\b/.test(words), strong: stop || !!words.replace(/\b(?:and|um+|uh+)\b/g, '').trim(), stop: stop && !words });
   }
   return out;
@@ -277,6 +278,21 @@ function there(question, scene, known) {
   return full && known(full) ? full : '';
 }
 
+const DAY_SAID = /\b(?:(?:on |this |next )?(?:mon|tues|wednes|thurs|fri|satur|sun)day(?: (?:morning|afternoon|evening|night))?|tomorrow(?: (?:morning|afternoon|evening|night))?|tonight|(?:(?:at|on) )?(?:the |this |next )weekend|next week)\b/gi;
+const HOW_IS_IT = /^(?:so |and )?(?:what|how)(?:'s| is| does| about)(?: (?:my|the))?(?: (?:day|diary|calendar))?(?: (?:look(?:ing)?|like|shaping up|going))*$/i;
+/** "What's Thursday like, am I free?": free on Thursday, and not now. @returns the questions each with its day, or null when there is nothing to lend */
+function sameDay(text, known) {
+  const two = straight(text).trim().split(/\s*[,.;?!]+\s+(?:and |so )?/).map((s) => s.replace(/[.?!\s]+$/, ''));
+  if (two.length !== 2 || !two.every(asking) || DAY.test(two[1]) || !(DIARY.test(two[1]) || /\b(?:anything|something|much|a lot) (?:on|planned|going on)$/i.test(two[1])) || /\b(?:now|today|at the moment|this (?:morning|afternoon|evening)|\d)\b/i.test(two[1])) return null;
+  const days = two[0].match(DAY_SAID);
+  if (days?.length !== 1) return null;
+  const day = `${/^(?:mon|tues|wednes|thurs|fri|satur|sun)/i.test(days[0]) ? 'on ' : /^(?:the|this) weekend/i.test(days[0]) ? 'at ' : ''}${days[0]}`;
+  // How the day looks and whether it is a full one: what stands in the calendar answers both, an evening too.
+  const all = HOW_IS_IT.test(two[0].replace(DAY_SAID, '').replace(/\s+/g, ' ').trim()) && `what's on my calendar ${day}`;
+  if (all && known(all)) return [all];
+  return known(`${two[1]} ${day}`) ? [two[0], `${two[1]} ${day}`] : null;
+}
+
 /** A reminder and a note have all that follows as their words, and "set an alarm for seven and look for flights" an alarm of that name. */
 const swallows = (t) => ['reminder', 'note'].includes(kindOf(t)) || /^(?:please )?(?:set|start|make|put on)(?: me)? (?:an?|the|my) (?:[\w-]+ ){0,3}(?:alarm|timer)\b/i.test(t);
 
@@ -382,4 +398,4 @@ function off(a, b) {
 
 const inTurn = (text) => IN_ORDER.test(text);
 
-module.exports = { swallows, asking, inTurn, holds, some, skips, uncounted, theirWords, wishes, joints, kindOf, sortOf, verdict };
+module.exports = { sameDay, swallows, asking, inTurn, holds, some, skips, uncounted, theirWords, wishes, joints, kindOf, sortOf, verdict };

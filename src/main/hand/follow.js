@@ -382,7 +382,8 @@ function change(s) {
   m = /^(?:the )?(.{2,40}?) instead of (?:the )?(.{2,40})$/i.exec(s);
   if (m) return name(m[2], m[1].replace(/^(?:make (?:it|that)|put|take|use) /i, '').replace(/^(.+) (?:on|in)(?: there| it)?$/i, (all, to) => (/^put /i.test(m[1]) ? to : all)), /^make (?:it|that) /i.test(m[1]));
   m = /^(?:make (?:it|that)|i meant?|i mean|it should be|that should be) (?:the )?(.{2,60}?)(?: instead)?$/i.exec(s) || /^(?:it's|it is|that's) (?:actually )?((?=\S*\d)\S{2,20})(?: actually| not \S+)?$/i.exec(s);
-  return m ? { from: '', to: m[1].replace(NO, '') } : null;
+  // "Wait, get it back" is said of something, and never what the last thing is called from now on.
+  return m && !/^[\p{L}']+ (?:it|that|this|them|those)(?: \p{L}+)?$/iu.test(m[1].replace(NO, '')) ? { from: '', to: m[1].replace(NO, '') } : null;
 }
 /** "Level 4", of something that has a level in it. */
 const level = (s) => { const m = /^(?:it's |on |in |at |the )*([a-z]{3,12}) (\d{1,4}|[a-z])$/i.exec(s); return m ? { from: m[1], to: `${m[1]} ${m[2]}`, after: true } : null; };

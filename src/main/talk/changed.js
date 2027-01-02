@@ -147,4 +147,19 @@ function lastSaid(t) {
   return m && WHOLLY.test(m[2]) ? { before: m[1], after: m[2] } : null;
 }
 
-module.exports = { takenBack, mended, smooth, inPlace };
+const HALF_SAID = /\b(?:[ap]\.?m\b|morning|breakfast|noon|midday|midnight|afternoon|evening|night|tonight|alarms?|wake|get me up|up at|o'?clock (?:sharp|in)|\d{1,2}[:.]\d{2}\b.*\b(?:1[3-9]|2[0-3])[:.]\d{2}|half|quarter)\b|\d[ap]\.?m\b/i;
+const AT_HOUR = new RegExp(`\\bat (\\d{1,2}|${ONES.slice(1, 12).join('|')})([:.]\\d{2}| thirty| fifteen| forty[ -]five)?(?![\\w:.]*\\d| (?:minutes?|hours?|percent)\\b| (?:past|to) (?:\\d|(?:${ONES.slice(1, 13).join('|')})\\b))`, 'gi');
+/**
+ * "Tomorrow at six, no, eight": six is in the evening for everybody, so the eight that takes its place is too, and not breakfast time.
+ * It is the same when they say it a sentence later, see near in ../tasks/when.js.
+ * @returns the reading, with "pm" behind the hour where that was meant
+ */
+function sameHalf(said, reading) {
+  if (reading === said || HALF_SAID.test(said)) return reading;
+  const hour = (m) => Number(m[1]) || ONES.indexOf(m[1].toLowerCase()), [was] = said.matchAll(AT_HOUR), now = [...reading.matchAll(AT_HOUR)];
+  if (!was || now.length !== 1) return reading;
+  const [a, b] = [hour(was), hour(now[0])], end = now[0].index + now[0][0].length;
+  return a >= 1 && a < 7 && b >= 7 && b < 12 && b - a < 6 ? `${reading.slice(0, end)} pm${reading.slice(end).replace(/^ o'?clock\b/i, '')}` : reading;
+}
+
+module.exports = { sameHalf, takenBack, mended, smooth, inPlace };

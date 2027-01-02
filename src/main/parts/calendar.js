@@ -399,6 +399,8 @@ module.exports = (ctx) => {
     if (!looks && (request.kind || request.words) && 'direct' in info && info.direct === null && !info.agreed) return { care: 'soon', passes: true, run: () => null };
     if (request.kind === 'undo' && (parts.last || !(back && back.revision === revision && Date.now() - back.at < AFTER_MS))) return;
     if (request.words && POINTS.test(request.words) && !entry(request.words, Date.now())) return; // “put that in my calendar too”: what was made or said just now, which the model has before it
+    // “Tomorrow at 6, no, 6 clashes with tea, 8”, “on Friday, but not if it rains”: a blank form would leave all of that to them.
+    if (request.words && !request.told && /\b(?:no|nope|wait|actually|sorry|but|unless|if|because|since|clash(?:es)?)\b/i.test(request.words) && !sound(request.words)) return;
     if (request.words && !request.told && /\bevery\b.* (?:until|till) /i.test(request.words) && !sound(request.words)) return; // “until the summer holidays”: when those are can be asked or looked up, and a blank form knows neither
     if (info.agreed && request.words && !entry(request.words, Date.now())) return; // a yes to "add the flight?": the day stands in the talk before it, which the model has
     // The reminder that ends the sentence is read as well, and is no second thing to do.
