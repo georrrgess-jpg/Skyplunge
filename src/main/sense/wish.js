@@ -366,8 +366,8 @@ function read(text) {
       else if (old) (old.text += `, or rather ${to}`), (out.unsure = true);
       continue;
     }
-    // "I'm ten minutes late, make it fifteen", and "size thirty eight, they run small, thirty nine"
-    const more = open && (MAKE_IT.test(bare) || (ONLY_NUMBER.test(clean(bare)) && at && SAYS.test(all[at - 1].text.trim()))) && new RegExp(`^${NUMBERS}(?= |$)`, 'i').exec(bare.replace(MAKE_IT, ''))?.[0];
+    // "I'm ten minutes late, make it fifteen", and "size thirty eight, they run small, thirty nine". "They're ten or eleven" says how old they are.
+    const more = open && (MAKE_IT.test(bare) || (!isOr && ONLY_NUMBER.test(clean(bare)) && at && SAYS.test(all[at - 1].text.trim()))) && new RegExp(`^${NUMBERS}(?= |$)`, 'i').exec(bare.replace(MAKE_IT, ''))?.[0];
     const named = more && clean(bare).replace(MAKE_IT, ''), own = named && fits(open.text, named.slice(more.length)), instead = named && (own || !/^say /i.test(bare)) && giveWay(open.text, own ? more : named);
     if (instead) { open.text = `${instead.text}${own ? named.slice(more.length) : ''}`; out.off.push(instead.gone); out.turned = true; continue; }
     // --- "not that one, the other one" ---

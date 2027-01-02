@@ -188,6 +188,8 @@ const SHEET_OF = /^(?:make|create|prepare|put together)(?: me)? (?:an?|the) (?:[
 const PLAIN_TIME = /\b(?:this (?:year|month|week|weekend|morning|afternoon|evening|spring|summer|autumn|fall|winter|season|time)|these days|one(?=[ -](?:page|paragraph|sentence|minute|hour|day|week|month|year|person|way)\b)|(?<=\b(?:if|when|whether|what time|how (?:cold|warm|hot)) )it(?= (?:will|is|gets|'s|was|might|may|could|going)\b)|(?<=\bhow long )it(?= takes\b)|(?<=\bas )(?:it is|they are)(?= now\b|$|,| in(?:to)? ))/gi;
 // What to pack is worked out by whoever writes it, and is no empty list to fill in.
 const FILLED = /^(?:make|write|create|prepare|put together|give me)(?: me| us)? (?:an?|the|my|our) (?:[\w-]+ )?packing list\b(?! (?:with|of) )/i;
+/** "How long does green tea have to steep? And then tell me when.": one wish, as the answer is the length of the timer. */
+const TILL_THEN = /\bhow long\b[^]*[?.,]? (?:and )?(?:then )?(?:tell me|let me know|give me a (?:shout|call|sign)|shout|say|ping me|remind me) when(?: (?:it|they|that)(?:'s|’s| is|'re|’re| are) (?:done|ready|over|up|time|due))?[\s.!]*$/i;
 const ONLY_IF = /^(?:give me a (?:shout|call|sign)|let me know|tell me|say something|speak up|ping me|shout|notify me) only (?:if|when)\b|^only (?:tell me|let me know|speak up|say something) (?:if|when)\b/i;
 const LIST = /^(?:add|put|note|write) .+ (?:to|on|onto|in|into) (?:my|the|our) (?:[\w-]+ )?list$/i; // which is one of his own
 const LOOKUP = /^(?:find(?: out)?|look (?:up|for|into)|search|check|compare|research|get me|see (?:if|what|when|how)|investigate|what|who|when|where|which|how)\b/i;
@@ -277,6 +279,7 @@ function origins(parts, n) {
  * @returns { parts: [{ n, kind: 'now' | 'web' | 'think' | 'pc' | 'hands' | 'front' | '', text, after: [n] }], sure }
  */
 function wishes(text, { known = () => false, several = false } = {}) {
+  if (TILL_THEN.test(text)) return { parts: [], sure: false, doubts: [] };
   const requests = cut(text), parts = [], doubts = [];
   // Asking whether a clause is local can walk every skill again. No classification can turn one clause into two.
   if (several && requests.length < 2) return { parts, sure: false, doubts };

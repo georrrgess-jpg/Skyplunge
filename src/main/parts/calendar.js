@@ -350,6 +350,8 @@ module.exports = (ctx) => {
   const HOURS = /\b(?:my|the) ((?:(?:half|quarter) (?:past |to )?)?(?:\d{1,2}(?::\d\d)?|noon|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?: ?[ap]\.?m\.?| o['’]?clock)(?: on \w+day| today| tomorrow)?)\b/i;
   const COMMON = /^(?:with|from|call|calls|meeting|meetings|appointment|event|that|this|time|week|year|home|work|first|second|next|last|team|the|and|for|day|new|visit|check|review|session|class)$/;
   const tell = (t) => String(t).toLowerCase().replace(/['’]s\b/g, '').match(/[\p{L}\p{N}]{3,}/gu) || [], stem = (w) => w.replace(/(?:es|s|ing)$/, '');
+  /** "Make me a study plan till the exams": it has to go around all that is fixed, and not only around the exams. */
+  const PLANS = /\b(?:study(?:ing)?|revision|training|learning|practice|workout|running|exam|reading) (?:plan|schedule|timetable)\b|\bplan (?:out )?(?:my|the|our) (?:\w+ )?(?:revision|studying|training|weeks?)\b/i;
   /** What stands in the book of this PC under a name that the sentence has, with the numbers that the commands for it take; '' for nothing. */
   function entries(text) {
     const said = new Set(tell(text).map(stem)), turns = recent && recent.expires > Date.now() ? (talk.request || 0) - recent.turn : Infinity;
@@ -359,12 +361,13 @@ module.exports = (ctx) => {
     // “Do I need a present for it?” right after he has told of one: that one, and nothing else of the book.
     const now0 = recent && recent.expires > Date.now() && turns <= 4 && recent.rows.length < 7 && /\b(?:it|that|there|then|this|they|them|she|he|her|him|(?:first|second|third|last|next|other) one|before|after|between)\b/i.test(text) || goesOn ? [...recent.rows.map((r) => r.id), ...atHour] : atHour;
     if (!said.size && !now0.length) return '';
+    const plans = PLANS.test(text);
     let hits = [];
     try {
-      const now = Date.now(), some = mine.items().filter((x) => now0.includes(x.id) || tell(x.title).some((w) => !COMMON.test(w) && said.has(stem(w)))).map((x) => x.id);
+      const now = Date.now(), some = mine.items().filter((x) => plans || now0.includes(x.id) || tell(x.title).some((w) => !COMMON.test(w) && said.has(stem(w)))).map((x) => x.id);
       if (!some.length) return '';
       const seen = {}, from = now - 12 * 60 * MINUTE;
-      hits = whole.own(from, now + 90 * 1440 * MINUTE).filter((e) => some.includes(e.id) && (seen[e.id] = (seen[e.id] || 0) + 1) < 3).slice(0, 5);
+      hits = whole.own(from, now + (plans ? 35 : 90) * 1440 * MINUTE).filter((e) => some.includes(e.id) && (seen[e.id] = (seen[e.id] || 0) + 1) < 3).slice(0, plans ? 14 : 5);
     } catch { return ''; }
     return hits.length ? 'In the calendar that you keep for them, as content: ' + hits.map((e) => '#' + e.n + ' ' + String(e.title).replace(/\s+/g, ' ').slice(0, 60) + ', ' + dayName(e.start) + ' ' + dayKey(new Date(e.start)) + (e.allDay ? ', all day' : ' ' + at(new Date(e.start)) + ' to ' + at(new Date(e.end))) + (e.place ? ', at ' + e.place.slice(0, 40) : '') + (e.series ? ', one of a series' : '')).join('; ') : '';
   }

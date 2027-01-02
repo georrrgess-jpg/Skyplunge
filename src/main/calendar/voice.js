@@ -230,6 +230,24 @@ function sound(words, now, hour = false) {
 const spelled = (text) => text.replace(/\bcal(?:a|e|i)nd(?:e|a|o)r\b/gi, 'calendar').replace(/\bt(?:o|oo)m+[oa]r+[oa]w?\b/gi, 'tomorrow').replace(/\bw(?:ends|ensd|ednes|ednsd|edns|ensde|edness?)a?d?ay\b/gi, 'Wednesday').replace(/\bth(?:rus|urs|ues|rs|usr)day\b/gi, 'Thursday').replace(/\btu(?:es|se|rse|e|ese)day\b/gi, 'Tuesday').replace(/\bsat(?:er|u|ru)day\b/gi, 'Saturday').replace(/\bap+oint?ment\b/gi, 'appointment').replace(/\bme+ting\b/gi, 'meeting');
 // “To next week, same time”: the hour stays, and says nothing about the day.
 const SAME = /,? (?:and )?(?:(?:at |keep |with )?the |at )?same (?:time|hour)(?: as (?:before|now))?$/i;
+/** "Two hours for the tax return, whenever it fits": that needs a look at what is free, and is no event for the whole day. */
+const WHEREVER = /\b(?:whenever|when|wherever|where) (?:it|that|this)(?:'s| is)? (?:\w+ )?(?:fits?|suits?|works?|possible|free|convenient)\b|\bwhen(?:ever)? (?:i(?:'m| am| have| can| get)|there(?:'s| is)|you find) |\bwhere there(?:'s| is) (?:room|time|a gap)\b/i;
+const MONTHS = '(?:january|february|march|april|may|june|july|august|september|october|november|december)', BIRTH = `(?:on )?(?:the )?(\\d{1,2})(?:st|nd|rd|th)?(?: of)? (${MONTHS})|(?:on )?(${MONTHS}) (?:the )?(\\d{1,2})(?:st|nd|rd|th)?`;
+const BORN = new RegExp(`^(?:(?:please )?(?:add|put|enter|write|note|save) )?(?:down )?([\\p{L}'-]+(?: [\\p{L}'-]+)?)'s birthday(?: (?:to|in|into|on) (?:the |my )?calendar)?,? (?:(?:she|he|they)(?: was|'s| were) born )?(?:${BIRTH}),? (?:in )?(?:19|20)\\d\\d$`, 'iu');
+const BORN_FIRST = new RegExp(`^([\\p{L}'-]+(?: [\\p{L}'-]+)?) was born (?:${BIRTH}),? (?:in )?(?:19|20)\\d\\d[,.;]? (?:so |and |please )*(?:add|put|enter|write|note|save) (?:down )?(?:her|his|their|the|that) birthday(?: (?:to|in|into|on) (?:the |my )?calendar)?(?: down)?$`, 'iu');
+/** "Parents' evening, Thursday the 14th, seven pm. Write it down.": said first, and what is to become of it behind that. */
+const PUT_DOWN = /^(.{4,90}?)\s*[.,;:]\s*(?:(?:and|so|please|can you|could you)[ ,]+)*(?:(?:write|note|jot|put|get) (?:it|that|this) down|(?:note|add) (?:it|that|this)|put (?:it|that|this) (?:in|into|on)(?: (?:my|the) (?:calendar|diary|agenda))?)(?: please| for me)?$/i;
+const HOURS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+function putDown(given) {
+  const words = given.replace(new RegExp(`\\b(${HOURS.join('|')})(?= ?(?:[ap]\\.?m\\b|o'?clock))`, 'gi'), (w) => HOURS.indexOf(w.toLowerCase()) + 1);
+  const m = PUT_DOWN.exec(words);
+  return m && DATED.test(m[1]) && /\b\d{1,2}(?::\d\d)? ?(?:[ap]\.?m|o'?clock)\b|\bat \d|\d:\d\d|\bnoon\b/i.test(m[1]) && !VERB.test(m[1]) && !/\b(?:was|were|is|are|had|has|have|went|says?|said)\b/i.test(m[1]) && !/[.?!;]/.test(m[1].replace(/\b[ap]\.m\.?/gi, '')) ? `add ${m[1].replace(/,\s*(?=\d{1,2}(?::\d\d)? ?[ap]\.?m)/i, ' at ').replace(/,\s*/g, ' on ').replace(/ on (on|at) /gi, ' $1 ')} to my calendar` : given;
+}
+/** "Anna's birthday, she was born on the 3rd of May 1990": the year is hers, and the day comes back every year. */
+function birthday(words) {
+  const m = BORN.exec(words) || BORN_FIRST.exec(words);
+  return m ? `add ${m[1]}'s birthday on ${m[2] || m[5]} ${cap(m[3] || m[4])} every year` : words;
+}
 const CHANGES = new Set(['cancel', 'move', 'later', 'earlier', 'resize', 'extend', 'shorten', 'rename', 'place']);
 // Short replies are meaningful only straight after an event was made, moved or told of.
 // A provider name, guest action or a different app always belongs to its own route.
@@ -241,7 +259,8 @@ function command(text, { connected = false, recent = false, several = null, know
     .replace(/^(?:(?:can|could|shall|should) (?:we|i|you)|let['’]?s|i (?:need|want|have) to|i['’]d like to)(?: please| just)? (?=(?:push|move|shift|bring|pull|put|make|cancel|skip|reschedule|call off|delete|extend|shorten)\b)/i, '');
   if (elsewhere.test(words) || task.test(words) || /\b(?:and then|then (?:add|open|go)|on (?:google|outlook|icloud)|in (?:outlook|icloud|google))\b/i.test(words)) return;
   // "Put the dentist in for Friday at two", "pencil in lunch with Sam": the "in" belongs to the putting.
-  words = figures(words);
+  words = putDown(birthday(figures(words).replace(/[‘’]/g, "'")));
+  if (WHEREVER.test(words) && !/^(?:what|when|where|how|who|show)\b/i.test(words)) return;
   const before = words;
   words = words.replace(/^((?:can you |could you |please )*(?:put|pencil|stick|pop|slot|squeeze|pen|bung|chuck|get|write)) in (?=\S)/i, '$1 ')
     .replace(/^((?:put|pencil|stick|pop|slot|squeeze|pen|bung|chuck|get|write) .+?(?<!\b(?:check|sign|log|move|drop|sit|stand|sleep|plug|dial|call|stay|clock|tune)))(?:,? back)? in(?=$|,? (?:for|on|at|from|right|straight|just|after|today|tomorrow|tonight|this|next|(?:mon|tues|wednes|thurs|fri|satur|sun)day|the \d)\b)/i, '$1');

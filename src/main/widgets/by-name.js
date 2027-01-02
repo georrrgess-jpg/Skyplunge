@@ -126,7 +126,10 @@ const GOES_ON = /^(?:(?:and|then|so|oh|ok|okay|also|no|sorry|wait|actually|now|p
  */
 function told(text, items, id = '') {
   const said = words(text), asks = /\?\s*$|^(?:what|when|who|where|which|how|is|are|does|do|did)\b/i.test(text), speaks = /\b(?:notes?|noted|memo|wrote|written|jot\w*|wr[io]te? (?:it |that |this )?down|lists?|checklist|sticky|cards?)\b/i.test(text), q = (s, n) => `"${String(s).replace(/"/g, "'").replace(/\s*\n\s*/g, ' / ').slice(0, n)}"`;
-  const mine = items.filter((w) => ['note', 'list'].includes(w.kind)), hit = mine.filter((w) => words(w.title).some((h) => h.length > 3 && !/^(?:note|list|checklist)$/.test(h) && said.some((s) => same(h, s))) || (w.kind === 'note' && words(w.data.text).some((h) => h.length > (speaks ? 4 : asks ? 6 : 99) && said.includes(h))));
+  // "Cross milk and eggs off and put oat milk on instead": no list is named, and what stands on it says which.
+  const off = /\b(?:cross|tick|strike|scratch|take|check)\b.*\boff\b|\b(?:put|add)\b.*\b(?:on|instead)\b/i.test(text);
+  const mine = items.filter((w) => ['note', 'list'].includes(w.kind)), hit = mine.filter((w) => words(w.title).some((h) => h.length > 3 && !/^(?:note|list|checklist)$/.test(h) && said.some((s) => same(h, s))) || (w.kind === 'note' && words(w.data.text).some((h) => h.length > (speaks ? 4 : asks ? 6 : 99) && said.includes(h)))
+    || (w.kind === 'list' && off && w.data.items.some((i) => { const has = words(i.text); return has.length > 0 && has.every((h) => said.some((x) => same(x, h))); })));
   const last = id && text.length < 160 && GOES_ON.test(text) && mine.find((w) => w.id === id);
   if (last && !hit.includes(last)) hit.unshift(last);
   if (!hit.length && !(speaks && mine.length)) return '';

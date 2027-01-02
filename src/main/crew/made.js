@@ -56,6 +56,8 @@ const BEGIN = /^(?:(?:start|begin|get started|get going|work)(?:ing)? (?:working
 const SHOWN_HIM = /^do (?:my|our|the) (?:[\w-]+ ){0,2}?(?:weekly|monthly|daily|usual|invoices?|bills?|taxes|time ?sheets?|expenses)\b/i;
 const begun = (said) => { if (SHOWN_HIM.test(said)) return said; const p = said.replace(/^(?:write|do|make)(?: me| us)? (?:the |some )?code (?:for|of) (?=an? )/i, 'code '), rest = p.replace(BEGIN, ''); return rest === p ? p : OWN.test(rest) ? `write ${rest}` : part(`make ${rest}`) ? `make ${rest}` : p; };
 /** "And colour it orange", "and export it as an FBX", "and write the texts for it": more about the thing itself, for the same tool. */
+/** "Name's Rae Okafor, joiner, phone is 555 0142": what is to stand on it, said as a sentence of its own. */
+const STANDS_ON = /^(?:(?:the|my|our|his|her|their|its) )?(?:(?:full|first|last|company|business|shop|phone|mobile|e-?mail|web|street) )?(?:names?|phone(?: number)?|mobile|numbers?|e-?mail|address|website|url|title|subtitle|headline|slogan|tagline|motto|date|time|place|venue|price|entry|colou?rs?|fonts?|jobs?|trade|opening hours)(?:'s| is| are| should be| reads) \S/i;
 const MORE_OF_IT = /^(?:(?:animate|rig|texture|colou?r|paint|smooth|shade|light|master|mix|loop|crop|resize|round|name|call|title|label|sign|frame|rotate|scale|speed|slow|fade|tune|transpose|decorate) (?:it|them)\b|(?:export|save|render|give|convert) (?:it|them|that)(?: to me)? (?:as|to|into) (?:an? )?\.?(?:pdf|png|jpe?g|svg|psd|mp3|wav|flac|midi?|stl|obj|fbx|glb|gltf|step|usdz?|dae|ply|gif|mp4|mov|pptx?|html|transparent)\b|(?:export|save|prepare|get) (?:it|them|that)(?: ready)? for (?:3-?d[- ]?)?print(?:ing)?$|(?:write|add|fill in|come up with) (?:the|its|all the|some) (?:texts?|copy|content|words|wording|labels)(?: (?:for|on|in|to) (?:it|that|them|the [\w-]+))?$)/i;
 /** "Put a crown on it", "make it blue": the same, unless it is another thing from the wish that goes on it, or something else that it becomes. */
 const MORE_ON_IT = /^(?:(?:put|add|write|print|include|draw|place|use) (.+?) (?:on|in|to|into|under|over|around|above|below|behind|at the (?:top|bottom|end|start|beginning) of) (it|them)|(?:make|give|keep|let) (it|them) (?!(?:in)?to |from |out of ).+)$/i;
@@ -247,7 +249,7 @@ function piecesOf(text) {
     if (before && checked(p)) { before.bare ||= before.text; before.text += joint + raw; continue; }
     const both = joined(p), was = before ? part(before.bare || before.text) : '';
     if (both && (part(both) || (FILMED.test(both) && films()))) p = both;
-    if (isCraft(was) && (MORE_OF_IT.test(p) || more(p, out) || (was === 'craft:film' && MORE_OF_FILM.test(p)))) { before.bare ||= before.text; before.text += joint + raw; continue; } // "it" is the thing itself
+    if (isCraft(was) && (MORE_OF_IT.test(p) || STANDS_ON.test(p) || more(p, out) || (was === 'craft:film' && MORE_OF_FILM.test(p)))) { before.bare ||= before.text; before.text += joint + raw; continue; } // "it" is the thing itself
     // "A logo and a poster, and make them blue": each of them hears it.
     if (out.length > 1 && isCraft(was) && more(p.replace(/\bthem\b/i, 'it'), out) && /\bthem\b/i.test(p) && out.every((o) => isCraft(part(o.bare || o.text)))) { for (const o of out) { o.bare ||= o.text; o.text += `, and ${p.replace(/\bthem\b/i, 'it')}`; } continue; }
     const [, whole, inside] = INSIDE.exec(p) || [], laid = inside && part(`make ${inside}`), into = laid && part(whole);

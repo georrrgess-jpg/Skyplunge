@@ -56,7 +56,7 @@ const OF = new RegExp(`\\b${KIND}\\s+(?:of|from)\\s+(?:(?:my|our|the|his|her|a)\
 const DAYS = /^(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day$|^(?:January|February|March|April|May|June|July|August|September|October|November|December|Bob|Make|Create|Design|Please|The|And|For|With|There)$/;
 
 const CAMERA = /^(?:IMG|DSC[FN]?|DCIM|PXL|MVI|VID|WA|P)[-_ ]?\d{3,}/i, BARE = /(?<![\p{L}\d._/\\-])((?:IMG|DSC[FN]?|DCIM|PXL|MVI|VID|WA)[-_]?\d{3,}[\p{L}\d_-]*|[\p{L}\d]+(?:_[\p{L}\d]+)+)(?![\p{L}\d_-]|\.\p{L})|\b(?:logo|photo|picture|image|file|document|one|is|it['’]s|it) (?:is )?(?:called|named) ["“]?([\p{L}\d]+(?:[-_ ][\p{L}\d]+){0,3})["”]?(?=[\s.,;!?]*$|[.,;!?])/giu;
-const LOGO = /\b(?:with|using|use|uses|put|add|include|and|has|have) (?:(?:in|on) )?(?:my|our|the(?= (?:company|club|school|band|shop)['’ ]))(?: [\p{L}'’-]+){0,2} logo\b/iu;
+const LOGO = /\b(?:with|using|use|uses|put|add|include|and|has|have) (?:(?:in|on) )?(?:my|our|the(?= (?:company|club|school|band|shop)['’ ]))(?: [\p{L}'’-]+){0,2} logo\b|\blogo(?:['’]s| is| lies| should be)? (?:right |somewhere |there )?(?:on|in) (?:my|our|the) (?:desktop|downloads?|pictures|photos|documents?|folder)\b/iu;
 /** Whether there is anything to look for at all. Nearly every wish names nothing, and begins without a look at the disk. */
 const may = (text) => { const t = String(text); return given.named(t, ANY).length > 0 || LOGO.test(t) || new RegExp(`\\b${KIND}\\b`, 'i').test(t) || [BARE, FROM].some((re) => t.search(re) >= 0); };
 async function find({ ctx, request, before = [] }) {

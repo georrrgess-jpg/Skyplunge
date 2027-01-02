@@ -307,6 +307,9 @@ function respond(request, { current, first: monday, recent, now, open, save, can
   let changed;
   try { changed = updated(item, request, now, prefs); } catch {}
   if (!changed && request.kind === 'move' && /^not /i.test(request.value)) return result('To when, then? ' + name + ' is still ' + when + '.');
+  // “Move it to Saturday”, and there it stands already: nothing was wrong with what they said.
+  const there = !changed && request.kind === 'move' && period(String(request.value).replace(/^(?:on|to) /i, ''), now);
+  if (there?.count === 1 && dayKey(new Date(there.from)) === day) return result(name + ' is ' + when + ' already.');
   if (!changed) return result('I couldn’t work out that change. ' + name + ' is still ' + when + '.');
   const saved = save(changed, true);
   if (!saved) return result('That would be the same event twice. Nothing was changed.');

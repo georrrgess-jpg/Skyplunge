@@ -250,7 +250,7 @@ class TaskSkill {
     if (r.guessed) this.ask('', { ask: 'time', soft: true, ids }); // "at 8" is enough to change it
     if (r.offer) this.offer(t.id);
     const told = saved(t, { now: this.now(), h12: !this.h24, guessed: r.guessed }), more = catchIn(t.when, !this.h24);
-    return { answer: [/shorter months/.test(more) ? told.replace(/ In shorter months it’s on the last day\./, '') : told, more].filter(Boolean).join(' ') }; // said once
+    return { answer: more && !/\bshorter months\b/.test(told) ? `${told} ${more}` : told };
   }
 
   /** "Ten minutes before the dentist" */
