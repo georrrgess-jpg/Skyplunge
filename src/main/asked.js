@@ -22,12 +22,15 @@ const OPENING = /^(?:(?:hey|hi|ok|okay|so|bob|please|also|then|and|can you|could
 // With conditions and choices in it, a part that was skipped may well have been skipped on purpose.
 const DEPENDS = /\b(?:if|unless|when|whenever|once|whether|until|before|in case|maybe|or|instead|except|don't|do not|not|never|without|later|tomorrow|how to|show me how)\b/i;
 
+// “Text is ‘site visit’” says what goes into the box of that name, and sends no message to anybody.
+const TELLS_HOW = /^(?:the )?[\w-]+ (?:is|are|was|were|says|reads|should (?:be|say|read))\b/i;
+
 /** "Open the budget, add a row and save it" to its three parts. */
 function wishes(request) {
   return clean(request)
     .split(SPLIT)
     .map((p) => p.replace(OPENING, '').replace(/(?:[\s,]+(?:please|for me|thanks|thank you|bob))*[.!?\s]*$/i, '').trim())
-    .filter(Boolean);
+    .filter((p) => p && !TELLS_HOW.test(p));
 }
 
 /**

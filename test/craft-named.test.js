@@ -111,3 +111,12 @@ test('a weekday that does not go with its date, and shares over the whole, are o
   await until(() => b.begun.length === 3);
   assert.match(b.begun[2].request, /bus is only 20/);
 });
+
+test('shares that stand in their own note are asked about as well', async (t) => {
+  const b = await lone(t), { store } = b.parts.widgets.inside;
+  (store.add || store.create).call(store, { kind: 'note', title: 'Survey way to work', data: { text: 'Survey way to work, 45 people. Bike 42 %, bus 38 %, car 21 %, on foot 11 %.' } });
+  assert.match((await b.ask('Take the survey from my notes, the one about getting to work, and make an infographic, with a pie.')).text, /come to 112 percent.*bars/);
+  await b.ask('as bars');
+  await until(() => b.begun.length);
+  assert.match(b.begun[0].request, /no pie: bars/);
+});
