@@ -448,7 +448,9 @@ class Session extends EventEmitter {
     if (text && !agent.running && !agent.approval && !this.asked && !this.held && !this.scribe?.on && !this.corrected?.(text)) {
       if (!this.sense(text)) {
         const does = (t) => labelsOf(this.understand(t).steps), some = this.understand(text).steps.length;
-        is = mend(text, { names: this.namesHere(), pairs: this.misheard?.(), knows: (t) => this.sense(t, false) || (!some && this.understand(t).steps.length > 0 && 'partly'), risky: (t) => this.understand(t).steps.some((s) => s.closes || s.kind === 'close' || /^(?:shutdown|restart|sleep|lock|signout)$/.test(s.kind)), same: (a, b) => !!does(a) && does(a) === does(b) }) || as;
+        // Several wishes in one are taken by the crew in nearly any words, so that proves no mishearing: "make a note of the address" is not "off".
+        const takes = (t) => this.sense(t, false) && (this.understand(t).complete || !this.skillFor(t)?.hands);
+        is = mend(text, { names: this.namesHere(), pairs: this.misheard?.(), knows: (t) => takes(t) || (!some && this.understand(t).steps.length > 0 && 'partly'), risky: (t) => this.understand(t).steps.some((s) => s.closes || s.kind === 'close' || /^(?:shutdown|restart|sleep|lock|signout)$/.test(s.kind)), same: (a, b) => !!does(a) && does(a) === does(b) }) || as;
       }
       if (!is.ask) is = heardDestination(is.text, t => this.understand(t), t => this.skillFor(t)) || is;
     }

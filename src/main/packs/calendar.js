@@ -39,11 +39,14 @@ const number = (s) => {
 };
 const some = (list) => `${list.slice(0, 6).join(', ')}${list.length > 6 ? ` and ${list.length - 6} more` : ''}`;
 const named = (s) => `“${cut((s || 'no title').replace(/\s+/g, ' ').replace(/[“”]/g, '"'), 80)}”`;
+const FROM_FRONT = /\b(?:put|add|save|enter|copy|note|get|write) (?:it|this|that|these|those|them|all of (?:it|them)|the (?:\S+ ){1,3}?)\s*(?:in|into|to|on|onto)\b.*\b(?:calendar|schedule|agenda|diary)\b/i;
+const WHEN_IT_IS = /\d|\b(?:today|tonight|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day|next (?:week|month)|noon|midnight|(?:at|from|until) (?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|half|quarter))\b/i;
 
 module.exports = {
   order: 69,
   when: { test: (text) => (shared.link?.has('calendar') || ownBook()) && (ABOUT.test(text) || sometime(text) || !!shared.link?.entries?.(text)) },
-  noScreen: /\b(?:calendar|schedule|agenda|diary|appointments?)\b/i,
+  // "Put the meeting in my calendar", with the mail about it in front: when it is stands there, and nowhere in what they said.
+  noScreen: { test: (text) => /\b(?:calendar|schedule|agenda|diary|appointments?)\b/i.test(text) && !(FROM_FRONT.test(text) && !WHEN_IT_IS.test(text)) },
   get section() { return `${shared.link?.has('calendar') ? 'Their calendar is connected' : 'You keep their calendar on this PC'}. Use these lines instead of the screen; end the call to see the result:
 calendar list DAYS    numbered. DAYS: today, this week, 2026-12-24, or 2026-12-24 to 2026-12-27
 calendar free DAYS 60    free hours

@@ -231,6 +231,8 @@ function asked(s) {
   // “Are there any updates?” wants to know that, not whether he looks for them.
   // “What is a rewind?” wants to know what that is.
   if (!ASKS.test(s) || /^(?:are|is) there\b/.test(s) || /^what(?:'s| is| are) an? /.test(s) || /^how (?:much|many) (?:space|files|storage)\b/.test(s)) return null;
+  // "How much is he asking?" is about the plumber.
+  if (/\b(?:he|she|they)\b/.test(s) && !/\b(?:you(?:rs?|'re|'ve)?|bob)\b/.test(s)) return null;
   for (const e of catalogue().list) if (e.asks?.test(s)) return { do: 'ask', e, yes: !/^(?:what|which|how)\b/.test(s), flip: /\bwithout (?:asking|my permission|a yes|checking)\b/.test(s) };
   const t = s.replace(/\b(?:set|configured) (?:up )?(?:so (?:that )?you|to)\b/, 'set to'), found = [];
   const yes = /^(?:are|is|do|does|will|would|have|can|am)\b/.test(t);
