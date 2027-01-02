@@ -32,6 +32,7 @@ function loosely(words, now) {
   const x = / (?:except|but not|apart from|other than)(?: for)? (?:on )?(.+)$/i.exec(t), days = x && /\b(?:every|each|daily|weekly|monthly)\b/i.test(t.slice(0, x.index)) ? x[1].split(/,? and |, | or /).map((d) => dayIn(d, now)) : null;
   if (days?.length && days.every(Boolean)) [but, t] = [days, t.slice(0, x.index)];
   t = t.replace(new RegExp(`,(?: and)?(?: (?:for|lasting|it takes|takes|which takes))? ${LONG}(?=$|,)`, 'i'), ' for $1').replace(new RegExp(` (?:lasting|that lasts|which lasts|taking) ${LONG}(?=$|,)`, 'i'), ' for $1');
+  t = t.replace(/,(?: and)?(?: (?:it(?:['’]s| is| takes place)|we(?:['’]re| are)(?: meeting)?|that['’]s)) (at|in) (?=(?:the |my |our )?\p{L})(?!the (?:morning|afternoon|evening)\b)(?=[^,.;]{3,60}$)/iu, ' $1 '); // "…, it's at the Blue Cafe"
   const h = HOW.exec(t);
   if (h && /\S/.test(t.slice(0, h.index))) [how, t] = [cap((h[1] && /^(?:phone)$/i.test(h[1]) ? 'by ' : h[1] && /^person$/i.test(h[1]) ? 'in ' : '') + (h[1] || h[2])), t.slice(0, h.index) + t.slice(h.index + h[0].length)];
   return { t: t.trim(), how, but };

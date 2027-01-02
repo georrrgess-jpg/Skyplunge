@@ -22,7 +22,7 @@ const TO_HIM = new RegExp(`^(?:(?:just|maybe|also|then) )*(?:(?:can|could|would|
 const POLITE = new RegExp(`^(?:(?:just|maybe|also|then|please|kindly|quickly|real quick|(?:can|could|would|will) (?:you|u|ya)|${NAMES}|(?:i(?:'d| would)? (?:want|need|like)) you to|do me a favou?r and)[\\s,]+)+`, 'i');
 const TAIL = new RegExp(`(?:[\\s,]+(?:please|pls|thanks|thank you|cheers|real quick|quickly|${NAMES}))+$`, 'i');
 
-const ORDER = /^(?:(?:at|in|on|every|tomorrow|tonight|after|by)\b.{0,30} (?:remind|wake) me|open|close|start|launch|stop|quit|shut|exit|play|pause|resume|skip|mute|unmute|turn|switch|set|put|add|stick|chuck|pop|throw|remind|remember|note|make|take|create|write|jot|give|get|show|read|tell|find|search|google|look|check|go|pull|bring|cancel|clear|delete|remove|tick|cross|wake|lock|minimi[sz]e|maximi[sz]e|hide|move|snap|copy|paste|save|print|scroll|zoom|press|hit|type|say|send|reply|translate|convert|calculate|re-?format|format|tidy|sort out|summari[sz]e|compare|research|re-?name|draw|design|explain|install|update|fix|finish|edit|rewrite|proofread|work out|flip|roll|toss|run|begin|raise|lower|increase|decrease|dim|enable|disable|connect|disconnect|log|empty|undo|redo|refresh|reload|louder|quieter|next|previous|volume|brightness|dark mode|light mode|night light|wi-?fi|bluetooth|don'?t|an? |(?:[\w'-]+ ){1,2}(?:timer|alarm)s? (?:for |at |of )?(?:\d|an? |half |quarter |(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty)\b))\b|^\d+ (?:second|minute|hour)/i;
+const ORDER = /^(?:(?:at|in|on|every|tomorrow|tonight|after|by)\b.{0,30} (?:remind|wake) me|open|close|start|launch|stop|quit|shut|exit|play|pause|resume|skip|mute|unmute|turn|switch|set|put|add|stick|chuck|pop|throw|remind|remember|note|make|take|create|write|jot|give|get|show|read|tell|find|search|google|look|check|go|pull|bring|cancel|clear|delete|remove|tick|cross|wake|lock|minimi[sz]e|maximi[sz]e|hide|move|snap|copy|paste|save|print|scroll|zoom|press|hit|type|say|send|reply|translate|convert|calculate|re-?format|format|tidy|sort out|summari[sz]e|compare|research|re-?name|draw|design|explain|block (?:out |off )?(?:the |my |an? |\d|half|two|tomorrow|tonight|\w+day)|pencil|schedule|install|update|fix|finish|edit|rewrite|proofread|work out|flip|roll|toss|run|begin|raise|lower|increase|decrease|dim|enable|disable|connect|disconnect|log|empty|undo|redo|refresh|reload|louder|quieter|next|previous|volume|brightness|dark mode|light mode|night light|wi-?fi|bluetooth|don'?t|an? |(?:[\w'-]+ ){1,2}(?:timer|alarm)s? (?:for |at |of )?(?:\d|an? |half |quarter |(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty)\b))\b|^\d+ (?:second|minute|hour)/i;
 // "Do my weekly invoice" and "have a look" are orders, "do I need a coat" and "have they won" are questions.
 const QUESTION = /^(?:(?:what|how|who|when|where|which|why|is|are|am|does|did|any|has|will)(?:'s|'re)?|(?:do|have)(?= (?:i|you|we|they|any(?:one|body|thing)?|people|these|those)\b))\b/i;
 /** A question is a wish of its own, whoever answers it. */
@@ -199,6 +199,7 @@ function wishes(text, { known }) {
   if (t.length > LONGEST || TWICE.test(t)) return null;
   const at = joints(t);
   if (!at.length || at.length > MOST) return null;
+  if (withIt(t)) return { deep: true };
   const HANG = /^(?:if|when|whenever|once|unless|after|before|as soon as|until)\b/i;
   if (HANG.test(t.replace(POLITE, '')) || TAKES_BACK.test(t.replace(POLITE, ''))) return null;
   const ends = [...at, { from: t.length, to: t.length }], asks = [];
@@ -273,6 +274,29 @@ function there(question, scene, known) {
   const full = where && SKY.test(question) ? `${question.replace(/ there\b/i, '')} in ${where[1]}${where[2]}` : '';
   return full && known(full) ? full : '';
 }
+
+/**
+ * "What's on tomorrow, and do I need an umbrella?": the sky of the day that they have just asked about, and not of today. An hour for
+ * a reminder says nothing about it.
+ * @returns the parts with the day in them, or null when nobody here can say it like that
+ */
+function sameDay(text, parts, known) {
+  const t = straight(text).toLowerCase(), at = (p) => t.indexOf(straight(p).toLowerCase()), out = [];
+  for (const q of parts) {
+    const open = (SKY.test(q) || /\b(?:calendar|free|busy|appointments?)\b/i.test(q)) && QUESTION.test(q.replace(POLITE, '')) && !DAY.test(q) && !/\b(?:now|today|outside|at the moment|currently|this (?:morning|afternoon|evening|week))\b/i.test(q);
+    const before = open && parts.filter((p) => p !== q && at(p) >= 0 && at(p) < at(q) && !kindOf(p) && !/\b(?:alarm|timer|wake me)\b/i.test(p) && DAY.test(p)).sort((a, b) => at(b) - at(a))[0];
+    if (!before) { out.push(q); continue; }
+    const day = WHICH_DAY.exec(before)?.[0], full = day && `${q.replace(/[?\s]+$/, '')} ${/day$/i.test(day) && !/^(?:on|to|next|this)\b/i.test(day) ? `on ${day}` : day}`;
+    if (!full || !known(full)) return null;
+    out.push(full);
+  }
+  return out;
+}
+const WHICH_DAY = /\b(?:on )?(?:next |this )?(?:mon|tues|wednes|thurs|fri|satur|sun)day\b(?: (?:morning|afternoon|evening))?|\btomorrow(?: (?:morning|afternoon|evening|night))?\b|\btonight\b|\b(?:this |next )?weekend\b|\bnext week\b/i;
+
+/** "… the boiler man comes on Wednesday. And put it in the calendar too": done with the note itself, so it is none of its words, and nobody here does both. */
+const WITH_IT = /^(?:also |then |please )*(?:(?:put|add|enter|stick|write|save|pop|copy) (?:it|this|that) (?:down )?(?:in|on|to|into|onto) (?:the |my |our )?(?:(?:[\w'-]+ ){0,2}(?:calendar|diary|lists?|planner))|remind me (?:of|about) (?:it|this|that)\b.*|(?:e-?mail|send|text) (?:it|this|that) to .+|print (?:it|this|that)(?: out)?)(?: too| as well| also)?$/i;
+const withIt = (t) => joints(t).some((j) => { const head = t.slice(0, j.from).replace(POLITE, ''); return ['note', 'fact'].includes(kindOf(head)) && head.split(' ').length > 3 && WITH_IT.test(t.slice(j.to).replace(POLITE, '').replace(TAIL, '').trim()); });
 
 /** A reminder and a note have all that follows as their words, and "set an alarm for seven and look for flights" an alarm of that name. */
 const swallows = (t) => ['reminder', 'note'].includes(kindOf(t)) || /^(?:please )?(?:set|start|make|put on)(?: me)? (?:an?|the|my) (?:[\w-]+ ){0,3}(?:alarm|timer)\b/i.test(t);
@@ -379,4 +403,4 @@ function off(a, b) {
 
 const inTurn = (text) => IN_ORDER.test(text);
 
-module.exports = { swallows, asking, inTurn, holds, some, skips, uncounted, theirWords, wishes, joints, kindOf, sortOf, verdict };
+module.exports = { sameDay, swallows, asking, inTurn, holds, some, skips, uncounted, theirWords, wishes, joints, kindOf, sortOf, verdict };

@@ -113,10 +113,18 @@ const TIMERS = /\b((?:set|start|make|put on)(?: me)? (?:a |an |the )?timer (?:fo
 const timers = (t) => t.replace(TIMERS, (_, lead, n, unit, what, m, own) => `${lead}${n}${unit}${what}, and ${lead.charAt(0).toLowerCase()}${lead.slice(1)}${m.trim()}${own ? ` ${own}` : /\b(?:hour|minute|second)s?$/i.test(m.trim()) ? '' : ` ${unit}`}`);
 /** "Make a poster and, when that's done, print it", "write the card, oh and how long is it until Easter": where the next one begins, in the words that everybody here knows. */
 const DONE = /(?:\s*[,.;]\s*(?:and,? )?|,? and,? )(?:when|once|as soon as|after) (?:that|this|it|you|they|those)(?:'s|'re|'ve| is| are| have)? (?:all )?(?:done|finished|ready|there|through)(?: with (?:that|it|them))?, (?=\w)/gi;
+/** The same without the comma behind it, where an order follows. */
+const DONE_TOO = new RegExp(`(?:\\s*[,.;]\\s*(?:and,? )?|,? and,? )(?:when|once|as soon as|after) (?:that|this|it|they|those)(?:'s|'re| is| are) (?:all )?(?:done|finished|ready|made|complete),? (?=(?:then )?(?:${MAKING}|open|e-?mail|mail|send|post|share|upload|save|put|add|show me|read|play|copy|move|attach|translate|convert|export|give|set|use) )`, 'gi');
+/** What goes on for a while by itself. "Set a timer, and when it's done, turn off the music" is for later, and who does one thing after the other would do it now. */
+const LASTS = /\b(?:timers?|alarms?|countdown|stopwatch|pomodoro|(?:play|listen to|watch|put on|start)\b.*\b(?:song|track|album|music|video|film|movie|episode|podcast|playlist|radio|this|that|it)|play|download\w*|upload\w*|install\w*|updat(?:e|ing)|back ?up|defrag\w*)\b/i;
+const WHEN_OVER = /\b(?:when|once|as soon as|after) (?:that|this|it|they|those|the (?:[\w'-]+ ){0,2}[\w'-]+)(?:'s|'re| is| are| has| have)? (?:all )?(?:been )?(?:done|finish(?:ed|es)?|over|through|up|complete[ds]?|ends?|ended|r[iu]ngs?|goes off)\b/i;
+/** Whether something in here waits for what takes its time and tells nobody when it is over. */
+const whenOver = (text) => { const t = String(text).replace(/[’]/g, "'"), m = WHEN_OVER.exec(t); return !!m && (LASTS.test(t.slice(0, m.index)) || (!m.index && LASTS.test(t))); };
+const onward = (re) => (t) => t.replace(re, (all, at) => (LASTS.test(t.slice(0, at).split(/[.;]\s/).at(-1)) ? all : ', then '));
 const MEANTIME = /(?:\s*,\s*(?:and,? )?|,? and,? )(?:while you(?:'re| are)? do(?:ing)? (?:that|this|it)|in the meantime|meanwhile), (?=\w)/gi;
 /** "A poster for a garage sale, text Saturday 10 to 4": what stands on it, and no message to Saturday. */
 const WRITTEN_ON = /(\b(?:make|create|design|draw|build)(?: me| us)? (?:an?|the|my|our) [^,.;]*?\b(?:poster|flyer|leaflet|sign|banner|card|label|logo|invitation|sticker|ticket|menu)\b[^,.;]*), (?:the )?text:? (?=(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d|\d|['"“])/i;
-const joints = (t, mark = '; ') => t.replace(/[’]/g, "'").replace(WRITTEN_ON, '$1 with the text ').replace(DONE, ', then ').replace(MEANTIME, ', and ').replace(/[,.;]\s*(?:(?:oh|ah|um+|uh+|ooh)[, ]+(?:and (?:also )?|also )|(?:(?:oh|and|but)[, ]+)*by the way,? )(?=\S)/gi, mark);
+const joints = (t, mark = '; ') => onward(DONE_TOO)(onward(DONE)(t.replace(/[’]/g, "'").replace(WRITTEN_ON, '$1 with the text '))).replace(MEANTIME, ', and ').replace(/[,.;]\s*(?:(?:oh|ah|um+|uh+|ooh)[, ]+(?:and (?:also )?|also )|(?:(?:oh|and|but)[, ]+)*by the way,? )(?=\S)/gi, mark);
 /** Only what makes two sentences of it: for who reads a wish before the crew does. What is in quotes stays as it was said. */
 const QUOTED = /((?<=^|\s)['‘"“][^'‘"“”]+['’"”](?=[\s,.;!?]|$))/;
 /** "Delete 'buy stamps' from my list": typed in quotes, and called so without them. */
@@ -142,4 +150,4 @@ function unfold(text) {
   return t === was ? said : t;
 }
 
-module.exports = { unfold, inFull };
+module.exports = { unfold, inFull, whenOver };

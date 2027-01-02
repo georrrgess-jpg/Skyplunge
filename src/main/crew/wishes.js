@@ -138,6 +138,7 @@ function cutUp(text) {
     if (ever && begins(ever)) { out.push({ text: ever, next: false, ever: true }); continue; }
     if (out.length && !out.at(-1).made && (TAKES.test(out.at(-1).text) || (out.length === 1 && READS_IT.test(out[0].text))) && MAKES_OF.test(p)) { Object.assign(out.at(-1), { text: out.at(-1).text + joint + pieces[i].trim(), made: true }); continue; }
     if (out.length && checked(p)) { out.at(-1).text += joint + pieces[i].trim(); continue; } // how that one is to be done, see ./at-hand.js
+    if (out.length && usedFor(p, out.at(-1).text, pieces[i + 2])) { out.at(-1).text += joint + pieces[i].trim(); out.at(-1).uses = true; continue; }
     // Behind another thing to do a question may as well be what that one is about: "find out who won and what it cost".
     if (begins(p) || (ASKED.test(p) && (!out.length ? pieces.length > 2 : /[;.\n]|\balso\b/i.test(joint)))) out.push({ text: p, next });
     else if (out.length) {
@@ -151,7 +152,7 @@ function cutUp(text) {
     }
     else return [];
   }
-  return eachStudied(out.flatMap(eachSought)).map(({ text: t, next, alone = false, sought = false, cond = false, ever = false }) => ({ text: t, next, ...(alone && { alone }), ...(cond && { cond }), ...(ever && { ever }), ...(sought && { sought }) }));
+  return eachStudied(out.flatMap(eachSought)).map(({ text: t, next, alone = false, sought = false, cond = false, ever = false, uses = false }) => ({ text: t, next, ...(uses && { uses }), ...(alone && { alone }), ...(cond && { cond }), ...(ever && { ever }), ...(sought && { sought }) }));
 }
 
 // --- where each belongs ----------------------------------------------------------------------------
@@ -165,6 +166,10 @@ function pointsBack(p, earlier = []) {
 
 /** "Take the numbers from my notes and write a report": the first is what the second is made of, and nothing by itself. */
 const TAKES = /^(?:take|use|get|grab|pull|read|fetch|collect|go through|look (?:at|through|over))(?: me| out)? (?:.+? (?:from|out of|in|off) )?(?:my|our|the|that|this|these|those)\b.*\b(?:notes?|e?-?mails?|messages?|tables?|lists?|spread ?sheets?|sheets?|pages?|documents?|files?|pdfs?|articles?|essays?|chapters?|reports?)\b/i, MAKES_OF = /^(?:make|create|write|draft|compose|prepare|build|summari[sz]e|turn|put together)\b(?! .*\b(?:about|on|for) (?!it\b|them\b|that\b|this\b))/i;
+
+/** "Write a cover letter, use my CV from Documents": what the one before it is made from, for whoever makes it. Before another thing to make it may be for that one, and is left alone. */
+const USED_FOR_IT = /^(?:use|take|go by|follow|work from|base it on|start from) (?:my|our|the|that|this) (?:(?!(?:from|in|on|and)\b)[\w'-]+ ){0,4}?(?:notes?|cv|resum[eé]|photos?|pictures?|logo|lists?|tables?|files?|documents?|drafts?|letter|template|figures|numbers|data|recipe|essay|report|pdf|text|outline|plan)(?: (?:from|in|on|out of) (?:(?:my|our|the) )?(?:[\w'-]+ ){0,2}[\w'-]+)?$/i, MAKES_ONE = /^(?:please )?(?:make|create|write|draft|compose|prepare|build|design|draw|put together)(?: me| us)? (?:an?|the|my|our|some|one|two|three|four|five|\d+) /i;
+const usedFor = (p, before, after = '') => USED_FOR_IT.test(p) && MAKES_ONE.test(before || '') && !/^(?:make|create|write|draft|compose|prepare|build|design|draw|put together|turn) /i.test(String(after).trim().replace(POLITE, ''));
 
 /** "Make a table", and not a word of what belongs into it. */
 const EMPTY_ONE = /^(?:make|create|start|write|give me|set up)(?: me| us)? (?:an? )?(?:[\w-]+ ){0,2}?(?:table|(?:check-?)?list|note|flash ?cards|quiz|chart)s?$/i;
@@ -197,6 +202,9 @@ const FILLED = /^(?:make|write|create|prepare|put together|give me)(?: me| us)? 
 /** "How long does green tea have to steep? And then tell me when.": one wish, as the answer is the length of the timer. */
 const TILL_THEN = /\bhow long\b[^]*[?.,]? (?:and )?(?:then )?(?:tell me|let me know|give me a (?:shout|call|sign)|shout|say|ping me|remind me) when(?: (?:it|they|that)(?:'s|’s| is|'re|’re| are) (?:done|ready|over|up|time|due))?[\s.!]*$/i;
 const ONLY_IF = /^(?:give me a (?:shout|call|sign)|let me know|tell me|say something|speak up|ping me|shout|notify me) only (?:if|when)\b|^only (?:tell me|let me know|speak up|say something) (?:if|when)\b/i;
+/** "Write it on a note", "email it to the shop": for who can reach the note and the mail. It is no text to be thought up, and the shop is no search. */
+const ON_A_NOTE = /^(?:put|write|stick|note|jot|pin|copy|save|keep|paste) (?:it|this|that|them|these|those|both|all of (?:it|them)) (?:down )?(?:on|in|onto|into|as|to) (?:an?|my|the|another|one of my) (?:(?:new|little|small|yellow|sticky|desktop|quick) )*(?:notes?|post-?its?|memo|widget)\b(?! (?:to|for) \S)/i;
+const MAILED = /^(?:e-?mail|mail|send|forward|text) (?:it|this|that|them|these|those|both|all of (?:it|them)) (?:over |straight |directly |off )?to (?!(?:the|my|our) (?:printer|scanner|recycle bin|trash|bin|back|front|other|left|right|second|first)\b)/i;
 const LIST = /^(?:add|put|note|write) .+ (?:to|on|onto|in|into) (?:my|the|our) (?:[\w-]+ )?list$/i; // which is one of his own
 const LOOKUP = /^(?:find(?: out)?|look (?:up|for|into)|search|check|compare|research|get me|see (?:if|what|when|how)|investigate|what|who|when|where|which|how)\b/i;
 /** With nothing before it "the best e-readers" speak for themselves. */
@@ -233,6 +241,7 @@ function place(p) {
   if (HANDS.test(p) || /^(?:please )?play \S/i.test(p)) return 'hands';
   if (pointsAt(p) || (MAKES_IT.test(p) && planner.maker?.atHand?.(p))) return 'front';
   if (FRONT.test(p.replace(PLAIN_TIME, 'a').replace(TO_WRITE, 'write a '))) return 'front';
+  if (ON_A_NOTE.test(p) || MAILED.test(p)) return 'hands';
   if (COUNTS.test(p) && !HERE.test(p)) return 'think';
   // Written about something that he would have to read first. Where that is may be said: "the report in my documents folder".
   if (theirs(p)) return /\b(?:in|from|on) (?:my|the) (?:[\w-]+ )?(?:documents|downloads|desktop|pictures)\b(?: folder)?/i.test(p) ? 'pc' : '';
@@ -290,7 +299,7 @@ function wishes(text, { known = () => false, several = false } = {}) {
   // Asking whether a clause is local can walk every skill again. No classification can turn one clause into two.
   if (several && requests.length < 2) return { parts, sure: false, doubts };
   let sure = true;
-  for (const { text: said, next, alone, sought: looks, cond, ever } of requests) {
+  for (const { text: said, next, alone, sought: looks, cond, ever, uses } of requests) {
     let p = said;
     if (cond) {
       // Whoever does it reads the answer first. What this PC does by itself needs no mouse for it.
@@ -344,6 +353,7 @@ function wishes(text, { known = () => false, several = false } = {}) {
     const own = OWN_LIST.test(instruction) && !LEANS.test(instruction), sums = !own && looked.some((x) => LOOKUP.test(x.text)) && SUMS_UP.test(instruction), makes = (MAKES.test(instruction) && !own) || (looked.some((x) => LOOKUP.test(x.text)) && SHEET_OF.test(instruction));
     const leans = (!alone && LEANS.test(parts.length ? instruction : instruction.replace(BEST_OF, 'some'))) || !!again || sums || WE_FOUND.test(instruction), many = /\b(?:them|both|all|those|these|each|everything|results|which)\b/i.test(instruction) || makes || sums || /^(?:compare them|plan\b.*\b(?:that|it))\b/i.test(instruction);
     let kind = place(instruction) || (looks ? 'web' : '');
+    if (uses && kind === 'think') kind = 'pc'; // whoever only thinks cannot open it
     if (kind === 'front' && before && !/\b(?:this|here)\b/i.test(p) && again) kind = place(p.replace(FRONT, '')) || 'pc';
     if (!kind && again && /^(?:translate|summari[sz]e|shorten|rewrite|proofread)\b/i.test(instruction)) kind = 'think'; // of what an earlier part brings
     if (before && SIDE_BY_SIDE.test(p)) kind = 'think';
@@ -378,7 +388,7 @@ function wishes(text, { known = () => false, several = false } = {}) {
     // Two that have the same file in hand go one after the other, or the second reads what the first is about to change.
     const file = NAMED_FILE.exec(p)?.[0].toLowerCase(), hold = file && looked.findLast((x) => x.kind === 'pc' && x.text.toLowerCase().includes(file));
     if (hold && !after.includes(hold.n)) after.push(hold.n);
-    if (kind && kind !== 'think' && (LETTER.test(instruction) || (after.length && /^(?:write|draft|compose|translate)\b/i.test(instruction))) && !PROGRAM.test(instruction)) kind = 'think';
+    if (kind && kind !== 'think' && (LETTER.test(instruction) || (after.length && /^(?:write|draft|compose|translate)\b/i.test(instruction))) && !PROGRAM.test(instruction) && !uses && !ON_A_NOTE.test(instruction)) kind = 'think';
     // A letter "with the best option" goes on from what was found, and need not wait for the sheet that is made of the same.
     if (['web', 'think'].includes(kind) && !next && !FILE_ITSELF.test(instruction)) after = [...new Set(after.flatMap((n) => origins(parts, n)))];
     // A search for "each of them" is about what was found, not about what is written of it.
@@ -459,4 +469,4 @@ function onlyNamed(command, said) {
   return from > 0 && LEANS.test(was) && lost < 2 && is.length > 0 && is.length <= NAME && !/[“”";!?\n]|:(?!\d)|(?<!\b\p{Lu}\p{L}{0,2})\.(?=\s|$)/u.test(is.join(' ')) && cut(said).length === cut(command).length && !is.some((w, i) => /^(?:and|then|or|&)$|[.,]$/i.test(w) && begins(is.slice(i + 1).join(' ')));
 }
 
-module.exports = { starts, pointsBack, MEANS, PROVIDED, OWN_IT, REWORKED, PAPER, begins, ASKED, JOINT, POLITE, LEAD, COUNTED, marked, cut, wishes, apart, akin, thing, place, theirs, NAMED_FILE, PLAIN_TIME, needsWork, onlyNamed, LEANS, FRONT };
+module.exports = { starts, usedFor, pointsBack, MEANS, PROVIDED, OWN_IT, REWORKED, PAPER, begins, ASKED, JOINT, POLITE, LEAD, COUNTED, marked, cut, wishes, apart, akin, thing, place, theirs, NAMED_FILE, PLAIN_TIME, needsWork, onlyNamed, LEANS, FRONT };

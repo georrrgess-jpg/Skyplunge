@@ -10,6 +10,7 @@ const { Opened } = require('../opening');
 const { headOf } = require('./made');
 const { swaps } = require('./order');
 const { VERB } = require('../sense/verbs');
+const { clauses } = require('./clauses');
 
 // "No pictures on the slides" and "just green" are what they want; "no, skip it" and "no skip it" begin with a no.
 const LEAD = /^(?:(?:oh|ah|hm+|uh|um|er|wait|(?:no|just|maybe)(?=\s*[,.;:!…–—-]|\s+(?:stop|cancel|drop|skip|forget|make|keep|use|pause|hold|leave|write|put|change|wait|please|actually|the|my)\b)|nope|nah|sorry|stop|okay|ok|well|so|and|but|hey|bob|please|actually|hold on|hang on|one (?:sec|second|moment)|on second thoughts?|come to think of it|scratch that|never ?mind that|by the way|also|can you|could you|would you|i mean|i meant|you know what|let's|i think)(?:\s*[,.;:!…–—-]+\s*|\s+))+/i;
@@ -81,6 +82,18 @@ const unhurried = (text) => (!/(?:\.{2,}|…)\s/.test(text) ? text : text.replac
   .replace(/(?:^|\s)(?:(?:oh|um+|uh+|er+m?|ah)[,\s]+)*(?:what(?:'s|’s| is) (?:it|that|the (?:word|name)) (?:called|again)(?: again)?|what(?:'s|’s| is) the (?:word|name)|what do (?:you|they|we) call (?:it|that)|how do (?:you|i) say(?: it| that)?|you know)[,.?]?(?=\s)/gi, ' ').replace(/(?<=^|\s)(?:um+|uh+|er+m?|hm+)[,.]?\s/gi, '')
   .replace(/^((?:bob[,\s]+)?(?:the|that|this|my) [\p{L}' -]{3,40}?),? it (?=(?:should|must|has to|needs|ought|says?)\b)/iu, '$1 ').replace(/\s+/g, ' ').trim());
 
+const BETWEEN = /(\s*[,;.]\s+(?:(?:and|but|also|then)\s+)*|\s+(?:and|but)\s+(?:also\s+)?)(?=(?:the|my|our|that|this) )/i, ASIDE = /,? by the way\b|^by the way,? /gi;
+/** "The concert is on the 14th, and the report only needs one page": half of it is none of the concert's business. @returns the changes, each with its own job, or null */
+function apiece(text, known) {
+  const said = clauses(unhurried(String(text)).replace(ASIDE, ''), BETWEEN).filter((_, i) => i % 2 === 0);
+  if (said.length < 2) return null;
+  const list = said.map((p) => whose(p, known));
+  if (!list.every((x) => x?.act === 'change' && x.items.length === 1) || new Set(list.map((x) => x.items[0])).size < 2) return null;
+  const each = [];
+  for (const x of list) { const same = each.find((e) => e.items[0] === x.items[0]); if (same) same.text += `, and ${x.text}`; else each.push(x); }
+  return { act: 'several', list: each };
+}
+
 /**
  * @param live [{ kind, text, title, also: words that also mean it, … }] what is under way or waits  @param lately the same of what was over a moment ago
  * @param focus the one they spoke of last  @param busy the job at the mouse, as { text }, or null
@@ -146,4 +159,4 @@ function whose(text, { live = [], lately = [], focus = null, busy = null } = {})
   return turned && live.length && LIMIT.test(t) ? { act: 'unclear', items: live, text: t } : null;
 }
 
-module.exports = { unhurried, whose, bare, turns, by, headWord, content: words };
+module.exports = { unhurried, apiece, whose, bare, turns, by, headWord, content: words };
