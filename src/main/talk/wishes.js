@@ -227,13 +227,15 @@ function some(text, { known }) {
   return [...pieces.filter((x) => x.does).map((x) => x.does), left];
 }
 
+// “I like the jingle. Now make a flyer with it”: to like something is no order, whoever would take a note of it.
+const LIKES = /^(?:i|we) (?:really |do |quite |just )*(?:like|love|liked|loved|enjoy(?:ed)?|prefer(?:red)?) |^(?:that|this|it|the [\w' -]{2,30}?)(?:'s| is| was| looks| sounds| turned out) (?:\w+ ){0,2}(?:good|great|nice|lovely|perfect|beautiful|fine|cool|brilliant|wonderful)$/i;
 /** What a reading has left out, when that was an order as well: "volume to twenty, what time is it" is not only the question. */
 function skips(text, reading, knows) {
   const flat = (s) => straight(String(s)).toLowerCase().replace(/[.!?…\s]+$/, '').replace(/\s+/g, ' ').trim(), t = flat(text), r = flat(reading), i = t.lastIndexOf(r);
   if (i < 0 || !r) return false;
   const left = [t.slice(0, i), t.slice(i + r.length)].map((s) => s.replace(/^[\s,.;:!?–-]+|[\s,.;:!?–-]+$/g, '').replace(/^(?:and|then|oh|also)[\s,]+|[\s,]+(?:and|then|oh|also)$/gi, '').trim());
   if (!/[,.;!?]|\band\b/.test(t)) return false;
-  return left.some((s) => s && (s.includes(' ') && knows(s) || s.split(/\s*[,.;!?]+\s+|\s+and\s+/).some((x) => x.includes(' ') && x !== s && knows(x.replace(/^(?:and|then|oh|also)[\s,]+/, '')))));
+  return left.some((s) => s && !LIKES.test(s) && (s.includes(' ') && knows(s) || s.split(/\s*[,.;!?]+\s+|\s+and\s+/).some((x) => x.includes(' ') && x !== s && knows(x.replace(/^(?:and|then|oh|also)[\s,]+/, '')))));
 }
 
 const WHETHER = /\b(?:when|if|unless|once|until|till|as soon as|after (?!that\b)|before|except|but not|only)\b(?! (?:possible|you can)\b)/i;

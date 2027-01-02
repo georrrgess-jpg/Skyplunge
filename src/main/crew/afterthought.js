@@ -6,6 +6,7 @@
 //
 // Asked last of all: whatever somebody else on this PC understands is theirs.
 const { by } = require('./whose');
+const { HANDED } = require('./aware');
 
 const straight = (s) => String(s).replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim();
 const MORE = /^(?:(?:oh|ah|and|also|plus|but|or|wait|actually|by the way|one more thing|sorry|so|ok(?:ay)?|hey|bob|please)\b[, :.]*|(?:yes|no)\s*[,.:]\s*)+/i;
@@ -31,7 +32,7 @@ function afterthought(text, items) {
   const named = NAMED.exec(plain), it = named && by(named[1], items);
   if (it?.length === 1 && (CHANGES.test(named[2]) || WISHES.test(named[2]) || SHOULD.test(named[2]))) return { act: 'sure', items: it, text: plain };
   const lead = MORE.exec(plain)?.[0] || '', rest = plain.slice(lead.length), first = rest.split(/, (?:it's|it is|they're|they are|that's|we|i|because|as|since)\b|[.;] /i)[0];
-  if (!rest || ELSEWHERE.test(first)) return null;
+  if (!rest || ELSEWHERE.test(first) || HANDED.test(first)) return null; // "put it into Tinkercad": it goes there as it is
   if (SHOULD.test(rest) && !asks) return { act: 'sure', items, text: rest };
   if (!asks && CHANGES.test(rest)) return { act: 'sure', items, text: rest };
   if (asks || TALK.test(rest)) return null;

@@ -1706,7 +1706,7 @@ module.exports = (ctx) => {
   }
   /** "Everything okay over there?", "are you still on that biology thing?", "what have you found so far?", "you can stop there". */
   function standsNow(text) {
-    const s = stands(text), live = mine().filter((j) => !j.own && !j.ended), now = jobs.current;
+    const s = stands(text), live = mine().filter((j) => !j.own && !j.ended), now = agent.running ? jobs.current : null; // the last one is kept after its end as well
     if (!s) return null;
     const say = (fn) => ({ care: 'now', run: async () => done(fn()) });
     if (s.kind === 'all') {
@@ -1717,6 +1717,8 @@ module.exports = (ctx) => {
     if (s.kind === 'still') {
       const job = meant(s.name, live) || (now && meant(s.name, [now])), over = !job && meant(s.name, past.filter((p) => Date.now() - p.over < 24 * 60 * 60e3));
       if (job) return say(() => (job.state === 'waiting' ? `Not yet: “${job.title}” is ${jobs.standing(job)}.` : job === now ? jobs.status() : `${s.finished ? 'Not yet' : 'Yes'}. “${job.title}”: ${jobs.standing(job)}.`));
+      // How far it got, and that it can go on, is known in the history. That it is over is all that there is to say here.
+      if (over && over.state !== 'done' && ctx.parts.recall?.inside?.skill?.match(text, {})) return null;
       return over ? say(() => (over.state === 'done' ? `That is done. ${short(over.line, 260)}` : over.state === 'failed' ? `No, “${over.title}” did not work out: ${short(over.line, 200)}` : `No, “${over.title}” was stopped.`)) : null;
     }
     const looking = live.filter((j) => j.found && j.state === 'background');

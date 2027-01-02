@@ -31,7 +31,7 @@ module.exports = (ctx) => {
   const live = () => [...standing(), ...fact(), ...told.mails(ctx.parts.connections?.skill), ...told.events(ctx.parts.connections?.skill)];
   const hand = new Hand({ live });
 
-  const off = []; // what was taken off a list: { id, text, at, turn }, for "put the rice back"
+  const off = []; // what was taken off a list: { id, text, at, turn, batch }, for "put the rice back"
   let turn = 0; // which sentence of theirs it was
   talk.on('asked', () => turn++);
   // The skills of the lists say what they have just touched.
@@ -50,8 +50,8 @@ module.exports = (ctx) => {
     const { store } = cards().skill, lists = () => new Map(store.items.filter((w) => w.kind === 'list').map((w) => [w.id, w.data.items.map((i) => i.text)]));
     let was = lists();
     store.on('change', () => {
-      const now = lists();
-      for (const [id, texts] of was) if (now.has(id) && now.get(id).length < texts.length) texts.filter((x) => !now.get(id).includes(x)).forEach((text) => off.push({ id, text, at: Date.now(), turn }));
+      const now = lists(), batch = {}; // what went in one go
+      for (const [id, texts] of was) if (now.has(id) && now.get(id).length < texts.length) texts.filter((x) => !now.get(id).includes(x)).forEach((text) => off.push({ id, text, at: Date.now(), turn, batch }));
       off.splice(0, off.length - 20);
       was = now;
     });
@@ -103,7 +103,7 @@ module.exports = (ctx) => {
   const skill = new HandSkill({
     justNow: (e, real) => !(e.at < (asked.at(real ? -2 : -1) || 0)),
     hand, own, ask: (q) => pick.ask(q),
-    dropped: (id, once = false) => off.filter((x) => x.id === id && Date.now() - x.at < 10 * 60e3 && (!once || (x.turn === off.at(-1).turn && off.at(-1).at - x.at < 500))).map((x) => x.text).reverse(), // once: only what went together, last: by one sentence, as two of them may come quickly one after the other
+    dropped: (id, once = false) => off.filter((x) => x.id === id && Date.now() - x.at < 10 * 60e3 && (!once || x.batch === off.at(-1).batch || (x.turn === off.at(-1).turn && off.at(-1).at - x.at < 500))).map((x) => x.text).reverse(), // once: only what went together, last: in one go, or by one sentence
     named: (words) => talk.named?.(words),
     told: () => {
       const list = tasks()?.skill.toldOf;
