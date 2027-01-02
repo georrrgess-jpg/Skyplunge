@@ -2,7 +2,7 @@
 // He names how long something takes, and a short word that it has begun starts the time. What is not clear starts nothing.
 const test = require('node:test'), assert = require('node:assert/strict');
 const { day } = require('./helpful-rig');
-const { lengthIn, begun, forWhat } = require('../src/main/sense/begun');
+const { lengthIn, begun, bare, forWhat } = require('../src/main/sense/begun');
 
 const MIN = 60e3;
 
@@ -33,6 +33,11 @@ test('short words that it has begun, and others that are none', () => {
   assert.equal(begun('I put them in a minute ago')?.ago, MIN);
   for (const s of ['Are they in?', 'go to the next page', 'go on', 'set a timer for 10 minutes', 'they are in the inbox', 'start Chrome', 'They’re not in yet', 'the kids are in bed', 'time for bed', 'put them in the folder', 'begin the letter', 'is it on', 'I put them in the wrong folder', 'I’ll put them in later']) assert.equal(begun(s), null, s);
   assert.equal(forWhat('How long do I boil an egg?'), 'egg');
+});
+
+test('a length and what is on the stove are a timer', () => {
+  for (const [s, ms, what] of [['Quick, three minutes for the eggs!', 3 * MIN, 'eggs'], ['ten minutes for the pasta', 10 * MIN, 'pasta'], ['Eggs, six minutes please', 6 * MIN, 'eggs'], ['the pizza: 12 minutes', 12 * MIN, 'pizza'], ['half an hour for the dough', 30 * MIN, 'dough'], ['90 seconds on the steak', 90e3, 'steak']]) assert.deepEqual(bare(s), { ms, what }, s);
+  for (const s of ['what is 3 minutes for the eggs', 'five euros for the eggs', 'is three minutes enough for the eggs', 'the eggs took three minutes', 'three minutes for the presentation', 'I need ten minutes for the pasta', 'eggs']) assert.equal(bare(s), null, s);
 });
 
 test('the time runs here, once, less what is gone already, and not out of the blue', async (t) => {

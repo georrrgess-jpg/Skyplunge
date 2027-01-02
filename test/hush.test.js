@@ -12,7 +12,9 @@ test('which sentences want quiet, and until when', () => {
     ['Don’t disturb me until six.', at(18)], ['Do not disturb until 6', at(18)], ['Be quiet until six', at(18)], ['No messages until six, please.', at(18)], ['silence notifications for an hour', at(16)],
     ['I need to focus until five, no interruptions', at(17)], ['Bob, please don’t disturb me for the next 45 minutes', at(15, 45)], ['until 5:30 no notifications or messages please', at(17, 30)], ['turn on do not disturb until 7 pm', at(19)],
     ['mute all notifications for two hours', at(17)], ['I’m in a meeting until four, so don’t disturb me', at(16)], ['Nobody disturb me till half past four', at(16, 30)], ['I don’t want to be disturbed for half an hour', at(15, 30)], ['peace and quiet until eight', at(20)], ['turn off my notifications until 9 tonight', at(21)],
+    ['I have to concentrate. No sounds, no messages, nothing at all until six. Not from you either.', at(18)], ['I need to write. Until five nothing, no notifications, and you too.', at(17)], ['Hold my messages till five, I have to finish this', at(17)], ['leave me alone until six', at(18)],
   ]) assert.equal(W(s)?.until, until, s);
+  assert.equal(W('nothing until six'), null);
   assert.equal(W('stop talking until six')?.talk, true);
   for (const s of ['be quiet', 'turn on do not disturb', 'Don’t disturb me', 'keep the cake in until six', 'quiet please', 'no meetings until six', 'wait until six', 'don’t send messages until six', 'mute the game for an hour', 'don’t disturb my wife until six', 'how do I stop notifications for an hour', 'no messages until the meeting is over', 'be quiet for 3 days', 'write “do not disturb until six” on the sign', 'delete my messages for the last hour', 'hold the door for a minute']) assert.equal(W(s), null, s);
   assert.equal(W('turn off do not disturb'), null); // nothing is running: that is the switch of Windows

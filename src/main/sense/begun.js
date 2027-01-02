@@ -66,10 +66,22 @@ function begun(text) {
   return null;
 }
 
+const FOOD = '(eggs?|pasta|spaghetti|rice|tea|coffee|dough|bread|pizza|cake|cookies|potatoes|chicken|steak|salmon|fish|vegetables|broccoli|noodles|glue|paint|varnish|plaster|mask|plank)';
+const BARE = [new RegExp(`^(.{3,40}?),? (?:for|on) (?:the |my |a )?${FOOD}$`, 'i'), new RegExp(`^(?:the |my )?${FOOD}[:,]? (?:for )?(.{3,40})$`, 'i')];
+/** "Quick, three minutes for the eggs!" is a timer, whoever leaves out the word. @returns { ms, what } or null */
+function bare(text) {
+  const t = clean(text).replace(/^(?:(?:quick(?:ly)?|hurry|now|okay|ok|hey|bob|please|just|and)[ ,!]+)+/i, '').replace(/,? (?:please|now|quick(?:ly)?)$/i, '');
+  for (const [i, re] of BARE.entries()) {
+    const m = re.exec(t), said = m && m[i ? 2 : 1].trim(), one = said && spanIn(said);
+    if (one && one.said.length === said.replace(/^(?:for |exactly )/i, '').length && one.ms <= 24 * HOUR) return { ms: one.ms, what: m[i ? 1 : 2].toLowerCase() };
+  }
+  return null;
+}
+
 /** What it is for, from their own question: "the eggs", or ''. */
 function forWhat(question) {
-  const m = /\b(eggs?|pasta|spaghetti|rice|tea|coffee|dough|bread|pizza|cake|cookies|potatoes|chicken|steak|salmon|fish|vegetables|broccoli|noodles|glue|paint|varnish|plaster|mask|plank)\b/i.exec(question);
+  const m = new RegExp(`\\b${FOOD}\\b`, 'i').exec(question);
   return m ? m[1].toLowerCase() : '';
 }
 
-module.exports = { lengthIn, begun, forWhat, spanText };
+module.exports = { lengthIn, begun, bare, forWhat, spanText };

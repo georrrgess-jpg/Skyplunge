@@ -1,7 +1,7 @@
 'use strict';
 // He has just said how long the eggs take, and hears "right, they're in": the time runs at once, without a model, and he says
 // how long it is. Whatever is not clear goes on to the model as before. See sense/begun.js.
-const { lengthIn, begun, forWhat, spanText } = require('../sense/begun');
+const { lengthIn, begun, bare, forWhat, spanText } = require('../sense/begun');
 const { voice } = require('../daily/common');
 
 const FRESH_MS = 12 * 60e3, LONG_MS = 45 * 60e3; // water has to boil first
@@ -25,6 +25,8 @@ module.exports = (ctx) => {
     order: 0.5, brief: 'start the time that he has just named',
     match(text, info = {}) {
       if (info.running || info.wasAsked || agent.running || agent.approval) return null;
+      const short = bare(text);
+      if (short) return { care: 'certain', run: async () => (await talk.submit(`set a timer for ${spanText(short.ms)} for the ${short.what}`), true) };
       const is = begun(text), a = is && last(), age = a && Date.now() - a.at;
       if (!a || a.at === started || age > (is.plain || a.next ? LONG_MS : FRESH_MS)) return null;
       const ms = Math.round((a.ms - is.ago) / 1000) * 1000;
