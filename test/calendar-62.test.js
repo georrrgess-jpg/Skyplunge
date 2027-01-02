@@ -161,7 +161,7 @@ test('private visits, pending speech and outstanding read-only responses expire 
   const b = fixture(t);
   b.call('save', { revision: 0, item });
   const line = direct(b.ctx.talk, appointment, 'spoken');
-  assert.match(direct(b.ctx.talk, appointment).run().answer, /directly/);
+  assert.equal(direct(b.ctx.talk, appointment).run(), null, 'what was not said in these words goes to the model, which asks');
   let resolve;
   b.ctx.parts.connections = { has: () => true, calendars: { accounts: () => [{ id: 1 }], list: () => new Promise((done) => { resolve = done; }) } };
   const late = b.call('sources', { day: item.day, mode: 'month', linked: true });

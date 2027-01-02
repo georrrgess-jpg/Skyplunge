@@ -471,7 +471,7 @@ function connections({ app, home, shell, agent, talk, onQuit, parts, electron = 
   });
   talk.use(skill);
   talk.on?.('account-changed', () => signing?.abort());
-  const link = { mail, calendars, whole, any, tools, has, count, recent: () => Date.now() - skill.last < RECENT_MS };
+  const link = { mail, calendars, whole, entries: (text) => parts?.calendar?.entries?.(text) || '', any, tools, has, count, recent: () => Date.now() - skill.last < RECENT_MS };
   require('../packs/connections').link = link;
 
   // The tools that fit a request go along with it, each once in a conversation. When a reply never came, the next request brings them again.

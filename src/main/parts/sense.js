@@ -26,6 +26,7 @@ module.exports = (ctx) => {
   const skill = new SenseSkill({
     cards: () => ctx.parts.widgets?.inside, tasks: () => ctx.parts.tasks?.inside, // both start after this
     zoneOf: (n) => ZONES[String(n).toLowerCase()] || zoneOf(n) || '', h24: CLOCK24(), monthFirst: MONTH_FIRST(),
+    newest: () => ctx.parts.hand?.latest?.()?.kind || '',
     own: () => !talk.jobs?.starting || talk.jobs.starting.said,
     async others(text) {
       for (const s of talk.skills) {
