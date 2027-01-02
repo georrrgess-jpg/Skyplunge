@@ -5,6 +5,7 @@ const { clean } = require('../local');
 const { choice: answersTo } = require('../hand/choice');
 const { rhythm } = require('../hand/words');
 const { pull, settle, readWhen, readSpan, spanIn, spanText, whenText, nextAfter, matchesTime, referenceDay, dayKey, repeats, cap, MINUTE } = require('./when');
+const { amended, corrects } = require('../widgets/amended');
 const { forBob, canDo, atHome, isVerb, commanding, titleOf, isAlarm } = require('./words');
 const { kindOf } = require('./list');
 const { rx, rxi } = require('../patterns');
@@ -431,7 +432,9 @@ function addTo(text, c) {
   // "Milk, eggs and bread" are three things, "mac and cheese" is one.
   const parts = thing.split(/, and |, | and (?=\w+ )/i).map((s) => s.trim()).filter(Boolean);
   const several = parts.length > 1 && (parts.every((p) => isVerb(p)) || (/,/.test(thing) && parts.every((p) => p.split(' ').length < 5)));
-  const each = several ? (/,/.test(thing) ? thing.split(/, and |, | and /i) : parts) : [thing];
+  const mended = corrects(thing) ? amended(thing, (row) => row.split(/\s*,\s*(?:and )?| and (?=\w+ )/i).filter(Boolean)) : undefined; // "eggs, no, forget the eggs, butter"
+  if (mended === null) return null;
+  const each = mended || (several ? (/,/.test(thing) ? thing.split(/, and |, | and /i) : parts) : [thing]);
   const all = each.map((p) => made(p.trim(), spec, c));
   if (all.some((a) => a?.act !== 'add')) return null;
   return { ...all[0], tasks: all.flatMap((a) => a.tasks) };
