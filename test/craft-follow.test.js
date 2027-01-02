@@ -21,7 +21,11 @@ test('a change that speaks of a piece of the thing is for the thing, and half a 
 });
 
 test('what is said of the PC, the day or something new is never taken for a change', () => {
-  for (const text of ['What is the weather tomorrow?', 'open spotify', 'Send it to Anna', 'Turn the volume down', 'Close the window', 'Good, thanks.', 'Make me an invoice for Anna', 'remind me at ten to call mum', 'Add milk to my shopping list', 'Make this bold', 'Move it to the left monitor', 'I have to go in ten minutes', 'Play something calm', 'scroll down', 'It is too hot in here', 'set a timer for ten minutes', 'The doorbell rang', 'My sister is coming later', 'How do I make the title bigger?', 'print it', 'read me the last mail', 'never mind']) for (const made of [DECK, MUG, PAGE]) assert.equal(about(text, made), '', `${text} / ${made.title}`);
+  for (const text of ['What is the weather tomorrow?', 'open spotify', 'Send it to Anna', 'Turn the volume down', 'Close the window', 'Good, thanks.', 'Make me an invoice for Anna', 'remind me at ten to call mum', 'Add milk to my shopping list', 'Make this bold', 'Move it to the left monitor', 'I have to go in ten minutes', 'Play something calm', 'scroll down', 'It is too hot in here', 'set a timer for ten minutes', 'The doorbell rang', 'My sister is coming later', 'How do I make the title bigger?', 'print it', 'read me the last mail', 'never mind', 'add milk to my list', 'make a table in Word', 'write the handover notes for the game']) for (const made of [DECK, MUG, PAGE]) assert.equal(about(text, made), '', `${text} / ${made.title}`);
+});
+
+test('a day is no piece, and what might be about something else is not taken for certain', () => {
+  for (const text of ['The flight is on the 11th now.', 'move it to the 12th', 'delete the first one', 'The 17th works better', 'make a chart of sales', 'take the first one']) assert.notEqual(about(text, { ...DECK, version: 1 }), 'sure', text);
 });
 
 test('once something else was done, only what plainly speaks of the thing is even asked about', () => {
