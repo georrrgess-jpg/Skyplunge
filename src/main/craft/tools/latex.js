@@ -189,7 +189,7 @@ function cited(text, p) {
 }
 
 module.exports = {
-  key: 'latex', name: 'LaTeX', makes: 'papers, lab reports, letters, CVs, exams, beamer slides, for Overleaf',
+  key: 'latex', finds: true, reads: true, name: 'LaTeX', makes: 'papers, lab reports, letters, CVs, exams, beamer slides, for Overleaf',
   asks: 'May I use the LaTeX on this PC to make PDFs, out of sight? It only gets the files of the document.',
   wants, follows, brief, more, prepare, check, make, critic: 'latex', lacks,
   open: (p) => (p.files.find((f) => /\.pdf$/i.test(f.path)) || p.files[0])?.path,

@@ -6,6 +6,7 @@
 //
 // For the other parts:  ctx.parts.widgets.put(kind, data, { key, title, look })  shows or changes one, returns its id
 //                       .has(key), .drop(key), .get(key)
+const byName = require('../widgets/by-name');
 const path = require('path');
 const { powerMonitor, ipcMain } = require('electron');
 const { Store, KINDS, passing } = require('../widgets/store');
@@ -303,6 +304,13 @@ module.exports = (ctx) => {
     own: () => !talk.jobs?.starting || talk.jobs.starting.said, turn: () => talk.request || 0,
     write: (id) => (writing = talk.stt?.wanted ? '' : id), // by keyboard, so the keyboard goes there
   });
+  // A question about a note, or a wish that names a list, is answered by one who knows what stands there, whatever the words.
+  const theirs = (text) => (text && !agent.by ? byName.told(text, store.items) : '');
+  agent.lore?.push(({ texts, wish }) => theirs(texts?.length ? texts.join(' ') : wish || ''));
+  if (talk.chat) {
+    const before = talk.chat.lore;
+    talk.chat.lore = (text) => [before?.(text), theirs(text)].filter(Boolean).join(' ');
+  }
   const setups = (skill.setups = makeSetups({
     store, h12, touch: (id) => skill.touch(id), ask: (id) => skill.ask(id),
     day: async (n) => (n ? day(n) : ((await fill(true)) || day(0))), calendar: hasCalendar,

@@ -2,6 +2,7 @@
 // "Bigger text", "captions on", "speak slower", "wait longer for me": every choice that makes him easier to see, hear and
 // use, by voice as well. Says what is to change and what he answers; ../parts/easier.js puts it on.
 const { flat, count } = require('./numbers');
+const { quieting } = require('../talk/quiet');
 
 const SIZES = [100, 115, 130, 150, 175, 200], PATIENCE = ['quick', 'relaxed', 'patient', 'endless'];
 const near = (list, v, by) => {
@@ -105,7 +106,7 @@ function wish(text, v = {}) {
   if (PACE.test(t)) return { patch: { voiceSpeed: 1.1 }, says: 'Okay, back to my usual pace.' };
   const loud = v.voiceVolume || 1;
   if (LOUDER.test(t)) return loud >= 1.5 ? { says: 'My voice is at its loudest. “Turn it up” makes the whole PC louder.' } : { patch: { voiceVolume: round(clamp(loud + 0.25, 0.3, 1.5)) }, says: 'Okay. Is this better?' };
-  if (QUIETER.test(t)) return loud <= 0.3 ? { says: 'My voice is at its quietest.' } : { patch: { voiceVolume: round(clamp(loud - 0.25, 0.3, 1.5)) }, says: 'Okay, softer from now on.' };
+  if (QUIETER.test(t) || quieting(t)?.softer) return loud <= 0.3 ? { says: 'My voice is at its quietest.' } : { patch: { voiceVolume: round(clamp(loud - 0.25, 0.3, 1.5)) }, says: 'Okay, softer from now on.' };
   // --- time ---
   const patience = PATIENCE.indexOf(v.patience || 'quick'), waits = (p) => ({ patch: { patience: p }, says: SAYS[p] });
   if (AS_LONG.test(t)) return waits('endless');

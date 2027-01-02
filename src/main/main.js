@@ -379,6 +379,7 @@ function wire() {
     if (c.kind === 'error' && TROUBLE.has(c.code) && speaker.mode() !== 'off' && !talk.live?.line) speaker.say(c.text, { as: 'windows' });
   });
   talk.on('speak', ({ text, more, stock }) => aloud(text, { more, stock, kind: 'speak' }));
+  talk.on('deaf', () => sendMode()); // the microphone was shut by a word, and the bar shows it
   talk.on('prefer', (patch) => {
     settings.set(patch);
     settled(patch);

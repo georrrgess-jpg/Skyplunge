@@ -7,6 +7,7 @@ const { readLook } = require('../widgets/look');
 const { refuseSecret } = require('../memory/secrets');
 const { readSpan, readWhen, cap } = require('../tasks/when');
 const more = require('../sense/ops');
+const { notesOf, places } = require('../widgets/by-name');
 const { pair } = require('../widgets/units');
 
 const HOWS = ['list', 'add', 'tick', 'untick', 'drop', 'note', 'counter', 'habits', 'countdown', 'timer', 'look', 'close', 'move', 'show'];
@@ -84,6 +85,8 @@ For a recipe: a list Ingredients, a list Steps, and a timer only once they reach
         const show = (w) => (skill.touch(w.id), store.edit(w.id, { open: true, folded: false }));
         const entries = (w) => items.flatMap((said) => {
           const i = w.data.items.find((x) => plain(x.text) === plain(said)) || w.data.items.find((x) => plain(x.text).includes(plain(said)));
+          const nth = !i && places(said, w.data.items.length);
+          if (nth) return nth.map((n) => w.data.items[n].id);
           if (!i) throw new Error(`"${said}" is not on ${w.title}. On it: ${w.data.items.map((x) => x.text).slice(0, 30).join(', ')}`);
           return i.id;
         });
@@ -95,6 +98,8 @@ For a recipe: a list Ingredients, a list Steps, and a timer only once they reach
             show(w);
             return void batch.notes.push(`"${w.title}" has ${n} more, ${w.data.items.length} in all.`);
           }
+          const note = how === 'add' && (named('note') || ((fit) => fit.length === 1 && fit[0])(notesOf(title, store.items)));
+          if (note) return show(store.edit(note.id, { data: { text: [note.data.text, ...items].filter(Boolean).join('\n') } })), void batch.notes.push(`The note "${note.title}" has it at its end.`);
           const made = store.add({ kind: 'list', title: cap(title), foreign: true, data: { items } });
           skill.touch(made.id);
           return void batch.notes.push(`"${made.title}" is on their screen with ${items.length} items.`);

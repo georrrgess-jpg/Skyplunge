@@ -29,6 +29,8 @@
 //             // looks first at what the user named: a table, their clips, a recording. All of the answer goes to check and make as
 //             // `ready`; `given` and up to four `pictures` go to the model with the wish, `options` stay with the thing, and
 //             // `asks` takes the place of the question above. An error is told to the user as it is, nothing has been paid for yet
+//     finds: true, reads: true,       // it looks for the files that were named itself, or reads them itself. For all others ./named.js
+//             // does so, and the files lie with the source and what stands in them comes with the wish
 //     finish: async (as make, and made: { files, pictures, facts, notes }) => ({ files, pictures, facts, notes, tells }),   // what takes long is
 //             // made once, of the version that stays, when all rounds are over. `make` then hears `finishes: true` and stays quick.
 //             // Without it the files of `make` are the finished ones
@@ -65,6 +67,8 @@ const fs = require('fs');
 const path = require('path');
 const { Finder } = require('./find');
 const { partOf, madeBy } = require('./parts');
+const { plain, elsewhere } = require('./picture/wishes');
+const wish = require('./wish');
 const { run } = require('./run');
 
 /** One with handles to move, on the Discover page: that is for ../lab, which draws it as well when it is not there yet. */
@@ -101,15 +105,36 @@ class Craft {
   /** Those that a sentence is for. Several ask that of the same sentence before anything is done about it, so the last answers are kept. */
   wanting(text) {
     const said = (this.asked ||= new Map());
+    this.within ||= new Set(); // those of which only a part is the order: whoever understands the whole of it goes first
     if (!said.has(text)) {
-      if (said.size >= 40) said.clear();
+      if (said.size >= 40) said.clear(), this.within.clear();
       const plain = String(text).replace(SAVED, '');
       const own = [...this.tools.values()].filter((t) => t.wants?.(text) || (plain !== text && t.wants?.(plain)));
       // Nobody knows it by his own rules: then by the name of the thing, see ./parts.js.
       const by = own.length ? null : [plain, text].map((t) => this.product(t)).find((p) => p?.sure);
-      said.set(text, by ? [this.tools.get(by.key)] : own);
+      said.set(text, by ? [this.tools.get(by.key)] : own.length ? own : this.among(text));
+      if (!by && !own.length && said.get(text).length) this.within.add(text);
     }
     return said.get(text);
+  }
+  /** Nor by the whole sentence: then by the order that is in it, wherever it stands, see ./wish.js. "We're playing cards, I need a score card", "gig poster, A3". */
+  among(text) {
+    if (elsewhere(wish.settled(text), ` ${plain(wish.settled(text))}`)) return []; // in a program of theirs, about what is on the screen, or with a second errand
+    for (const o of wish.orders(text)) {
+      if (!o.sure) continue;
+      if (o.text === text) { if (this.tools.has('picture') && wish.forDesk(text, text)) return [this.tools.get('picture')]; continue; }
+      const own = [...this.tools.values()].filter((t) => t.wants?.(o.text)), by = own.length ? null : this.product(o.text);
+      if (own.length) return [own.length > 1 ? this.wanted(o.text) || own[0] : own[0]];
+      if (by?.sure) return [this.tools.get(by.key)];
+      if (this.tools.has('picture') && wish.forDesk(o.text, text)) return [this.tools.get('picture')];
+    }
+    return [];
+  }
+  /** The makers that the model should hear of, where nothing is plain enough to begin: by a thing that is named anywhere in it, or only described. */
+  hinted(text) {
+    const keys = new Set(wish.described(text));
+    for (const o of wish.orders(text)) { const p = this.product(o.text); if (p) keys.add(p.key); if (wish.named(o.text)) keys.add('picture'); for (const t of this.tools.values()) if (t.wants?.(o.text)) keys.add(t.key); }
+    return [...keys].filter((k) => this.tools.has(k));
   }
   /** What the table of things says of it: { key, size, sure } or null, see ./parts.js. */
   product(text) { return madeBy(text, (key) => this.tools.has(key)); }

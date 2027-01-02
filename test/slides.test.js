@@ -71,7 +71,7 @@ test('text can be read on every ground of every theme, also turned to dark or li
 for (const n of names) test(`${n}: builds, fits, and is as good as the critic can measure`, () => {
   const source = fs.readFileSync(path.join(DECKS, n), 'utf8');
   assert.deepEqual(check(source), []);
-  const built = build(source), { findings, score } = critic.measure({ kind: 'slides', source, request: '' });
+  const built = build(source), { findings, score } = critic.measure({ kind: 'slides', source, request: '', now: new Date(2026, 2, 1) }); // the weekdays in them are those of 2026
   assert.ok(score >= 9.3, JSON.stringify(findings));
   const inside = files(pptx(built));
   for (const [name, data] of Object.entries(inside)) if (/\.(?:xml|rels)$/.test(name)) whole(data.toString('utf8'));

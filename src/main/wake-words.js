@@ -1,6 +1,7 @@
 'use strict';
 // Words around waking and resting: was he really called, and has he been sent
 // to rest? The sound was only a likeness (renderer/wake.js); these are the words.
+const { reasoned, reasonFirst } = require('./talk/reason');
 
 const OPEN = 'hey|hay|hei|hi|high|hello|hallo|hullo|okay|ok|o\\.k\\.|yo|(?:hey )?wake up|wake';
 const HEY = `${OPEN}|he|eh|ey|ay|a|oh|um|uh|you|your|yeah|you're`; // “hey” as it may be written down
@@ -49,9 +50,21 @@ const all = (what) => new RegExp(`^(?:${SO} )*${what}(?: ${LATER})*$`);
 const [RESTS, ENDS, BYES] = [TO_REST, DONE, BYE].map(all);
 const SHORTEST = /^(?:rest|sleep|i'm (?:all )?(?:done|good|set|finished)|that's it|no .*good)$/; // too little by themselves
 
-/** @returns 'rest', 'bye' to be answered first, or null */
-function toRest(text, { wasAsked = false } = {}) {
+// "Stop listening for a bit, the doctor is about to ring me": what is said from then on is not for him, and not for anybody's server.
+const COUNT = "(?:\\d+|an?|half an?|a couple of|a few|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty|forty five|forty|sixty|the next(?: \\w+)?)";
+const SPELL = `(?:(?:for |during |over )?(?:${COUNT} (?:seconds?|secs?|minutes?|mins?|hours?|moments?|bit|while|second)(?: or (?:so|two))?|a (?:bit|while|moment|second|minute|sec|little(?: while| bit)?)|now|today|the (?:moment|time being|rest of the (?:day|evening|meeting|call)|(?:meeting|call|film|movie|lesson|next bit)))|(?:until|till|til) (?:the|my|our|this|that|it|he|she|they|you|\\w+day) .{2,40}|(?:until|till|til|unless) (?:i|we) (?:call|say|ask|need|want|tell|wake|get|come|am|are|have|finish|hang)\\b.{0,40}|(?:while|when|as long as) (?:i|we)\\b.{0,40})`;
+const TO_IT = "(?: in(?: on (?:me|us|this|that))?)?(?: to (?:me|us|this|(?:everything|anything|what|all)(?: (?:i|we)(?: say)?)?|(?:this|the|my|our) (?:phone )?(?:call|conversation|meeting|talk)))?";
+const DEAF = new RegExp(`^(?:(?:${SO}|sorry|can you|could you|would you|will you|i (?:want|need|would like) you to) )*(?:(?:stop|quit|pause) listening${TO_IT}|(?:don't|do not) listen${TO_IT}(?: any ?more)?|(?:close|cover|shut) your ears|stop (?:eavesdropping|hearing us|hearing me)|(?:switch|turn) (?:off your ears|your ears off)|this (?:is private|isn't for you|is not for you))(?: (?:${SPELL}|${LATER}))*$`);
+/** Whether he is to hear nothing more, as against "that's all": then the microphone is shut before anything else. */
+function toDeaf(text) {
+  const said = (s) => { const t = tidy(s); return DEAF.test(t) && !/ for (?:your name|hey bob|the wake)/.test(t); };
+  return said(text) || [reasoned(text)?.order, reasonFirst(text)?.order].some((t) => t && said(t));
+}
+
+/** @returns 'deaf', 'rest', 'bye' to be answered first, or null */
+function toRest(text, { wasAsked = false, running = false } = {}) {
   const t = tidy(text);
+  if (toDeaf(text) && !(RESTS.test(t) && !running)) return 'deaf'; // with nothing else to do he simply rests
   if (BYES.test(t)) return 'bye';
   if (SHORTEST.test(t)) return null;
   return RESTS.test(t) || (!wasAsked && ENDS.test(t)) ? 'rest' : null;
@@ -68,4 +81,4 @@ function listening(text) {
   return LISTEN.test(t) ? true : DONT.test(t) ? false : null;
 }
 
-module.exports = { afterName, directAfterName, toRest, listening };
+module.exports = { toDeaf, afterName, directAfterName, toRest, listening };

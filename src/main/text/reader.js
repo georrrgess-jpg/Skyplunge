@@ -76,7 +76,7 @@ class Reader {
     });
     // It was not for him after all.
     agent.on('finished', () => this.state === 'held' && agent.ended?.op === 'ignore' && this.resume());
-    talk.on('stopped', () => this.stop());
+    for (const e of ['stopped', 'hushed']) talk.on(e, () => this.stop());
     talk.on('state', ({ state }) => state === 'off' && this.stop());
     // Something else had to be said, such as a reminder: afterwards on with the same sentence.
     this.speaker.on('silence', () => this.state === 'on' && !this.mine && (this.i = this.at()));

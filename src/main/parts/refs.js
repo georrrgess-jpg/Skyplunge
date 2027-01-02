@@ -10,6 +10,7 @@
 const path = require('path');
 const { plan: planFor, cap } = require('../refs/words');
 const say = require('../refs/say');
+const { limits } = require('../mended');
 const { Shelves, web, plain } = require('../refs/shelves');
 const { Finder } = require('../refs/find');
 const { Pictures } = require('../refs/fetch');
@@ -518,7 +519,7 @@ module.exports = (ctx) => {
   talk.use?.({
     order: 14.2, // after the parts whose own things may be called pictures or references
     match(text, { wasAsked, practice } = {}) {
-      if (wasAsked) return null;
+      if (wasAsked || limits(text)) return null; // "and no photos of the kids"
       const w = say.wanted(text);
       if (!w && ASKED.test(String(text).replace(/[.!?]+$/, '').trim())) return { care: 'certain', run: async () => (last ? again() : { answer: 'References for what? Say for example “references for a craftsman house”.', voice: 'Of what?' }) };
       if (!w || theirs(w.subject)) return null;

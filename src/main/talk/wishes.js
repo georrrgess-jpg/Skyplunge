@@ -238,6 +238,7 @@ function skips(text, reading, knows) {
   return left.some((s) => s && !LIKES.test(s) && (s.includes(' ') && knows(s) || s.split(/\s*[,.;!?]+\s+|\s+and\s+/).some((x) => x.includes(' ') && x !== s && knows(x.replace(/^(?:and|then|oh|also)[\s,]+/, '')))));
 }
 
+const WHETHER = /\b(?:when|if|unless|once|until|till|as soon as|after (?!that\b)|before|except|but not|only)\b(?! (?:possible|you can)\b)/i;
 /**
  * Whether this way to cut a sentence leaves everybody his own words. For the others who cut (halves.js, plainer.js, the wish
  * itself), who do not look at what the first piece takes along.
@@ -250,6 +251,9 @@ function holds(text, parts) {
     if (i < 0) return !parts.some((x) => ['typed', 'dictated', 'rule', 'note'].includes(kindOf(x.replace(POLITE, '')))); // put together out of the words
     at.push([i, (from = i + p.length)]);
   }
+  // "Close Chrome when it is done": what is left over says when or whether, and nobody would hear it.
+  const over = [t.slice(0, at[0][0]), ...at.map(([, end], n) => t.slice(end, at[n + 1]?.[0]))].map((x) => x.replace(new RegExp(AT_IT, 'gi'), ' '));
+  if (over.some((x) => WHETHER.test(x))) return false;
   for (let n = 0; n < parts.length - 1; n++) {
     const kind = kindOf(parts[n].replace(POLITE, '')), between = t.slice(at[n][1], at[n + 1][0]), next = parts[n + 1], tail = next.replace(POLITE, '').replace(TAIL, '');
     if (!kind || !['typed', 'dictated', 'rule', 'note', 'how', 'reminder'].includes(kind)) continue;
@@ -280,4 +284,6 @@ function off(a, b) {
   return row[b.length];
 }
 
-module.exports = { holds, some, skips, uncounted, theirWords, wishes, joints, kindOf, sortOf, verdict };
+const inTurn = (text) => IN_ORDER.test(text);
+
+module.exports = { inTurn, holds, some, skips, uncounted, theirWords, wishes, joints, kindOf, sortOf, verdict };

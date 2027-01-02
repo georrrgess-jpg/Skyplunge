@@ -24,4 +24,7 @@ function allowed(file, { known = '', dirs = usual() } = {}) {
   return dirs.some((d) => { let r = same(d); try { r = same(fs.realpathSync(d)); } catch {} return real.startsWith(r + path.sep); });
 }
 
-module.exports = { FILE, allowed, usual };
+/** Where only Bob writes: what other jobs of his have just made. */
+const OWN = [path.join(os.tmpdir(), 'bob-craft')];
+
+module.exports = { FILE, OWN, allowed, usual };

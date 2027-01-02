@@ -12,6 +12,7 @@ const KINDS = [/^(?:mon|tues|wednes|thurs|fri|satur|sun)day$|^(?:tomorrow|today|
 const kindOf = (word) => KINDS.findIndex((re) => re.test(word)); // one time it was the one, the next time it may be the other
 const RIGHTS = /^(?:(?:no+|nope|nah|wait|sorry|hey|oh|bob|um+)[\s,.!]+)*(?:i (?:said|was saying|meant|mean)|not)\b/i;
 const HEARD = /^(?:(?:no+|nope|wait|sorry|oh|bob)[\s,.!]+)*i (?:said|was saying)\b/i;
+const { limits } = require('../mended');
 
 module.exports = (ctx) => {
   const { talk, settings } = ctx, all = () => settings.get('misheard') || {};
@@ -33,6 +34,7 @@ module.exports = (ctx) => {
   /** @returns { redo, from, to } when they put right what he had heard, and not what he had done */
   function told(text) {
     if (!last || last.text === text || Date.now() - last.at > SOON_MS) return null; // "it's too loud, turn it down" puts nothing right in itself
+    if (limits(text)) return null; // "and no drums, only piano"
     const m = SAID.exec(text.trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, ''));
     if (!m) return null;
     const to = m[2].trim(), not = m[1] || m[3];

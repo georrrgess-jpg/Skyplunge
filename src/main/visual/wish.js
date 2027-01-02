@@ -5,6 +5,7 @@
 //
 // It is the one place for this question. That a sentence is understood here does not mean that it is acted on here:
 // "draw a fox" has its own skill, as has "explain how a heat pump works". `own` marks those.
+const { limits } = require('../mended');
 const { clean, subject } = require('./words');
 const { buildable, idea, hidden, ours, DOES, head } = require('./things');
 const { moreOf } = require('../explain/wishes');
@@ -318,6 +319,7 @@ function visualWish(text, before = {}) {
   // "No hologram, a drawing", "turn the diagram into a hologram": what is up is "it".
   const raw = String(text || '').replace(/^((?:\w+,? )?)no (?:picture|drawing|diagram|hologram|photos?|chart|sketch),? (?:but |just )?(?=an? |in 3D)/i, '$1no, ').replace(/\bthe (?:hologram|diagram|chart|graph|drawing|picture|painting|sketch|photo) (?=(?:into |to |as )?(?:an? (?:\w+ )?(?:hologram|3D model|diagram|chart|graph|drawing|picture|painting|sketch|photo|timeline|flowchart|table)\b|in 3D\b))/i, 'it '), now = { ...before, please: /\bplease\W*$/i.test(raw) };
   if (!raw.trim() || raw.length > 260) return null;
+  if (limits(raw)) return null; // "and no photos of the kids" is about what he makes, and no wish to see some
   if (THEIRS.test(raw.trim().replace(/[’‘]/g, '\''))) return null;
   const { text: said, no } = clean(raw), t = gist(clean(gist(said)).text);
   if (!t) return null;
