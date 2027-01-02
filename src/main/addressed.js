@@ -25,7 +25,9 @@ const list = (t) => t.match(/[\p{L}\p{N}]+(?:'[\p{L}]+)*/gu) || [];
 // --- the words ---------------------------------------------------------------------------------
 const FIRSTS = new Set('so well okay ok yes yeah yep no nope then also actually now wait right please sorry oh um uh hey hi hello alright anyway look listen thanks great cool nice perfect good hmm first second finally instead maybe today tomorrow tonight monday tuesday wednesday thursday friday saturday sunday sure fine true exactly honestly basically literally and but or if when meanwhile again next still just once hold hang come go what why how bob god jesus christ damn wow ugh hmm nah'.split(' '));
 const KIN = '(?:mum|mom|mummy|mommy|dad|daddy|papa|mama|granny|grandma|grandpa|nan|honey|hon|darling|sweetheart|sweetie|babe|baby|love|dear|dude|bro|mate|man|guys|kids|everyone|everybody|folks|team|ladies|sir|madam|ma\'am|boys|girls|buddy|son)';
-const CALLS_KIN = new RegExp(`^(?:(?:hey|hi|hello|yeah|yes|no|oh|okay|ok|well|thanks|thank you|sorry|come on|good (?:morning|night))[\\s,]+)*${KIN}\\s*[,!?]|[,\\s]\\s*${KIN}\\s*[.!?]*$`, 'i');
+// "Mail it to the whole team", "remind me to call mum": whoever something is for, or done to, is not the one who is spoken to.
+const NOT_CALLED = "to|for|with|from|by|about|of|at|on|in|like|than|as|and|or|a|an|the|my|our|your|his|her|their|this|that|these|those|all|whole|entire|every|each|some|no|dear|old|new|good|best|call|calling|ring|phone|text|mail|e-?mail|message|write|tell|ask|invite|remind|visit|see|meet|thank|love|miss|help|pay|wake|is|are|was|were|be|become|another|one|which|what|whose|sales|design|marketing|football|home|away|[\\p{L}]+'s|\\d+|two|three|four|five|six";
+const CALLS_KIN = new RegExp(`^(?:(?:hey|hi|hello|yeah|yes|no|oh|okay|ok|well|thanks|thank you|sorry|come on|good (?:morning|night))[\\s,]+)*${KIN}\\s*[,!?]|,\\s*${KIN}\\s*[.!?]*$|^(?:\\S+\\s+){1,8}(?<!(?<![\\p{L}'])(?:${NOT_CALLED})\\s+)${KIN}\\s*[.!?]*$`, 'iu');
 const NAME_FIRST = /^(?:(?:hey|hi|hello|yeah|yes|no|oh|okay|ok|well|thanks|sorry|come on)[\s,]+)*(\p{Lu}\p{Ll}{1,11})\s*[,!]\s*\S/u, NAME_LAST = /[,!?.]\s*(\p{Lu}\p{Ll}{1,11})\s*[.!?]*$/u, NAME_HELLO = /^(?:hey|hi|hello|thanks|thank you|bye|good (?:morning|night)),? (\p{Lu}\p{Ll}{1,11})\b/iu;
 /** A name of somebody else who is spoken to, or ''. @param known whether a word is the name of something on this PC */
 const NEARLY = /^(?:(?:hey|hi|hello|okay|ok|oh|so)[\s,]+)?(?:bobby|bop|bub|bobs|baub|bab|pob|bawb|bobb)\s*[,.!]\s*\S/i; // "Bob", as it is sometimes heard or said
@@ -45,6 +47,7 @@ const WITH_HIM = /\b(?:to|with|and|for|from|about|of|by|at|like|than|see|saw|see
 /** @returns 'to' him by his name, 'about' somebody of that name, or '' */
 const CALLS_HIM = /(?:^|[.!?]\s+)(?:(?:good )?(?:morning|afternoon|evening|night|hey|hi|hello|okay|ok|yo|so|and|now|right|no|yes|please|thanks|sorry)[\s,]+){0,3}bob\s*[,.!?]\s*\S/i; // also as the second sentence, after something to somebody else
 function byName(t) {
+  if (TALE.test(t)) return 'about';
   if (CALLS_HIM.test(t)) return 'to';
   if (NEARLY.test(t)) return 'to';
   if (!BOB.test(t)) return OF_BOB.test(t) ? 'about' : '';
@@ -52,6 +55,13 @@ function byName(t) {
   if (/^(?:(?:\w+)[\s,.!]+){0,3}bob\s*,/i.test(t) || /,\s*bob\s*[,.!?]/i.test(t)) return 'to';
   return LAST.test(t) && !WITH_HIM.test(t) ? 'to' : 'about';
 }
+
+// "So Bob came round, and Bob says he wants ...", with no pause after the name: a story about a man of that name.
+const TALE = /^(?:(?:so|and|well|then|oh|yeah|no|but|anyway|yesterday|today|apparently|okay|ok)[\s,]+)*bob (?:(?:just|also|then|really|always|never|still|already|even|actually|probably|finally) )*(?:came|went|comes|goes|says|said|told|tells|wants|wanted|thinks|thought|knows|knew|likes|liked|loves|loved|hates|got|gets|gave|gives|took|takes|made|makes|left|bought|brought|sent|sold|found|felt|broke|lost|won|paid|lives|works|worked|needs|needed|asked|called|moved|married|used to|(?:is|was|has|had|got) an?|(?:is|was|has|had|isn't|wasn't|hasn't|didn't|doesn't|won't|can't|could|couldn't|would|wouldn't|might|must|will) (?!(?:it|he|she|they|there|that|this|these|those|the|my|our|your|a|an|any|anyone|anybody|you|i|we|everything|everyone|all|one|some|somebody|someone)\b)\S+)\b/i;
+// "I told him, close the folder and leave it alone": what was said to somebody else is told again.
+const RETOLD = /^(?:(?:so|and|well|then|oh|yeah|no|but|anyway|okay|ok)[\s,]+)*(?:i|we|he|she|they|(?:my|our|his|her|their) \w+) (?:(?:just|then|also|even|already|keep|kept|have|had|'ve) )*(?:(?:told|tells?|telling|asked|asks?|asking|begged|warned|reminded) (?:him|her|them|my \w+|our \w+|the \w+|(?!you\b|bob\b)[a-z]+)|(?:said|says|shouted|yelled|texted|replied|went|goes) ?(?:to (?:him|her|them|my \w+|our \w+))?)(?:,|:| [\"“'])/i;
+// Somebody is greeted who is not he: the telephone, or the door. What follows is theirs as well.
+const GREETS = /^(?:(?:oh|ah|yeah|yes)[\s,]+)*(?:hey|hi|hello|hiya|good (?:morning|afternoon|evening)|bye(?: bye)?|goodbye|see you(?: later| soon)?)[\s,]+(?:there[\s,]+)?[\p{L}]+\s*(?:[,.!?]|$)/iu;
 
 const YOU = /\byou(?:'re|'ve|'ll|'d)?\b|\byours?\b|\byourself\b/i;
 const CAN_YOU = /\b(?:can|could|would|will) you\b/i;
@@ -206,6 +216,11 @@ function judge(text, scene, { habits = {}, all = weights(), bold = 0, whole = fa
   // and a "stop" that he misses is worse than one that was for the children.
   const goesOn = found.near >= 0.75 && !found.roomAt && !found.other && (found.asks || found.order || found.wish || found.plan || found.skill);
   const does = found.yesNo ? REFUSES : costly ? COSTLY_DO : found.named ? NAMED : found.hushes ? HUSHES : goesOn ? (begins(text, scene.theirs) ? AGAIN : found.worksYou ? ITS_JOB : (found.asks || found.order) && !found.off ? ASKS_ON : GOES_ON) : found.known || found.works ? KNOWN : DO;
+  // Said to somebody at the door or on the telephone, or told again: nothing in it is a wish, unless a sentence of its own asks for one.
+  const t = straight(text), elsewhere = !found.named && !found.asked && !found.yes && !/\b(?:open|play|set|remind|show|search|close my|timer)\b/i.test(GREETS.test(t) ? t : '') && ((GREETS.test(t) && !!calledOther(t, scene.named) && !found.talks) || RETOLD.test(t) || (found.about && TALE.test(t)));
+  if (elsewhere) return { act: 'leave', chance: Math.min(chance, 0.02), why: ['-elsewhere'], signs: found };
+  // He records, and what they sing is for the recording. Only his name at the very beginning is for him, or a word about the recording itself.
+  if (scene.records && !found.yes && !found.asked && found.near < 0.75 && !/^\W*(?:(?:hey|hi|ok|okay|stop|wait)\W+)?bob\b/i.test(t) && !/\b(?:(?:the|this|my) )?(?:recording|this take|the take)\b/i.test(t)) return { act: 'leave', chance: Math.min(chance, 0.02), why: ['-records'], signs: found };
   // His own words out of the speakers are nobody's. After a question they are an answer: "the second one". And what he can do is a wish: he has just told them to say it.
   const himself = (found.echo > 0.9 || (found.echo > 0.6 && list(text).length > 5)) && !found.asked && !found.yes && !found.named && !found.known && !/\?\s*$/.test(text) && list(text).length > 2;
   const together = found.named || found.asked || found.yes || found.works || found.talks || found.near >= 0.75;
