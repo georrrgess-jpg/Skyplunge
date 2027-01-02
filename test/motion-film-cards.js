@@ -187,7 +187,6 @@ const CASES = {
 /** A page with its rig, at rest. @param motion as in the settings: 'auto' or 'less' */
 async function stand(browser, t, name, { motion = 'auto', textSize = 100, look = 'dark' } = {}) {
   const [file, at] = name.split(':'), { size } = PAGES[file], p = await filmed(browser, t, file, ...size, preload, { at, res: { 'study.view': STUDY, 'study.covers': {}, 'welcome.canWake': true }, ease: easeOf({ motion, textSize }), themes: { colours: COLOURS, fonts: FONTS, windows: WINDOWS } });
-  await p.context().newCDPSession().send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   await p.evaluate(async (look) => {
     document.documentElement.style.background = look === 'dark' ? '#2b3d58' : '#c9d4e2';
     for (const to of ['settings', 'tasks:settings', 'widgets:settings']) window.tell(to, { look, accent: '#FFB020', inkSize: 21, inkColour: '', styleKit: {} });

@@ -29,6 +29,9 @@ module.exports = async ({ app, socket, talk, wake, parts, input, eyes, settings,
     return { id: 'r', usage: { input_tokens: 1, output_tokens: 1 }, output: [] };
   };
   const { store, wins } = parts.widgets.inside;
+  // What goes wrong inside the page of the widgets is otherwise only seen by what does not happen.
+  const wrong = [];
+  app.on('browser-window-created', (e, w) => w.webContents.on('console-message', (m) => m.level === 'error' && /widgets\.html/.test(w.webContents.getURL()) && wrong.push(m.message)));
   const until = async (what, ms = 5000) => {
     for (const end = Date.now() + ms; Date.now() < end; await sleep(15)) if (await what()) return true;
     return false;
@@ -98,7 +101,7 @@ module.exports = async ({ app, socket, talk, wake, parts, input, eyes, settings,
     backend.button('left', true);
     for (let i = 1; i <= 8; i++) await go(tx - i * 60, ty + i * 12);
     backend.button('left', false);
-    check('it is moved by its head', await until(() => JSON.stringify(list.place) !== was), JSON.stringify(list.place));
+    check('it is moved by its head', await until(() => JSON.stringify(list.place) !== was), `${JSON.stringify(list.place)}${wrong.length ? `; the page says: ${wrong.join(' / ').slice(0, 300)}` : ''}`);
     await go(300, 500);
 
     // Bob's own picture, with it and without its protection.
@@ -211,6 +214,7 @@ module.exports = async ({ app, socket, talk, wake, parts, input, eyes, settings,
     fs.writeFileSync(path.join(OUT, 'widgets-page.png'), (await windows().home.webContents.capturePage()).toPNG());
     const cards = await windows().home.webContents.executeJavaScript(`[document.querySelectorAll('.tile.start').length, document.querySelectorAll('.show .w').length]`);
     check('their page shows the five and the gallery', cards[0] === 5 && cards[1] >= 10, cards.join(', '));
+    check('nothing went wrong inside the page', !wrong.length, wrong.join(' / ').slice(0, 600));
     store.flush();
     check('they are kept on this PC', JSON.parse(fs.readFileSync(store.file, 'utf8')).items.some((w) => w.title === 'Shopping list'));
   } catch (e) {

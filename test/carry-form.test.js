@@ -105,3 +105,38 @@ test('when the page changes in the middle, the next record gets nothing, neither
   assert.deepEqual(p.puts, [['Vendor', 'Kern']]);
   assert.ok(got.rows.every((r) => !r.ok) && got.stuck, 'and he says that it is not done, and still stands there');
 });
+
+/** A page that puts what is typed into its title, a moment later as Chrome does. */
+function liveTitle(d, p, title, late = 0) {
+  const put = d.ctx.uia.setIn, win = () => d.input.listWindows().find((w) => w.id === p.win.id), show = () => (win().title = title(p.boxes.map((b) => b.value)));
+  d.ctx.uia.setIn = async (...a) => { const got = await put(...a); late ? setTimeout(show, late) : show(); return got; };
+}
+for (const late of [0, 40]) test(`a page that shows in its title what is typed is still the same page, ${late ? 'also when the title comes late' : 'box after box'}`, async (t) => {
+  const { d, p, ref } = await form(t, [{ name: 'First name' }, { name: 'Last name' }, { name: 'E-mail' }], { title: 'New contact - Google Chrome' }), target = await d.to.open(ref);
+  liveTitle(d, p, ([a, b]) => `${`${a} ${b}`.trim() || 'New contact'} - Google Chrome`, late);
+  const got = await d.beside(() => d.to.write(target, [row(target, { 'First name': 'Dana', 'Last name': 'Fox', 'E-mail': 'dana.fox@example.com' })], {}));
+  assert.deepEqual([got.rows.map((r) => r.ok), !!got.stuck], [[true], false]);
+  assert.deepEqual(p.boxes.map((b) => b.value), ['Dana', 'Fox', 'dana.fox@example.com']);
+  await d.tell('undo that');
+  assert.deepEqual(p.boxes.map((b) => b.value), ['', '', '']);
+});
+
+test('a title with the same name over other boxes is another record, and gets nothing', async (t) => {
+  const { d, p, ref } = await form(t, [{ name: 'Vendor' }, { name: 'Total' }, { name: 'City' }], { title: 'New bill - Google Chrome' }), target = await d.to.open(ref), put = d.ctx.uia.setIn;
+  // The next record comes to the front, which is for the same vendor and has a city of its own.
+  d.ctx.uia.setIn = async (...a) => { const got = await put(...a); d.input.listWindows().find((w) => w.id === p.win.id).title = 'Bill for Kern - Google Chrome'; p.boxes[2].value = 'Kiel'; return got; };
+  const got = await d.beside(() => d.to.write(target, [row(target, { Vendor: 'Kern', Total: '12.50' })], {}));
+  assert.deepEqual(p.puts, [['Vendor', 'Kern']]);
+  assert.ok(got.rows.every((r) => !r.ok) && got.stuck);
+});
+
+test('what did not all arrive goes out again, also where the title has followed the typing', async (t) => {
+  const { d, p, ref } = await form(t, [{ name: 'First name' }, { name: 'Last name' }, { name: 'City', eats: true }], { title: 'New contact - Google Chrome' }), target = await d.to.open(ref);
+  liveTitle(d, p, ([a, b]) => `${`${a} ${b}`.trim() || 'New contact'} - Google Chrome`, 30);
+  const got = await d.beside(() => d.to.write(target, [row(target, { 'First name': 'Dana', 'Last name': 'Fox', City: 'Kiel' })], {}));
+  assert.ok(got.rows.some((r) => !r.ok) && !got.stuck);
+  // And once more a moment later: the title is that of a while ago.
+  d.input.listWindows().find((w) => w.id === p.win.id).title = 'Fox, Dana - Google Chrome';
+  await d.beside(() => d.to.takeOut(target));
+  assert.deepEqual(p.boxes.map((b) => b.value), ['', '', '']);
+});

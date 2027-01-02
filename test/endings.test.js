@@ -15,6 +15,16 @@ const finished = (j) => !!j.result && !j.partial;
 const job = (o) => ({ title: 'x', text: 'make an apple in Blender', kind: 'craft', result: 'made', line: 'The apple is ready.', ended: 'done', data: { tool: 'blender' }, ...o });
 const bad = { ended: 'failed', result: '', line: '', problem: 'Blender closed.' };
 
+test('a job that ends by a fault of Bob’s own leaves its place in the log, one that the line or a program ended does not', async (t) => {
+  const b = await bob(t), { jobs } = b.talk, log = [];
+  jobs.fault = (what) => log.push(what);
+  const run = async (work) => { const j = jobs.aside('Make an apple', { kind: 'craft', work }); await until(() => j.ended); return j.ended; };
+  assert.equal(await run(async () => undefined.has('x')), 'failed');
+  assert.equal(await run(async () => { throw new Error('Blender closed.'); }), 'failed');
+  assert.equal(log.length, 1);
+  assert.match(log[0], /^Job, craft: TypeError: .*has[^]*endings\.test\.js/);
+});
+
 test('what is worth a word, by the setting', () => {
   const says = (o, how) => worthAWord(job(o), { how, finished });
   assert.deepEqual([says({}), says(bad), says({}, 'all'), says(bad, 'all'), says({}, 'none')], [false, false, true, true, false]);

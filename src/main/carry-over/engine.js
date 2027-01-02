@@ -17,6 +17,7 @@ const Values = require('./values');
 const Plan = require('./plan');
 const Ask = require('./ask');
 const { Ways } = require('./ways');
+const offRecord = require('../off-record');
 const { Batch } = require('./batch');
 const Said = require('./said');
 const Follow = require('./follow');
@@ -34,7 +35,7 @@ class Engine extends EventEmitter {
     Object.assign(this, { ctx, from, to, now, follow, question, plan: null, batch: null, stage: 'empty', trouble: '', names: null, waiting: null, asking: null, done: null, later: [], entry: null, lastSent: [], closed: false });
     const kept = (id) => { try { return record?.(id) || null; } catch { return null; } };
     this.records = { ways: kept('carry-over'), batch: kept('carry-batch') };
-    this.ways = new Ways(this.records.ways, { now });
+    this.ways = new Ways(this.records.ways, { now, unsaid: offRecord(ctx || {}) });
     this.restore();
   }
 
@@ -453,7 +454,7 @@ class Engine extends EventEmitter {
       ask: async (plan, source, signal) => this.small(plan, source, signal),
       known: (source, target, who) => this.ways.find(source, target, { who }),
       store: record && {
-        put: (data) => { try { record.put({ batch: data }); this.unkept = false; } catch (e) { this.unkept = true; console.error('Carry over keeps no batch:', e.message); } },
+        put: (data) => { if (offRecord(this.ctx || {})()) return; try { record.put({ batch: data }); this.unkept = false; } catch (e) { this.unkept = true; console.error('Carry over keeps no batch:', e.message); } },
         clear: () => { try { for (const r of record.list()) record.drop(r.id); } catch (e) { console.error('Carry over could not let a batch go:', e.message); } },
       },
     };

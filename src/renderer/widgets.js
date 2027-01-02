@@ -347,7 +347,7 @@ function grab(card, e) {
   send('grab');
   const beside = others(card), { width, height } = size(card.el);
   let loose = false, held = {};
-  const move = (m) => {
+  const follow = (m) => {
     if (!moving.moved && Math.hypot(m.clientX - from.x, m.clientY - from.y) < 4) return;
     moving.moved = true;
     card.el.classList.add('moving');
@@ -358,7 +358,7 @@ function grab(card, e) {
     stand(card, held.x, held.y);
   };
   const end = () => {
-    card.el.removeEventListener('pointermove', move);
+    card.el.removeEventListener('pointermove', follow);
     card.el.classList.remove('moving');
     guide();
     const { moved } = moving;
@@ -373,7 +373,7 @@ function grab(card, e) {
     moved ? send('drop', { id: card.w.id, ...box(card), loose }) : send('let');
     report();
   };
-  card.el.addEventListener('pointermove', move);
+  card.el.addEventListener('pointermove', follow);
   card.el.addEventListener('lostpointercapture', end, { once: true });
 }
 /** Whether it was let go on this monitor and not on its way to the next one. */
@@ -406,7 +406,7 @@ function pull(card, side, e) {
   const handle = e.currentTarget;
   handle.setPointerCapture(e.pointerId);
   card.el.classList.add('pulling');
-  const move = (m) => {
+  const follow = (m) => {
     const dx = (m.clientX - x) * (side === 'l' ? -1 : 1), dy = m.clientY - y;
     if (!any && Math.hypot(dx, dy) < 4) return;
     any = true;
@@ -416,9 +416,9 @@ function pull(card, side, e) {
     fit(card.el, to, ease().text);
     stand(card, side === 'l' ? right - size(card.el).width : from.x, from.y);
   };
-  handle.addEventListener('pointermove', move);
+  handle.addEventListener('pointermove', follow);
   handle.addEventListener('lostpointercapture', () => {
-    handle.removeEventListener('pointermove', move);
+    handle.removeEventListener('pointermove', follow);
     card.el.classList.remove('pulling');
     pulling = null;
     card.panel.begin();

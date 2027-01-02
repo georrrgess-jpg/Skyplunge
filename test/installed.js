@@ -95,6 +95,8 @@ function install(file) {
   const from = Date.now(), r = spawnSync(file, ['/S'], { timeout: 240000 });
   return { ok: !r.error && r.status === 0 && fs.existsSync(EXE), info: `${r.error?.message || `code ${r.status}`}, ${Math.round((Date.now() - from) / 1000)} s` };
 }
+/** How his last jobs ended, as he keeps it himself: without it nobody knows from outside why nothing came. */
+const lastJobs = async () => { await sleep(1500); try { return JSON.parse(fs.readFileSync(path.join(DATA, 'crew.json'), 'utf8')).past.slice(0, 3).map((j) => `${j.title}: ${j.state}, ${j.step || ''}, ${j.line || ''}`).join(' | '); } catch (e) { return `no job is written down (${e.code || e.message})`; } };
 const logged = () => { try { return fs.readFileSync(path.join(DATA, 'bob.log'), 'utf8'); } catch { return ''; } };
 
 async function main() {
@@ -155,7 +157,8 @@ async function main() {
     const P = Object.getPrototypeOf(it.socket);
     P.ready = async () => {};
     P.prewarm = null;
-    P.create = async (body, { onDelta } = {}) => {
+    // The lowest step that knows no line yet: what stands above it (create, and the head start that goes round it) is his own, and is tried as well.
+    P.once = async (body, { onDelta } = {}) => {
       const expert = /You are Bob's expert for /.test(JSON.stringify(body.input)), said = expert ? (n++ ? 'score: 9\ndone It is ready.' : reply) : 'craft music: make a lo-fi beat\n';
       await new Promise((r) => setTimeout(r, 100));
       onDelta?.(expert ? 'text' : 'tool', said);
@@ -172,7 +175,7 @@ async function main() {
   await b.run((t) => { it.talk.submit(t); }, song.say);
   const wav = await until(() => under(music).find((f) => /Café at night\.wav$/.test(f.normalize()) && fs.statSync(f).size > 1e6), 150000, 500);
   const ready = wav && await until(async () => { const t = await text(b); return /Café at night/.test(t) && !/Being made now/.test(t); }, 90000, 400); // the sound comes first, the notes and projects after it
-  check('the installed Bob makes a song', ready && fs.readFileSync(wav).toString('latin1', 0, 4) === 'RIFF', wav ? `${Math.round((Date.now() - from) / 1000)} s, ${fs.statSync(wav).size} bytes` : logged().slice(past).slice(-600));
+  check('the installed Bob makes a song', ready && fs.readFileSync(wav).toString('latin1', 0, 4) === 'RIFF', wav ? `${Math.round((Date.now() - from) / 1000)} s, ${fs.statSync(wav).size} bytes` : `${await lastJobs()} ${logged().slice(past).slice(-900)}`.trim());
   check('with all its files, and it stands in the Studio', ready && ['.mid', '.rpp', '.wav'].every((e) => under(music).some((f) => f.endsWith(e))), `${under(music).length} files`);
   await sleep(1500);
   await b.picture('installed-studio');

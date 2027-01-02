@@ -194,8 +194,18 @@ async function finish(o) {
     try { sound = await music({ said: film.music, seconds: film.seconds, title, dir: path.join(dir, 'music'), signal, step }); } catch (e) { if (signal?.aborted) throw e; console.error('Motion:', e.message); tells.push('It has no music, that didn’t work this time.'); }
   }
   if (wish.gif) { const cut = await gifOf({ film, made, out: `${name}.gif`, signal, step, sparing }); files.push({ path: `${name}.gif`, what: 'the GIF, which goes round for ever' }); if (cut) tells.push(cut); }
-  if (wish.film && program) { await mp4({ film, made, out: `${name}.mp4`, dir, program, run, signal, step, sound, sparing }); files.unshift({ path: `${name}.mp4`, what: `the film, ${film.size.join('x')}` }); }
-  if (wish.page || (wish.film && !program)) {
+  let joined = false;
+  if (wish.film && program) {
+    // An ffmpeg that does not start, or knows no encoder that works here, costs them the MP4 and not the rest.
+    try { await mp4({ film, made, out: `${name}.mp4`, dir, program, run, signal, step, sound, sparing }); joined = true; } catch (e) {
+      if (signal?.aborted || /\bENOSPC\b|no space left/i.test(e.message)) throw e;
+      console.error('Motion:', e.message);
+      fs.rmSync(`${name}.mp4`, { force: true });
+      tells.push('The ffmpeg on this PC couldn’t join it to an MP4, so it’s a page that plays the film in your browser.');
+    }
+    if (joined) files.unshift({ path: `${name}.mp4`, what: `the film, ${film.size.join('x')}` });
+  }
+  if (wish.page || (wish.film && !joined)) {
     if (!made.cropped) await (await open(film, made, { signal })).stage.close();
     fs.writeFileSync(`${name}.html`, page(film, made, title, sound ? small(sound) : ''));
     files.push({ path: `${name}.html`, what: 'a page that plays it in every browser' });

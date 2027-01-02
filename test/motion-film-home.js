@@ -109,7 +109,6 @@ const CASES = {
 async function home(browser, t, at = 'start', { motion = 'auto', look = 'dark', width = 1160, height = 780 } = {}) {
   const settings = { ...DEFAULTS, hasKey: true, onboarded: true, motion, accent: '#FFB020', look };
   const p = await filmed(browser, t, 'home', width, height, preload, { settings, ease: easeOf({ motion }, {}, { zoomed: true }) });
-  await p.context().newCDPSession().send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   await p.evaluate(() => { window.film.grounds = true; return document.fonts.ready.then(() => 1); });
   await wait(500);
   if (at !== 'start') {

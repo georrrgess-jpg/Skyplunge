@@ -73,6 +73,7 @@ async function everyone(t, options) {
   add('around');
   add('bar');
   add('browsers');
+  add('company', { system: null });
   add('calendar');
   add('camera');
   add('captions');
@@ -187,6 +188,7 @@ async function everyone(t, options) {
   add('tutorials');
   add('video');
   add('undo');
+  add('untold');
   add('updates', options?.pages && { fetch: async () => { throw new Error('no network here'); } });
   add('visual');
   add('wake');
