@@ -106,11 +106,11 @@ const SLIPS = [
 ];
 
 /** The sentence with likely slips put right, or null when there are none. */
-function repaired(t) {
+const repaired = remembered((t) => {
   let s = t;
   for (const [re, to, only] of SLIPS) if (!only || only.test(s)) s = s.replace(re, to);
   return s !== t ? s : null;
-}
+});
 
 // --- second thoughts ---------------------------------------------------------
 const FIRM = "no,? wait|wait,? no|wait,? make that|i mean(?:t)?(?: to say)?|sorry,? i mean(?:t)?|scratch that|strike that|or rather|make (?:that|it)(?= )|actually,? no|no,? sorry|sorry,? no|no,? actually|or,? no|oh,? wait|oh,? no|no,? hang on|hang on|hold on|no,? make (?:that|it)|correction|rather|oops|not that,?";
@@ -301,18 +301,23 @@ class Phrases {
 
   /** Tries the phrases in the order they were added. */
   match(t, env) {
-    const word = /^[\w'%+#]+/.exec(t)?.[0].toLowerCase();
-    const a = this.byWord.get(word) || [], b = this.byWord.get('*') || [];
-    for (let i = 0, j = 0; i < a.length || j < b.length; ) {
-      const entry = j >= b.length || (i < a.length && a[i].order < b[j].order) ? a[i++] : b[j++];
-      const { re, names } = entry.read(), m = re.exec(t);
-      if (!m) continue;
-      const gaps = {};
-      names.forEach((n, k) => m[k + 1] !== undefined && (gaps[n] = m[k + 1].trim()));
-      const steps = entry.act(gaps, env, t);
+    if (this.size !== this.held) Object.assign(this, { held: this.size, fitting: remembered((text) => this.candidates(text), 200) }); // more have been added
+    const seen = this.fitting(t);
+    for (let i = 0; ; i++) {
+      while (i >= seen.hits.length) {
+        if (seen.at >= seen.entries.length) return null;
+        const entry = seen.entries[seen.at++], { re, names } = entry.read(), m = re.exec(t);
+        if (m) seen.hits.push({ entry, gaps: Object.fromEntries(names.flatMap((n, k) => (m[k + 1] !== undefined ? [[n, m[k + 1].trim()]] : []))) });
+      }
+      const { entry } = seen.hits[i], gaps = { ...seen.hits[i].gaps }, steps = entry.act(gaps, env, t);
       if (steps) return { steps: [].concat(steps), entry, gaps };
     }
-    return null;
+  }
+
+  /** Those that begin like this, in the order they were added. */
+  candidates(t) {
+    const word = /^[\w'%+#]+/.exec(t)?.[0].toLowerCase();
+    return { at: 0, hits: [], entries: [...(this.byWord.get(word) || []), ...(this.byWord.get('*') || [])].sort((a, b) => a.order - b.order) };
   }
 }
 

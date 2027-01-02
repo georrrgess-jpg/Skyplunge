@@ -153,7 +153,7 @@ test('a long note is kept whole, and he is told when one is too long', async (t)
   const r = at(t);
   await r.do('list the prices', `note ${'offer 1 costs 200; '.repeat(40)}LAST\nkey ctrl+a`, `note ${'x'.repeat(2000)}\nkey ctrl+b`, 'done There they are.');
   assert.match(r.agent.facts[0], /LAST$/);
-  assert.match(r.seen(-1), /note was too long/);
+  assert.match(r.seen(-2), /note was too long/); // the last one is about the “done”, as nothing has changed on the screen
 });
 
 // --- a no ---------------------------------------------------------------------------------------

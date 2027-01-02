@@ -4,6 +4,7 @@
 // chained: "take a screenshot and paste it into the chat".
 // language.js takes a sentence apart, phrases.js knows what each phrase does,
 // and this file puts the two together.
+const { remembered } = require('./later');
 const { restAfter, SURE_MS } = require('./breath');
 const { keyFor } = require('./browsers');
 const { spokenStyle } = require('./ink');
@@ -231,7 +232,8 @@ R.add('[and] <more>', soon((_, c, t) => {
   if (set(s)) return (s.kind === 'volume' ? turn : shine)(true, small ? 'a bit' : '');
   return small && s.kind === 'scroll' ? scroll(s.amount < 0, 'a bit') : small && VOLUME.test(s.combo) ? turn(s.combo === 'volumeup', 'a bit') : (({ id, done, ...rest }) => rest)(s);
 }));
-R.add('<less>', soon((_, c, t) => opposite(c.last().steps.at(-1), /too much|other way/i.test(t) && !/bit|little/i.test(t) ? '' : c.last().steps.at(-1).kind === 'scroll' ? 'a bit' : /^less$/i.test(t) ? '' : 'a bit')));
+R.add('<less>', soon((_, c, t) => /\b(?:quieter|softer|lower)\b/i.test(t) && (VOLUME.test(c.last().steps.at(-1).combo) || c.last().steps.at(-1).kind === 'volume') ? turn(false, 'a bit') // "a bit quieter" after "quieter" is no "a bit less"
+  : opposite(c.last().steps.at(-1), /too much|other way/i.test(t) && !/bit|little/i.test(t) ? '' : c.last().steps.at(-1).kind === 'scroll' ? 'a bit' : /^less$/i.test(t) ? '' : 'a bit')));
 R.add('[(back|go|go back)] (up|down) [{small}] [(again|then)]', soon(({ small }, c, t) => {
   const s = c.last().steps.at(-1), up = /\bup\b/i.test(t);
   return s.kind === 'scroll' ? scroll(up, small) : VOLUME.test(s.combo) || s.kind === 'volume' ? turn(up, small) : s.kind === 'brightness' ? shine(up, small) : null;
@@ -560,7 +562,7 @@ function rehearse(env, others = [], takers = []) {
   setTimeout(next, 8).unref?.();
 }
 
-const isStop = (text) => STOP.test(text.trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, ''));
+const isStop = remembered((text) => STOP.test(text.trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '')));
 
 // "Open the..." followed by a breath: more is coming. What makes one is in ./breath.
 /** @returns how long to wait for the rest, in milliseconds, 0 when nothing is missing */

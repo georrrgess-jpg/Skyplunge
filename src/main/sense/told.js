@@ -2,6 +2,7 @@
 // People tell first how things are, and ask afterwards: "My flat is damp and the window lets the cold in. What do I do?"
 // Judged sentence by sentence: what is asked decides, and the rest is how things are. Whatever needs the PC stays with those
 // who can see it. In doubt it is a question for somebody who knows: he can still say that it takes the screen.
+const { remembered } = require('../later');
 const { LIST } = require('./verbs');
 const { confides } = require('./talk');
 const { serious } = require('./care');
@@ -73,7 +74,7 @@ const IN_WORDS = /^(?:put yourself|make (?:a guess|sense|it (?:short|quick|simpl
 const TO_REMIND = /^(?:(?:and|then) )*(?:tell me|let me know|give me a (?:shout|call|sign)|shout|ping me) when(?: (?:it|they)(?:'s| is|'re| are) (?:done|ready|over|up|time))?\W*$|\bremind (?:me|us) (?:to|that|about|of|at|in|on|tomorrow|tonight|every|when)\b/i;
 // "What we just did with the orders, do that every morning"
 const BACK_DEED = /,\s*(?:(?:and|then|please|just|can you|could you) )*(?:do|make|repeat|run|keep|use|try|fix|change|undo) (?:that|it|this|them|those|the same)\b(?![^?]*\?)/i;
-const orders = (s) => BACK_DEED.test(s) || TO_REMIND.test(s) || (DEED.test(s) && !IN_WORDS.test(s)) || ASKS_DEED.test(s) || AND_DEED.test(s);
+const orders = remembered((s) => BACK_DEED.test(s) || TO_REMIND.test(s) || (DEED.test(s) && !IN_WORDS.test(s)) || ASKS_DEED.test(s) || AND_DEED.test(s));
 
 const ends = (s) => /\?["”’)]*$/.test(s);
 const WHEN = /^when(?:ever)? (?:i|we|you|he|she|it|they|the|my|our|this|that)\b/i; // "when I get home, …" is no question

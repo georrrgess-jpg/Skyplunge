@@ -31,6 +31,25 @@ for (const name of names) test(`calm: ${name}`, async (t) => {
   if (!GOES_ON.test(name)) assert.ok(r.ms <= ms, `${name}: ${r.ms} ms`);
 });
 
+test('the key on a task Bob is working at says its word, and that on one that waits only has its sign', async (t) => {
+  if (!browser) return t.skip(why);
+  const p = await stand(browser, t, 'tasks'), key = () => p.evaluate(() => { const b = document.querySelector('[data-id="j"] .act'); return [b.textContent, b.title, b.getAttribute('aria-label')]; });
+  await p.evaluate(`() => { ${CASES['tasks-job-step'][1]} }`);
+  assert.deepEqual(await key(), ['Stop', 'Stop', 'Stop: Collect the prices']);
+  await p.evaluate(`() => { ${CASES['tasks-job-step'][1].replace('"state":"running"', '"state":"waiting"')} }`);
+  assert.deepEqual(await key(), ['', 'Not now', 'Not now: Collect the prices']);
+});
+
+test('an answer that is opened in full stands on its card like before, without a box around the words', async (t) => {
+  if (!browser) return t.skip(why);
+  const p = await stand(browser, t, 'island'), ground = () => p.evaluate(() => { const c = getComputedStyle(document.querySelector('.dk-text')); return [c.backgroundImage, c.backgroundColor, c.boxShadow, c.borderRadius]; });
+  await p.evaluate(`() => { ${CASES['answer-more'][1]} }`), await wait(900);
+  const before = await ground();
+  await p.evaluate(`() => { ${CASES['answer-more'][2]} }`), await wait(600);
+  assert.ok(await p.evaluate(() => !!document.querySelector('.dk-text.whole')));
+  assert.deepEqual(await ground(), before);
+});
+
 for (const name of names) test(`less motion only fades, and shortly: ${name}`, async (t) => {
   if (!browser) return t.skip(why);
   const [page, before, change] = CASES[name], p = await stand(browser, t, page, { motion: 'less' });

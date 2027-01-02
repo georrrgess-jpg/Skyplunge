@@ -43,6 +43,7 @@ module.exports = (ctx) => {
   agent.on('finished', () => news && talk.emit('caption', { kind: 'done', text: told(), voice: '' }));
 
   // --- what goes along with a request -------------------------------------------------------
+  agent.knows = () => memory.items.map((f) => f.text).join('\n'); // for a question that says which words of a form are not theirs, see steps/goes-out.js
   let sent = new Set(), going = null; // in this conversation; and with the request on its way
   agent.lore.push(({ texts, app: program, fresh }) => {
     // A request that was cut off never reached the conversation, so what went with it goes again.

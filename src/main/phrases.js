@@ -610,6 +610,10 @@ P.add('(open|show me) [(my|the)] desktop folder', () => fold('desktop'));
 require('./music/phrases').add(P, { number, front });
 P.add('play pause [(the|this|my|that)] [(music|song|video|media|track|tune|playback)]', () => key('playpause', 'Play / pause'));
 P.add(['(next|skip) [(the|this|that|to the next|to next)] (song|track|tune)', '(play|go to|skip to) [the] next (song|track|tune) [on]', 'skip (this|that) [one] (song|track|tune)', '(next|skip) [the] [(this|that)] (song|track|tune)'], () => key('nexttrack', 'Next track', { media: 'next' }));
+// While a slide show runs, its own keys do it at once; with the slides only open, "next slide" may mean the one to work on.
+const showing = (c) => /^(?:screenClass|SlideShowClass)$/i.test(front(c)?.className || '') || /^PowerPoint Slide Show\b/i.test(front(c)?.title || '');
+P.add(['[(go|move|on)] [(on|to|to the)] [the] next slide', '[the] next slide', 'advance [the] (slide|slides)', 'slide forward'], (_, c) => (showing(c) ? key('pagedown', 'Next slide') : null));
+P.add(['[(go|move)] [back] [(to|to the)] [the] previous slide', '(go|move) back (a|one) slide', '(back|one|a) slide back', 'back (a|one) slide'], (_, c) => (showing(c) ? key('pageup', 'Previous slide') : null));
 P.add('skip (this|that|it|this one|that one)', (_, c) => (front(c)?.exe === 'spotify' ? key('nexttrack', 'Next track', { media: 'next' }) : null));
 P.add(['(previous|last) (song|track|tune)', '(play|go to|go back to|back to) [the] (previous|last) (song|track|tune) [again]', '[go] back (a|one) (song|track|tune)'], () => key('prevtrack', 'Previous track', { media: 'previous' }));
 const VIDEO = { unfield: true, late: true };

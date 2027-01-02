@@ -3,6 +3,7 @@
 // or two mixed into a new one; any two over each other to compare; and all that
 // there have been, in a strip under the picture. Also what the board shows while
 // a picture is on its way: his own quick sketch of it. Methods of Studio.
+const { Opened } = require('../opening');
 const { STYLES } = require('./styles');
 const { core } = require('./wish');
 const { compose } = require('./drawing');
@@ -28,7 +29,7 @@ const ANY_TRAIT = `(?:${TRAIT.map(([, re]) => re).join('|')})`;
 const traitOf = (words) => TRAIT.find(([, re]) => new RegExp(`^${re}$`, 'i').test(words))?.[0] || words.toLowerCase();
 const THING = `(${ANY_TRAIT}|(?!(?:one|first|second|third|fourth)\\b)[a-z][a-z' -]{2,24}?)`;
 const nth = (a, b) => NTH[String(a || b || '').toLowerCase()];
-const RE = (s) => new RegExp(`^(?:now |and |ok |then |maybe |so )*(?:(?:i (?:want|like|'d like)|give me|show me|make(?: me)?|take|use|try|do|let's (?:try|do|take)|how about|what about|combine|mix|blend|merge|put together) )?${s}(?: please| together)?$`, 'i');
+const RE = (s) => new Opened(`^(?:now |and |ok |then |maybe |so )*(?:(?:i (?:want|like|'d like)|give me|show me|make(?: me)?|take|use|try|do|let's (?:try|do|take)|how about|what about|combine|mix|blend|merge|put together) )?${s}(?: please| together)?$`, 'i');
 const MIXES = [
   // "The light of the first with the colours of the second": the first of them is the one that stays.
   [RE(`(?:the )?${THING} (?:of|from|in) ${ONE},? (?:with|and|but|plus|but with|together with) (?:the )?${THING} (?:of|from|in) ${ONE}`), (m) => ({ base: nth(m[2], m[3]), from: nth(m[5], m[6]), what: traitOf(m[4]), keep: traitOf(m[1]) })],

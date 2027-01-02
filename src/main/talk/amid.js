@@ -2,6 +2,7 @@
 // What somebody says while Bob is at work, sorted by the words alone: a question that is answered beside the job, more of
 // the same job, a correction, another job, a break, or nothing for him. Only what is plain is decided here. For the rest
 // during.js puts one small request, which costs a fraction of tearing the running step apart.
+const { understood } = require('../later');
 const { ORDER } = require('../jobs');
 const { chatter } = require('../chatter');
 const { plan, isUnfinished } = require('../local');
@@ -12,10 +13,10 @@ const straight = (t) => String(t).trim().replace(/[‘’]/g, "'").replace(/[“
 const LEAD = /^(?:(?:(?:oh )?(?:yeah|yep|yes)(?=[\s,]+(?:and|also|so|plus|add|can|could|make)\b)|(?:oh |and )?(?:one|another|(?:one )?last)(?: more)? thing|lol|dude|hey|hi|oh|ah|uh+|um+|er+m?|hm+|while (?:you're|you are|we're) at it|so|well|okay|ok|alright|all right|and|but|plus|bob|please|sorry|by the way|btw|(?:a |one |just a )?quick (?:question|one)|(?:one|another|just one)(?: more)? question|question|just|real quick|quickly|actually|wait|hang on|hold on|(?:one|just a) (?:sec(?:ond)?|moment|minute)|(?:listen|look)(?=[,.!:])|no(?= (?:wait|sorry|actually)))[\s,.:!–—-]+)+/i;
 const TAIL = /(?:[\s,]+(?:please|bob|thanks|thank you|for me|while you're at it|if you can|real quick|though|dude|man|bro|buddy|mate))+$/i;
 /** @returns { t: the sentence without what is wrapped around it, lead: that, asks: it ends in a question mark } */
-function bare(text) {
+const bare = understood((text) => {
   const s = straight(text), asks = /\?["\s]*$/.test(s), whole = s.replace(/[.!?…\s]+$/, ''), lead = LEAD.exec(`${whole} `)?.[0] || '';
   return { t: whole.slice(lead.length).replace(TAIL, '').trim(), lead: lead.trim().toLowerCase(), asks, whole };
-}
+});
 
 const MOMENT = '(?:sec(?:ond)?|moment|minute|min|bit|tick|while)';
 const PAUSE = new RegExp(`^(?:please )?(?:(?:can|could) you )?(?:pause(?: (?:it|that|this|there|here|the (?:job|task|work)|what you're doing))?(?: (?:for )?(?:a|one|just a) ${MOMENT})?|wait|(?:just )?wait (?:up|there|here|(?:for )?(?:me|a ${MOMENT}|one ${MOMENT}|just a ${MOMENT}))|hang on|(?:hang|hold) on (?:for )?(?:a|one|just a) ${MOMENT}|(?:one|just a|just one) ${MOMENT}|give me (?:a|one|just a) ${MOMENT}|take a break|hold it (?:there|for a ${MOMENT}))$`, 'i');

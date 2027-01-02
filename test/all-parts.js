@@ -2,6 +2,7 @@
 // Bob with every part that listens to what is said, as in the app: tasks, board, explanations,
 // memory, undo, the browser of his own, skills, connections, documents, books and his name.
 // Tells which of them a sentence goes to. What would leave this PC is only noted down.
+require('./by-day'); // before anything else looks at the clock
 const Module = require('node:module');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -206,6 +207,7 @@ async function everyone(t, options) {
   add('templates');
   add('collect');
   add('dates');
+  add('zones');
   // A request containing a personal answer now has its own route before
   // ordinary conversation, separate from the registered skill.
   if (talk.paperwork) name('paperwork', talk.paperwork);

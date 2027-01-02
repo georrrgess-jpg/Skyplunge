@@ -1,5 +1,6 @@
 'use strict';
 // "Make a tutorial of this", "record a tutorial on how to export a PDF".
+const { understood } = require('../later');
 const LEAD = "(?:(?:hey |ok(?:ay)? |now |so |please |bob[, ]+)*(?:can you |could you |let'?s |i(?:'d like| want) (?:you )?to |i(?:'m going| am going) to |help me (?:to )?)?(?:please )?)";
 const THING = '(?:tutorial|how-?to(?: guide| video| page)?|walk-?through|screen guide|step[- ]by[- ]step (?:guide|page|tutorial|instructions?)|(?:video|instruction(?:al|s)?) (?:tutorial|guide|video)|training video)';
 const MAKE = new RegExp(`^${LEAD}(?:make|record|create|film|build|start|do)(?: me)? (?:an?|the|my|another)?\\s*(?:new |quick |short |narrated |little )*${THING}(?: (?<rest>.+))?$`, 'i');
@@ -13,7 +14,7 @@ const THIS = /^(?:(?:of|from|out of|about|on|for) )?(?:this|that|it|what i(?:'m|
 const NOT_MINE = /^(?:in|with|using) (?:word|powerpoint|google docs|notion)\b/i; // a document with that name, which he writes himself
 
 /** @returns { show } | { name } or null */
-function understand(text) {
+const understand = understood((text) => {
   const t = String(text || '').replace(/[’‘]/g, "'").trim().replace(/[.!?\s]+$/, '').replace(/,? (?:please|bob|for me)$/i, '');
   if (SHOW.test(t)) return { show: true };
   if (TURN.test(t)) return { name: '' };
@@ -29,7 +30,7 @@ function understand(text) {
   const about = /^(?:on|about|for|of|called|named|showing|that shows|explaining)\s+(?:me )?(.+)$/i.exec(rest);
   const name = about ? about[1] : /^(?:how|where) (?:to|i|we|you)\b/i.test(rest) ? rest : '';
   return name && name.length <= 120 ? { name: name.replace(/^how (?:i|we|you) /i, 'how to ') } : null;
-}
+});
 
 const NTH = { first: 1, '1st': 1, second: 2, '2nd': 2, third: 3, '3rd': 3, fourth: 4, '4th': 4, fifth: 5, '5th': 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10, last: -1, final: -1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 const STEP = '(?:the |that )?(?:(?<nth>\\w+) step|step (?:number )?(?<n>\\w+))';

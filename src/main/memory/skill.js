@@ -2,6 +2,7 @@
 // "Remember that Dana is my manager", "forget that", "what do you know about me?":
 // understood and done on this PC, without the model. What is not plainly one of
 // these goes on to it.
+const { understood } = require('../later');
 const { toYou, slotOf, against, endOf, swap, valueOf, cap, CANON, ROLE, lower, isOver } = require('./facts');
 const { isSecret } = require('./secrets');
 const { terms } = require('./words');
@@ -184,7 +185,7 @@ const LIVE_ALONE = /\b(?:my|our) (?:schedule|calendar|agenda|(?:meetings?|appoin
 const VAGUE = new Set(terms('time day date name names called kind type sort number again exactly currently now usually always'));
 
 /** What somebody wants of the memory: { act, text } or null. */
-function understand(text) {
+const understand = understood((text) => {
   let t = noNoise(apostrophes(text.trim().replace(/[‘’]/g, "'"))).replace(/[.!?\s]+$/, '').replace(POLITE, '');
   if (SHOW.test(t)) return { act: 'show' };
   if (ALL.test(t)) return { act: 'all' };
@@ -213,7 +214,7 @@ function understand(text) {
   // "Remember that" makes it plain. Without it, it has to be about them, or the kind of thing one knows.
   if (!m?.[1] && !ABOUT_THEM.test(fact) && !slotOf(fact) && !(STATE.test(fact) && !ONE_DAY.test(fact))) return null;
   return { act: 'add', text: fact };
-}
+});
 
 /**
  * @param deps { memory, on(), own() false when Bob put the request in line himself, open() shows the page,

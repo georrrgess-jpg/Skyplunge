@@ -3,12 +3,15 @@
 // second version", "stop the beat but go on with the essay", "what are you doing in Blender?", "how much has it cost so far?".
 // It only finds out what is meant, and by whom; ../parts/crew.js does it. When several would do, it says which, so that he asks
 // instead of guessing. What names nothing of these is left to everybody else.
+const { remembered } = require('../later');
+const { Opened } = require('../opening');
 const { unpraised, fitting, isCraft, JOIN, WHEN } = require('./made');
 const { clauses } = require('./clauses');
 const { begins } = require('./wishes');
+const { deed } = require('./on-paper');
 
 const HI = '(?:(?:ok(?:ay)?|hey|and|so|now|oh|alright|bob|please|wait|actually|then|can you|could you|would you|just|also|hmm)[, ]+)*';
-const tidy = (t) => String(t).trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(/(?<!\b(?:say|says|saying|read|reads|write|with|a|an|big|add|the words?)),? (?:please|bob|thanks|thank you|for me|right now|now|yet|by now)$/i, '').replace(new RegExp(`^${HI}`, 'i'), '');
+const tidy = remembered((t) => String(t).trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(/(?<!\b(?:say|says|saying|read|reads|write|with|a|an|big|add|the words?)),? (?:please|bob|thanks|thank you|for me|right now|now|yet|by now)$/i, '').replace(new RegExp(`^${HI}`, 'i'), ''));
 /** "No wait, keep the beat", said after it was dropped. @returns its name, "it", or '' */
 const KEEP = /^(?:(?:no|stop|sorry|hold on|never ?mind|on second thought)[, ]+)*(?:(?:wait|actually|sorry|hold on)[, ]+)*(?:(?:please )?(?:keep|bring back|go on with|continue with|do make|make|don't (?:drop|stop|cancel|forget)|i (?:do |still )?want)) ((?:the|my|that) [\w' -]{2,40}?|it|that)(?: after all| anyway| back| again)*$/i;
 /** "Go on", "continue with them": said to nothing but what was paused or stopped. */
@@ -17,7 +20,7 @@ const WHAT_OF = /^(?:(?:so|and|hey|bob|ok(?:ay)?|wait)[, ]+)*(?:what (?:happened
 /** "Undo that", "I liked it better before": right after a change of something that he made. */
 const UNDOES = /^(?:(?:no|oh|hm+|well|ok(?:ay)?|actually|sorry|bob|wait)[, ]+)*(?:(?:undo|revert|reverse|take back) (?:it|that|this|(?:that|the|your) (?:last |latest )?(?:change|edit|step|one|thing))|(?:change|turn|put|make) (?:it|that) (?:back|(?:back )?(?:to )?(?:how|the way|what|like) it was(?: before)?)|i (?:liked|preferred) (?:it|that|the (?:old|last|first) (?:one|version)) (?:better|more)(?: before)?|(?:it|that) (?:was|looked|sounded) (?:better|nicer) before)\W*$/i, takesBack = (text) => UNDOES.test(tidy(text));
 const kept = (text) => KEEP.exec(tidy(text))?.[1] || '';
-const re = (s) => new RegExp(`^${s}$`, 'i');
+const re = (s) => new Opened(`^${s}$`, 'i');
 const THE = "((?:the|my|that|this|your|our) [^,]{2,50}?|it|that|this|(?:the )?(?:one|thing|job|stuff|work) (?:in|with|on) [^,]{2,30}?)";
 
 const DOING_IN = [`what(?:'s| is| are|'re) (?:you |it )?(?:doing|working on|making|building|up to|going on|happening)(?: there)? (?:in|with|on) (.{2,30})`, `(?:how(?:'s| is| are|'re)) (?:it|that|things|everything|you|the work) (?:going|coming along|doing|getting on)(?: over there)? (?:in|with) (.{2,30})`].map(re);
@@ -90,8 +93,12 @@ function phrases(t) {
 const PAPER = /^(?:(?:please|now|then|and|ok(?:ay)?|can you|could you|would you|will you|just|go ahead and|great|good|nice|perfect),? )*(?:(?:print|run off)(?: off| out| me)? (it|that|them|(?:the|my|that) [\w' -]{2,50}?)(?: off| out)?|(?:send|put) (it|that|them|(?:the|my|that) [\w' -]{2,50}?) (?:to (?:the|my) printer|on paper))(?: (?:on|to|with) (?:the|my) printer)?(?: for me| please| now)*$/i;
 const ITS_PARTS = /\b(?:page|email|mail|window|tab|screen|website|web ?page|article|selection|picture of)\b/i;
 /** @returns { act: 'print', items } or null  @param told the thing of which he has just said that it is ready */
-function onPaper(t, { made, live, told }) {
-  const m = PAPER.exec(t), what = m && (m[1] || m[2]);
+function onPaper(t, about) {
+  const m = PAPER.exec(t), put = m ? null : deed(t), many = put?.act === 'print' && (put.copies > 1 || !put.what); // "print two copies"
+  const found = m || many ? forPaper(m ? m[1] || m[2] : put.what || 'it', about) : null;
+  return found && { ...found, ...(many && { copies: put.copies }) };
+}
+function forPaper(what, { made, live, told }) {
   if (!what || ITS_PARTS.test(what)) return null;
   if (/^(?:it|that)$/i.test(what)) return told ? { act: 'print', items: [told] } : null;
   if (/^them$/i.test(what)) { const some = told ? made.filter((x) => x === told || (x.wish && x.wish === told.wish)) : []; return some.length ? { act: 'print', items: some, all: true } : null; }

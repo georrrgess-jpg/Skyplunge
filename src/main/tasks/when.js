@@ -333,7 +333,7 @@ const PIECES = [
   // "The 15th of next month", "the last Friday of this month"
   [`(?:on |by |for )?(?:the )?(?:${ORDINAL}|last)(?: (?:day|${DAYNAME}))?(?: of|,)? (?:next|this|the coming|the next) month(?: ${PART})?`, inMonth],
   ['next month', (s, o) => (o.date = 'nextmonth')],
-  [`(?:on |at |over )?(?:this|the|next) weekend`, (s, o) => (o.date = /next/.test(s) ? 'nextweekend' : 'weekend')],
+  [`(?:on |at |over )?(?:this|the|next) weekend`, (s, o) => Object.assign(o, { date: /next/.test(s) ? 'nextweekend' : 'weekend', thisOne: /this/.test(s) })],
   [`${LEAD}(?:the )?(?:${ORDINAL}|\\d{1,2})(?: of)? ${MONTHNAME}(?:,? \\d{4})?(?: ${PART})?`, calendarDay],
   [`${LEAD}${MONTHNAME} (?:the )?(?:${ORDINAL}|\\d{1,2})(?:,? \\d{4})?(?: ${PART})?`, calendarDay],
   [`before (?:tomorrow|${DAYNAME}|(?:the )?weekend|${Object.keys(HOLIDAYS).sort((a, b) => b.length - a.length).join('|')}|${MONTHNAME} (?:the )?(?:${ORDINAL}|\\d{1,2})|the ${ORDINAL})`, (s, o, c) => {
@@ -491,7 +491,7 @@ function interval(s, o) {
 
 // Nearly three hundred patterns, so they are made when a time is first looked for, and not while he starts.
 const EDGE = { front: (p) => `^(?:${p})(?=[\\s,.;:!?]|$)`, back: (p) => `(?:^|[\\s,(])(?:${p})$` }, made = {};
-const pieces = (end) => (made[end] ||= PIECES.map(([p, add, how]) => [new RegExp(EDGE[end](p)), add, how, startsOf(p)]));
+const pieces = (end) => (made[end] ||= PIECES.map(([p, add, how]) => [new RegExp(EDGE[end](p)), add, how, startsOf(p), leadOf(p)]));
 
 /** What the words of a pattern begin with. No piece holds a wildcard for letters, so its first and its last word are among them. */
 function startsOf(p) {
@@ -499,6 +499,22 @@ function startsOf(p) {
   // With a space behind it, that is the whole word.
   const words = [...bare.matchAll(/([a-z]+)( (?![?*])|\??)/g)].flatMap(([, w, next]) => (next === ' ' ? [`${w}$`] : next && w[1] ? [w, w.slice(0, -1)] : [w]));
   return new RegExp(`^(?:${[...new Set(words)].join('|')})`);
+}
+/** The words of which a pattern cannot do without one, where it begins with them: "between" and "from" of "between eight and nine". Or null */
+function leadOf(p) {
+  const ways = [''], words = [];
+  let depth = 0;
+  for (const [part] of p.matchAll(/\\.|\[[^\]]*\]|[^]/g)) {
+    if (part === '|' && !depth) { ways.push(''); continue; }
+    depth += part === '(' ? 1 : part === ')' ? -1 : 0;
+    ways[ways.length - 1] += part;
+  }
+  for (const way of ways) {
+    const m = /^(?:\(\?:[a-z]+ \)\?)?(?:\(\?:([a-z]+(?:\|[a-z]+)*)\)|([a-z]+)) /.exec(way);
+    if (!m) return null;
+    words.push(m[1] || m[2]);
+  }
+  return new RegExp(`\\b(?:${words.join('|')}) `);
 }
 const byWord = { front: new Map(), back: new Map() }; // a word at that end -> the pieces it may belong to, as this is asked with every word they say
 function piecesFor(text, end) {
@@ -515,8 +531,8 @@ const DAYS_OF = ['date', 'wd', 'md', 'dom', 'domDay', 'rel']; // what of a spec 
 /** Takes one piece off that end of the text. @returns what is left, or null when there is no time there */
 function bite(text, spec, end, options) {
   let best = null;
-  for (const [re, add, how] of piecesFor(text, end)) {
-    if (how === 'terse' && !options.terse) continue;
+  for (const [re, add, how, , lead] of piecesFor(text, end)) {
+    if ((how === 'terse' && !options.terse) || (lead && !lead.test(text))) continue;
     const m = re.exec(text);
     if (!m) continue;
     const said = m[0].replace(/^[\s,(]+/, '');
@@ -592,7 +608,7 @@ function dateOf(spec, now) {
         overmorrow: () => addDays(today, 2),
         nextweek: () => addDays(mondayOf(today), 7),
         nextmonth: () => new Date(today.getFullYear(), today.getMonth() + 1, 1),
-        weekend: () => ahead(6),
+        weekend: () => (spec.thisOne && today.getDay() === 0 ? today : ahead(6)), // on a Sunday "this weekend" is not over yet
         nextweekend: () => addDays(mondayOf(today), 12),
       }[spec.date]();
   } else if (spec.rel?.work) {

@@ -6,13 +6,14 @@
 //
 // It answers only when the words name one job and say what is to become of it. What could as well be a new wish, or is about
 // several, is left alone or given back as unclear, so that he asks, or lets the small model tell (see ask below).
+const { Opened } = require('../opening');
 const { headOf } = require('./made');
 const { swaps } = require('./order');
 const { VERB } = require('../sense/verbs');
 
 // "No pictures on the slides" and "just green" are what they want; "no, skip it" and "no skip it" begin with a no.
 const LEAD = /^(?:(?:oh|ah|hm+|uh|um|er|wait|(?:no|just|maybe)(?=\s*[,.;:!…–—-]|\s+(?:stop|cancel|drop|skip|forget|make|keep|use|pause|hold|leave|write|put|change|wait|please|actually|the|my)\b)|nope|nah|sorry|stop|okay|ok|well|so|and|but|hey|bob|please|actually|hold on|hang on|one (?:sec|second|moment)|on second thoughts?|come to think of it|scratch that|never ?mind that|by the way|also|can you|could you|would you|i mean|i meant|you know what|let's|i think)(?:\s*[,.;:!…–—-]+\s*|\s+))+/i;
-const TAIL = /,? (?:please|bob|thanks|thank you|for me|right now|now|after all|too|as well|though|instead)$/i;
+const TAIL = /,? (?:please|bob|thanks|thank you|for me|right now|(?<!\bfor )now|after all|too|as well|though|instead)$/i;
 /** What they mean, without what is said while thinking. "Stop the poem" keeps its verb: only what has something else behind it goes. */
 function bare(text) {
   let t = String(text).trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(TAIL, '');
@@ -41,14 +42,15 @@ function by(name, live) {
     return { j, s: 1 + (said.includes(head) ? 2 : 0) + (said.length > 1 ? 0.5 : 0) };
   }).filter((r) => r.s).sort((a, b) => b.s - a.s);
   // The last word settles which sort of thing is meant, not which of two of that sort: “the climate slides” may be either.
+  // A search has no sort: “the bike” is the used bike, and not the bike helmet.
   const heads = (j) => new Set(words(headOf(String(j.text).split('\n')[0])));
-  return rated.filter((r) => r.s === rated[0].s || (r.j.kind === rated[0].j.kind && said.every((w) => heads(r.j).has(w)))).map((r) => r.j);
+  return rated.filter((r) => r.s === rated[0].s || (r.j.kind === rated[0].j.kind && /^craft/.test(r.j.kind || '') && said.every((w) => heads(r.j).has(w)))).map((r) => r.j);
 }
 
 const THE = "((?:the|my|that|this|your|our) [\\w' -]{2,50}?)", ANY = "((?:(?:the|my|that|this|your|our|an?|any) )?[\\w' -]{2,50}?)", IT = '(it|that|this|them)';
-const re = (s) => new RegExp(`^${s}$`, 'i');
+const re = (s) => new Opened(`^${s}$`, 'i');
 const NAME = `(?:${THE}|${IT})`;
-const DROP = [`(?:i|we) (?:(?:do not|don't|no longer|won't) (?:really )?(?:need|want)|can do without) ${NAME}(?: any ?more| any longer| at all| now)?`, `(?:stop|cancel|drop|skip|forget|forget about|scrap|abort|kill|leave out|leave|lose|ditch|never ?mind(?: about)?|don't (?:do|make|write|bother with|worry about)|do not (?:do|make|write|bother with)|no need for|enough with) ${NAME}(?: for (?:me|now|today)| any ?more| altogether| entirely)?`, `${THE} (?:is not|isn't|is no longer|are not|aren't) (?:needed|necessary)(?: any ?more)?`, `we can (?:drop|skip|leave out|forget) ${NAME}`, `there(?:'s| is) no need for ${NAME}(?: any ?more)?`].map(re);
+const DROP = [`(?:i|we) (?:(?:do not|don't|no longer|won't) (?:really )?(?:need|want)|can do without) ${NAME}(?: any ?more| any longer| at all| now)?`, `(?:stop|cancel|drop|skip|forget|forget about|scrap|abort|kill|leave out|leave|lose|ditch|never ?mind(?: about)?|don't (?:do|make|write|bother with|worry about)|do not (?:do|make|write|bother with)|no need for|enough with) ${NAME}(?: for (?:me|now|today)| any ?more| altogether| entirely)?`, `(?:(?:stop|quit) (?:looking|searching|hunting)|(?:don't|do not) (?:look|search|hunt)) for ${ANY}(?: for (?:me|now|today)| any ?more)?`, `${THE} (?:is not|isn't|is no longer|are not|aren't) (?:needed|necessary)(?: any ?more)?`, `we can (?:drop|skip|leave out|forget) ${NAME}`, `there(?:'s| is) no need for ${NAME}(?: any ?more)?`].map(re);
 const WAITS = [`(?:hold off(?: on| with)?|hold|pause|wait with|stop working on|take a break (?:from|with)|put off|leave|suspend|freeze) ${NAME}(?: (?:until|till|for (?:a|the|now|later|today|\\w+ min)|for later|while|on hold|as (?:it is|is))\\b.*)?`, `put ${NAME} on hold(?: .*)?`, `don't (?:start|begin|go on with) ${NAME} yet(?: .*)?`].map(re);
 const GOES = [`(?:resume|unpause|continue(?: with)?|go on with|carry on with|pick up|get back to|go back to) ${NAME}(?: again| now)?`].map(re);
 const SOON = [`(?:do|finish|make|start(?: with)?|begin with) ${NAME} (?:first|before (?:the|all|any).*|next)`, `(?:i|we) need ${NAME} (?:first|most urgently|the soonest)`].map(re);
@@ -72,6 +74,14 @@ const CALLED = /^(?:make|write|create|draw|design|build|do|produce|find)(?: me| 
 const GOES_ON = new RegExp(` (?:and|but|then) (?:then |also |please |instead )*${VERB} (?:an?|the|my|it|me|some|\\w+ an?)\\b`, 'i');
 
 /**
+ * Somebody who looks for the word: "that invitation ... it should say ... oh what's it called ... the Swan". The pauses and the
+ * looking say nothing, and "it" is what stands right before it. All the rest stays, for whoever makes the thing.
+ */
+const unhurried = (text) => (!/(?:\.{2,}|…)\s/.test(text) ? text : text.replace(/\s*(?:\.{2,}|…)\s*/g, ' ')
+  .replace(/(?:^|\s)(?:(?:oh|um+|uh+|er+m?|ah)[,\s]+)*(?:what(?:'s|’s| is) (?:it|that|the (?:word|name)) (?:called|again)(?: again)?|what(?:'s|’s| is) the (?:word|name)|what do (?:you|they|we) call (?:it|that)|how do (?:you|i) say(?: it| that)?|you know)[,.?]?(?=\s)/gi, ' ').replace(/(?<=^|\s)(?:um+|uh+|er+m?|hm+)[,.]?\s/gi, '')
+  .replace(/^((?:bob[,\s]+)?(?:the|that|this|my) [\p{L}' -]{3,40}?),? it (?=(?:should|must|has to|needs|ought|says?)\b)/iu, '$1 ').replace(/\s+/g, ' ').trim());
+
+/**
  * @param live [{ kind, text, title, also: words that also mean it, … }] what is under way or waits  @param lately the same of what was over a moment ago
  * @param focus the one they spoke of last  @param busy the job at the mouse, as { text }, or null
  * @returns { act: 'drop' | 'pause' | 'resume' | 'first' | 'how' | 'change' | 'over' | 'more', items: [one], text }, { act: 'again', like, text } for one more of a kind,
@@ -79,6 +89,7 @@ const GOES_ON = new RegExp(` (?:and|but|then) (?:then |also |please |instead )*$
  */
 function whose(text, { live = [], lately = [], focus = null, busy = null } = {}) {
   if (!live.length && !lately.length) return null;
+  text = unhurried(String(text));
   const t = bare(text);
   if (t.length < 5 || t.length > 260 || /["“]/.test(t)) return null;
   const turned = turns(text), theirs = (name) => !!busy && by(name, [busy]).length > 0;
@@ -107,7 +118,8 @@ function whose(text, { live = [], lately = [], focus = null, busy = null } = {})
   if (like?.length === 1) return { act: 'again', like: like[0], text: t };
   const into = INSTEAD.exec(t), was = into && by(into[1], live);
   if (was?.length === 1 && !theirs(into[1])) return { act: 'change', items: was, text: t };
-  if (ANEW.test(t) || ELSEWHERE.test(t)) return null;
+  // "Add eggs to my list": the one that they keep here, unless a list is being made for them.
+  if (ANEW.test(t) || ELSEWHERE.test(t) || (/ (?:to|on|onto|off|from|in) my list$/i.test(t) && !live.some((j) => headWord(j) === 'list'))) return null;
   const change = (some) => (some.length === 1 ? { act: 'change', items: some, text: t } : some.length ? { act: 'unclear', items: some, text: t } : null);
   for (const r of [SHOULD, FIRST, AT_END]) {
     const m = r.exec(t);
@@ -134,4 +146,4 @@ function whose(text, { live = [], lately = [], focus = null, busy = null } = {})
   return turned && live.length && LIMIT.test(t) ? { act: 'unclear', items: live, text: t } : null;
 }
 
-module.exports = { whose, bare, turns, by, headWord };
+module.exports = { unhurried, whose, bare, turns, by, headWord, content: words };

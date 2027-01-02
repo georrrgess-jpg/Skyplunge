@@ -204,7 +204,7 @@ test('a typed request does not wait to get ready, nor pay for it', async (t) => 
 // --- speed --------------------------------------------------------------------------
 test('the first reply is fast and the steps after it are not', async (t) => {
   const r = desk(t);
-  r.script.push({ text: 'click 5 5 | A\n' }, { text: 'click 6 6 | B\n' }, { text: 'done ok\n' }, { text: 'done ok\n' });
+  r.script.push({ text: 'click 5 5 | A\n' }, { text: 'click 6 6 | B\n' }, { text: 'done It was there already.\n' }, { text: 'done ok\n' });
   r.agent.send('add a table for two and tell me');
   await r.idle();
   r.agent.send('now cancel it');

@@ -207,6 +207,7 @@ button.gl-due:not(:disabled):hover { background: var(--fill-2); }
 .gl-steps { margin: 0; padding: 0; list-style: none; }
 .gl-step { display: grid; grid-template-columns: 34px minmax(0, 1fr); margin: 0 -10px; border-radius: var(--r-2); }
 .gl-step.gl-open { background: var(--fill); }
+.gl-open + .gl-open { margin-top: 4px; } /* two that are open stay two */
 .gl-tick { display: grid; place-items: center; width: 34px; min-height: 40px; border-radius: var(--r-2); }
 .gl-sign { position: relative; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--own); --own: var(--mine); }
 button.gl-tick .gl-sign { width: 20px; height: 20px; box-shadow: inset 0 0 0 1.7px var(--own); transition: scale var(--d-quick); }

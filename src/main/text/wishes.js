@@ -3,6 +3,7 @@
 // the words they have selected. Only sentences that can hardly be about anything else, as the
 // same "this" may be a picture, a file or a widget. Whether anything is selected is found out
 // later, see lane.js; when nothing is, the sentence goes where it always went.
+const { remembered } = require('../later');
 const { tidy } = require('../language');
 const { linear } = require('../linear');
 const { lineWish } = require('./lines');
@@ -60,7 +61,7 @@ const ELSEWHERE = /\b(?:send|sends|sending|post it|post this|publish|submit|save
 function re(source, starts, about = '') {
   const gate = new RegExp(`^(?:${starts})(?![a-z])${about && `(?=.* (?:${about}))`}`, 'i');
   let rule = null;
-  const exec = (t) => (!gate.test(t) ? null : (rule ||= new RegExp(`^(?:${source})$`, 'i')).exec(t));
+  const exec = remembered((t) => (!gate.test(t) ? null : (rule ||= new RegExp(`^(?:${source})$`, 'i')).exec(t)), 20);
   return { exec, test: (t) => !!exec(t) };
 }
 const SOME = '[\\u0001-\\u0005]|this|that|these|those|all|it|them', ASKABLE = '[\\u0001-\\u0005]|this|these';

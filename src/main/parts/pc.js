@@ -2,6 +2,7 @@
 // The PC and his own voice at a word: shut down, restart, sleep, dark mode, "mute yourself". What ends their
 // work on the PC is always asked first, also when they have told him not to ask, and a stop still counts after a yes.
 // Everything else about the PC, such as the volume of one program or the sound output, is in ../pc.
+const { Opened } = require('../opening');
 const { saveNew } = require('../save-once');
 const path = require('path');
 const { unwrapped } = require('../plainer');
@@ -15,7 +16,7 @@ const leaving = require('../pc/leaving');
 
 const PC = '(?:(?:the|my|this) )?(?:computer|pc|laptop|machine|windows)';
 const SOON = '(?: (?:now|down|up|again|please|for (?:me|the night)|for now))*';
-const re = (s) => new RegExp(`^(?:${s})${SOON}$`, 'i');
+const re = (s) => new Opened(`^(?:${s})${SOON}$`, 'i');
 const POWER = [
   ['off', re(`(?:shut ?down|power (?:off|down)|turn off|switch off|shut off) ${PC}|(?:shut|turn|switch|power) ${PC} (?:off|down)`)],
   ['restart', re(`(?:restart|reboot) ${PC}`)],

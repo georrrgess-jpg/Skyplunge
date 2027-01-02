@@ -3,6 +3,8 @@
 // improve about these slides”, “rate my beat”, “tear it apart, be honest”, “is this good enough for a client”, “fix the first
 // two”, “why only a 5 for structure”. The order of the words is free; what decides is a word for judging and a thing that can
 // be judged. “Rate this movie” and “what’s wrong with this printer” are for others.
+const { understood } = require('../later');
+const { Opened } = require('../opening');
 const { SAME, KINDS, kindOf } = require('./rubrics');
 
 const clean = (s) => String(s || '').replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim();
@@ -92,7 +94,7 @@ const WEAK = [
   `(?:${HOWS}(?: ))?(?:review|look at|go over|read|check|judge) ${X} (?:like|as) (?:an? |the |my )?(?:${HOWS} )?(?:critic|teacher|professor|examiner|editor|client|judge|expert|art director|professional|pro|jury|reviewer|producer|boss)`,
   `(?:${HOWS}) (?:review|look at|go over) ${X}`, `(?:review|look at|go over|check) ${X} ${HOWS}`, `what do you (?:honestly |really )?think (?:of|about) ${X}`, `do you like ${X}`,
 ];
-const all = (list) => list.map((p) => new RegExp(`^${p}$`, 'i'));
+const all = (list) => list.map((p) => new Opened(`^${p}$`, 'i'));
 const S = all(STRONG), W = all(WEAK), P = all(PLAIN);
 /** What stands before the wish and only says how it is meant. */
 const BEFORE = new RegExp(`^(?:(?:please |just )?(?:be (?:${HOWS})(?: with me)?|honestly|don't (?:sugar ?-?coat (?:it|anything|this)|hold back|be (?:nice|polite|kind|gentle)))(?:,|:| and| -)? (?:and )?(?:tell me )?|(?:act|pretend|imagine|play)(?: (?:like|as|to be|(?:that )?you(?:'re| are)))? (?:an? |the |my )?(?:[\\w-]+ ){0,3}?${WHO}(?:,)? and |on a scale (?:of|from) \\w+ to \\w+,? |tell me (?:${HOWS} |straight )?(?:if |whether )?|(?:do|would) you (?:${HOWS} |really )?(?:think|say)(?: that)? )+`, 'i');
@@ -102,7 +104,7 @@ const HONEST = new RegExp(`\\b(?:strict|harsh|brutal|honest|merciless|ruthless|t
 const FOR = /\b(?:for|to) ((?:a |an |the |my )?(?:client|customer|teacher|professor|boss|agency|publisher|label|competition|contest|portfolio|class|university|college|job|interview|wedding|exam|(?:show|send|hand|give|sell|publish|print|submit|post|upload)\w*(?: (?:it|this))?(?: (?:to|in|on) .{2,30})?).{0,40})$/i;
 
 /** @returns { do: 'judge', kind, noun, mine, bare, loose, name, strict, use, strong } or null */
-function judging(text) {
+const judging = understood((text) => {
   const whole = clean(text).replace(LEAD, '').replace(/[.!?]+$/, '').trim(), t = clean(text).replace(LEAD, '').replace(ASKS, '').replace(LEAD, '').trim();
   const strict = HONEST.test(t), use = FOR.exec(t.replace(/[.!?]+$/, ''))?.[1] || '';
   let rest = t.replace(/[.!?]+$/, '');
@@ -121,7 +123,7 @@ function judging(text) {
     rest = less;
   }
   return null;
-}
+});
 
 const NTH = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, one: 1, two: 2, three: 3, four: 4, five: 5, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5 };
 const N = '(?:first|second|third|fourth|fifth|one|two|three|four|five|[1-5])';

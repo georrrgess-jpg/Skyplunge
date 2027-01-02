@@ -392,10 +392,13 @@ const EACH = new RegExp(`\\b(${NUMBER})((?:, ?${NUMBER})*),? and (${NUMBER}) (mi
 const WHILE = /,? (?:while|as) (?:i|we)(?:'m|'re| am| are)? (?:do(?:ing)?|(?=(?:writ|mak|cook|bak|study|read|clean|work|revis|exercis|stretch|practic|nap|rest)))(?: |(?=\w))([^,]{2,40})$/i;
 // "One for 5 and one for 10 minutes", "the first 5, the second 10 minutes": the number before has the same unit.
 const LENT = new RegExp(`\\b(?!(?:one|an?|half)\\b)(${NUMBER})(?=(?:,? and|,|,? then|,? or)? (?:(?:an?|another|one|the (?:other|second|third|next)(?: one)?)(?: timer)? )?(?:for |of |at |is |with )?(?:the [\\w ]{2,20} )?(?:${NUMBER}) (minutes?|mins?|hours?|seconds?|secs?)\\b)(?! (?:minutes?|mins?|hours?|seconds?|secs?|timers?)\\b)`, 'gi');
+const MORE_OF_IT = new RegExp(`(?:,| and| plus|, and)(?: then)? (?:one|another(?: one)?) (?:for|of) (?:${NUMBER})(?=,| and | plus |[.!]?$)`, 'gi');
 function shorter(t) {
   let s = SHORTER.reduce((all, [re, to]) => all.replace(re, to), t);
   if (/\btimers?\b/i.test(s) && !/\band a half\b/i.test(s)) {
     s = mended(s); // "for 20, no, 25 minutes": 20 is neither a time nor a name
+    const first = /\b(minutes?|mins?|hours?|seconds?|secs?)\b/i.exec(s)?.[1]; // "for 5 minutes, one for 10 and one for 15": the unit is said once
+    if (first) s = s.replace(MORE_OF_IT, (all) => `${all} ${first.replace(/s?$/, 's')}`);
     if (/\btimers\b|\bone\b.*\bone\b|\b(?:another|other|second)\b/i.test(s)) for (let n = 0, was = ''; was !== s && n < 5; n++) (was = s), (s = s.replace(LENT, '$1 $2'));
     const unit = /\b(minutes?|mins?|hours?|seconds?|secs?)\b/i.exec(s)?.[1]; // "12 minutes for the rice and one for the fish 20"
     if (unit && rxi`\\b(?:and|also|plus)(?: then)? (?:one|another)\\b.{0,30} ${NUMBER}$`.test(s)) s += ` ${unit}`;

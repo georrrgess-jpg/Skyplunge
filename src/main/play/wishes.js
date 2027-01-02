@@ -4,9 +4,11 @@
 // A sentence is taken apart into clauses, and each of them has to be understood to its end. So politeness, small talk and
 // what a microphone makes of "taskbar" do no harm, while anything that is also about something else ("come out ahead",
 // "jump to page 3", "take the window out of the taskbar", a title, a quotation) is left to those who know better.
+const { remembered } = require('../later');
+const { Opened } = require('../opening');
 
 const one = (...list) => `(?:${list.join('|')})`;
-const whole = (words) => new RegExp(`^(?:${words})$`);
+const whole = (words) => new Opened(`^(?:${words})$`);
 
 // --- what stands before and after a wish -------------------------------------------------------------------------------
 const FRIEND = '(?:(?:you |my )?(?:little|lil|tiny|silly) (?:guy|buddy|one|man|fella|fellow|friend|dude|thing)|bob(?:by|bie)?|bop|buddy|pal|mate|dude|man|bro|my friend)';
@@ -209,7 +211,7 @@ function peeled(clause, test) {
   return tried.size && [...tried].some((s) => LEAD.exec(s)?.[0].length === s.length || TAIL.exec(s)?.[0].length === s.length) ? { kind: 'chat' } : null; // nothing but politeness
 }
 
-const isStrong = (s) => STRONG.some((re) => re.test(s));
+const isStrong = remembered((s) => STRONG.some((re) => re.test(s)));
 
 /** Where on the screen, when it is he who is to go there. "Go to the top" is about a page as a rule, unless he has just been told where to go. */
 function sideOf(s, sent) {

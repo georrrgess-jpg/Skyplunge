@@ -21,6 +21,8 @@ const GOOD = /\s+(?:for good|forever|for ever)\b/gi; // that says what it means,
 const BIN = /\s+(?:to (?:the )?(?:trash|recycle bin|bin)|from (?:the |my |your )?[\w ]{2,30}|in (?:the |my |your )?[\w ]{2,30})$/i;
 // What a box may add that nobody has agreed to: “This deletes the folder and everything in it”.
 const BIGGER = /\b(?:all|every\w*|entire|whole|linked|shared|contains?|including|permanently|(?:\d{2,}|[2-9]) (?:\w+ )?(?:items|files|notes|messages|photos|people|members|events))\b/i;
+const SURELY = /^(?:(?:yes|confirm)\b(?: please)? (?:unsubscribe|unsubscription)(?: me)?|confirm unsubscribing)(?: now)?$/;
+const COSTLY = /\b(?:accounts?|delet\w+|permanently|member(?:ship)?|plans?|paid|premium|subscription (?:ends|fee)|refunds?|fees?|charges?|contract|orders?)\b|[€$£]\s?\d/i;
 const LIVES_MS = 10 * 60e3, FOLLOWS_MS = 60e3, CHECK = 50002, ROW = 50007, KEEP = 40;
 
 const one = (w) => w.replace(/(?<=\p{L}{3})s$/u, '');
@@ -74,10 +76,13 @@ function spoken(question) {
 }
 
 const YES = /^(?:(?:hey |ok |okay )?bob[,!. ]+)?(?:yes|yeah|yep|yup|sure|ok|okay|fine|go ahead|do it|please do|right)(?:[,. ]+(?:please|do it|do that|go ahead|go on|all of them|delete them|remove them))?[,.; ]+/i;
-const KEEPS = /^(?:(?:but |just |only |and )*(?:keep|leave|not|don't (?:delete|remove|touch|take)|spare|skip|leave out)|(?:but )?(?:(?:all |everything |all of them )?(?:except(?: for)?|without|apart from|other than)|(?:all|everything) but))\s+(?:for )?(?!(?:it|them|that|those|this|me|now|yet|today|tomorrow|tonight|later|before|until|if|when|in|at|like|so|all|any\w*|to)\b)(.{2,60}?)(?: (?:out|alone|there|please|though|where (?:it|they) (?:is|are)))*[.!\s]*$/i;
+const KEEPS = /^(?:(?:but |just |only |and )*(?:keep|leave(?! out\b)|not|don't (?:delete|remove|touch|take)|spare|skip|leave out)|(?:but )?(?:(?:all |everything |all of them )?(?:except(?: for)?|without|apart from|other than)|(?:all|everything) but))\s+(?:for )?(?!(?:it|them|that|those|this|me|now|yet|today|tomorrow|tonight|later|before|until|if|when|in|at|like|so|all|any\w*|to)\b)(.{2,60}?)(?: (?:out|alone|there|please|though|where (?:it|they) (?:is|are)))*[.!\s]*$/i;
+// "Yes, but take Karl out, he's on holiday": out of what was asked about, and the reason is none of the names. "Remove" would be the deed itself.
+const TAKES_OUT = /^(?:(?:but|just|only|and) )*take (?!(?:it|them|that|those|this|me|all|any\w*)\b)(.{2,60}?) (?:out|off)(?: of (?:it|there|that)| (?:the )?list)?(?: please| though)*[.!\s]*$/i;
+const WHY = /(?:,? (?:because|since)|, (?:as|(?:he|she|it|that)(?:'s| is| has| was| won't| can't)|they(?:'re| are| have| won't| can't)|i(?:'m| have| don't)|we(?:'re| have| don't))) [^,;]*$/i;
 /** "Yes, but keep the train ticket", "yes, except the last two": what stays, or ''. Nothing else may be in it. */
 function spared(text) {
-  const t = String(text || '').replace(/[‘’]/g, "'").trim(), yes = YES.exec(t), what = yes && KEEPS.exec(t.slice(yes[0].length))?.[1] || '';
+  const t = String(text || '').replace(/[‘’]/g, "'").trim(), yes = YES.exec(t), rest = yes && t.slice(yes[0].length).replace(WHY, '').trim(), what = yes && (KEEPS.exec(rest) || TAKES_OUT.exec(rest))?.[1] || '';
   return /\b(?:also|then|send|open|make|add|delete|move|and (?:the|then|also)? ?\w+ (?:it|them))\b|\?/i.test(what) ? '' : what;
 }
 
@@ -155,6 +160,8 @@ class Agreed {
     if (p?.hit?.name !== step.name || p.at < step.at || (bob.input.lastUserAt || 0) > p.at) return false; // something else was pressed since
     const boxed = list?.items?.some((r) => r.front && r.name === hit.name), text = (list?.notes || []).filter((n) => !boxed || n.front).map((n) => n.name).join('\n');
     const kind = KINDS.find((k) => k.press.test(was)) ;
+    // “Unsubscribe from all”, and on the next page “Yes, unsubscribe”: the same once more. Not when it takes an account or a paid plan with it.
+    if (kind === KINDS[1] && !boxed && SURELY.test(label) && question.replace(/^[^?]*\?\s*/, '') === '' && !COSTLY.test(`${label}\n${text}`) && (list?.notes || list?.items)) return true;
     if (kind) return boxed && !p.hit.front && (kind.press.test(label) || /^(?:yes|ok)$/.test(label)) && !/\b(?:all|everything|account)\b/.test(label) && !BIGGER.test(text);
     // "Register", and on the next page "Confirm registration", with nothing new in it.
     return /^(?:register|sign (?:me )?up|enroll?)\b/.test(was) && /^(?:confirm|complete|finish)\b.*\b(?:registration|sign ?up|enrol\w*)\b/.test(label) && question.replace(/^[^?]*\?\s*/, '') === '';

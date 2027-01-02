@@ -20,6 +20,13 @@ module.exports = (ctx, more = {}) => {
     agent, input, documents: () => app.getPath('documents'), undo: () => ctx.parts.undo?.inside || null, ...more,
   }));
   agent.on('begin', () => office.begin());
+  /** What some cells of the sheet in front read, by their addresses, for a look before "done"; see steps/believed.js. */
+  agent.cells = async (at) => {
+    if (office.front() !== 'excel') return null;
+    const { text = '', more } = await office.ask('excel', 'read', { at }), [head = '', ...rows] = text.split('\n'), columns = head.split('\t'), out = new Map();
+    for (const row of rows) row.split('\t').forEach((v, i, [n]) => i && out.set(`${columns[i]}${n}`, v));
+    return more ? null : out;
+  };
 
   /** @returns what to say, or null when the model should have a go at it */
   async function perform(key, wish, text) {

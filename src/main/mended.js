@@ -32,6 +32,9 @@ const at = (source, flags) => new RegExp(`^((?:(?:on|at|to|for|in|by|from|with|t
 const [DAY_FIRST, NUMBER_FIRST, NAME_FIRST] = [at(DAY, 'iu'), new RegExp(`^((?:(?:on|at|to|for|in|by|from) )*)(${NUMBER})(${UNIT})?(?![\\p{L}\\d])`, 'iu'), new RegExp(`^((?:(?:to|for|in|with|from|on|at) )*)(${NAME})`, 'u')];
 const PHRASE = /^((?:to|for|from|in|on|with|by|about|into) )([^,.!?]{2,40})/i;
 
+const ON_LIST = /(\b(?:add|put|write|stick|pop|chuck) )([^.;!?]{2,80}?)( (?:to|on|onto) (?:the|my|our) (?:[\w'-]+ ){0,3}lists?)$/i;
+const ITEM = /^\p{Ll}[\p{L}'-]{2,}(?: (?!(?:and|to|on|for|at|in|of|with|from|about|then|please)\b)[\p{L}'-]+){0,2}/u, NO_ITEM = /^(?:for|to|at|on|in|with|from|of|by|about|no|not|wait|sorry|it|it's|that|that's|this|them|these|those|i|we|you|he|she|they|don'?t|do|forget|leave|never|just|only|both|all|every\w*|nothing|anything|something|thanks|thank|please|okay|ok|yes|and|or|but|because|cos|what|who|how|why|when|where|is|are|maybe|actually|rather|instead|scratch|scrap|a (?:bit|lot)|the other|now|today|tonight|tomorrow|too|also|later|there|here|my|your)\b/i;
+
 /** @returns the first half put right with how the second begins, or null when they have nothing in common */
 function right(before, after) {
   const put = (m, text, rest, lead = '') => `${before.slice(0, m.index)}${text}${before.slice(m.index + m[0].length)}${lead}${rest}`;
@@ -55,6 +58,11 @@ function right(before, after) {
     // The first word of a sentence has a capital whatever it is.
     a = [...before.matchAll(NAMES)].map((m) => (m.index > 0 && !/[.!?]\s*$/.test(before.slice(0, m.index)) ? m : m[0].includes(' ') && Object.assign([m[0].slice(m[0].indexOf(' ') + 1)], { index: m.index + m[0].indexOf(' ') + 1 }))).filter((m) => m && !isDay.test(m[0])).at(-1);
     if (a) return put(a, b[2], rest);
+  }
+  // "Add tea to my list, no, coffee": one thing for another. Of several it is the one that is called the same, "milk, no, oat milk".
+  if ((b = ITEM.exec(after)) && !NO_ITEM.test(after) && !ORDERS.test(after) && (rest = goes(b[0].length)) !== null && (a = ON_LIST.exec(before))) {
+    const items = a[2].split(/(\s*,\s*(?:and )?|\s+and\s+)/i), i = items.length === 1 ? 0 : items.findIndex((x, n) => n % 2 === 0 && x.split(' ').at(-1).toLowerCase() === b[0].split(' ').at(-1).toLowerCase());
+    if (i >= 0) return `${before.slice(0, a.index)}${a[1]}${items.map((x, n) => (n === i ? b[0] : x)).join('')}${a[3]}${rest}`;
   }
   // "Send it to my boss, no, to my wife"
   if ((b = PHRASE.exec(after)) && (rest = goes(b[0].length)) !== null) {

@@ -2,7 +2,7 @@
 // "And hotels there", "the same for Madrid", "only Chrome", "one more", "20 percent": half a sentence, whose other half
 // is what they said just before. Written out in full, it is a wish that Bob already knows how to do. Nothing is done
 // here, and whoever asks makes sure that the full sentence is understood.
-const { plain } = require('./words');
+const { plain, ordered } = require('./words');
 
 const WHERE = /^(.*?)\s+(to|in|near|at|for|from|around|about|of|with)\s+((?:the |my )?[^\s].*)$/i;
 const SITE = { google: 'google', youtube: 'youtube', amazon: 'amazon', maps: 'maps' };
@@ -67,7 +67,7 @@ function again(text, { last = null, answered = null, set = null, program = () =>
   if (last.kind === 'search') {
     const q = last.query, w = WHERE.exec(q), at = SITE[last.where] || 'google', go = (what) => (at === 'google' || at === 'maps' ? `google ${what}` : `search ${at} for ${what}`);
     m = /^(?:and |also |now )*(?:what about |how about )?(?:some |any )?(.{3,40}?) (?:there|around there|nearby|near there|for (?:it|that))(?: too| as well)?$/i.exec(s);
-    if (m && w && !/^(?:is|are|do|put|go|look|open|click|stay|get|over|what|how|who|why)\b/i.test(m[1])) out.push(go(`${m[1]} in ${w[3]}`));
+    if (m && w && !/^(?:is|are|do|put|go|look|open|click|stay|get|over|what|how|who|why)\b/i.test(m[1]) && !ordered(m[1])) out.push(go(`${m[1]} in ${w[3]}`));
     // "What about hotels", after flights to somewhere: one or two plain words, which are no place of their own
     const what = !m && w && /^(?:and |ok(?:ay)? )?(?:what|how) about (\p{Ll}[\p{L}-]*s|\p{Ll}[\p{L}-]+ \p{Ll}[\p{L}-]*s)$/u.exec(s);
     if (what && !/^(?:the|this|these|those|his|her|its|yours|ours|us|others)\b/i.test(what[1])) out.push(go(`${what[1]} in ${w[3]}`));
@@ -110,8 +110,10 @@ function again(text, { last = null, answered = null, set = null, program = () =>
   }
   if (last.kind === 'picture' && /^(?:and |just )*(?:one more|another(?: one)?|again|once more|do (?:it|that) again|one more time|take another(?: one)?)$/i.test(s)) out.push('take a screenshot');
   if (last.kind === 'file') {
+    // "Open that file", "show me the document", of the one just found
+    if (/^(?:please )?(?:open|show me|show|bring up|pull up|let me see) (?:that|this|the)(?: (?:file|one|document|pdf|picture|photo|sheet|spreadsheet|presentation))(?: (?:then|now|please|up))*$/i.test(s)) out.push('open it');
     m = /^(?:the |my )?([\p{L}\d][\p{L}\d' -]{1,40}?) (?:one|file|document|pdf)(?: instead)?$/iu.exec(s) || /^(?:i meant?|i mean|not that one,?)(?: the| my)? ([\p{L}\d' -]{2,40}?)(?: one)?$/iu.exec(s);
-    if (m && !/^(?:first|second|third|fourth|last|other|new|newer|newest|old|older|oldest|latest|right|wrong|next|previous|same|that|this|which)$/i.test(m[1])) out.push(`${last.asked === 'open' ? 'open' : 'find'} my ${m[1]}`, `${last.asked === 'open' ? 'open' : 'find'} my ${m[1]} document`);
+    if (m && !/^(?:first|second|third|fourth|last|other|new|newer|newest|old|older|oldest|latest|right|wrong|next|previous|same|that|this|which)$/i.test(m[1]) && !ordered(m[1])) out.push(`${last.asked === 'open' ? 'open' : 'find'} my ${m[1]}`, `${last.asked === 'open' ? 'open' : 'find'} my ${m[1]} document`);
   }
   if (last.kind === 'event') {
     m = /^remind me (?:about (?:it|that) )?((?:.{1,24}?) (?:before|after))(?: (?:it|that|then|it starts))?$/i.exec(s);

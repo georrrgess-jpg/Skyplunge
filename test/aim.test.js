@@ -20,10 +20,10 @@ test('a number and a near name are understood as commands', () => {
 });
 
 test('an item is pressed by its number, without another look when nothing has changed', async (t) => {
-  const r = await desk(t, [el(BUTTON, 'Back', 50, 50), el(BUTTON, 'Next', 200, 50)]);
-  await r.number();
+  const r = await desk(t, [el(BUTTON, 'Back', 50, 50), el(BUTTON, 'Finish', 200, 50)]);
+  await r.number(); // (after a “Next” he looks once whether a last step is waiting)
   await r.run('press #2');
-  assert.deepEqual(r.log, ['left Next']);
+  assert.deepEqual(r.log, ['left Finish']);
   assert.equal(r.asked.outline, 1);
 });
 
@@ -430,6 +430,7 @@ test('set works as well in a window that is slow to list what is in it', async (
   // A box that hands on the cursor once it is full, a list that keeps its choice to itself, and a password.
   const s = slow(await desk(t, [el(EDIT, 'Code', 200, 50, { value: '' }), el(EDIT, 'Notes', 200, 90, { value: 'mine' }), el(EDIT, 'Password', 200, 130, { password: true })]));
   s.things[0].onType = () => s.things.forEach((e) => (e.focused = e.name === 'Notes'));
+  s.agent.history.push({ role: 'user', text: 'The code is 1234.' }); // one that nobody has told him is not put in
   assert.doesNotMatch(await s.run('set Code: 1234'), /cursor left/);
   assert.deepEqual(s.things.slice(0, 2).map((e) => e.value), ['1234', 'mine']);
   const before = s.log.length;

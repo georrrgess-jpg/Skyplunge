@@ -2,11 +2,12 @@
 // What is said about the jobs beside the one in front: which of them is meant, and what should become of it. "How are they
 // doing", "stop the second one", "do the hotel first", "add Lisbon to that comparison". Only when it is plain: what could as
 // well be about the job in front is left to that.
+const { Opened } = require('../opening');
 const { meant } = require('./phrases');
 
 const HI = '(?:(?:ok(?:ay)?|hey|and|so|now|oh|alright|bob|please|wait|actually|can you|could you|would you|just|also)[, ]+)*';
 const tidy = (t) => String(t).trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(/,? (?:please|bob|thanks|thank you|for me|for now|right now|now|yet|by now|so far|then)$/i, '');
-const re = (s) => new RegExp(`^${HI}${s}$`, 'i');
+const re = (s) => new Opened(`^${HI}${s}$`, 'i');
 
 const JOBS = '(?:jobs?|tasks?|things?|searche?s?|helpers?|ones?|bobs)';
 const OTHERS = `(?:they|those|these|(?:the |all (?:the |of the )?|your |my )?(?:other |background )?${JOBS}(?: in the background| on the side| behind)?|the others?|the rest|everything(?: else)?|everyone|all of them|all that)`;
@@ -61,6 +62,8 @@ function about(text, { sides = [], listed = [], past = [], running = false } = {
   for (const [i, r] of ADDS.entries()) {
     const m = r.exec(t);
     if (!m) continue;
+    // "Add eggs to my list" is about the one that they keep here, whatever is being looked for meanwhile.
+    if ((i ? m[2] : m[3]).toLowerCase() === 'my' && /^list$/i.test(i ? m[4] : m[5]) && !(i ? m[3] : m[4])) continue;
     const name = i ? m[3] : m[4], kind = i ? m[4] : m[5], text2 = t.replace(new RegExp(`^${HI}`, 'i'), ''), find = (list) => pick(list, name || '', kind);
     const job = find(sides);
     if (job) return { act: 'tell', job, text: text2 };

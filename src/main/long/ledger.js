@@ -8,6 +8,7 @@ const { Tally, complete } = require('./tally');
 const { pageTitle, appOf } = require('../guides');
 const { isBrowser } = require('../apps');
 
+const HERE = 60000; // letters of what was read in this job alone
 const LINES = 400, READ = 12;
 const DRY = 8; // calls in a row that gave nothing for what is open, and he is brought back
 const STALLED = 3 * DRY; // two reminders have not helped. Wait for the user instead of running up the bill.
@@ -75,6 +76,7 @@ class Ledger {
     this.doubts = new Set();
     this.told = 0;
     this.places = { home: '', away: 0 };
+    this.here = '';
     this.pictures = false; // the model was given one in this job
     this.recipe = ''; // the lines of the last `each`
   }
@@ -95,7 +97,7 @@ class Ledger {
     for (const x of input) {
       if (x.role === 'developer') continue;
       for (const c of [x.content || x.output || []].flat()) {
-        if (c.text) this.known.add(c.text);
+        if (c.text) this.known.add(c.text), (this.here = `${this.here}\n${c.text}`.slice(-HERE));
         else if (c.type === 'input_image') this.pictures = true;
       }
     }

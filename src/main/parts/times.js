@@ -109,6 +109,8 @@ module.exports = (ctx, { times = {}, now = Date.now } = {}) => {
     return span && { ...spoken(span), mid: span.mid };
   }
 
+  /** ms that one of them most likely still needs, or null. */
+  const leftOf = (j) => { const e = guess(j); return e ? Math.max(1000, e.ms.mid - (j.state === 'waiting' ? 0 : jobs.worked(j))) : null; };
   /** "About 5 minutes" for these, without following them from now on; '' when nobody can tell. */
   function rest(list) {
     const left = new Map(list.map((j) => { const e = guess(j); return [j, e ? Math.max(0, e.ms.mid - (j.state === 'waiting' ? 0 : jobs.worked(j))) : null]; })), all = list.every((j) => left.get(j)) ? together(list, left) : null;
@@ -361,5 +363,5 @@ module.exports = (ctx, { times = {}, now = Date.now } = {}) => {
       });
     },
   });
-  return { kinds, howLong, get asked() { return asked; }, inside: { tick, look: () => asked && look(), follow, guess, above, slow, meant, rest } };
+  return { kinds, howLong, get asked() { return asked; }, inside: { tick, look: () => asked && look(), follow, guess, above, slow, meant, rest, leftOf } };
 };

@@ -2,6 +2,7 @@
 // What is said about the place and size of Bob's things beyond "move it to the left": next to another thing, out of the way
 // of one, in percent, a bit more, back again, all of them, a part of one, and several of these in one sentence.
 // Only reads the words, as ./phrases.js does: what does not fit from end to end is null and goes to others.
+const { sieve } = require('../later');
 const { wish, tidy, thingIn, placeIn, IT, NEXT, HOW_IT_IS } = require('./phrases');
 const { monitorIn } = require('../desk/places');
 
@@ -80,11 +81,12 @@ const RULES = [
 ];
 const READY = RULES.map(([re, make]) => [new RegExp(`^(?:${re})$`, 'i'), make]);
 
+const fitting = sieve(READY.map(([re]) => re));
 /** One clause. @returns { said, ... } or null */
 function special(clause, names = []) {
   const s = tidy(clause);
-  for (const [re, make] of READY) {
-    const m = re.exec(s), got = m && make(m, s.toLowerCase(), names);
+  for (const [at, m] of fitting(s)) {
+    const got = READY[at][1](m, s.toLowerCase(), names);
     if (got) return got;
   }
   return null;

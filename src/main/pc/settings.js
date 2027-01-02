@@ -3,6 +3,7 @@
 // the page opens, the switch is found by its name and pressed, and its new state is read before he says anything. Where only the
 // user can choose (a wallpaper, a size), the right page opens with one sentence that says what to look for.
 // Windows in another language calls its switches something else; then the page stays open and the model finds the switch.
+const { sieve } = require('../later');
 const TOGGLES = new Set([50000, 50002, 50013, 50031]); // button, check box, radio button and split button, as the switches of Settings say they are
 
 const SWITCH = {
@@ -58,19 +59,23 @@ const UPDATES = one(`(?:check|look|search) for (?:(?:windows|system|new|any|pc) 
 const VIRUS = one(`(?:check|scan)(?: ${PC})? for (?:viruses|a virus|malware|spyware|anything bad)`, `(?:do|run|start) (?:a |an )?(?:virus|malware|antivirus|security) (?:scan|check)`, `(?:do i have|have i got|is there) (?:a virus|any viruses|malware)(?: on ${PC})?`, `scan ${PC}`);
 const VPN = one(`(connect|disconnect)(?: me)?(?: ${PC})? (?:to |from )?(?:my |the |a |our )?(?:work )?vpn`, `(?:turn|switch) (on|off) (?:my |the )?vpn`, `(?:turn|switch) (?:my |the )?vpn (on|off)`);
 
+const flipping = sieve(FLIPS.map(([, form]) => form)), paging = sieve(PAGES.map(([, form]) => form));
 /** @param about { browser: whether one is in front, front: the program in front, as "chrome" }: what is said may be about that  @returns { act, … } or null */
 function meant(t, about = {}) {
   const { browser = false } = about;
-  for (const [key, form] of FLIPS) {
-    const m = form.exec(t);
-    if (m && !(['notify', 'motion', 'glass'].includes(key) && (!plain(t, about) || (browser && !WINDOWS.test(t))))) return { act: 'flip', key, on: /^(?:on|enable|activate|start)$/i.test(m.slice(1).find(Boolean)) };
+  for (const [at, m] of flipping(t)) {
+    const [key] = FLIPS[at];
+    if (!(['notify', 'motion', 'glass'].includes(key) && (!plain(t, about) || (browser && !WINDOWS.test(t))))) return { act: 'flip', key, on: /^(?:on|enable|activate|start)$/i.test(m.slice(1).find(Boolean)) };
   }
   let m = UPDATES.exec(t);
   if (m && !(browser && !/windows|computer|pc|laptop|system/i.test(t))) return { act: 'updates', asked: /^(?:is|are|do|have)\b/i.test(t) };
   if (VIRUS.test(t)) return { act: 'virus' };
   if ((m = VPN.exec(t))) return { act: 'vpn', on: /^(?:connect|on)$/i.test(m.slice(1).find(Boolean)) };
   if ((m = DEFAULT.exec(t))) return { act: 'standard', browser: BROWSER[(m[1] || m[2]).toLowerCase()] };
-  for (const [what, form, page, name, say, sure] of PAGES) if (form.test(t) && (!sure || sure(t, about))) return { act: 'settings', what, page, name, say };
+  for (const [at] of paging(t)) {
+    const [what, , page, name, say, sure] = PAGES[at];
+    if (!sure || sure(t, about)) return { act: 'settings', what, page, name, say };
+  }
   return null;
 }
 

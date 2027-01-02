@@ -1,6 +1,7 @@
 'use strict';
 // "Tell me if Dana hasn't answered by Friday", "let me know when Dana writes back": a wish that hangs on a mail which is
 // still to come. Here is how it is understood and how the mail is asked; the look itself costs no model.
+const { Opened } = require('../opening');
 const { nameOf } = require('./mail');
 const { subject } = require('./needs');
 
@@ -11,7 +12,7 @@ const HAS = "(?:answered|replied|responded|written back|written(?: to me)?|got(?
 const NOT = `(?:(?:still )?(?:has not|hasn't|have not|haven't|did not|didn't|does not|doesn't|do not|don't) (?:still )?(?:${HAS}|${DOES})${MINE})`;
 const TELL = "(?:tell me|let me know|remind me|warn me|notify me|ping me|say so|give me a (?:heads[- ]up|nudge))";
 const WHEN = '((?:by|on|until|before|in|at|come|this|next|tomorrow|tonight|today|mon|tues|wednes|thurs|fri|satur|sun|the end of)\\b.{0,40}?)';
-const re = (s) => new RegExp(`^${s}$`, 'iu');
+const re = (s) => new Opened(`^${s}$`, 'iu');
 
 const NONE = `(?:i (?:have not|haven't|did not|didn't|do not|don't) (?:heard?|got|gotten|get|received?)(?: (?:back|anything|an answer|a reply|a response))*|there(?:'s| is)(?: still)? no (?:answer|reply|response))`;
 

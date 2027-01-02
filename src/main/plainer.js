@@ -4,6 +4,7 @@
 // said, it is said again without what was only wrapped around it, or in the usual words, and they are asked
 // once more. Nothing here decides anything: a reading only counts when one of them understands all of it.
 // See Session.reading().
+const { remembered } = require('./later');
 const { straight, figures } = require('./language');
 const { reasoned, reasonFirst } = require('./talk/reason');
 const { limits } = require('./mended');
@@ -32,7 +33,7 @@ const BACK = new RegExp(`[\\s,.!-]+(?:${[
 ].join('|')})[\\s.!?]*$`, 'i');
 
 /** Takes off what is wrapped around a request, layer by layer. */
-function unwrapped(text) {
+const unwrapped = remembered((text) => {
   let t = text.replace(/[.!?…\s]+$/, ''), was;
   do {
     was = t;
@@ -42,7 +43,7 @@ function unwrapped(text) {
     if (/\w/.test(back)) t = back;
   } while (t !== was);
   return t;
-}
+});
 
 // "I need word" and "I want signal" could be about anything. With "open" there is no doubt.
 const EVERYDAY = /^(?:paint|signal|cursor|camera|photos?|pictures?|weather|news|maps?|code|terminal|store|documents?|downloads?|help|words?|slack|teams?|notion|copilot|narrator|magnifier|clock|calendar|files?|music|videos?|signal|settings?|access|discord|steam|zoom|edge|brave|opera|arc|publisher|project|outlook|excel|excess|mail|e-?mails?|google|games?|messages?|phone|weather|sleep|focus|notes?)$/i;
@@ -54,12 +55,23 @@ const NO_LINE = /^(?:it|this|that|these|those|them|here|in|on|to|for|of|from|abo
 const PUT = '(?:pop|get|stick|chuck|whack|bung|have|put|bring|throw|fire|load|give me|let me have|slap|start)';
 // [as it is said, as it is usually said]: the first that anybody understands counts.
 const USUAL = [
+  // When it is to be stands in front as well as behind: "in an hour put the computer to sleep".
+  [/^((?:in|after) (?:an?|half an|\d+|\w+)(?: and a half)? (?:seconds?|minutes?|mins?|hours?)),? (?=(?:put|turn|switch|lock|shut|restart|mute|unmute|pause|stop|open|close|dim)\b)(?!.* (?:in|after|at|for) (?:an?|half|\d+) )(.{4,80})$/i, (m) => `${m[2]} in ${m[1].replace(/^\w+ /, '')}`],
+  // A level stays as it is set until somebody changes it, so "for the night" says nothing more.
+  [/^((?:turn|set|put|bring|lower|raise|dim)\b(?=.*\b(?:volume|sound|brightness|screen)\b).*\b(?:\d+|\w+ty|\w+teen|ten|half|max(?:imum)?|minimum|full|up|down)(?: ?%| percent)?) for (?:now|tonight|the (?:night|evening|moment|time being)|this evening)$/i, (m) => m[1]],
+  // To open a program starts nothing in it: what is not to happen there does not happen.
+  [/^((?:open|launch|bring up|pull up) .{2,80}?),? (?:but|and|just) (?:please )?(?:don't|do not|dont) (?:play|type|write|touch|change|click|do|start|send) (?:anything|any (?:music|songs?|videos?)|a thing)(?: (?:yet|just yet|for now|in (?:it|them|there)|else))*$/i, (m) => m[1]],
+  // Whoever says nothing about a reminder gets none with an appointment.
+  [/^((?:add|put|make|create|schedule|book|set up) .*\b(?:meeting|appointment|call|lunch|dinner|event|calendar)\b.{3,80}?),? (?:but |and )?(?:with )?(?:no|without an?|i don't (?:need|want) an?|don't set an?) (?:reminder|alert|notification)(?: for (?:it|this|that))?$/i, (m) => m[1]],
+  // In the order of another language.
+  [/^(?:you )?(?:please )?make (?:for me |me )?(?:the |my )?([\p{L}\d][\p{L}\d .'&+-]{1,34}?) open$/iu, (m, { named }) => (named?.(m[1]) ? `open ${m[1]}` : null)],
+  [/^(?:you )?(?:please )?(?:say|tell|explain)(?: to)? me what (?:means|does mean|is meaning) (.{2,60})$/i, (m) => `what does ${m[1]} mean`],
   // "Tell me what day the 24th of April is": the question, as it is asked straight out.
   [/^(?:tell me|i(?:'d like| want| need) to know|do you know) (what (?:day|weekday|date|time)|when|how old|how far|how big|how tall) (?!(?:is|are|was)\b)(.{2,50}?) (is|are|was)$/i, (m) => `${m[1]} ${m[3]} ${m[2]}`],
   [new RegExp(`^${PUT}(?: me)? (?:the |my )?${THING} (?:open|up|running|going)$`, 'iu'), (m) => `open ${m[1]}`],
   [new RegExp(`^(?:chuck|stick|whack|bung|put|pop|slap|get) (?:the |my )?${THING} on$`, 'iu'), (m) => `open ${m[1]}`],
   [new RegExp(`^(?:chuck|stick|whack|bung|put|pop|slap|get) on (?:the |my )?${THING}$`, 'iu'), (m) => `open ${m[1]}`],
-  [new RegExp(`^(?:i(?:'d| would)? (?:need|want|like|could do with|could use|fancy)|(?:can|could|may) (?:i|we) (?:have|get)|give me|get me|let me have)(?: up)? (the |my |a |to (?:use|get on|go on|be on|get to|get into|watch|check|see|look at) (?:the |my )?)?${THING}(?: (app|program|programme|website))?$`, 'iu'), (m) => (!m[1] && !m[3] && EVERYDAY.test(m[2]) ? null : `open ${m[2]}`)],
+  [new RegExp(`^(?:i(?:'d| would)? (?:need|want|like|could do with|could use|fancy)|(?:can|could|may) (?:i|we) (?:have|get)|give me|get me|let me have)(?: up)? (the |my |a |to (?:use|get on|go on|be on|get to|get into|watch|check|see|look at) (?:the |my )?)?(?!to )${THING}(?: (app|program|programme|website))?$`, 'iu'), (m) => (!m[1] && !m[3] && EVERYDAY.test(m[2]) ? null : `open ${m[2]}`)],
   [new RegExp(`^(?:let me|let's|can i|i want to) (?:have a look|take a look|look|get|go) (?:at|on(?:to)?|to) (?:the |my )?${THING}$`, 'iu'), (m) => `go to ${m[1]}`],
   [new RegExp(`^where(?:'s| is| has) (?:my |the )?${THING} window(?: gone)?$`, 'iu'), (m) => `switch to ${m[1]}`],
   [/^(?:i )?(?:want|need|would like|like)(?: to)? (?:see|know|check) (the weather|the time|my (?:tasks|list|calendar|e-?mails?|mail))\b(.*)$/i, (m) => `show me ${m[1]}${m[2]}`],

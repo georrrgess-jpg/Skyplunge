@@ -1,5 +1,6 @@
 'use strict';
 // Asking your own files: read, found, kept up to date, given to the model as content, and wiped.
+require('./own-home');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

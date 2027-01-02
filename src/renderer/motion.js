@@ -293,7 +293,8 @@ function copyOf(el, { rect = rectOf(el), bare = false, up = el.parentElement, lo
   if (display) node.style.setProperty('display', display, 'important'); // it may wear by now what hides it
   if (bare) node.classList.remove('ground');
   const cut = [y0 - rect.y, rect.x + rect.w - x1, rect.y + rect.h - y1, x0 - rect.x].map((n) => px(Math.max(0, n)));
-  node.style.cssText += `;position:absolute;inset:auto;margin:0;box-sizing:border-box;width:${px(rect.w)};height:${px(rect.h)};min-width:0;min-height:0;max-width:none;max-height:none;translate:none;transform:none;visibility:visible;pointer-events:none;${bare ? 'background:none;box-shadow:none;border-color:transparent;' : ''}${cut.some((n) => n !== '0px') ? `clip-path:inset(${cut.join(' ')});` : ''}`;
+  // A hair wider than it was: rounded down by a hundredth, a row that just fitted would put its last word on another line while it goes.
+  node.style.cssText += `;position:absolute;inset:auto;margin:0;box-sizing:border-box;width:${px(rect.w + 0.03)};height:${px(rect.h)};min-width:0;min-height:0;max-width:none;max-height:none;translate:none;transform:none;visibility:visible;pointer-events:none;${bare ? 'background:none;box-shadow:none;border-color:transparent;' : ''}${cut.some((n) => n !== '0px') ? `clip-path:inset(${cut.join(' ')});` : ''}`;
   const lay = new Map([[el, rect], ...[...chain, host].map((e) => [e, at(e)])]); // what it lay on, and where that was at this moment
   chain.unshift(...lost);
   const shells = chain.map((e) => e.cloneNode(false)); // as they are now: what it stands in may look otherwise by the time it is shown
@@ -782,7 +783,7 @@ export function flows(root, { rows, key = (el) => el, hangs = () => 0, frame = (
       }
       quieten(calmed, by.time);
     };
-    return later ? write : write();
+    return later ? Object.assign(write, { goesOn: at.size > 0 }) : write(); // goesOn: something of it was on its way, so whatever belongs to it begins at once as well
   }
   return {
     hold, go,

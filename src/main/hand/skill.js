@@ -24,7 +24,7 @@ class HandSkill {
     if (about.wasAsked || this.inside || (real && !this.own())) return null;
     const missing = this.missing && this.now() - this.missing.at < ASK_MS ? this.missing : null;
     if (real) this.missing = null;
-    const r = follow(text, { hand: this.hand, now: this.now, running: !!about.running, missing, told: this.told, named: this.named, dropped: this.dropped, justNow: (e) => this.justNow(e, real), fresh: (e) => this.now() - e.at < 2 * ASK_MS }) || (!about.running && this.extra(text)) || null;
+    const r = this.hand.still(() => follow(text, { hand: this.hand, now: this.now, running: !!about.running, missing, told: this.told, named: this.named, dropped: this.dropped, justNow: (e) => this.justNow(e, real), fresh: (e) => this.now() - e.at < 2 * ASK_MS })) || (!about.running && this.extra(text)) || null;
     if (!r || (!r.first && this.elsewhere(text, about))) return null;
     return { care: 'certain', hand: true, ...(r.whole && { whole: true }), run: async () => {
       if (r.ask) return this.ask({ question: `Which one: ${listed(r.ask.options.map((o) => name(o, r.ask.options)))}?`, many: true, refine: false, ...r.ask, then: async (some) => {

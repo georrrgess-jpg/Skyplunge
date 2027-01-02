@@ -122,6 +122,9 @@ const BUYS = /^(?:buy|purchase|pay|order|place|check ?out|checkout|book|reserve|
 /** "a ticket for 39": a price said without its coin. People, nights and hours are none. */
 const bare = (wish) => [...String(wish || '').matchAll(/(?<!\b(?:table|room|seats?|dinner|lunch|breakfast|reservation|booking|tickets|party|group) )\b(?:for|under|below|up to|at most|max(?:imum)?) (?:about |around |only )?(\d{1,5}(?:[.,]\d{2})?)(?![\d:.,]*\d)(?! ?(?:%|[ap]m\b|o.?clock|h\b|st\b|nd\b|rd\b|th\b))(?=$|[.,!?;]| (?:and|or|if|please|on|from|with|at|to|max\w*|in total|altogether|each)\b)/gi)].map((m) => Number(m[1].replace(',', '.'))).filter((n) => n >= 10); // less than that is mostly people
 
+// Names that do not say what it goes for.
+const BARE = /^(?:yes|ok(?:ay)?|continue|proceed|confirm|submit|delete|remove|erase|send|approve(?: all)?|accept|publish|post|share|replace|uninstall|löschen|senden|entfernen|supprimer|envoyer|eliminar|enviar|elimina|invia|verwijderen|verzenden)$/iu;
+const plainly = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 /**
  * The question with what belongs to it. @param question what risk.js asks, such as Click “Book now”?
  * @param about { label, words, items, wish, choices: what was chosen on the way, agreed: an earlier sum that they said yes to, kind }
@@ -141,6 +144,11 @@ function tell(question, { label = '', words = '', items = [], wish = '', choices
   }
   const gone = (!page || words.length < 400 ? lost(words) : '') || (kind === 'warned' && warns(words));
   if (gone && !/changes would be lost/.test(question)) say(`It says: “${short(gone.replace(/[“”]/g, '"'), 160)}”`);
+  // The box that this button belongs to says what it is about: “Delete” alone could be anything.
+  else if (!page && BARE.test(name) && !more.length) {
+    const ask = lines(words).find((l) => /\?$/.test(l) && l.length > 8 && plainly(l) !== plainly(name));
+    if (ask && ask.length <= 200 && !clean(question).includes(ask)) say(`It says: “${short(ask.replace(/[“”]/g, '"'), 160)}”`);
+  }
   const no = against(wish, /delete|remove|erase|löschen/i.test(name) ? 'delete' : kind === 'replace' ? 'replace' : gone ? 'lost' : 'send');
   if (no && (buys || gone || kind === 'replace' || /^(?:delete|remove|erase|publish|post|share|hand in)\b/i.test(name))) say(`You said: “${short(no, 90)}”.`);
   return more.length ? `${question} ${more.join(' ')}` : question;
@@ -167,10 +175,18 @@ async function told(bob, question, label, box = {}) {
   const list = box.list || (await within(500, uia.outline?.(id, { patience: 400 }))), notes = list?.notes || [], top = [...notes, ...(list?.items || [])].some((r) => r.front);
   const part = (rows) => (top ? rows.filter((r) => r.front) : rows || []);
   const words = [part(notes).map((n) => n.name).join('\n'), BUYS.test(name) && !top ? await within(700, uia.text?.(id, { page: true })) : ''].filter((t) => typeof t === 'string' && t).join('\n');
-  return tell(question, { label: name, words: kind === 'warned' || top || box.words ? words || box.words : words, items: part(list?.items || []), wish: bob.wish || bob.request || '', choices: require('./replay').picked(bob), agreed: bob.sums || [], kind, page: !top });
+  const full = tell(question, { label: name, words: kind === 'warned' || top || box.words ? words || box.words : words, items: part(list?.items || []), wish: bob.wish || bob.request || '', choices: require('./replay').picked(bob), agreed: bob.sums || [], kind, page: !top });
+  if (bob.batch?.going) return full; // there one yes stands for all rounds, and each of them fills in something else
+  const { every, putIn } = require('./steps/goes-out'), all = every(name, { items: part(list?.items || []), notes: [...part(notes), ...(top ? [] : list?.headings || [])], clauses: clauses(bob.wish || bob.request || '') });
+  const said = [bob.goal?.words() || '', bob.wish || '', ...(bob.history || []).filter((h) => h.role === 'user').map((h) => h.text), bob.ledger?.known?.read || '', bob.knows?.() || ''].join('\n');
+  const mine = (bob.unsaved?.fields || []).filter((f) => f.window === String(id));
+  return [full, full.includes('You said:') ? all.replace(/ ?You said: .*$/, '') : all, putIn(name, mine, said)].filter(Boolean).join(' ');
 }
 /** They have said yes to a sum: another one later on is another question. */
-const agreed = (question) => (BUYS.test(clean(question).replace(/^(?:click|press) /i, '').replace(/^[“"]/, '')) || /\b(?:buy|pay|order|book|purchase)\b/i.test(question) ? sums(question) : []);
+const agreed = (asked) => {
+  const question = require('./steps/goes-out').bareOf(asked); // "We owe 40 €" in a message that goes out is no price
+  return BUYS.test(clean(question).replace(/^(?:click|press) /i, '').replace(/^[“"]/, '')) || /\b(?:buy|pay|order|book|purchase)\b/i.test(question) ? sums(question) : [];
+};
 
 /**
  * The name in a To line, a tag or a filter that a small X belongs to: a thing of its own that is no wider than its words, in a
@@ -200,4 +216,4 @@ function chosen(question, list) {
 /** The thing of this name at a point. */
 const at = (list, name, p) => [...(list?.items || []), ...(list?.spots || [])].filter((r) => r.name === name && Math.abs(r.x - p.x) <= r.w / 2 + 4 && Math.abs(r.y - p.y) <= r.h / 2 + 4)[0] || null;
 
-module.exports = { at, chosen, chip, told, agreed, harmlessTick, deed, lost, warns, onward, reads, tell, replacing, replaceable, approves, against, price, sums, when, form, already, clauses };
+module.exports = { MONEY, at, chosen, chip, told, agreed, harmlessTick, deed, lost, warns, onward, reads, tell, replacing, replaceable, approves, against, price, sums, when, form, already, clauses };

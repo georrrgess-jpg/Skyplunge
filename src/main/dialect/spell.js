@@ -2,6 +2,7 @@
 // Words as they are said in one place and written in another: "doon", "gonnae", "de", "ze", "tmrw". Each becomes the word that
 // everybody else has for it, one word at a time and nothing more. Only what is no other English word stands here by itself;
 // what could be one ("tree", "ma", "me") counts only beside words that settle it.
+const { remembered } = require('../later');
 
 const WORDS = {
   // Scotland and the North of Ireland
@@ -37,7 +38,7 @@ const BESIDE = [
 const SMALL = [[/\b(?:a )?(?:wee|weeny|teeny|tiny) (?:bit|bitty|touch|tad)\b/gi, 'a bit'], [/\b(?:wee|cheeky|blinking|blooming|flipping|flippin'?|bloody|bleeding|bleedin'?|ruddy|feckin'?|damn|darn|dang|goddamn|stupid|flaming|poxy|manky|ol['’]?|auld) (?=\w)/gi, '']];
 
 /** @returns the sentence in everybody's words, or the same when there is nothing to change */
-function spell(text) {
+const spell = remembered((text) => {
   const shouted = !/\p{Ll}/u.test(text); // then capitals say nothing
   let t = text.replace(/(?<![\p{L}\p{N}'’.@/-])[\p{L}\d]+(?:['’][\p{L}]*)?(?![\p{L}\p{N}@-]|\.\p{L})/giu, (w, at) => {
     const to = Object.hasOwn(WORDS, key(w)) ? WORDS[key(w)] : '';
@@ -48,6 +49,6 @@ function spell(text) {
   });
   for (const [re, to] of [...BESIDE, ...SMALL]) t = t.replace(re, to);
   return t.replace(/ {2,}/g, ' ').trim();
-}
+});
 
 module.exports = { spell, WORDS };

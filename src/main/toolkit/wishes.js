@@ -1,6 +1,7 @@
 'use strict';
 // What people say when they want something done to files: "combine these PDFs", "make this photo smaller than 2 MB",
 // "what is filling up my disk". Only whole sentences count; what goes on with something else is for the model.
+const { Opened } = require('../opening');
 const { meant } = require('./found');
 const { KINDS, ANY, kindOf } = require('./kinds');
 const { LETTER } = require('./letters');
@@ -15,7 +16,7 @@ const PDF = '(?:pdf|pdf file|pdf document)';
 const ONE = `(?:(?:a|one|the|1) )?(?:(?:same|single|one|new|big) )*`;
 const PAGES = '(?:the )?(?:(?:first|last|odd|even|cover)(?: (?:\\w+|and last))? pages?|(?:first|last|odd|even|cover)(?: numbered)? pages?|\\w+ page|every (?:other|second|odd|even) page|pages? (?:number )?[\\w ,&-]+?)';
 const NAME = '(?:,? (?:and )?(?:call|name) it (.+)|,? (?:called|named|as) (?!(?:an? )?(?:pdf|one)\\b)(.+))?';
-const re = (s) => new RegExp(`^${s}$`, 'i');
+const re = (s) => new Opened(`^${s}$`, 'i');
 
 const STAMP = [
   [re(`(?:add|put|insert|write|print|give me) (?:the )?page numbers (?:to|on|onto|in|into|at the bottom of|for) (.+)`), (m) => ({ what: m[1] })],
