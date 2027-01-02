@@ -23,7 +23,7 @@
 .mp-now { display: flex; align-items: center; gap: 7px; font-size: var(--t-1); line-height: 1.4; color: var(--dust); }
 .mp-now i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--cream); }
 .mp-grade { display: grid; gap: 4px; margin-top: 2px; }
-.mp-grades { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(24px, calc(21px * var(--text))), 1fr)); gap: 2px; }
+.mp-grades { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(24px, calc(21px * var(--text))), 1fr)); }
 .mp-year { min-width: 0; min-height: max(28px, calc(var(--hit) - 4px)); padding: 0; border-radius: var(--r-1); font-size: var(--t-2); font-weight: var(--w-2); font-variant-numeric: tabular-nums; color: var(--dust); transition: background var(--d-quick), color var(--d-quick); }
 .mp-year:hover { background: var(--fill-2); color: var(--cream); }
 

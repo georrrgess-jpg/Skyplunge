@@ -130,6 +130,12 @@ input[type='range']:active::-webkit-slider-thumb { scale: 1.2; }
 .asking .ask .icon-btn::after { content: ''; position: absolute; width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--tint); border-right-color: transparent; animation: turn 0.8s linear infinite; }
 @keyframes turn { to { rotate: 1turn; } }
 
+.honest { display: grid; gap: 10px; flex: none; padding: 12px 20px 16px; border-top: 1px solid var(--line); }
+.reads { display: grid; gap: var(--gap-2); }
+.reads .mp-sheet { padding: 12px 14px 14px; border-radius: var(--r-2); background: var(--fill); }
+.reads .help:empty { display: none; }
+.over-it { display: grid; gap: var(--gap-2); }
+.over-it .act { justify-self: start; }
 .places { display: grid; gap: 2px; max-height: 150px; overflow: hidden auto; margin: 0 -8px; }
 .place { display: flex; align-items: center; gap: 10px; min-height: max(34px, var(--hit)); padding: 4px 10px; border-radius: 9px; text-align: left; font-size: var(--t-2); color: var(--cream); }
 .place:hover:enabled { background: var(--fill-2); }
