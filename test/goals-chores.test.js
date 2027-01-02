@@ -148,8 +148,7 @@ test('paused, private or without those parts: nothing is put anywhere, and ticks
 test('a task keeps its day and its goal in the file, and an hour takes the place of a day', async (t) => {
   const r = await desk(t), file = `${r.dir}/more.json`, a = new TaskList(file, { now: () => NOW }), x = a.add({ title: 'Buy seeds', by: '2027-02-20', goal: 'abcdefgh' });
   for (const bad of ['tomorrow', '2027-02-30', 5, null]) assert.equal(a.add({ title: `Odd ${bad}`, by: bad, goal: '../x' }).by, undefined);
-  a.save?.();
-  await r.sleep(400);
+  await a.flush(); // as when Bob is closed: a fixed wait was too short on a PC that has much to do
   const b = new TaskList(file, { now: () => NOW }).get(x.id);
   assert.deepEqual([b.by, b.goal], ['2027-02-20', 'abcdefgh']);
   a.edit(x.id, { when: { type: 'at', at: NOW + 3600e3 } });

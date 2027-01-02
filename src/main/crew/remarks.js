@@ -88,7 +88,8 @@ function remarks(text, { live = [], at = null, last = null, busy = false } = {})
       continue;
     }
     if (ALL.test(c)) { add(/^(?:drop|cancel|abort)/i.test(c) ? 'drop' : 'pause', { many: live }, { all: true }); continue; }
-    if (STATE.test(c)) { add('state', { many: live }); continue; }
+    // "How far are you?" alone is told by the clock of the jobs, which knows how many are over. See ../parts/times.js.
+    if (STATE.test(c)) { if (/^how far\b/i.test(c) && /^\W*(?:(?:so|and|hey|ok|okay|bob)\W+)*how far are you\W*$/i.test(text)) return null; add('state', { many: live }); continue; }
     if (SO_FAR.test(c)) { const f = find('it', see()); add('sofar', f || { many: live }); continue; }
     const once = ONCE.exec(c) || GOT.exec(c), of = once && find(once[1], see());
     if (once && WHOLE.test(once[1]) && live.length > 1 && (once[2] || pieces[i + 2])) { const d = add('once', { many: live }, { then: once[2] || '', all: true }); if (!once[2]) began = d; continue; }

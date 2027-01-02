@@ -2212,7 +2212,7 @@ class Session extends EventEmitter {
           this.emit('caption', { kind: 'error', text: failure.reason, by });
           return failure;
         }
-        const offer = step && free() && this.agent.offers.may(step) ? { ...asQuestion(step), next: true, at: Date.now() } : null;
+        const offer = step && free() && this.agent.offers.may(step) ? { ...asQuestion(step), next: true, at: Date.now() } : (free() && this.larger?.(text)) || null;
         if (offer) (this.agent.offered = offer), this.agent.offers.made();
         this.told(text, offer ? `${reply} ${offer.question}` : reply);
         this.lastTalk = Date.now();

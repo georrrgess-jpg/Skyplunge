@@ -232,3 +232,30 @@ test('two wishes one after the other: the second is spoken of while it is planne
   await r.say('yes');
   assert.deepEqual([r.store.get(party).state, r.store.get(first).state], ['on', 'draft']);
 });
+
+test('an undertaking that is only the reason for a plain order is no goal yet: the order is done, and the goal offered', async (t) => {
+  const { behind } = require('../src/main/goals/says'), now = +new Date(2027, 1, 18, 9, 30), kind = (text) => understand(text, { goals: [], now })?.do || '';
+  const why = {
+    'We want to go to Egypt, the 14th to the 21st of November, two adults. Have a look what flights and a nice hotel by the sea would cost.': 'We want to go to Egypt, the 14th to the 21st of November, two adults',
+    'We want to go to Rome in October. Look up what flights cost.': 'We want to go to Rome in October',
+    'I want to renovate the kitchen by Christmas. Can you check what new tiles cost?': 'I want to renovate the kitchen by Christmas',
+    'I want to run a marathon in April, find me a good training shoe': 'I want to run a marathon in April',
+  };
+  for (const [text, wish] of Object.entries(why)) assert.deepEqual([kind(text), behind(text, now)], ['', wish]);
+  // With “plan” or “help us” the order is the plan itself, and looking forward to it is no order.
+  for (const text of ['Plan a trip to Rome in October and look up what flights cost', 'Help me plan the wedding in June, find a florist first', 'We want to go to Rome in October. Help us with that.', 'We want to move to Vienna in May, we look forward to it']) assert.deepEqual([kind(text), behind(text, now)], ['new', ''], text);
+  const r = await hear(t);
+  const { asked } = await r.say(Object.keys(why)[0]);
+  assert.deepEqual([asked, r.store.list()], [[], []]);
+});
+
+test('the plan hears what they have told him of themselves, though the wish does not name it', async (t) => {
+  const r = await hear(t), { Memory } = require('../src/main/memory/store'), { join } = require('node:path'), { mkdtempSync } = require('node:fs');
+  const memory = new Memory({ file: join(mkdtempSync(join(require('node:os').tmpdir(), 'bob-knows-')), 'memory.json') });
+  memory.add('My passport runs out on 20 January 2027');
+  r.ctx.parts.memory = { memory };
+  await r.say('We want to go to Egypt in November');
+  await r.say('The 14th of November');
+  const sent = JSON.stringify(r.asked.map((x) => x.payload));
+  assert.match(sent, /passport runs out/);
+});

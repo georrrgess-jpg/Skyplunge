@@ -135,12 +135,18 @@ function alone(rest, kind, frame) {
 const cutOut = (text, said) => (said ? text.replace(said, ' ').replace(/\s+/g, ' ').replace(/\s+([,.;])/g, '$1').trim() : text);
 const parts = (t) => t.split(/\s*[,;.!?]\s+|\s+(?:and|so|but)\s+(?=(?:i|we|please|can|could|help|get)\b)|(?<!\b(?:you|to|please|and|so|but|not|will|just|that)) (?=help (?:me|us)\b)/i).map((p) => bare(p)).filter(Boolean);
 
+// "We want to go to Egypt in November. Have a look what flights would cost": they say what is to be done now, and the trip is why.
+const LOOKS = /^(?:(?:please|first|just|then|maybe|(?:can|could|would) you|i need you to|i'd like you to) )*(?:(?:have|take) a (?:quick |good )?look (?!after|forward)|look (?!after|forward)|find\b|search\b|check\b|compare\b|google\b|research\b|see (?:what|how|if|whether|which|when|where)\b|(?:tell|show|give) (?:me|us)\b|work out (?:what|how)\b|write\b|make (?:me |us )?an? |remind (?:me|us)\b)/i;
+const PLANS = /\b(?:plan|organi[sz]e|goal|arrange|prepare|help (?:me|us)|get (?:us|me|everything|it all) ready)\b/i;
+/** Whether the wish is only the reason, and a plain order comes behind it. */
+const onlyWhy = (all) => { const n = all.findIndex((p, i) => i > 0 && LOOKS.test(p)); return n > 0 && !all.some((p) => PLANS.test(p)); };
+
 /** @returns null | { kind, wish } of a sentence that is not about a goal which is there */
 function large(t, due, now) {
   if (QUESTION.test(t) || NEVER.test(t) || (NOT_LONG.test(t) && !(due && between(today(now), due.day) >= SOON))) return null;
   if (due && between(today(now), due.day) < SOON && between(today(now), due.day) < 2) return null;
   const without = cutOut(t, due?.said), all = parts(without), far = !!due && between(today(now), due.day) >= SOON;
-  if (ERRAND.test(t) || (!far && HOUR.test(t))) return null;
+  if (ERRAND.test(t) || (!far && HOUR.test(t)) || onlyWhy(all)) return null;
   // Before what they ask for only something that tells how things are, and no other order.
   const tells = (p) => /^(?:i|we|my|our|it|there|the|he|she|they|this|that|\p{Lu}[\p{L}']+)(?:'\w+)?\b/iu.test(p);
   for (const [n, p] of all.entries()) {
@@ -679,6 +685,13 @@ function understand(text, { goals = [], lost = [], current = null, pending = nul
 }
 /** The one look at every sentence: without one of these words nothing in it can be a new goal. */
 const FRAME = /\b(?:help|ready|host|throw|set up|work with|plan|planning|organi[sz]\w*|prepar\w+|arrang\w+|let's|let us|lets|want|wanna|need|have to|has to|like to|love to|must|goal)\b/i;
+/** The undertaking that was only the reason for what they have asked: offered as a goal once that is answered. '' when there is none. */
+function behind(text, now) {
+  const t = bare(text), all = parts(t);
+  if (t.length > 400 || !onlyWhy(all)) return '';
+  const n = t.indexOf(all.find((p, i) => i > 0 && LOOKS.test(p))), why = n > 0 ? t.slice(0, n).replace(/(?:[\s,;.!]|\b(?:so|and|please|can you|could you))+$/i, '') : '';
+  return why && understand(why, { now })?.do === 'new' ? why : '';
+}
 /** They want help with something that is a week or more ahead, in words that nothing here knows: worth it to let the model offer a goal. */
 function maybe(text, now) {
   const t = bare(text), due = /\b(?:help|plan|organi[sz]e|prepare|arrange|get (?:me|us|everything|it|all of it) (?:ready|done|sorted|planned|organi[sz]ed|prepared|arranged))\b|\b(?:project|essay|paper|assignment|presentation|thesis|report|application)\b.* due\b/i.test(t) && !QUESTION.test(t) && !NEVER.test(t) && t.length < 400 ? deadlineIn(t, now) : null;
@@ -687,4 +700,4 @@ function maybe(text, now) {
 /** Whether a sentence is worth a closer look at all, when there is no goal and no question open. */
 const could = (text) => FRAME.test(text);
 
-module.exports = { understand, could, maybe, foundFor, belongs, titled, money, within, bare, kindOf, tokens, wordsOf, spokenOf };
+module.exports = { understand, could, maybe, behind, foundFor, belongs, titled, money, within, bare, kindOf, tokens, wordsOf, spokenOf };
