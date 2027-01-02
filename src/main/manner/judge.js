@@ -77,7 +77,7 @@ function brief(choice = {}, { text = '', step = 0, sentences: how = null } = {})
 }
 
 // --- what is not right -------------------------------------------------------------------------------------------
-const KINDS = { number: 'numbers', date: 'numbers', time: 'numbers', name: 'names', quote: 'quotes', code: 'code', link: 'links', citation: 'citations', not: 'meaning', reason: 'added' };
+const KINDS = { number: 'numbers', date: 'numbers', time: 'numbers', name: 'names', quote: 'quotes', code: 'code', link: 'links', citation: 'citations', not: 'meaning', reason: 'added', added: 'added' };
 const SAY = {
   long: (s) => `Too long: “${few(s)}”. Split it.`, chain: (s) => `Strung together with “and”: “${few(s)}”. Split it or link it by sense.`, splice: (s) => `Two sentences glued with a comma: “${few(s)}”. Part them.`,
   alike: (s, n) => `${n} sentences begin with the same word, from “${few(s, 5)}” on. Begin them differently.`, even: (s) => `The sentences from “${few(s, 5)}” on are all equally long. Vary them.`, empty: (s) => `Empty phrase: “${few(s)}”. Leave it out.`,
@@ -95,7 +95,8 @@ function judge(was, is, { choice = {}, step = 0, sentences: how = null, less = f
   const from = tongueOf(was), to = tongueOf(is), other = translated ?? (!!from && !!to && from !== to), wishes = listOf(how), lean = less || choice.length === 'shorter';
 
   // Facts. One line for each kind, so that it costs little to say.
-  const wrong = facts(was, is, { less: lean }).filter((f) => !(free && !f.was)), by = new Map();
+  const easy = step < 0 || /^(?:plain|simple|grade-[1-8])$/.test(choice.level || ''); // there a term is explained, and that is a sentence more
+  const wrong = facts(was, is, { less: lean }).filter((f) => !(free && !f.was) && !(f.kind === 'added' && (easy || choice.length === 'longer'))), by = new Map();
   for (const f of wrong) by.set(KINDS[f.kind], [...(by.get(KINDS[f.kind]) || []), f]);
   for (const [what, all] of by) {
     const say = [], gone = all.filter((f) => !f.is).map((f) => f.was), turned = all.filter((f) => f.was && f.is), fresh = all.filter((f) => !f.was).map((f) => f.is);
@@ -109,7 +110,7 @@ function judge(was, is, { choice = {}, step = 0, sentences: how = null, less = f
     add(what, say.join(' '), { grave: true, facts: all, ...(at ? { from: at.at, to: at.at + at.is.length } : {}) });
   }
 
-  const before = level(was), now = level(is), easy = step < 0 || /^(?:plain|simple|grade-[1-8])$/.test(choice.level || '');
+  const before = level(was), now = level(is);
   const hardest = () => now.hardest.map((h) => `“${few(is.slice(h.from, h.to))}” (${h.words} words)`).join(', ');
   if (choice.level && now?.grade !== null && now) {
     const l = levelOf(choice.level);

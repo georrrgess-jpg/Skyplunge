@@ -118,7 +118,7 @@ function own(was, is, { less = false, kinds = null } = {}) {
   }
   const kept = [...back].filter((p) => old(p)).length;
   if (bad.length || (total > 1 && back.size > total * 0.6) || back.size === total) return null;
-  return { text: build(), kept: Math.max(1, kept) };
+  return { text: build(), kept }; // 0: all that was wrong is a sentence that was added, and it is out again
 }
 
 module.exports = { pairs, own, aligned, alike, bag };

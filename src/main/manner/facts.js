@@ -180,7 +180,7 @@ function turned(was, is) {
     for (const { whole, parts } of from) for (const c of parts) {
       if (!c.no || whole.core.size < 2) continue;
       const a = c.core.size >= 2 ? c : whole, near = to.flatMap((n) => (a === c ? [...n.parts, n.whole] : [n.whole])).filter((n) => n.core.size >= 2 && meets(a, n));
-      if (!near.length || near.some((n) => { const all = n.whole || n; return n.no || all.no || [...all.other].some((w) => !a.other.has(w)); })) continue;
+      if (!near.length || near.some((n) => { const all = n.whole || n; return n.no || all.no || [...all.other].some((w) => !(a.whole || a).other.has(w)); })) continue;
       tell(a, near.sort((x, y) => alike(a.core, y.core) - alike(a.core, x.core))[0]);
     }
   };
@@ -204,7 +204,7 @@ function speakers(text) {
   }
   return out;
 }
-const EACH_OTHER = /\b(?:met|meets?|marr\w+|and|or|with|agree\w*|argu\w*|beside|near|like)\b/i, PASSIVE = /\b(?:was|were|is|are|been|being|got|be)\b.*\bby\b/i;
+const EACH_OTHER = /\b(?:from|receiv\w*|got|gets|that|which|whom?|met|meets?|marr\w+|and|or|with|agree\w*|argu\w*|beside|near|like)\b/i, PASSIVE = /\b(?:was|were|is|are|been|being|got|be)\b.*\bby\b/i;
 /** "Marta lent Devon 90 euros" is not "Devon lent Marta 90 euros", though each name and the sum are still there. */
 function roles(old, now, was, is) {
   const out = [], people = (all, text) => {
@@ -214,6 +214,12 @@ function roles(old, now, was, is) {
       if (last && /^[. ]{1,2}$/.test(text.slice(last.to, x.from))) (last.keys.push(x.key), (last.to = x.to));
       else list.push({ keys: [x.key], from: x.from, to: x.to });
     }
+    // At the head of a sentence nobody can tell a name by its capital. Here it only counts when it changed places with one.
+    for (const [from, to] of sentences(text)) {
+      const m = /^[\s"'“‘(]*(\p{Lu}\p{L}{2,})(?= \p{Ll})/u.exec(text.slice(from, to)), at = m ? from + m[0].length - m[1].length : 0;
+      if (m && !COMMON.test(m[1]) && !list.some((p) => p.from <= at && p.to > at)) list.push({ keys: [bare(m[1])], from: at, to: at + m[1].length });
+    }
+    list.sort((a, b) => a.from - b.from);
     return list.map((p) => ({ ...p, name: text.slice(p.from, p.to) }));
   };
   const a = people(old, was), b = people(now, is), same = (p, q) => p.keys.some((k) => q.keys.includes(k));
@@ -234,8 +240,8 @@ function roles(old, now, was, is) {
   }
   return out.slice(0, 4);
 }
-const LEAST = { before: /\b(?:at least|no (?:fewer|less) than|not (?:fewer|less) than|(?:a |the )?minimum (?:of|is)|more than|mindestens|wenigstens|au moins|al menos|por lo menos|almeno|pelo menos) $/i, after: /^(?: [\p{L}-]+){0,2}? (?:or more|or over|and up|at least|minimum)\b/iu };
-const MOST = { before: /\b(?:at most|up to|no more than|not more than|no longer than|(?:a |the )?maximum (?:of|is)|less than|fewer than|höchstens|maximal|bis zu|au plus|jusqu'à|como máximo|hasta|al massimo|no máximo|até) $/i, after: /^(?: [\p{L}-]+){0,2}? (?:or less|or fewer|or under|at most|maximum)\b/iu };
+const LEAST = { before: /\b(?:at least|no (?:fewer|less) than|not (?:fewer|less) than|(?:a |the )?minimum (?:of|is)|more than|mindestens|wenigstens|au moins|al menos|por lo menos|almeno|pelo menos) $/i, after: /^(?: [\p{L}-]+){0,2}? (?:or more|or over|and up|at least|minimum|oder mehr|ou plus|o más|ou mais|o più|en meer)(?!\p{L})/iu };
+const MOST = { before: /\b(?:at most|up to|no more than|not more than|no longer than|(?:a |the )?maximum (?:of|is)|less than|fewer than|höchstens|maximal|bis zu|au plus|jusqu'à|como máximo|hasta|al massimo|no máximo|até) $/i, after: /^(?: [\p{L}-]+){0,2}? (?:or less|or fewer|or under|at most|maximum|oder weniger|ou moins|o menos|ou menos|o meno)(?!\p{L})/iu };
 const SOME_BOUND = /\b(?:min(?:imum)?|max(?:imum)?|least|most|more|less|fewer|under|over|above|below|up to|within|limit\w*|cap(?:ped|acity)?|exceed\w*|beyond|upwards?|ceiling|reach\w*|as (?:much|many)|room for|space for|seats?|fits?|holds?|allow\w*|may|top|mindest\w*|höchst\w*|maximal|bis|moins|plus|menos|más|massimo|almeno|hasta|até)\b/i;
 /** "At least 5" is not "5", and not "at most 5" either. */
 function bounds(old, now, was, is) {
@@ -264,6 +270,19 @@ function ranks(was, is) {
   return out;
 }
 const ONES_OF = Object.keys(ONES);
+const SHARES = [[/\bhal(?:f|ves)\b(?! (?:past|an? hour|hour))/i, 1 / 2], [/\b(?:a|one) third\b/i, 1 / 3], [/\btwo[- ]thirds\b/i, 2 / 3], [/\b(?:a|one) quarter\b(?! (?:past|to|of an hour))/i, 1 / 4], [/\bthree[- ]quarters\b/i, 3 / 4], [/\b(?:a|one) fifth\b/i, 1 / 5]];
+const TIMES_MORE = [[/\b(?:doubl\w+|twofold|two times|twice)\b/i, 2], [/\b(?:tripl\w+|trebl\w+|threefold|three times|thrice)\b/i, 3], [/\b(?:quadrupl\w+|fourfold|four times)\b/i, 4], [/\b(?:fivefold|five times)\b/i, 5], [/\b(?:tenfold|ten times)\b/i, 10]];
+/** "Half of them" is not "a third of them", "doubled" not "tripled", and "from Tuesday to Thursday" not the other way round. */
+function shares(was, is) {
+  const out = [], put = (a, b) => out.push({ kind: 'number', was: a[0], is: b[0], at: b.index, in: a.index });
+  for (const list of [SHARES, TIMES_MORE]) {
+    const a = list.filter(([r]) => r.test(was)), b = list.filter(([r]) => r.test(is)), gone = a.filter((x) => !b.includes(x)), fresh = b.filter((x) => !a.includes(x));
+    if (gone.length && fresh.length) put(gone[0][0].exec(was), fresh[0][0].exec(is));
+  }
+  const ways = (t) => [...t.matchAll(/\bfrom (?:the )?([\p{L}\p{N}:.,%$€£]*[\p{L}\p{N}%])(?: \p{Ll}+)? to (?:the )?([\p{L}\p{N}:.,%$€£]*[\p{L}\p{N}%])/giu)], key = (m, a, b) => `${bare(m[a])} ${bare(m[b])}`, before = ways(was), after = ways(is);
+  for (const m of before) { const n = after.find((x) => key(x, 2, 1) === key(m, 1, 2)); if (n && m[1] !== m[2] && !after.some((x) => key(x, 1, 2) === key(m, 1, 2))) put(m, n); }
+  return out;
+}
 const WHY = /\b(?:because(?: of)?|due to|owing to|thanks to|on account of|as a result of|wegen|weil|aufgrund|parce que|à cause de|debido a|a causa de)\b/iu, ANY_WHY = /\b(?:because|due|owing|thanks|account|result\w*|so|as|since|for|therefore|why|reason\w*|cause\w*|lead\w*|led|after|when|with|wegen|weil|da|denn|aufgrund|daher|car|puisque|porque|ya que|debido)\b|[:;–—]/iu;
 /** A reason that nobody gave: "closed on Sunday" became "closed on Sunday because of a broken pump". */
 function reasons(was, is) {
@@ -271,6 +290,22 @@ function reasons(was, is) {
   if (!m || ANY_WHY.test(was)) return [];
   const rest = is.slice(m.index).split(/[.!?;\n]|, /)[0], words = core(rest.slice(m[0].length)), had = core(was);
   return words.size && ![...words].some((w) => had.has(w)) ? [{ kind: 'reason', was: '', is: rest.trim(), at: m.index, in: null }] : [];
+}
+
+/** What one says to be kind, and not to tell anything. */
+const KIND = /\b(?:thank\w*|sorry|apolog\w*|hope|glad|happy|pleased?|delight to|look(?:ing)? forward|wait to|feel free|let (?:us|me)|welcome|good news|enjoy|cheers|danke|freu\w*|bitte|merci|gracias|por favor)\b/iu;
+/** A sentence that came out of nowhere: hardly a word of it is in the old text, and all of that is told by the others already. */
+function extra(was, is) {
+  const a = sentences(was).map(([p, q]) => core(was.slice(p, q))), b = sentences(is).map(([p, q]) => ({ from: p, s: is.slice(p, q), core: core(is.slice(p, q)) }));
+  if (b.length <= a.length || !a.length) return [];
+  const short = (w) => w.slice(0, 5), old = new Set([...a].flatMap((c) => [...c].map(short))), out = [];
+  for (const n of b) {
+    const words = [...n.core], known = words.filter((w) => old.has(short(w))).length;
+    if (words.length < 3 || known > words.length / 4 || KIND.test(n.s) || /\?\s*$/.test(n.s)) continue;
+    const told = new Set(b.filter((x) => x !== n).flatMap((x) => [...x.core].map(short))), open = [...old].filter((w) => !told.has(w)).length;
+    if (open < words.length / 2) out.push({ kind: 'added', was: '', is: n.s.trim(), at: n.from, in: null });
+  }
+  return out.slice(0, 3);
 }
 
 /**
@@ -349,7 +384,7 @@ function facts(was, is, { less = false } = {}) {
     if (n || !less) out.push({ kind: x.kind, was: show(x), is: show(n), at: n ? n.from : null, in: x.from });
   }
   for (const n of added) out.push({ kind: n.kind, was: '', is: show(n), at: n.from, in: null });
-  if (same) out.push(...crossed(old, now, was, is), ...bounds(old, now, was, is), ...ranks(was, is), ...roles(old, now, was, is), ...reasons(was, is), ...turned(was, is));
+  if (same) out.push(...crossed(old, now, was, is), ...bounds(old, now, was, is), ...ranks(was, is), ...shares(was, is), ...roles(old, now, was, is), ...reasons(was, is), ...extra(was, is), ...turned(was, is));
   return out;
 }
 const UNIT_TELLS = /^(?:%|‰|\$|€|£|CHF|lb|km\/h|mph|km|cm|mm|m²|m|mi|ft|in|kg|g|mg|t|oz|l|ml|°C|°F|GB|MB|TB|kWh|kW|W|s|min|h|day|week|month|year)$/;
