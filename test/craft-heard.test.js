@@ -26,6 +26,7 @@ document  I'm lending my brother two thousand four hundred. Write that up so we 
 picture*  Dinosaur invitation for Milo's sixth birthday, Saturday the 21st, two till five, at ours.
 picture   We need a nice invitation, for our forty years married. Friday the thirteenth of June, at seven in the evening, restaurant La Quercia.
 picture*  I'd like a week planner for the fridge. Mum, Dad, Ida, Theo. Landscape.
+picture  Can you do me a flat plan with the bedroom on the left?
 slides*   five slides about volcanoes, it's for school, year seven, my turn is on thursday
 slides    I have to present this in ten minutes. I mean, I get ten minutes, not in ten minutes from now. Turn it into slides, but really only what matters.
 slides*   Make a customer presentation from the Halden offer, eight slides or so.
