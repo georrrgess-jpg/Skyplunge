@@ -91,12 +91,12 @@ module.exports = {
 if WORDS: COMMAND      only if these words are in view, for what may get in the way. Also: unless WORDS: COMMAND
 else COMMAND           on the line after an \`if\` or a step that may fail: runs only when that one did not. Saves a call`,
   section: `A route in one call:
-open outlook.com/calendar
+open trello.com
 if Accept: press Accept
-expect New event
-press New event
-expect Add a title
-type Dentist`,
+expect Create
+press Create
+expect Board title
+type Garden`,
   ops,
   times,
 };

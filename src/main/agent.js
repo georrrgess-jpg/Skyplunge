@@ -1109,7 +1109,11 @@ class Agent extends EventEmitter {
         const max = site ? SITE_MS : this.pressed?.hit?.front ? BOX_MS : PROGRAM_MS;
         if (!ends || !(await this.stirs(batch, over, max, { calm: true }, was))) return;
       }
-      if (!over() && (await this.fetches(batch, over, false, was?.look || undefined))) late = true;
+      // While he looks whether a page is on its way, the one that is there may come to rest. One after the other, it took them longer.
+      const calm = late && !over() ? this.settle({ quiet: 110, max: 1100, ready: true }, signal) : null;
+      const fetched = !over() && (await this.fetches(batch, over, false, was?.look || undefined));
+      await calm;
+      late = fetched;
     }
     // One that stood there before, such as "report.pdf", is really called that.
     const coming = () => {

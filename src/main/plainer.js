@@ -5,6 +5,7 @@
 // once more. Nothing here decides anything: a reading only counts when one of them understands all of it.
 // See Session.reading().
 const { straight, figures } = require('./language');
+const { reasoned, reasonFirst } = require('./talk/reason');
 
 const NAME = '(?:bob|bobby|mate|buddy|bruv?h?|bro|fam|pal|my friend|love|darling|dear|dude|my dear(?: bob)?)';
 const FRONT = new RegExp(`^(?:${[
@@ -24,7 +25,7 @@ const FRONT = new RegExp(`^(?:${[
 const BACK = new RegExp(`[\\s,.!-]+(?:${[
   `(?:and |ok )?(?:please|pls|plz|thanks|thank you|thankyou|cheers|ta)(?: (?:very much|so much|a lot|a bunch|a million))?`, NAME, 'sir', "ma'?am", 'madam', 'innit', 'yeah', 'will you', 'would you', 'could you', 'can you', "won't you", "if you (?:would|could|can|please|don't mind|wouldn't mind|like)",
   '(?:for|to) (?:me|us)', '(?:real |really )?quick(?:ly)?', 'asap', 'straight away', 'right away', 'right now', 'or (?:whatever|something|somewhere|anything)(?: like that)?', "(?:and )?that(?:'s| is|’s) (?:all|it)(?: for now)?", "(?:because |cos |cause )?i(?:'m| am) in (?:a|a bit of a) (?:hurry|rush)", "when(?:ever)? you(?:'ve got|'re| have| get| are)? (?:a (?:minute|sec|second|moment|chance)|ready|free)",
-  "there's a (?:good (?:lad|girl|boy)|dear|love)", "if (?:that's|it's|that is|it is) (?:ok|okay|alright|possible|not too much trouble)", 'if possible', 'at all', 'before i forget',
+  "there's a (?:good (?:lad|girl|boy)|dear|love)", "if (?:that's|it's|that is|it is) (?:ok|okay|alright|possible|not too much trouble)", 'if possible', 'at all', 'before i forget', '(?:either|any) ?way', 'regardless', 'no matter what(?: happens)?', 'whatever happens', 'just in case',
   "(?:because |cos |cause |as )?(?:it's|its|it is|that's|this is) (?:(?:way|far|much|a bit|really|so|too|very|absolutely|bloody|fucking|just) )*(?:loud|quiet|deafening|blinding|bright|dark|dim|annoying|noisy|boring|rubbish|distracting|late)(?: in here| for me)?",
   "(?:that |which )?i(?:'ve| have)? (?:just |last )?(?:typed|wrote|written|did|done|opened|made|said|added|changed)",
 ].join('|')})[\\s.!?]*$`, 'i');
@@ -216,6 +217,9 @@ function readings(text, about = {}) {
     add(bare);
     for (const [re, to] of USUAL) if (re.test(bare)) add(to(re.exec(bare), about));
   }
+  // The same for any other reason, where the order is none that a reason could turn round.
+  const after = reasoned(plain), before = !after && reasonFirst(plain), told = after || (before && !/\b(?:it|that|this|them|those)\b/i.test(before.order) ? before : null); // "I don't need this tab, close it" says which
+  if (told && !ONE_WAY.test(told.order)) add(unwrapped(told.order));
   return out;
 }
 const WHY = /[\s,.]+(?:because |cos |cause |as |so )?(?:i(?:'m| am) (?:on (?:the phone|a call)|going (?:for|to|out)|trying to|in a (?:meeting|call|lesson)|tired|late|busy)\b.*|i (?:need|have|want|(?:'ve )?got) to (?:revise|study|work|focus|concentrate|sleep|go|think)\b.*|i(?:'ve|'ve got| have) (?:got )?(?:a (?:lesson|class|meeting|call|headache|migraine))\b.*|i can't (?:hear|see|think|concentrate|sleep)\b.*|(?:(?:the|my) )?(?:baby|kids?|children|mum|mom|dad|boss|teacher|wife|husband|dinner|tea|lunch|film|movie|phone|neighbours|neighbors)(?:'s| is| are)? (?:asleep|sleeping|coming|here|ready|ringing|starting|watching|on|in|calling)\b.*|it's (?:bedtime|late|dinner ?time|dinner time))$/i;
@@ -264,7 +268,7 @@ function onward(text, last) {
     if (m) return [`${n} times ${1 + Number(m[1]) / 100}`];
     m = /^(?:what is |what's )?(\d[\d.]*) ?(?:%|percent) (?:of|off) (?:that|it)$/.exec(s);
     if (m) return [/ off /.test(s) ? `${n} times ${1 - Number(m[1]) / 100}` : `${m[1]}% of ${n}`];
-    m = /^(?:split|divide|share) (?:that|it)? ?(?:by|between|among|into) (\w+)(?: (?:people|of us|ways|parts))?$/.exec(s) || /^split (?:that|it)? ?(\w+) ways$/.exec(s);
+    m = /^(?:split|divide|share) (?:that|it)? ?(?:by|between|among|into) (\w+)(?: (?:people|of us|ways|parts))?$/.exec(s) || /^(?:split|divided?|shared?) (?:(?:that|it) )?(\w+) ways$/.exec(s);
     if (m && /^\d+$/.test(m[1])) return [`${n} divided by ${m[1]}`];
     m = /^round (?:it|that)(?: (up|down|off))?(?: to (?:the nearest )?(?:a )?(?:whole(?: number)?|integer|pound|dollar|euro))?$/.exec(s);
     if (m) return [`${Math[m[1] === 'up' ? 'ceil' : m[1] === 'down' ? 'floor' : 'round'](Number(n))} plus 0`];

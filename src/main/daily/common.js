@@ -92,6 +92,9 @@ function voice(talk,name,skill) {
   talk.use(skill);
 }
 function direct(talk,text,source=null) {
+  if (talk.collecting) return; // he only takes down what they ask for, see ../talk/collect.js
+  const odd = source && talk.oddDate?.(text,{wasAsked:talk.asked,direct:source}); // "Thursday the 14th" that is no Thursday
+  if (odd) return odd;
   const quick = talk.desktopCommand?.(text,source);
   if (quick) return quick;
   for (const skill of Object.values(talk.daily || {})) {

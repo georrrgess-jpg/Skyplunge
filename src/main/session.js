@@ -42,10 +42,10 @@ const { told: isTold } = require('./sense/told');
 const { serious } = require('./sense/care');
 const { readings, pieces, onward, switched, refused, pardon } = require('./plainer');
 const dialect = require('./dialect');
-const { mended } = require('./talk/changed');
+const { mended, takenBack } = require('./talk/changed');
 const { loses } = require('./sense/kept');
 const { halves, alarms } = require('./talk/halves');
-const { wishes, kindOf, theirWords, holds } = require('./talk/wishes');
+const { wishes, some, skips, kindOf, theirWords, holds } = require('./talk/wishes');
 const { heard: heardAll, all: allOf, here: partsHere, does: hasDeeds } = require('./sense/covers');
 const { spelled } = require('./sense/refs');
 const { mendTerms } = require('./hearing-terms');
@@ -532,20 +532,26 @@ class Session extends EventEmitter {
     const it = this.said && Date.now() - this.said.at < ONWARD_MS && switched(text, this.said.text);
     if (it && this.knows(it)) return { text: it };
     if (!this.agent.running) {
-      const two = this.halves(text);
-      if (two) return two;
+      const two = this.halves(text), known = (p) => this.besides(p);
+      // One of the halves is for the model: what else can be done here at once is taken out of it first.
+      const more = two?.parts?.some((p) => !known(p)) && some(text, { known });
+      if (two) return more && more.length > two.parts.length ? { text, parts: more } : two;
     }
     // "Put off the bluetooth" is no line for a list, see dialect/.
     const about = { terms: this.terms?.() || [] }, meantBy = dialect.sure(text, about).find((t) => this.knows(t));
     if (meantBy) return { text: meantBy };
     const half = this.onHand?.(text).find((t) => this.knows(t)); // "and hotels there", see hand/again.js
     if (half) return { text: half };
-    if (this.knows(text)) return as;
+    if (this.knows(text)) {
+      // The crew takes any sentence with work in it, and would hand out the alarm at its end as well.
+      const out = !this.agent.running && this.skillFor(text)?.hands && some(text, { known: (p) => this.besides(p) });
+      return out ? { text, parts: out } : as;
+    }
     const last = this.answered && Date.now() - this.answered.at < ONWARD_MS && this.answered.request === this.request ? this.answered : null;
     const front = this.windows().find((w) => w.front);
     // "And then zip the folder": work on files waits for the job, which may still be at them.
     const later = this.agent.running && sort(text)?.kind === 'later';
-    const other = [...onward(text, last), ...readings(text, { browser: !!front && isBrowser(front), named: (n) => this.named(n), title: front && !isPrivate(front.title) ? pageTitle(front.title).split(/\s[-–—|]\s/)[0].slice(0, 60).trim() : '', amid: this.agent.running || this.chatted }), ...dialect.readings(text, about)].find((t) => isStop(t) || (this.knows(t) && !(later && this.skillFor(t)?.files)));
+    const other = [...onward(text, last), ...readings(text, { browser: !!front && isBrowser(front), named: (n) => this.named(n), title: front && !isPrivate(front.title) ? pageTitle(front.title).split(/\s[-–—|]\s/)[0].slice(0, 60).trim() : '', amid: this.agent.running || this.chatted }), ...dialect.readings(text, about)].find((t) => isStop(t) || (this.knows(t) && !this.skips(text, t) && !(later && this.skillFor(t)?.files)));
     if (other) return { text: other };
     // "Close the other one", with two windows of that program: it has a name. Only for what is done to a window.
     const byName = !this.agent.running && /\bother\b/i.test(text) && spelled(partsHere(text, (t) => t)?.[0] || text, this.windows()), step = byName && this.understand(byName);
@@ -557,12 +563,23 @@ class Session extends EventEmitter {
       const parts = way.map(inBrief);
       if (parts.every(Boolean)) return { text, parts: inOrder(parts, text) };
     }
-    return as;
+    const few = !this.agent.running && some(text, { known: (p) => this.besides(p) });
+    return few ? { text, parts: few } : as;
+  }
+
+  /** The same for what stands beside something that the model does: a question is answered here whoever else has one. */
+  besides(p) {
+    return this.inBrief(p) || (/^(?:and |so )?(?:what|how|who|when|where|which|is|are|do|does|did)\b/i.test(p) && this.knows(p) && !this.skillFor(p)?.hands ? p : '');
+  }
+
+  /** A reading that has left out something which he can do as well. */
+  skips(text, reading) {
+    return skips(text, reading, (p) => this.knows(p, true) && !smallTalk(p));
   }
 
   /** The words in which a piece that stands beside others is understood here and over at once, or nothing. */
   inBrief(p) {
-    return this.ponder('in brief', p, () => (this.knows(p, true) ? p : [...readings(p, { named: (n) => this.named(n) }), ...dialect.readings(p, { terms: this.terms?.() || [] })].find((t) => this.knows(t, true)) || (/^(?:open|show(?: me)?|pull up|bring up) \S/i.test(p) && this.desktopCommand?.(p, null) ? p : ''))); // a page of his own is no skill; "go to" may mean a tab
+    return this.ponder('in brief', p, () => (this.knows(p, true) ? p : [...readings(p, { named: (n) => this.named(n) }), ...dialect.readings(p, { terms: this.terms?.() || [] })].find((t) => this.knows(t, true) && !this.skips(p, t)) || (/^(?:open|show(?: me)?|pull up|bring up) \S/i.test(p) && this.desktopCommand?.(p, null) ? p : ''))); // a page of his own is no skill; "go to" may mean a tab
   }
 
   /**
@@ -1135,7 +1152,7 @@ class Session extends EventEmitter {
       return;
     }
     // Act while listening: "open Chrome and..." opens Chrome mid-sentence.
-    if (this.agent.running || this.held || (this.speaking && this.spoken.length)) return;
+    if (this.agent.running || this.held || this.collecting || (this.speaking && this.spoken.length)) return;
     if (this.agent.approval || this.review?.hold(text) || this.jobs.carriesOn(text)) return this.ahead.over();
     // What is begun before the sentence is over had better be for him.
     if (!this.gate && !this.ears.surely(text, heard)) return this.ahead.over();
@@ -1761,7 +1778,10 @@ class Session extends EventEmitter {
       if (lost() || !this.active) return interrupted();
       return aside || (this.agent.running ? this.during.hear(text, { spoken, turn }) : this.agent.send(text));
     }
-    const stopping = isStop(text), gone = stopping && this.letGo?.(text); // it was only about the timer they have just set
+    const stopping = isStop(text);
+    this.lettingGo = stopping; // a deed of its own, though it has no number of its own: see undo/last.js
+    const gone = stopping && this.letGo?.(text); // it was only about the timer they have just set
+    this.lettingGo = false;
     if (gone) return this.say(text, gone);
     if (stopping) return this.answers.letGo(text) ? undefined : this.stopEverything();
     const pending = this.pendingPage;
@@ -1816,6 +1836,19 @@ class Session extends EventEmitter {
     }
     text = rightAtTheStart(text);
     this.seen = null; // look again
+    if (!guarded && !by && !whole && !this.early.length) {
+      // "Don't do anything until I say go", see talk/collect.js.
+      const held = this.collects?.(text);
+      if (held?.answer) return this.emit('asked', text, { spoken }), this.say(text, held, { aside: this.agent.running });
+      if (held?.go) return this.together(held.go, { spoken, during, turn, direct: source });
+      // "Put Sunday on it. No wait, Saturday was right. Leave it."
+      const back = takenBack(text);
+      if (back?.text) text = back.text;
+      else if (back) return this.emit('asked', text, { spoken }), this.say(text, { answer: back.stays ? `Okay, ${back.stays} stays.` : 'Okay, I’ll leave it.' }, { aside: this.agent.running });
+    }
+    // "No, the timer", after "make it 20" went to the volume, see parts/hand.js.
+    const other = !guarded && !by && !whole && !this.early.length && !this.agent.running && this.otherOne?.(text);
+    if (other && other.every((p) => this.understand(p).complete || this.knows(p))) return this.together(other, { spoken, during, turn, direct: source });
     // "Wrong one": about what he has just done, see talk/wrong.js.
     const wrong = !guarded && !by && !this.early.length && this.wrong.hear(text, { spoken });
     if (wrong?.over) return;
@@ -2390,6 +2423,12 @@ class Session extends EventEmitter {
     step.note = step.answer = `${name || 'It'} is still open, because it wants to know something first. Have a look.`;
   }
 
+  /** How loud it is before he changes it, so that it can go back to that. Undefined when Windows does not say so at once. */
+  async loudness() {
+    const got = await Promise.race([Promise.resolve(this.uia?.sound?.()).catch(() => null), sleep(400)]);
+    return Number.isFinite(got?.level) ? Math.round(got.level) : undefined;
+  }
+
   async perform(step) {
     const { input } = this;
     const checkAccess = () => {
@@ -2452,6 +2491,8 @@ class Session extends EventEmitter {
       }
       if (zoom) step.note = `Zoomed to about ${zoom.level}%`;
     } else if (step.kind === 'volume') {
+      step.was = await this.loudness();
+      still();
       // Without Windows' own control: all the way down, then up. One press is two percent.
       if (!this.system.setVolume(step.level)) {
         for (let i = 0; i < 50 + Math.round(step.level / 2); i++) {
@@ -2487,6 +2528,7 @@ class Session extends EventEmitter {
       }
       // The key only turns it over, so muting twice would bring the sound back.
       if (step.mute !== undefined && this.settings.get('approval') !== 'always' && this.system.setMuted(step.mute)) return;
+      if (/^volume(?:up|down)$/.test(step.combo)) step.was = await this.loudness(), still();
       if (step.tab) {
         const w = await this.browser(step);
         if (step.combo === 'ctrl+shift+n' && w.exe === 'firefox') return press('ctrl+shift+p');
@@ -2503,6 +2545,7 @@ class Session extends EventEmitter {
         await this.agent.vet({ op: 'key', combos: [['alt', 'f4']] });
         const r = await this.agent.shut(w, signal);
         if (r.asks) this.leftOpen(step, r.name);
+        else step.shut = r.name;
         return;
       }
       await press(step.combo, step.repeat);

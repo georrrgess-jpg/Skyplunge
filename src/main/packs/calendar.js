@@ -4,11 +4,18 @@ const { label } = require('../connect/selection');
 const { span, dayName, stamp, dayKey } = require('../connect/days');
 const { content, cut } = require('../connect/mail');
 const { readWhen, readGuests, range, lines } = require('../connect/calendar');
+const { KIND } = require('../calendar/voice');
 const shared = require('./connections');
 const { said } = require('../calendar/leave');
 const put = new WeakMap(); // agent -> { wish, names }
 
 const ABOUT = /\b(?:dentist|haircut|(?:dinner|lunch|breakfast|brunch|coffee|drinks) with|calendars?|schedule|agenda|diary|meetings?|appointments?|events?|invit\w+|reschedule|free (?:time|slot)|(?:am|are|is) (?:i|we) (?:free|busy|available)|when (?:am|are) (?:i|we)|what'?s on|book (?:a |an )?(?:slot|time|hour|call)|(?:i|we) have time|my (?:day|week|month|weekend) look|(?:put|add|block|move|cancel|shift) .{2,50} (?:(?:on|to|for|at|until|from) (?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|\d{1,2}(?::\d\d)?(?: ?[ap]m)?$)|tomorrow|o['’ ]?clock))\b/i;
+
+// A day or an hour together with what people do then: “parents’ evening is Thursday at six, put it in”, “she comes later on Tuesday”.
+const DAY = /\b(?:today|tonight|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|next (?:week|month|weekend)|this weekend|the \d{1,2}(?:st|nd|rd|th)|\d{1,2}(?:st|nd|rd|th)? (?:of )?(?:january|february|march|april|may|june|july|august|september|october|november|december)|(?:january|february|march|april|may|june|july|august|september|october|november|december) \d{1,2}|at (?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon)|o['’]?clock|half past|quarter (?:past|to)|same time)\b/i;
+const THEN = /\b(?:parents['’]? evening|babysit\w*|plans|(?:put|pop|pencil|stick|write|note|jot|get) (?:it|that|this|them|those|her|him|us) (?:in|down)|save the date|com(?:es?|ing)|arriv\w+|visit\w*|leav(?:es?|ing)|fly(?:ing)?|(?:pick|picking|drop|dropping) (?:\w+ )?(?:up|off)|seeing|moved? (?:it|that|them|to)|at (?:the )?same time)\b/i;
+const SCREEN = /^(?:(?:please|can you|could you|bob)[, ]+)*(?:open|click|press|type|scroll|close|search|google|play|pause|mute|minimi[sz]e|maximi[sz]e|download|print|screenshot|write (?:an? )?(?:mail|email|letter))\b/i;
+const sometime = (text) => DAY.test(text) && (THEN.test(text) || KIND.test(text)) && !SCREEN.test(text);
 
 /** Whether there is a calendar of Bob’s own to work with. */
 const ownBook = () => !!shared.link?.whole?.book;
@@ -17,6 +24,13 @@ const days = (text) => {
   const got = span(text);
   if (!got) throw new Error(`"${cut(text, 40)}" is not a day I know; write 2026-12-24, or 2026-12-24 to 2026-12-27, or this week`);
   return got;
+};
+/** "2026-12-24 15:00 for 45, every 2 weeks until 2027-03-01" */
+const timing = (text) => {
+  const m = /^(.+?),? (?:every|each) (?:(\d{1,2}|other|second|third|fourth) )?(day|weekday|week|month|year)s?(?:,? until (\d{4}-\d\d-\d\d))?$/i.exec(text.trim());
+  if (!m) return readWhen(text);
+  const every = { other: 2, second: 2, third: 3, fourth: 4 }[m[2]?.toLowerCase()] || Number(m[2]) || 1;
+  return { ...readWhen(m[1]), repeat: { day: 'daily', weekday: 'weekdays', week: 'weekly', month: 'monthly', year: 'yearly' }[m[3].toLowerCase()], ...(every > 1 && { every }), ...(m[4] && { until: m[4] }) };
 };
 const number = (s) => {
   const m = /^#?(\d+)$/.exec(s.trim());
@@ -28,14 +42,14 @@ const named = (s) => `“${cut((s || 'no title').replace(/\s+/g, ' ').replace(/[
 
 module.exports = {
   order: 69,
-  when: { test: (text) => (shared.link?.has('calendar') || ownBook()) && ABOUT.test(text) },
+  when: { test: (text) => (shared.link?.has('calendar') || ownBook()) && (ABOUT.test(text) || sometime(text) || !!shared.link?.entries?.(text)) },
   noScreen: /\b(?:calendar|schedule|agenda|diary|appointments?)\b/i,
   get section() { return `${shared.link?.has('calendar') ? 'Their calendar is connected' : 'You keep their calendar on this PC'}. Use these lines instead of the screen, and end the call to see what they give:
 calendar list DAYS    numbered. DAYS: today, this week, 2026-12-24, or 2026-12-24 to 2026-12-27
 calendar free DAYS 60    free hours
-calendar add WHEN | TITLE | PLACE | GUESTS | NOTES    WHEN: 2026-12-24 15:00 for 45, or 2026-12-24. PLACE, GUESTS (addresses) and NOTES optional
+calendar add WHEN | TITLE | PLACE | GUESTS | NOTES    WHEN: 2026-12-24 15:00 for 45, or 2026-12-24; on this PC also with ", every 2 weeks until 2027-03-01" or every day, weekday, month, year. PLACE, GUESTS (addresses) and NOTES optional
 calendar change N | when WHEN | title TITLE | place PLACE | invite ADDRESS    only changes
-calendar delete N
+calendar delete N    of a series only this one date
 After list, free or add put in:ACCOUNT to choose an account. Ask which if unclear. Changes ask for approval automatically and have Undo.`; },
   ops: {
     calendar: {
@@ -58,7 +72,7 @@ After list, free or add put in:ACCOUNT to choose an account. Ask which if unclea
           case 'create':
           case 'add':
             if (!fields[1]) throw new Error('calendar add needs WHEN | TITLE');
-            return { act: 'add', ...account, event: { ...readWhen(fields[0]), title: fields[1].slice(0, 200), place: fields[2] || '', guests: readGuests(fields[3]), text: fields.slice(4).join(' | ') } };
+            return { act: 'add', ...account, event: { ...timing(fields[0]), title: fields[1].slice(0, 200), place: fields[2] || '', guests: readGuests(fields[3]), text: fields.slice(4).join(' | ') } };
           case 'move':
           case 'change': {
             if (/^move$/i.test(act) && fields[1] && !/^when\b/i.test(fields[1])) fields[1] = 'when ' + fields[1];
@@ -103,11 +117,12 @@ After list, free or add put in:ACCOUNT to choose an account. Ask which if unclea
         if (cmd.act === 'add') {
           const e = cmd.event;
           const account = calendars.target(e, cmd.account);
+          if (e.repeat && !account.local) throw new Error('only the calendar on this PC takes a series from here; put in:here, or make it in their calendar on the screen');
           if (!(await agree(`Put ${named(e.title)}, ${range(e)}, in ${label(account)}${e.guests.length ? ` and invite ${e.guests.join(', ')}` : ''}?`, account, true))) return;
           const clash = await until(signal, calendars.clashes(e));
           await calendars.add(e, account);
           put.set(agent, { wish, names: own.add(`${e.title} ${+e.start}`) });
-          return void say(`Added ${named(e.title)}, ${range(e)}${e.guests.length ? `, and invited ${e.guests.length}` : ''}.${clash.length ? ` It overlaps with ${clash.slice(0, 3).map((c) => `${named(c.title)} (${range(c)})`).join(' and ')}: tell the user.` : ''}`);
+          return void say(`Added ${named(e.title)}, ${range(e)}${e.repeat ? `, ${e.repeat}${e.every ? `, every ${e.every}` : ''}` : ''}${e.guests.length ? `, and invited ${e.guests.length}` : ''}.${clash.length ? ` It overlaps with ${clash.slice(0, 3).map((c) => `${named(c.title)} (${range(c)})`).join(' and ')}: tell the user.` : ''}`);
         }
         const old = calendars.get(cmd.n);
         calendars.changeable(old);
