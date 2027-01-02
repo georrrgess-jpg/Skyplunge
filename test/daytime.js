@@ -5,12 +5,13 @@
 // red when somebody happens to run it then. Such an hour is tried on purpose: a test that is about one gives it itself,
 // and BOB_TEST_NOW="2028-02-29T00:30-05:00" npm test runs all of them as if it were that time.
 const fs = require('node:fs');
+const threads = require('node:worker_threads');
 
 const Real = Date, START = Real.now();
-const at = Real.parse(process.env.BOB_TEST_NOW || '2026-09-15T10:00-04:00');
-if (!(at > 0)) throw new Error(`BOB_TEST_NOW is no time: ${process.env.BOB_TEST_NOW}`);
+const begin = Real.parse(process.env.BOB_TEST_NOW || '2026-09-15T10:00-04:00');
+if (!(begin > 0)) throw new Error(`BOB_TEST_NOW is no time: ${process.env.BOB_TEST_NOW}`);
 /** How far this clock is from the real one. What a test starts reads it from here, so that all of them have the same time. */
-const off = Number((process.env.BOB_TEST_CLOCK ||= String(at - START)));
+const off = Number((process.env.BOB_TEST_CLOCK ||= String(begin - START)));
 
 /** Moves the clock of a whole world: of this process, and with `page` of a web page that is told times from here. */
 function move(off) {
@@ -25,17 +26,21 @@ function move(off) {
   }
   Object.defineProperty(Moved, 'name', { value: 'Date' });
   globalThis.Date = new Proxy(Moved, { apply: () => new Moved().toString() });
+  return (to) => { off = to; };
 }
-move(off);
+const set = move(off);
 
 // A file that is written meanwhile carries the real time; one that was given another time, or was there before, keeps it.
 const began = Number(process.env.BOB_TEST_BEGAN ||= String(START)) - 2000;
 const moved = (s) => {
-  if (!s || typeof s.mtimeMs !== 'number') return s;
+  if (!s) return s;
+  const big = typeof s.mtimeMs === 'bigint', put = (k, value) => Object.defineProperty(s, k, { value, writable: true, configurable: true, enumerable: true });
   for (const k of ['atime', 'mtime', 'ctime', 'birthtime']) {
-    const was = s[`${k}Ms`];
-    if (was < began || was > Real.now() + 2000) continue;
-    for (const [name, value] of [[`${k}Ms`, was + off], [k, new Real(was + off)]]) Object.defineProperty(s, name, { value, writable: true, configurable: true, enumerable: true });
+    const was = Number(s[`${k}Ms`]);
+    if (!(was >= began && was <= Real.now() + 2000)) continue;
+    put(`${k}Ms`, big ? s[`${k}Ms`] + BigInt(off) : was + off);
+    if (big) put(`${k}Ns`, s[`${k}Ns`] + BigInt(off) * 1000000n);
+    put(k, new Real(was + off));
   }
   return s;
 };
@@ -55,5 +60,16 @@ for (const n of ['stat', 'lstat', 'fstat']) {
   };
 }
 
-/** The same clock for a page in a real browser: to be run there before anything else, as with addInitScript(). */
-module.exports = { page: `(${move})(${off});` };
+// A thread that is started with settings of its own would otherwise go by the real time, and find other times at the files.
+const { Worker } = threads;
+threads.Worker = class extends Worker {
+  constructor(file, options = {}) {
+    super(file, { ...options, execArgv: [...(options.execArgv || process.execArgv), '--require', __filename] });
+  }
+};
+
+/** For a test that is about an hour: from now on it is this time in this process. Threads, programs and files keep the other. */
+const at = (time) => set(Real.parse(time) - Real.now());
+
+/** `page` is the same clock for a page in a real browser: to be run there before anything else, as with addInitScript(). */
+module.exports = { at, page: `(${move})(${off});` };

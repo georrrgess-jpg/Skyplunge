@@ -333,7 +333,7 @@ const PIECES = [
   // "The 15th of next month", "the last Friday of this month"
   [`(?:on |by |for )?(?:the )?(?:${ORDINAL}|last)(?: (?:day|${DAYNAME}))?(?: of|,)? (?:next|this|the coming|the next) month(?: ${PART})?`, inMonth],
   ['next month', (s, o) => (o.date = 'nextmonth')],
-  [`(?:on |at |over )?(?:this|the|next) weekend`, (s, o) => (o.date = /next/.test(s) ? 'nextweekend' : 'weekend')],
+  [`(?:on |at |over )?(?:this|the|next) weekend`, (s, o) => Object.assign(o, { date: /next/.test(s) ? 'nextweekend' : 'weekend', thisOne: /this/.test(s) })],
   [`${LEAD}(?:the )?(?:${ORDINAL}|\\d{1,2})(?: of)? ${MONTHNAME}(?:,? \\d{4})?(?: ${PART})?`, calendarDay],
   [`${LEAD}${MONTHNAME} (?:the )?(?:${ORDINAL}|\\d{1,2})(?:,? \\d{4})?(?: ${PART})?`, calendarDay],
   [`before (?:tomorrow|${DAYNAME}|(?:the )?weekend|${Object.keys(HOLIDAYS).sort((a, b) => b.length - a.length).join('|')}|${MONTHNAME} (?:the )?(?:${ORDINAL}|\\d{1,2})|the ${ORDINAL})`, (s, o, c) => {
@@ -608,7 +608,7 @@ function dateOf(spec, now) {
         overmorrow: () => addDays(today, 2),
         nextweek: () => addDays(mondayOf(today), 7),
         nextmonth: () => new Date(today.getFullYear(), today.getMonth() + 1, 1),
-        weekend: () => ahead(6),
+        weekend: () => (spec.thisOne && today.getDay() === 0 ? today : ahead(6)), // on a Sunday "this weekend" is not over yet
         nextweekend: () => addDays(mondayOf(today), 12),
       }[spec.date]();
   } else if (spec.rel?.work) {

@@ -529,6 +529,9 @@ test('what is made of the same words is worked out once, and does not pile up', 
   assert.deepEqual([low('Open Word'), made], ['open word', 6]);
   const long = 'A letter '.repeat(100);
   assert.equal(low(long), low(long));
-  assert.equal(made, 8, 'a long text is not kept');
+  assert.equal(made, 7, 'every part of him asks for the same one');
+  low(`${long}.`);
+  low(long);
+  assert.equal(made, 9, 'of long texts only the last is kept');
   assert.equal(low(''), '');
 });

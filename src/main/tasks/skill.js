@@ -2,9 +2,10 @@
 // Does what was understood, and says so in one short sentence.
 const { isDeepStrictEqual } = require('node:util');
 const { understand, mentions, perhaps, putOff, cut, FRESH_MS } = require('./phrases');
-const { catchIn, pull, settle, shift, whenText, clockText, inline, spanText, repeats, valid, list: listed, cap, MINUTE } = require('./when');
+const { nextAfter, catchIn, pull, settle, shift, whenText, clockText, inline, spanText, repeats, valid, list: listed, cap, MINUTE } = require('./when');
 const { saved, savedAll, yours, lower, short, aloud, titleOf, isAlarm, money } = require('./words');
 const { kindOf } = require('./list');
+const WHEN_IT_RINGS = /^((?:please |and )*remind me (?:to|about|of|that) .+?),? (?:when|once|as soon as) (?:it|that|(?:the|my) (alarm|timer)) (?:rings|goes off|is up)$/i;
 const { span } = require('../connect/days');
 const { shut } = require('./shut');
 
@@ -78,6 +79,7 @@ class TaskSkill {
     if (this.runner?.submitting || ('spoken' in about && this.runner?.begins?.(text))) return null; // Bob is reading a task to himself
     if (/^(?:(?:so|and|ok|okay),? )?what(?:[’']s| is) (?:still )?left(?: then| now)?[?.!\s]*$/i.test(text) && this.cleared?.()) return null; // of what was just cleared away, see ../parts/crew.js
     const c = this.context(about);
+    text = this.ringsAt(text, c) || text;
     const r = understand(text, c);
     if ('spoken' in about) this.offer(null); // "you do it" is only understood straight away
     if (r && 'spoken' in about && !this.own()) return harmless(r) ? { care: r.care, run: async () => this.act(foreign(r)) } : { care: 'soon', run: async () => void this.note(this.outline()) };
@@ -91,6 +93,19 @@ class TaskSkill {
     // The model may know what is meant, if it knows what is on the list.
     if (this.list.items.length && (mentions(text) || perhaps(text, c))) return { care: 'soon', weak: true, run: async () => void this.note(this.outline()) }; // weak: it does nothing yet, it only tells the model
     return null;
+  }
+
+  /** "Remind me to take the folder when it rings": the alarm or the timer of just now, or the only one there is, says when that is. */
+  ringsAt(text, c) {
+    const m = WHEN_IT_RINGS.exec(text);
+    if (!m) return '';
+    const on = this.list.open().filter((t) => t.on !== false && t.when && (isAlarm(t) || kindOf(t) === 'timer')), now = this.now();
+    const named = on.filter((t) => !m[2] || (kindOf(t) === 'timer') === /timer/i.test(m[2])), last = named.filter((t) => c.recent.includes(t.id)), one = last.length === 1 ? last[0] : named.length === 1 ? named[0] : null;
+    const at = one && (one.when.type === 'timer' ? one.when.ends : nextAfter(one.when, now));
+    if (!at || at <= now) return '';
+    if (one.when.type === 'timer') return `${m[1]} in ${Math.max(1, Math.round((at - now) / 1000))} seconds`;
+    const d = new Date(at);
+    return `${m[1]} on ${d.toLocaleString('en-US', { month: 'long', day: 'numeric' })} at ${clockText(d.getHours() * 60 + d.getMinutes())}`;
   }
 
   /** Whether the timer they have just spoken of is still running. */

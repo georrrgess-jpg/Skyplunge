@@ -168,6 +168,8 @@ test('their team stands in his memory, and is gone from there when they say so',
 });
 
 test('nobody is asked anything while he rests, and once when he wakes', async (t) => {
+  require('./daytime').at('2027-01-15T18:00-05:00'); // basketball is played in winter
+  t.after(() => require('./daytime').at('2026-09-15T10:00-04:00'));
   const b = await live(t);
   b.parts.memory.memory.add('My favourite basketball team is the Phoenix Suns');
   b.talk.end();

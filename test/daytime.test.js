@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { Worker } = require('node:worker_threads');
 const { execFileSync } = require('node:child_process');
 const { page } = require('./daytime');
 
@@ -31,9 +32,20 @@ test('a file that is written meanwhile is as old as the clock says, and one that
     assert.ok(Math.abs(Date.now() - s.mtimeMs) < 60e3);
     assert.ok(Math.abs(new Date() - s.mtime) < 60e3);
   }
+  const plain = fs.statSync(f), exact = fs.statSync(f, { bigint: true });
+  assert.deepEqual([exact.mtimeMs, exact.mtimeNs / 1000000n], [BigInt(Math.floor(plain.mtimeMs)), BigInt(Math.floor(plain.mtimeMs))]);
   const hour = new Date(Date.now() - 3600e3);
   fs.utimesSync(f, hour, hour);
   assert.ok(Math.abs(fs.statSync(f).mtimeMs - hour) < 1000);
+});
+
+test('a thread with settings of its own goes by the same clock, for files too', async () => {
+  const f = path.join(home, 'thread.txt');
+  fs.writeFileSync(f, 'x');
+  const w = new Worker(`require('node:worker_threads').parentPort.postMessage([Date.now(), require('node:fs').statSync(${JSON.stringify(f)}).mtimeMs])`, { eval: true, execArgv: [] });
+  const [now, written] = await new Promise((ok, no) => w.once('message', ok).once('error', no));
+  assert.ok(Math.abs(Date.now() - now) < 30e3);
+  assert.equal(written, fs.statSync(f).mtimeMs);
 });
 
 test('a page in a browser can go by the same clock', () => {

@@ -10,6 +10,14 @@ const { outside } = require('./own-home');
 
 const ROOT = path.join(__dirname, '..'), TYPES = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.wasm': 'application/wasm' };
 
+/** A browser whose pages have the clock of the test: what they get from here says "today", and they have to agree. */
+async function told(browser) {
+  if (!process.env.BOB_TEST_CLOCK) return browser;
+  const { page } = require('./daytime'), { newContext } = browser; // newPage() asks for one of these as well
+  browser.newContext = async (...a) => { const c = await newContext.apply(browser, a); await c.addInitScript(page); return c; };
+  return browser;
+}
+
 /** Playwright is not among what Bob is made of. It is taken from this folder or from what is installed for all of the PC. */
 function playwright() {
   for (const from of ['playwright', () => path.join(execSync('npm root -g', { env: outside(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(), 'playwright')]) {
@@ -17,8 +25,7 @@ function playwright() {
       const tool = require(typeof from === 'string' ? from : from());
       // Like ui-browser.js, support an existing Chromium on offline test hosts.
       const executablePath = process.env.BOB_TEST_CHROME;
-      if (!executablePath) return tool;
-      return { ...tool, chromium: { launch: (options) => tool.chromium.launch({ executablePath, ...options }) } };
+      return { ...tool, chromium: { launch: async (options) => told(await tool.chromium.launch(executablePath ? { executablePath, ...options } : options)) } };
     } catch {}
   }
   return null;

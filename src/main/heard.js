@@ -160,8 +160,8 @@ function guesses(text, names, pairs = {}) {
       // The whole of what is to be opened, and nothing that one opens: then even an everyday word may have been a program.
       const slot = i > 0 && SLOT.test(tidy(text.slice(0, words[i].at)).trim()) && (i + n === words.length || /^\s*(?:and|app|browser|windows?|program|on|for|please)\b/i.test(text.slice(words[i + n - 1].end))) && !parts.some((w) => THINGS.has(w)) && !/^go to/i.test(tidy(text));
       if (n === 1) for (const to of FOR.get(from.toLowerCase().replace(/’/g, "'")) || []) if (PROGRAMS.has(to) ? slot : NEEDS[to] ? NEEDS[to].test(text) : !FIRSTS.has(to) || !tidy(text.slice(0, words[i].at))) out.push({ ...place, to: like(from, to), score: 0.91 });
-      // Nothing begins like that: "Opener Edge", "Tern the sound off".
-      if (n === 1 && words[i].at === first && !BEGINS.has(bare)) for (const { name, s: t } of firsts) {
+      // Nothing begins like that: "Opener Edge", "Tern the sound off". But "we're five people, not four" does, and is no "lower five people".
+      if (n === 1 && !/^(?:i|we|you|they|he|she|it|that|there)['’](?:m|re|ve|ll|d)$/i.test(from) && words[i].at === first && !BEGINS.has(bare)) for (const { name, s: t } of firsts) {
         const score = Math.abs(t.length - s.length) < 4 && near(s, t, EVERYDAY.has(bare) ? 0.9 : t.length < 4 ? 0.84 : LEAST);
         if (score) out.push({ ...place, to: like(from, name), score });
       }

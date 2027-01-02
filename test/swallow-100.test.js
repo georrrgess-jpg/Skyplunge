@@ -17,6 +17,10 @@ test('what stands behind a reminder in a row of wishes is done, and where it may
   for (const t of ['remind me to buy milk, call mum and water the plants', 'remind me at six to check the oven and look for the recipe', 'remind me to buy milk and eggs']) assert.equal(some(t, { known: clock }), null, t);
 });
 
+test('a bare “remind me” is of what stands before it, and no wish of its own', () => {
+  for (const t of ['I have to call Sam at 3, remind me', 'I need to remember to call the bank, can you remind me at 2?', 'the bins go out tonight, and remind me of it']) assert.equal(some(t, { known: clock }), null, t);
+});
+
 test('the weather is asked for the place and the day that stand in front', () => {
   const first = (t) => some(t, { known: clock })?.[0];
   assert.equal(first("I'm in Ghent on Saturday, what's the weather doing, where can you park near the centre, and is there a decent waffle place"), "what's the weather doing in Ghent on Saturday");
