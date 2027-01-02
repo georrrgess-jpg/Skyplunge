@@ -25,9 +25,22 @@ If "backups stay local" and "push so that others can see it" pull in different d
 | | |
 | --- | --- |
 | Published version | 9.2.0, from commit `ea262107` (Windows run 52995194310, 66 of 66, one job repeated) |
-| Version in this checkout | 9.2.0, as published. Later commits change one test and these notes. |
+| Version in this checkout | 10.0.0, not published: that needs the owner's yes |
 | Shared branch | `claude/dazzling-ritchie-sf1bvx` (also the default branch) |
 | Download | <https://github.com/georrrgess-jpg/skyplunge/releases/latest/download/Bob-Setup.exe> |
+
+### Changes in 10.0.0
+
+The plan is [docs/100/PLAN.md](docs/100/PLAN.md), the designs lie beside it, the streams' reports are `reports/100-*.md`, and [reports/100-measured.md](reports/100-measured.md) compares it with 9.2.
+
+- **Goals** (`src/main/goals`, `parts/goals.js`): a large aim becomes a plan with days, a price and a limit. Bob does his part of it and mends the plan when something changes.
+- **Carry over** (`src/main/carry-over`, `parts/carry-over.js`): values go from one place (a mail, a PDF, a page) to another (a sheet, a form) after one card that shows what goes where. They are read back, and can be taken out again.
+- **Wording** (`src/main/manner`, `parts/manner.js`, `packs/manner.js`, `src/main/text/ways.js` and `compare.js`): level, dialect and strength for rewriting and for live typing. Facts are compared word by word before a text is offered. The line that it is there to be watched, and not to deceive, stays; nothing promises anything about detectors.
+- **Several things at once.** `src/main/crew/whose.js`, `remarks.js`, `unfold.js`, `to-whom.js` and `talk/wishes.js`, `halves.js`, `reason.js` decide which job a remark is for, what waits for what, and whether he was meant at all. A change there goes through `test/midway-rig.js` and `test/routes*.test.js`; two patterns that each look right have often taken a sentence from one another.
+- **Done only when it is so.** `src/main/unsaved.js` and the second look catch a form that was filled in and never saved. Money is asked about once more when the yes was shouted or came too early.
+- **Motion.** `test/motion-film*.js` film every change of the bar, cards and window picture by picture and fail on a jump or a pop. `node test/motion-film.js <folder>` writes the pictures.
+- **Clock of the tests.** `test/daytime.js`: each test believes it is a Tuesday in September, ten in the morning.
+- The browser extension stays at 9.0.0.
 
 ### Changes in 9.2.0
 
@@ -232,7 +245,7 @@ Who works where right now. A request to others, not a lock. Only seen once it is
 
 | Area (paths) | Branch | What for | Since (UTC) | Until (UTC) |
 | --- | --- | --- | --- | --- |
-| `src/`, `test/` (nearly all of it: a general update, worked on in several streams) | `claude/dazzling-ritchie-sf1bvx` (streams stay local until joined) | Bob 10: more capable, quicker, more precise, better at several things at once, new motion | 2026-12-31 17:20 | 2027-01-02 20:00 |
+| none | | | | |
 
 ## Handoffs
 
@@ -248,6 +261,15 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
 - Watch out for:
 - Next step:
 ```
+
+### 2027-01-02, Bob 10.0.0 is ready and not published
+
+- Branch and last commit: the shared one. All streams are joined; nothing of them lies elsewhere.
+- Done: what “Changes in 10.0.0” above lists.
+- Tested: three examiners put 405 fresh sentences to 9.2 and to this version, side by side. Every place where this one did worse was mended and has a test; 94 came out better. What both versions still do poorly stands below. The logic suite ran with Node 24. The Windows run has to be one of the very commit that is published: see the last run of “Windows” on the shared branch.
+- Not checked: anything with a real key, so neither what the real model answers nor whether its second look really notices a false “done”. Nobody has used it on a PC of their own.
+- Left, worst first: a second sentence behind a reminder can end up in the reminder (“Remind me at 4 to ring back. Write a mail to the school.”); a time in the middle of two joined to-dos is not read; “yes please, and close Word when you’re done” is not taken for a yes (nothing is sent); “the first of every April” is not read as yearly; short follow-ups to advice go to the hands with a picture, which costs more than it has to.
+- Next step: the owner's yes, then “Publishing” in CLAUDE.md.
 
 ### 2026-12-31, Bob 9.2.0 is published
 
