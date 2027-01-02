@@ -279,7 +279,7 @@ async function everyone(t, options) {
   tap(talk, 'say', (_, told) => ((seen.said ??= told.answer), 'quick'));
 
   /** @returns { who, said, tried, asks }: the first that did something about it, what he said or did, who had a go at it and passed it on, and what he waits for a yes to */
-  async function route(text, { spoken = true, direct = null, wait = 0 } = {}) {
+  async function route(text, { spoken = true, direct = spoken ? 'spoken' : 'typed', wait = 0 } = {}) { // in their own words, as it is in life
     seen.length = 0;
     seen.said = seen.begun = undefined;
     seen.turn = {};

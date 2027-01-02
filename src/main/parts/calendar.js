@@ -349,10 +349,12 @@ module.exports = (ctx) => {
   /** What stands in the book of this PC under a name that the sentence has, with the numbers that the commands for it take; '' for nothing. */
   function entries(text) {
     const said = new Set(tell(text).map(stem));
-    if (!said.size) return '';
+    // “Do I need a present for it?” right after he has told of one: that one, and nothing else of the book.
+    const now0 = recent && recent.expires > Date.now() && (talk.request || 0) - recent.turn <= 2 && recent.rows.length < 7 && /\b(?:it|that|there|then|this|they|them|she|he|her|him|(?:first|second|third|last|next|other) one|before|after|between)\b/i.test(text) ? recent.rows.map((r) => r.id) : [];
+    if (!said.size && !now0.length) return '';
     let hits = [];
     try {
-      const now = Date.now(), some = mine.items().filter((x) => tell(x.title).some((w) => !COMMON.test(w) && said.has(stem(w)))).map((x) => x.id);
+      const now = Date.now(), some = mine.items().filter((x) => now0.includes(x.id) || tell(x.title).some((w) => !COMMON.test(w) && said.has(stem(w)))).map((x) => x.id);
       if (!some.length) return '';
       const seen = {}, from = now - 12 * 60 * MINUTE;
       hits = whole.own(from, now + 90 * 1440 * MINUTE).filter((e) => some.includes(e.id) && (seen[e.id] = (seen[e.id] || 0) + 1) < 3).slice(0, 5);
@@ -361,13 +363,20 @@ module.exports = (ctx) => {
   }
   ctx.agent?.lore?.push(({ texts, wish }) => entries(texts.join(' ') || wish || ''));
 
+  const sound = (words) => { try { return entry(words, Date.now()); } catch { return null; } };
   // Beside another wish only what stands by itself: "put it all in my calendar once I've said it's okay" is about what comes before.
   voice(talk, 'calendar', { order: 7.11, briefly: true, match(text, info = {}) {
-    if (info.practice || info.wasAsked) return;
+    if (info.practice || info.wasAsked || parts.hand?.pick?.awaits?.(text)) return; // an answer to his own question comes first
     const connected = linked(), context = fresh();
     const known = (name) => { try { return named(upcoming(read().items, Date.now()), read().items, name.replace(/ (?:on|at|from) .*$/i, '')).length > 0; } catch { return false; } };
     const one = context?.rows.length === 1 && read().items.find((x) => x.id === context.rows[0].id), near = !!context && (talk.request || 0) - context.turn <= 1 && context.told <= 1;
-    const request = command(text, { near, title: one?.title || '', day: one && context.kind === 'lookup' ? dayKey(new Date(context.rows[0].start)) : '', connected, recent: context?.rows.length === 1 || context?.kind === 'list' || context?.kind === 'free', several: context?.choice, known }), seen = generation, before = revision;
+    const of = (name) => {
+      const row = /^(?:it|that|that one)$/i.test(name) ? context?.rows.length === 1 && context.rows[0] : (() => { const hits = named(upcoming(read().items, Date.now()), read().items, name); return hits.length === 1 && hits[0]; })(), item = row && read().items.find((x) => x.id === row.id);
+      if (!item?.time) return null;
+      const end = new Date(row.start + item.minutes * MINUTE);
+      return { day: dayKey(end), ends: at(end) };
+    };
+    const request = command(text, { near, of, listed: ['list', 'free', 'follow', 'conflicts'].includes(context?.kind) ? context.when || '' : '', title: one?.title || '', day: one && context.kind === 'lookup' ? dayKey(new Date(context.rows[0].start)) : '', connected, recent: context?.rows.length === 1 || context?.kind === 'list' || context?.kind === 'free', several: context?.choice, known }), seen = generation, before = revision;
     if (!request) return;
     // The exam of a subject that they learn with him is for the study plan. And what is only told is taken from themselves alone.
     const looks = ['list', 'next', 'free', 'lookup', 'until', 'conflicts', 'follow', 'show'].includes(request.kind);
@@ -378,7 +387,7 @@ module.exports = (ctx) => {
     if (info.agreed && request.words && !entry(request.words, Date.now())) return; // a yes to "add the flight?": the day stands in the talk before it, which the model has
     // The reminder that ends the sentence is read as well, and is no second thing to do.
     const alone = text.replace(/,?(?: and)? remind me (?:an?|\w+|\d+) (?:minutes?|hours?|days?) (?:before|earlier|ahead)(?: it| that)?[.!\s]*$/i, '');
-    return { care: 'soon', brief: !!request.words && !/\b(?:it|this|that|them|these|those) (?:all )?(?:in|into|to|on)\b|\b(?:once|when|if|after|until|unless) (?:i|we|you|it)\b/i.test(text), all: alone !== text && wish(alone).parts.length < 2, run() {
+    return { care: 'soon', brief: !!request.words && !/\b(?:it|this|that|them|these|those) (?:all )?(?:in|into|to|on)\b|\b(?:once|when|if|after|until|unless) (?:i|we|you|it)\b/i.test(text), all: (alone !== text && wish(alone).parts.length < 2) || !!(request.words && / (?:except|but not|apart from|other than) /i.test(text) && sound(request.words)?.but), run() {
       // “What’s next?” is read here as “what do I have today”: looking changes nothing.
       if (ctx.agent?.approval) return { answer: 'First the question that is open: yes or no?', voice: '' };
       if (!looks && !['typed', 'spoken'].includes(info.direct) || seen !== generation || stopped || owner !== account() ||
