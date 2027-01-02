@@ -305,7 +305,7 @@ module.exports = (ctx) => {
     write: (id) => (writing = talk.stt?.wanted ? '' : id), // by keyboard, so the keyboard goes there
   });
   // A question about a note, or a wish that names a list, is answered by one who knows what stands there, whatever the words.
-  const theirs = (text) => (text && !agent.by ? byName.told(text, store.items) : '');
+  const theirs = (text) => (text && !agent.by ? byName.told(text, store.items, skill.recent && Date.now() - skill.recent.at < 3 * 60e3 ? skill.recent.id : '') : '');
   agent.lore?.push(({ texts, wish }) => theirs(texts?.length ? texts.join(' ') : wish || ''));
   if (talk.chat) {
     const before = talk.chat.lore;

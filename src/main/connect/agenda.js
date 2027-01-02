@@ -614,7 +614,7 @@ const answers = {
       const saved = await this.calendars.change(e, time);
       this.of(saved?.account ? saved : { ...e, ...time });
       if (!this.consent) this.undo = { at: this.now(), text: `${title(e.title)} is back ${onDay(e.start, now)} at ${clock(e.start)}.`, run: () => this.calendars.change(e, { allDay: false, start: e.start, end: e.end }) };
-      return { answer: `${title(e.title)} is now ${where}.${e.recurring ? ' Only this one time.' : ''}${others ? ' They have been told.' : ' Say “undo” to put it back.'}`, known: this.known(`Bob moved event ${e.n} “${title(e.title)}” to ${where}`) };
+      return { answer: `${title(e.title)} is now ${where}.${e.account.local ? against(hit) : ''}${e.recurring ? ' Only this one time.' : ''}${others ? ' They have been told.' : ' Say “undo” to put it back.'}`, known: this.known(`Bob moved event ${e.n} “${title(e.title)}” to ${where}`) };
     };
     if (this.consent || e.account.cal.pass) return this.approve(e.account, `Move ${title(e.title)} from ${range(e)} to ${range(time)}?${hit.length ? ' That overlaps with ' + title(hit[0].title) + '.' : ''}${others ? ' Guests will be notified.' : ''}${e.recurring ? ' Only this occurrence.' : ''}`, go);
     if (!hit.length && !others) return picked ? this.ask(`${cap(dayName(start, now))} at ${clock(start)} is free. Move ${title(e.title)} there?`, go) : go();
@@ -662,7 +662,7 @@ const answers = {
       const saved = await this.calendars.add(e, account);
       if (saved?.account) this.of(saved);
       const guest = / with ([\p{L}'-]+)/iu.exec(e.title)?.[1];
-      return { answer: `${title(e.title)} is on your calendar for ${e.allDay ? `${dayName(e.start, now)}, all day` : `${dayName(e.start, now)}, ${clock(e.start)} to ${clock(e.end)}`}.${guest && !/^(?:the|my|a)$/i.test(guest) ? ` I have not invited ${cap(guest)}.` : ''}`, known: this.known(`Bob added “${title(e.title)}” to their calendar without guests`) };
+      return { answer: `${title(e.title)} is on your calendar for ${e.allDay ? `${dayName(e.start, now)}, all day` : `${dayName(e.start, now)}, ${clock(e.start)} to ${clock(e.end)}`}.${account.local ? against(hit) : ''}${guest && !/^(?:the|my|a)$/i.test(guest) ? ` I have not invited ${cap(guest)}.` : ''}`, known: this.known(`Bob added “${title(e.title)}” to their calendar without guests`) };
     };
     if (this.consent || account.cal.pass) return this.approve(account, `Add ${title(e.title)}, ${range(e)}${e.place ? ' at ' + e.place : ''}?${hit.length ? ' That overlaps with ' + title(hit[0].title) + '.' : ''}`, go);
     return hit.length ? this.ask(`${cap(dayName(e.start, now))} at ${clock(e.start)} you already have ${title(hit[0].title)}. Add ${title(e.title)} anyway?`, go) : go();
@@ -676,6 +676,8 @@ const answers = {
   },
 };
 
+/** On this PC he does it at once and asks nobody, so what it stands against is told with it. */
+const against = (hit) => (hit.length ? ` That overlaps with ${and(hit.slice(0, 2).map((x) => `${title(x.title)}, ${clock(x.start)} to ${clock(x.end)}`))}.` : '');
 const SMALL = /^(?:with|and|of|the|a|an|for|to|at|in|on|by)$/;
 /** "dinner with ben" is written down as "Dinner with Ben". What the user wrote with capitals is not known here. */
 const named = (s) => cap(s.replace(/\b(with) ((?!my\b|the\b|a\b)[\p{L}'-]+(?: and [\p{L}'-]+)?)/giu, (_, w, who) => `${w} ${who.split(' ').map((x) => (SMALL.test(x) ? x : cap(x))).join(' ')}`));

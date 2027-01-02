@@ -7,5 +7,7 @@ const NO_DAY = /\b(?:birthdays?|b-?day|turns? \d+|anniversary|name day|holiday\s
 const noDay = (title) => NO_DAY.test(String(title || '').replace(/[‘’]/g, "'"));
 /** @param item of the calendar on this PC: a day without an hour. @returns whether that day is taken */
 const blocks = (item) => !!item && (!!item.time || !noDay(item.title) || AWAY.test(item.title));
+/** @param e an event of any calendar: a day or several for which they are away, so that whatever else is put there stands against it */
+const away = (e) => !!e.allDay && !noDay(e.title) && (Math.round((e.end - e.start) / 86400e3) > 1 || AWAY.test(e.title || '') || /\bholidays?\b/i.test(e.title || ''));
 
-module.exports = { AWAY, NO_DAY, noDay, blocks };
+module.exports = { AWAY, NO_DAY, noDay, blocks, away };
