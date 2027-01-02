@@ -120,6 +120,7 @@ module.exports = (ctx) => {
     note: (text) => agent.note(text),
     costs, budget: () => settings.get('budget'),
     event: (words) => ctx.parts?.connections?.event?.(words),
+    choose: (q) => (ctx.parts?.hand?.ask ? ctx.parts.hand.ask(q) : { answer: q.question }),
     // What was said while Bob was busy comes with its utterance; what he put in line himself does not.
     own: () => !talk.jobs?.starting || talk.jobs.starting.said,
     panel: {
@@ -143,6 +144,7 @@ module.exports = (ctx) => {
     const both = (words) => (!words ? told : { ...told, answer: /^Nothing /.test(told.answer) ? words : `${told.answer} ${words}` });
     return also?.then ? also.then(both) : both(also);
   };
+  skill.cleared = () => !!talk.jobs?.cleared?.();
   talk.use(skill);
   // "Never mind" right after a new task takes it back. The session has already dealt with the stop itself.
   talk.on('transcript', ({ text, final }) => {

@@ -753,7 +753,7 @@ class Jobs {
       // Only the agent taking this job may receive its inputs. A local shortcut
       // might finish without an agent, leaving the next request to read them.
       if (starting.note) this.agent.note(starting.note);
-      if (starting.after?.length) this.agent.note(this.givenTo(starting));
+      if (starting.after?.length || starting.context) this.agent.note(this.givenTo(starting));
       this.starting = null;
     }
     this.paused = null;
@@ -852,11 +852,11 @@ class Jobs {
 
   /**
    * @param polite it waits until the user leaves the mouse alone  @param after jobs that have to be done first
-   * @param note what the agent has to know before it starts  @returns the job
+   * @param note what the agent has to know before it starts  @param context the whole wish of which this is a part  @returns the job
    */
-  lineUp(text, { title = '', turn = null, said = false, polite = false, after = [], note = '', group = 0 } = {}) {
+  lineUp(text, { title = '', turn = null, said = false, polite = false, after = [], note = '', group = 0, context = '' } = {}) {
     if (this.queue.length >= MOST_WAITING) throw new Error('there are too many jobs waiting already');
-    const job = { id: `job-${this.next++}`, title: title ? capital(title.trim()).slice(0, 60) : titleOf(text), text, state: 'waiting', turn, said, polite, after, note, group, kind: 'hands', since: Date.now() };
+    const job = { id: `job-${this.next++}`, title: title ? capital(title.trim()).slice(0, 60) : titleOf(text), text, state: 'waiting', turn, said, polite, after, note, group, kind: 'hands', ...(context && { context }), since: Date.now() };
     job.after = this.inputs(after);
     this.track(job);
     const review = this.talk.review?.current?.();

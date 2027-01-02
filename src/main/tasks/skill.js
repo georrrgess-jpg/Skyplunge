@@ -6,6 +6,7 @@ const { catchIn, pull, settle, shift, whenText, clockText, inline, spanText, rep
 const { saved, savedAll, yours, lower, short, aloud, titleOf, isAlarm, money } = require('./words');
 const { kindOf } = require('./list');
 const { span } = require('../connect/days');
+const { shut } = require('./shut');
 
 const ASK_MS = 45000; // how long an answer to his question is an answer
 const BACK_MS = 10 * MINUTE; // how long "bring my tasks back" does
@@ -24,12 +25,13 @@ class TaskSkill {
    *   panel            { show(ids), gone(tasks), open(), close(), isOpen(), pin(on) }
    *   request()        the number of the request being handled
    *   event(words)     { title, start, end } the next thing in the calendar with that name, or null; none without a calendar
+   *   choose(question) asks with one or more answers to choose from, see ../hand/choice.js
    *   costs(prompt)    whether doing this takes the model; budget() what may be spent
    *   own()            false when the words may be Bob's: a request out of his line of jobs, which he may have put there after reading a page
    * }
    */
-  constructor({ list, runner, panel, note = () => {}, now = Date.now, request = () => 0, event = null, costs = () => true, budget = () => 1, own = () => true, h24 = CLOCK24(), monthFirst = MONTH_FIRST() }) {
-    Object.assign(this, { list, runner, panel, note, now, request, event, costs, budget, own, h24, monthFirst });
+  constructor({ list, runner, panel, note = () => {}, now = Date.now, request = () => 0, event = null, choose = null, costs = () => true, budget = () => 1, own = () => true, h24 = CLOCK24(), monthFirst = MONTH_FIRST() }) {
+    Object.assign(this, { list, runner, panel, note, now, request, event, choose, costs, budget, own, h24, monthFirst });
     this.order = 10; this.brief = true; this.heeds = 'all'; // for session.use(): what is ringing comes before anything else
     this.touched = null; // { ids, at, request } the tasks "it" stands for
     this.looked = null; // { at, request } when they asked to see the list
@@ -74,6 +76,7 @@ class TaskSkill {
   /** For session.use(): null, or what to do about it. `about.spoken` is only there once the sentence is complete. */
   match(text, about = {}) {
     if (this.runner?.submitting || ('spoken' in about && this.runner?.begins?.(text))) return null; // Bob is reading a task to himself
+    if (/^(?:(?:so|and|ok|okay),? )?what(?:[’']s| is) (?:still )?left(?: then| now)?[?.!\s]*$/i.test(text) && this.cleared?.()) return null; // of what was just cleared away, see ../parts/crew.js
     const c = this.context(about);
     const r = understand(text, c);
     if ('spoken' in about) this.offer(null); // "you do it" is only understood straight away
@@ -122,7 +125,10 @@ class TaskSkill {
   }
 
   touch(ids, extra = {}) {
-    this.touched = { ids: [].concat(ids), at: this.now(), request: this.request(), ...extra };
+    const was = this.touched, all = [].concat(ids);
+    // One that was made a moment ago and then put an hour earlier is still the one of just now, for "oh, forget it".
+    const made = was?.made?.length === 1 && all.length === 1 && was.made[0] === all[0] && this.now() - was.at < 60e3 && this.request() - was.request <= 1 ? { made: was.made } : {};
+    this.touched = { ids: all, at: this.now(), request: this.request(), ...made, ...extra };
   }
 
   /** Does something to the list and remembers how it was before. @returns what `change` gives */
@@ -246,14 +252,28 @@ class TaskSkill {
     if (r.guessed) this.ask('', { ask: 'time', soft: true, ids }); // "at 8" is enough to change it
     if (r.offer) this.offer(t.id);
     const told = saved(t, { now: this.now(), h12: !this.h24, guessed: r.guessed }), more = catchIn(t.when, !this.h24);
+    const closed = !r.guessed && shut(t, { now: this.now() });
+    if (closed) return this.beforeHoliday(t, told, closed);
     return { answer: more && !/\bshorter months\b/.test(told) ? `${told} ${more}` : told };
   }
 
+  /** To the shops on a day when they are shut: it stands as they said it, and one word moves it to the last day before. */
+  beforeHoliday(t, told, { name, when }) {
+    const line = `${told} That’s ${name}, a public holiday, and most shops are closed.`;
+    if (!when || !this.choose) return { answer: line };
+    const label = this.at(when);
+    this.ask('', { ask: 'time', soft: true, ids: [t.id] }); // “Thursday at 5” answers it as well
+    return this.choose({ question: `${line} ${cap(label)} instead?`, options: [{ label, words: ['today', 'the day before', 'earlier', 'instead', 'move it'] }], none: 'Okay, it stays as it is.',
+      then: () => (this.list.get(t.id) && this.list.edit(t.id, { when }) ? (this.touch([t.id]), `Okay, I’ll remind you ${label} instead.`) : null) });
+  }
+
   /** "Ten minutes before the dentist" */
-  async do_byEvent({ words, after, spans, title, otherwise }) {
-    const e = await Promise.race([Promise.resolve(this.event(words)).catch(() => null), new Promise((r) => setTimeout(r, 6000, null).unref?.())]);
+  async do_byEvent({ words, after, spans, title, otherwise, found }) {
+    const e = found || await Promise.race([Promise.resolve(this.event(words)).catch(() => null), new Promise((r) => setTimeout(r, 6000, null).unref?.())]);
     if (!e) return otherwise ? this.act(otherwise) : null;
-    const now = this.now(), say = (t) => this.at({ type: 'at', at: t }), name = aloud(e.title, 50), from = after ? e.end : e.start;
+    const now = this.now(), name = aloud(e.title, 50), from = after ? e.end : e.start, d0 = new Date(e.start);
+    const whole = !d0.getHours() && !d0.getMinutes() && e.end - e.start >= 23 * 3600e3; // a birthday is on a day, and not at midnight
+    const say = (t) => { const on = this.at({ type: 'at', at: t }); return whole ? on.replace(/ at .*$/, '') : on; };
     /** Days by the clock on the wall, so that an hour lost in spring moves nothing. Before something that lasts all day it is nine in the morning. */
     const moment = ({ ms = 0, days = 0, months = 0, at }) => {
       if (!days && !months) return after ? from + ms : from - ms;
@@ -450,7 +470,10 @@ class TaskSkill {
   do_remove({ ids, sure }) {
     if (ids.length > 2 && !sure) {
       this.panel?.show(ids);
-      return this.ask(`Delete all ${ids.length}?`, { ask: 'sure', intent: { act: 'remove', ids } });
+      // "All of them apart from the rent": what goes and what stays is heard before the yes.
+      const stay = this.list.open().filter((t) => !ids.includes(t.id)), name = (t) => `“${aloud(t.title, 44)}”`;
+      const q = stay.length && stay.length < 3 && ids.length < 5 ? `Delete ${listed(ids.map((id) => name(this.list.get(id))))}? ${cap(listed(stay.map(name)))} ${stay.length > 1 ? 'stay' : 'stays'}.` : `Delete all ${ids.length}?`;
+      return this.ask(q, { ask: 'sure', intent: { act: 'remove', ids } });
     }
     const names = this.names(ids), bare = ids.length === 1 && this.list.get(ids[0]).when?.type === 'timer' && this.list.get(ids[0]).title === 'Timer';
     // With a second timer still going, say which one went.

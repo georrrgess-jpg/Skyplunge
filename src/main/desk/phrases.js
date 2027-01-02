@@ -349,7 +349,7 @@ function understand(text, c = {}) {
   return null;
 }
 
-const SOFT = /^(?:(?:no|nah|hm+|ok(?:ay)?|and|now|actually|please|could you|can you|then|so)[, ]+)+|[, ]+(?:please|then|now|again|instead|thanks|thank you)$/gi;
+const SOFT = /^(?:(?:no|nah|hm+|ok(?:ay)?|(?:all )?right(?=,)|and|now|actually|please|could you|can you|then|so)[, ]+)+|[, ]+(?:please|then|now|again|instead|thanks|thank you)$/gi;
 /**
  * What is said in half a sentence right after windows were set: "other way round", "just Word", "a bit more room", "make small".
  * @param c with lately: { act, things } of that job
@@ -360,7 +360,7 @@ function after(t, c) {
   if (/^(?:(?:i|we) )?(?:(?:just )?(?:want|wanna|need|would like|'d like|like) (?:to )?)?(?:see |have |show (?:me )?)?both(?: of them)?(?: (?:at once|at the same time|together|next to each other|side by side|visible|again|on (?:the )?screen))?$/i.test(s) && (s.includes(' ') || /\bagain\b/i.test(t))) return c.lately || (/\bsee|show\b/i.test(s) && (c.windows?.() || []).filter((w) => w.title && !w.minimized).length === 2) ? { act: 'pair' } : null;
   if (!c.lately) return null;
   let m = /^(?:(?:just|only)(?: the| my)? (.+?)|(.+?) (?:only|alone|on its own|by itself))$/i.exec(s);
-  if (m && two) {
+  if (m && (two || act === 'size')) { // also after one of them was made wider
     const w = thing(m[1] || m[2], { ...c, opening: null });
     if (w?.id) return { act: 'size', way: 'max', what: w };
   }
@@ -374,6 +374,9 @@ function after(t, c) {
     const w = thing(m[1], { ...c, opening: null });
     if (w?.id) return { act: 'size', way: m[2].toLowerCase().replace('larger', 'bigger'), what: w };
   }
+  // "Give Word a bit more room"
+  const room = /^give (?!(?:it|me|this|that|them)\b)(.{2,30}?) (?:a )?(?:(?:little |tiny )?bit |little |lot |some )?(more|less) (?:room|space)$/i.exec(s), roomy = room && thing(room[1], { ...c, opening: null });
+  if (roomy?.id) return { act: 'size', way: /more/i.test(room[2]) ? 'bigger' : 'smaller', what: roomy };
   m = /^(?:(?:i |it )?(?:needs?|wants?|give (?:it|me|this)|with|make)? ?)?(?:an? )?(?:(?:tiny |little )?bit |little |lot |some )?(more (?:room|space|width)|bigger|larger|wider|taller|smaller|small|big|less (?:room|space)|narrower)(?: for (.+))?$/i.exec(s);
   if (m) {
     const w = m[2] && !/^(?:it|this|that|me)$/i.test(m[2]) ? thing(m[2], { ...c, opening: null }) : last, word = m[1].toLowerCase();

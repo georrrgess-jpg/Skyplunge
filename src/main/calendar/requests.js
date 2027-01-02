@@ -44,8 +44,11 @@ function find(items, text, recent, now) {
   if (!day && (spec.date || spec.md || spec.rel || spec.dom)) return [];
   const rows = day ? intervals(items, range(dayKey(day), 'day')) : upcoming(items, now);
   const matches = rows.filter((row) => matchesTime(spec, row.start, day));
-  if (day && /^(?:event)?$/i.test(rest) && spec.clock) return matches;
-  return named(matches, items, rest);
+  if (/^(?:event)?$/i.test(rest) && spec.clock) return day ? matches : matches.filter((row) => dayKey(new Date(row.start)) === dayKey(new Date(matches[0].start))); // “my three o'clock”: the next one at that hour
+  const found = named(matches, items, rest);
+  // “My dentist appointment” stands there as “Dentist”.
+  const bare = rest.replace(/ (?:appointment|meeting|event|entry|date)s?$/i, '');
+  return found.length || bare === rest ? found : named(matches, items, bare);
 }
 
 const minutesOf = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
@@ -154,11 +157,16 @@ function respond(request, { current, first: monday, recent, now, open, save, can
   const { items, prefs } = current;
   const byId = new Map(items.map((item) => [item.id, item]));
   const show = (day, rows, extra = {}, kind = 'lookup') => {
-    remember({ rows, kind, when: request.on || request.when, length: request.length, ...(rows.length > 1 && kind === 'which' && { choice: request }) });
-    const { mode = 'day', ...rest } = extra;
+    remember({ rows, kind, when: request.on || request.when, length: request.length, slots: extra.slots, ...(rows.length > 1 && kind === 'which' && { choice: request }) });
+    const { mode = 'day', slots, ...rest } = extra;
     open({ day, mode, ...rest, ...(rows.length === 1 && { focusId: rows[0].id }) });
   };
   if (request.kind === 'undo') return result(more.undo?.() || 'There is nothing of yours in the calendar to take back.');
+  // “Book the first” of the times that were just read out: an appointment has a name, so he asks for that.
+  if (request.kind === 'slot') {
+    remember({ rows: [], kind: 'slot', slot: request.slot });
+    return result(up(dayName(request.slot.start, now)) + ' at ' + clock(request.slot.start) + '. What is it for?');
+  }
   if (request.kind === 'follow') request = { ...request, kind: recent?.kind === 'free' ? 'free' : 'list', length: recent?.length };
   if (request.when) {
     const p = period(request.when, now, monday);
@@ -189,7 +197,7 @@ function respond(request, { current, first: monday, recent, now, open, save, can
         gaps.push(...plan.gaps);
       }
       const selected = gaps.length ? dayKey(new Date(gaps[0].start)) : day;
-      show(selected, [], { mode: 'day' }, 'free');
+      show(selected, [], { mode: 'day', slots: gaps.slice(0, 2) }, 'free');
       if (window?.point) {
         const start = wall(day, window.from), hit = busy.find((row) => row.start <= start && row.end > start), at = label + ' at ' + clock(start);
         if (gaps.length) return result('Yes, you’re free ' + at + '.' + by);
@@ -269,6 +277,7 @@ function respond(request, { current, first: monday, recent, now, open, save, can
       days === 1 ? 'One day. ' : (request.unit === 'weeks' && days > 13 ? some(Math.floor(days / 7), 'week') + (days % 7 ? ' and ' + some(days % 7, 'day') : '') : days + ' days') + '. ';
     return result(far + name + ' is ' + when + '.');
   }
+  if (request.kind === 'ahead') { show(day, rows); return more.ahead?.({ title: item.title, start: row.start, end: row.start + item.minutes * MINUTE }, request) || result('I couldn’t work out that change. ' + name + ' is still ' + when + '.'); }
   const many = item.repeat !== 'once' && !['alert', 'repeat', 'rename', 'place', 'color'].includes(request.kind);
   if (request.kind === 'edit') {
     show(day, rows, { editId: item.id });
@@ -322,4 +331,4 @@ function respond(request, { current, first: monday, recent, now, open, save, can
   return beside?.then ? beside.then(answer) : answer(beside || []);
 }
 
-module.exports = { respond };
+module.exports = { respond, find };

@@ -5,11 +5,18 @@ const { remembered } = require('../later');
 
 const FEELS = "(?:tired|sleepy|bored|sad|happy|excited|nervous|stressed|anxious|worried|scared|lonely|hungry|exhausted|sick|upset|proud|angry|mad|overwhelmed|burned out|burnt out|heartbroken|thrilled|in love|grumpy|cold|down|okay|fine|good|great|terrible|awful|not (?:feeling|doing) (?:well|great|good|so (?:well|good)))";
 const FEELING = new RegExp(`^(?:i'?m|i am|i feel|i'?m feeling|i'?ve been|i(?: just)? got)(?: (?:so|very|really|a bit|a little|kind of|pretty|super|just|too|feeling))* ${FEELS}(?: (?:today|tonight|now|right now|lately|again|all day|of (?:school|work|everything)))*$`, 'i');
+// Since when, or from what; and nothing of the computer's in it.
+const SINCE = "(?: (?!.*\\b(?:window|box|field|tab|page|file|table|sheet|cell|button|screen|mouse|cursor|keyboard|app|mail|document)\\b)(?:from|since|when|whenever|if|at|all|for|again|today|tonight|right now|now|because|after|lately|these days|badly|so much|like|this (?:morning|evening|week))\\b.{0,50})?";
 // Something that happened to them. The verbs are of life and not of the computer.
 const LIVED = [
-  /^i(?:'ve)?(?: just| finally| actually)? (?:had|have had) (?:a|an|such a|the)(?: (?:really|very|so|pretty))? ?(?:long|bad|rough|hard|great|good|terrible|awful|crazy|weird|amazing|nice|busy|best|worst|fun|tough|stressful|fight|argument|breakup|dream|nightmare)\b(?: \w+){0,4}$/i,
+  /^i(?:'ve)?(?: just| finally| actually)? (?:had|have had) (?:a|an|such a|the)(?: (?:really|very|so|pretty))? ?(?:long|bad|rough|hard|great|good|terrible|awful|crazy|weird|amazing|nice|busy|best|worst|fun|tough|stressful|fight|argument|row(?= with (?:my|him|her|them|our|the (?:boss|neighbou?rs?|landlord))\b)|quarrel|breakup|dream|nightmare)\b(?: \w+){0,4}$/i,
   /^(?:i|we)(?:'ve)?(?: just| finally| actually)? (?:passed|failed|aced|won|lost|broke up|got (?:the job|a job|accepted|in|married|engaged|fired|promoted|a promotion|an? [a-f](?: plus| minus)?|a new (?:dog|cat|car|puppy|kitten|job))|graduated|quit|retired|turned \w+)\b(?!.*\b(?:file|document|password|page|tab|window|email|folder|connection|internet|place|spot)\b)(?: [\w']+){0,7}$/i,
   /^(?:my|our) (?:\w+ )?(?:dog|cat|pet|hamster|fish|bird|horse|grandma|grandpa|grandmother|grandfather|mom|mum|dad|mother|father|brother|sister|friend|wife|husband|girlfriend|boyfriend|son|daughter|baby|team|teacher|boss)(?:'s| is| has|) ?(?:just )?(?:died|passed away|sick|ill|in (?:the )?hospital|won|lost|mean|mad at me|had a baby|born|broke up with me|left me|getting married|visiting|moving away)\b(?: \w+){0,4}$/i,
+  // What their body does to them, and what nobody here can look at.
+  new RegExp(`^i (?:just |still |really )*(?:can't|cannot|couldn't) (?:get to sleep|sleep|fall asleep|concentrate|focus|stop (?:sneezing|coughing|crying|yawning)|get out of bed)${SINCE}$`, 'i'),
+  new RegExp(`^my (?:\\w+ )?(?:back|head|neck|shoulders?|knees?|feet|foot|legs?|arms?|hands?|wrists?|fingers?|ears?|eyes?|tooth|teeth|throat|stomach|tummy|belly|skin|nose|ankle|hip)(?:'s| is| are|'re)?(?: (?:so|really|a bit|all|just|still|kind of))* (?:hurts?|hurting|aches?|aching|killing me|sore|stiff|swollen|itchy|itch(?:es|ing)|burning|blocked|runny|throbbing)${SINCE}$`, 'i'),
+  new RegExp(`^i(?:'ve| have)?(?: got)?(?: just| still)? (?:a|an|the) (?:\\w+ )?(?:headache|migraine|cold|cough|fever|temperature|sore throat|stomach ?ache|tummy ?ache|toothache|hangover|flu|cramps?|nosebleed)${SINCE}$`, 'i'),
+  new RegExp(`^i (?:have no idea|don't know|can't think) what to (?:cook|eat|wear|have for \\w+|make for (?:dinner|lunch|breakfast|supper|tea))${SINCE}$`, 'i'),
   /^(?:it'?s|today(?:'s| is)) (?:my|our) (?:birthday|anniversary|(?:first|last) day(?: (?:of|at) \w+)?|wedding day)(?: today)?$/i,
   /^(?:today|it|life|work|school)(?:'s| was| is| has been) (?:so |really |a |such a )*(?:boring|hard|rough|great|fun|long day|bad day|good day|tough|stressful|exhausting)(?: day)?(?: today)?$/i,
 ];

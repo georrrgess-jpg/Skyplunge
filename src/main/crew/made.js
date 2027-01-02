@@ -13,6 +13,7 @@ const { unfold } = require('./unfold');
 const { asOrder, last } = require('./last');
 const { opening } = require('./opening');
 const { checked } = require('./at-hand');
+const { deed, meant } = require('./on-paper');
 const { starts, MEANS, PROVIDED, OWN_IT, REWORKED, PAPER: FILES, begins, ASKED, JOINT, POLITE, LEAD, COUNTED, place, theirs, LEANS, FRONT, NAMED_FILE, PLAIN_TIME } = require('./wishes');
 
 const straight = (t) => String(t).trim().replace(/[‘’]/g, "'").replace(/[ \t]+/g, ' ').replace(/[.!?\s]+$/, '').replace(/(?<!\b(?:say|says|saying|read|reads|write|with|a|an|big|add|the words?)),? (?:please|thanks|thank you)$/i, '');
@@ -131,6 +132,9 @@ function fitting(phrase, all) {
   // Of two of the same sort it only settles which when the word stands nowhere in the other: “the climate slides” may be both, when both are about the climate, and “the music” is every piece of it.
   const kin = named((n) => n.is), twins = kin.length > 1 && kin.every((p) => p.kind === kin[0].kind) && kin.every((p) => said.every((w) => words(`${p.text.split('\n')[0]} ${p.title || ''}`).includes(w) || ROWS.some((row) => row.includes(w) && row.some((x) => words(headOf(p.text.split('\n')[0])).includes(x))))) && said.some((w) => !ROWS.some((row) => row.includes(w)));
   const literal = kin.length > 1 && !twins ? kin.filter((p) => said.some((w) => words(`${headOf(p.text.split('\n')[0])} ${headOf(p.title || '')}`).includes(w))) : [], nearer = literal.length ? literal : kin, selves = nearer.filter((p) => !['pc', 'hands'].includes(p.kind)), own = selves.length ? selves : nearer, fit = own.length ? own : named((n) => new Set(isCraft(n.p.kind) ? words(n.p.makes || planner.maker?.makes?.(n.p.kind.slice(6)) || '').filter((w) => !EMPTY.has(w)) : []));
+  // "The bike" is the used bike and not the bike helmet: what a thing is comes before what it is for.
+  const noun = (p) => words(headOf(p.text.split('\n')[0]).split(/ (?:under|below|over|near|by|at|between|like|who|where|as) /i)[0]).at(-1), itself = fit.length > 1 && !(twins && isCraft(kin[0].kind)) ? fit.filter((p) => noun(p) === said.at(-1)) : [];
+  if (itself.length) return itself;
   if (fit.length) return fit;
   const about = known.filter((n) => said.every((w) => n.about.has(w))).map((n) => n.p), made = about.filter((p) => isCraft(p.kind));
   return made.length === 1 ? made : about; // "the fox" is the model of one, rather than the essay about them
@@ -231,8 +235,9 @@ const isSource = (p) => SOURCE.test(p) && !tool(p), SUBJECT = / (?:about|on|of|f
 const OUT_OF = new RegExp(`^(?:from|using|with|based on|out of|going by) ((?:my|our|the|that|this|these|those) [^,]{0,60}?\\b${KEPT_IN}\\b[^,]{0,40}), (?=(?:please )?(?:make|create|design|draw|build|write|compose|prepare|produce)\\b)`, 'i');
 
 /** @returns [{ text, next, bare: the same without what is only more about the thing itself }] in the order they were said */
+const orders = (p) => starts(p) || !!part(p);
 function pieces(text) {
-  const open = opening(text, (p) => starts(p) || !!part(p));
+  const open = opening(text, orders);
   if (open.said) { const rest = piecesOf(open.text); return rest.length > 1 ? rest : []; }
   return piecesOf(text);
 }
@@ -403,6 +408,8 @@ function made(text, { known = () => false, others = [], changes = null } = {}) {
     // A reminder is told as it stands, so it has to say what "it" is.
     const of = /^remind me\b/i.test(p) && parts.length && /\b(it|them|that|those|these)\b(?=(?: (?:at|on|by|tomorrow|today|tonight|before|in)\b.*)?$)/i.exec(plain), thing = of && (parts.at(-1).title || '').replace(/^\S+/, (w) => (/^\p{Lu}+$|\p{Lu}.*\p{Lu}/u.test(w) ? w : w.toLowerCase()));
     if (thing && known(`${p.slice(0, of.index)}the ${thing}${p.slice(of.index + of[0].length)}`)) { parts.push({ n: parts.length + 1, kind: 'now', text: capital(`${p.slice(0, of.index)}the ${thing}${p.slice(of.index + of[0].length)}`), after: [] }); continue; }
+    const put = !own && parts.length ? deed(plain) : null, goal = put ? meant(put, parts) : [];
+    if (goal.some((x) => x.kind !== 'now')) { parts.push({ n: parts.length + 1, kind: put.act === 'print' ? 'pc' : 'hands', text: capital(p), after: goal.map(use), put }); continue; }
     if (!own && known(p)) { parts.push({ n: parts.length + 1, kind: 'now', text: capital(p), after: next && parts.length ? [parts.at(-1).n] : [] }); continue; }
     const drawn = !own && charts(plain) && (!!from || parts.some(looksUp));
     let kind = own || (drawn ? 'craft:notebook' : '') || (film ? '' : place(unquoted(p))) || (WRITING.test(p.replace(WRITE, '')) || WRITE.test(p) ? 'think' : ''), after = [];
@@ -472,6 +479,8 @@ function made(text, { known = () => false, others = [], changes = null } = {}) {
   const settled = last(parts);
   for (const p of parts) if (settled.includes(p.n)) delete p[DOUBT];
   sure ||= settled.length > 0 && !parts.some((p) => p[DOUBT]);
+  // What is not certain may lean on what was said in front of the wishes, see ./wishes.js.
+  if (opening(text, orders).tells && parts.some((p) => p[DOUBT]) && !said.length && !jobs.size) return null;
   const all = sorted(parts), doubts = all?.filter((p) => p[DOUBT]).map((p) => p.n);
   for (const p of all || parts) delete p[DOUBT];
   return all ? { ...end(false), parts: all, doubts, sure: sure && all.length + said.length > 0 && all.length <= planner.MOST && all.every((p) => p.kind) } : end(false);

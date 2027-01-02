@@ -2,7 +2,7 @@
 // The words in which people speak of something that is there: "the eggs", "that pasta timer of mine", "the one about
 // the car". What is left of them can be held against a name. No order of words counts, and no ending.
 const { remembered } = require('../later');
-const { straight } = require('../language');
+const { straight, VERBS } = require('../language');
 
 const POLITE = /^(?:(?:hey|hi|ok(?:ay)?|oh|so|well|now|please|bob|actually|hmm+|um+|uh+|right|alright|sorry|oops|can you|could you|would you|will you|i want you to|i'd like you to|i'd like to|i want to|i need you to|let's|just|go ahead and|and then|then)[\s,.!]+)+/i;
 const AFTER = /(?:[\s,.]+(?:please|bob|for me|thanks|thank you|now|then|will you|would you|if you can|real quick|quickly|okay|ok))+$/i;
@@ -57,7 +57,12 @@ function place(said) {
   return NTH[w] ?? ((ONES[w] || Number(w)) - 1);
 }
 
+// "Cancel the timer", "buy bread", "text Tom": something to be done. It is never the new name of a thing.
+const ORDER = new RegExp(`^(?:(?:please|just|and|then|also|can you|could you) )*(?:${VERBS.join('|')}|cancel|add|pause|unpause|end|drop|scrap|kill|clear|forget|lose|extend|shorten|set|call|ring|text|tell|ask|send|e-?mail|message|remind|wake|buy|pay|book|order|pick up|leave|keep|hold|check|tick|cross|strike|scratch|swap|replace|rename|read|say|speak|answer|reply|post|share|mail|invite|help|explain|translate|summari[sz]e|draw|build|create|watch|listen|look|wait|continue|restart|repeat|let|do|don't)\\b(?! (?:timer|alarm)$)`, 'i');
+/** Also by how it is built: in a name no article stands behind a word that is no "for" or "of": "descale the kettle". */
+const ordered = (words) => ORDER.test(words) || /^(?!(?:for|of|to|at|in|on|with|and|from)\b)[\p{L}'-]+ (?:the|my|our) /iu.test(words) || /,/.test(words);
+
 /** How often it comes, in the words that tell it from another: "the weekday one". */
 const rhythm = (when) => (when?.type === 'day' ? 'daily everyday' : when?.type !== 'week' ? '' : when.days.every((d) => d > 0 && d < 6) ? 'weekday weekly' : when.days.every((d) => d % 6 === 0) ? 'weekend weekly' : 'weekly');
 
-module.exports = { rhythm, plain, telling, near, stem, fits, place, ONES };
+module.exports = { ordered, rhythm, plain, telling, near, stem, fits, place, ONES };

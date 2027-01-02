@@ -19,6 +19,7 @@ const { Shelf } = require('../craft/shelf');
 const traces = require('../craft/traces');
 const critic = require('../critic');
 const facts = require('../critic/facts');
+const heeding = require('../craft/heed');
 const { levelOf } = require('../cost-level');
 const { laid } = require('../craft/ask');
 const named_ = require('../craft/named');
@@ -29,7 +30,7 @@ const { basis } = require('../craft/after');
 const { isSmall } = require('../craft/small');
 const { LUNA } = require('../thrift');
 const planner = require('../crew/plan');
-const { pointsAt, madeBy } = require('../crew/at-hand');
+const { marks, pointsAt, madeBy } = require('../crew/at-hand');
 const { called, unpraised, praises } = require('../crew/made');
 const { voice } = require('../daily/common');
 const offRecord = require('../off-record');
@@ -225,8 +226,9 @@ module.exports = (ctx) => {
         await jobs.hold(job, signal);
         return ctx.parts.web.think(job, () => ({ input, reasoning: { effort: judge || first || stuck ? 'low' : 'none' }, ...(!thrift.refused.has('marks') && { prompt_cache_options: { mode: 'explicit' } }) }), { signal, asked: job.text, stuck, kind: 'craft' });
       };
-      // The day is for all of them: whoever makes a planner or a poster has to know what “Friday” is.
-      const day = [named_.today({ country: country(), request: [entryOf?.brief, job.text].filter(Boolean).join('\n') }), silent(tool.key, job.text).given, which_].filter(Boolean).join('\n\n'), given = [look.given, listed(inputs)].filter(Boolean).join('\n\n');
+      // The day is for all of them: whoever makes a planner or a poster has to know what “Friday” is, and on what day the 13th falls.
+      const all = [entryOf?.brief, job.text].filter(Boolean).join('\n'), theirs_ = [look.given, planner.noted?.(job.text)].filter(Boolean).join('\n\n'), sum = heeding.whole(all, theirs_);
+      const day = [named_.today({ country: country(), request: all }), ...heeding.heed({ request: job.text, all, given: theirs_ }), silent(tool.key, job.text).given, which_].filter(Boolean).join('\n\n'), given = [look.given, listed(inputs)].filter(Boolean).join('\n\n');
       const seen = (o) => ({ ...o, ...studio.during(job, tool, { critic, think: o.think }) }); // what the Studio and the Workshop show of it
       const one = (o) => make(seen({ ...ctx.parts.critic?.guide(job, tool, signal, entryOf), examine: examined, ask, hear: look.hear, tool: fitted, craft: seat, program, signal, dir: into, project: entryOf, request: job.text, day, given, ready, rounds: rounds(job), step: (text) => step(job, text), think: asking({ on: rounds(job) > 0 }), ...o }));
       const from = (n) => { const d = path.join(into, n); fs.mkdirSync(d, { recursive: true }); return d; };
@@ -256,7 +258,7 @@ module.exports = (ctx) => {
         return kept ? { ...made, ...kept, findings: kept.findings, versions: made.versions } : made;
       }
       const made = await (book ? book.run(whole) : whole()).catch((e) => { throw no || e; });
-      if (read.tells.length) made.tells = [...(made.tells || []), ...read.tells];
+      if (read.tells.length || sum) made.tells = [...(made.tells || []), ...read.tells, ...(sum ? [sum.tell] : [])];
       step(job, 'Putting it into your documents');
       entry = await shelf.put({ ...made, ...(first && { title: job.title, brief: entryOf?.brief }), tool: tool.key, request: job.text, inputs }, { project: newest, whole: tool.whole, note: noting(undo, book), signal });
       brought(job, entry, tool);
@@ -441,7 +443,7 @@ module.exports = (ctx) => {
       if (!tool && !about.size) return null; // nearly all that is said in a day: nobody has to take it apart
       // "A model of a fox and an essay about them" is two things, and the first tool that knows one of them must not take all.
       if (ctx.parts.crew?.several?.(text)) return null;
-      if (tool && planner.maker.atHand(text)) return null;
+      if (tool && (marks(text) || planner.maker.atHand(text))) return null;
       if (known && craft.within?.has(text) && talk.others?.(text)) return null;
       if (tool) return { care: 'certain', passes: true, run: () => (known && !craft.wanted(text) ? begin(tool, `${text.replace(/[.!\s]+$/, '')}${/\bscreen\b/i.test(text) ? '' : ' on screen'} in Blender`, null, called(text)) : begin(tool, text, null, one?.title)) };
       if (ANEW.test(text) || DAILY.test(text)) return null;
@@ -487,7 +489,8 @@ module.exports = (ctx) => {
       const act = (x) => ({ label: day(x), words: new RegExp(`\\b(?:${name(x)}|${x.getUTCDate()}(?:st|nd|rd|th)?)\\b|\\b${facts.ordinal(x.getUTCDate())}\\b`, 'i'), go: () => on(`The right date is ${whole(x)}, whatever is said above.`) });
       return near ? ctx.parts.lacking.choice(`${facts.dateOf(wrong.date)} is a ${name(at)}, not a ${name(near)}. Do you mean ${day(near)}, or ${day(at)}?`, [act(near), act(at)], { either: true }) : null;
     }
-    const sum = facts.shares(text);
+    // The figures may stand in the note that they want it made of.
+    const noted = planner.noted?.(text) || '', over = noted && heeding.whole(text, noted), sum = facts.shares(text) || (over?.sum > 100 ? over.sum : 0);
     return sum ? ctx.parts.lacking.choice(`Those shares come to ${sum} percent, so they can’t be parts of one whole. Shall I show them as bars, or is one of them different?`, [
       { label: 'As bars', words: /\bbars?\b/i, go: () => on(`The shares come to ${sum} percent, as people could name more than one thing. So no pie: bars beside each other, and no sum.`) },
       { label: '', words: /\d|\b(?:ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|one|two|three|four|five|six|seven|eight|nine)\b/i, go: (said) => on(`Corrected since: ${said}`) },

@@ -28,6 +28,7 @@ const TALK = [
   [/^(?:are you (?:a )?(?:robot|human|person|real(?: person)?|(?:an )?ai|machine|alive)|are you an ai)$/i, ['I’m software, not a person. I’m Bob, and I live at the top of your screen.'], 'happy'],
   [/^(?:(?:i'm |i am |so |very )?sorry(?: about that)?|my (?:bad|mistake)|oops|whoops)$/i, ['No harm done.'], 'happy'],
   [/^(?:(?:actually|no|oh)[ ,]+)*(?:don't|do not) worry(?: about (?:it|that))?$/i, ['Okay.'], 'happy', false, true],
+  [/^(?:(?:no|sorry|oh)[ ,]+)*(?:not you|i (?:didn'?t|don'?t) mean you|(?:that|it) (?:wasn'?t|was not) (?:for|meant for) you)(?:[ ,.]+(?:i(?:'m| am| was| meant) (?:(?:talking|speaking|on the phone) (?:to|with) )?[\p{L}' ]{2,30}|(?:bob|sorry|thanks)))*$|^i(?:'m| am| was) (?:just )?(?:talking|speaking) (?:to|with) (?!you\b)[\p{L}' ]{2,30}$/iu, ['Okay.'], 'happy', false, true],
   [/^(?:(?:no|nah|nope)[ ,]+)?(?:no,? thanks|no thank you|nothing(?:,? (?:thanks|never ?mind))?|(?:it'?s|that'?s|i'?m) (?:fine|okay|ok|all right|alright|good)(?: thanks)?|leave it)$/i, ['Okay.'], 'happy', false, true],
   [/^(?:what (?:else )?(?:things )?can i ask(?: you)?(?: to do| for)?|what can you (?:do|help(?: me)? with)(?: for me)?|what do you do|help(?: me)?|how can you help(?: me)?|what are you able to do)$/i, ['I can work in your documents, spreadsheets, email, browser and code, look things up, and carry a whole job through from start to finish. Just tell me what you need.'], 'happy'],
   [/^(?:are you there|you there|can you hear me|are you (?:still )?(?:there|listening|awake|on|working)|(?:do|did) you hear me)$/i, ['Yes, I’m listening.', 'I’m here. What can I do for you?'], 'wave'],
@@ -254,12 +255,18 @@ const WANTS = /^(?:(?:so|well|hi|hey|bob|and|now)[ ,]+)*(?:i|we)(?:'d| would)? (
 const WHAT_NAME = /\b(?:how|what)(?:'s|’s)? (?:do |does |is |would |did )?(?:you|one|people|they|it|this|that|these|those)\b.*\bcall(?:ed)?\b|\bwhat(?:'s|’s| is) the (?:word|name) for\b/i;
 const wantsMade = (text) => WHAT_NAME.test(text) && making.sentences(text).some((s) => !/\?$/.test(s) && WANTS.test(s.replace(/[‘’]/g, "'")) && (making.described(s).length > 0 || making.named(s)));
 
+// "Find out whether it's legal to park on grass": an order to look, and what is asked is a plain question. Who somebody is or what they did is not.
+const FINDS = /^(?:(?:can|could|would|will) you )?(?:please )?(?:find out|look up(?= (?:if|whether)\b))(?: for me)? (?=(?:what|when|where|why|how|which|if|whether)\b)/i, SOMEBODY = /^(?:if|whether) \p{Lu}\p{L}+ (?:has|had|is|was|will|can|could|wants|did|does|got|needs|knows|\p{L}+ed)\b/u;
+/** "whether it's legal" -> "is it legal" */
+const asAsked = (t) => t.replace(/^(?:if|whether) (it|that|there|this)['’]s /i, 'is $1 ').replace(/^(?:if|whether) /i, 'is ');
+
 /** @param after true when the last thing Bob did was answer such a question */
 function isQuestion(text, { after = false } = {}) {
   const t = text.trim().replace(/[‘’]/g, "'").replace(/^(?:(?:hey|hi|ok|okay|so|um|and)[ ,]+)*(?:bob[ ,.!]+)?(?:(?:can|could|would) you (?:please )?(?=tell|explain|define|translate|convert|name|give|recommend|suggest|say|spell|sing))?/i, '');
   if (!t) return false;
   const told = judged(text); // how things are, and then the question: what is asked decides, see sense/told.js
   if (told) return told === 'known' && !wantsMade(text);
+  if (FINDS.test(t)) { const asks = t.replace(FINDS, ''); return !SOMEBODY.test(asks) && !/\band (?:then )?\w+ (?:it|them|that|me|the|my)\b/i.test(asks) && isQuestion(asAsked(asks)); }
   if (after && replies(text)) return true;
   if (t.length > (advises(t) ? 400 : 300)) return false;
   if (orders(text)) return false;
@@ -270,7 +277,7 @@ function isQuestion(text, { after = false } = {}) {
   }
   if (THEIRS.test(t.replace(/[.!?\s]+$/, ''))) return false;
   if (confides(text) || ANYBODY.test(t)) return true;
-  if (WONDER.test(t)) return isQuestion(t.replace(WONDER, '').replace(/^(?:if|whether) /i, 'is '), { after });
+  if (WONDER.test(t)) return isQuestion(asAsked(t.replace(WONDER, '')), { after });
   if (after && (FOLLOW_UP.test(t) || /^and\b/i.test(text.trim())) && t.split(/\s+/).length <= 9 && !/\b(?:screen|page|click|open|tab|window)\b/i.test(t)) return true;
   // How something works is better shown than told, see packs/explain.js.
   if (/^(?:explain (?:to me )?(?:how|the process|what happens)\b|how (?:do|does) (?!you\b|i\b|we\b|one\b).{2,60}(?<!\bto) works?\??$|(?:describe|tell me) how .{2,60}(?<!\bto) works?\b)/i.test(t)) return false;

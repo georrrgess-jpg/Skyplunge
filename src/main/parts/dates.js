@@ -37,6 +37,6 @@ module.exports = (ctx) => {
     },
   };
   talk.use(skill);
-  talk.oddDate = (text, info) => skill.match(text, info); // the calendar hears a sentence before the skills do
+  talk.oddDate = (text, info) => skill.match(text, info) || ctx.parts.zones?.skill.match(text, info); // the calendar hears a sentence before the skills do
   return { skill };
 };

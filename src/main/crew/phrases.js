@@ -30,6 +30,8 @@ const GO_ON = new RegExp(`^${HEY}(?:resume|unpause|continue|carry on with|go on 
 const STOP = new RegExp(`^${HEY}(?:stop|cancel|drop|forget|abort|kill|scrap) ${NAMED}$`, 'i');
 const SOONER = new RegExp(`^${HEY}(?:do |start |finish )?${NAMED} (?:first|before the (?:others?|rest)|is (?:more|most) (?:important|urgent))$`, 'i');
 const RETRY = new RegExp(`^${HEY}(?:(?:re)?try|have another go at|give) (?:(?:it|that) (?:again|another (?:go|try))|${NAMED} (?:again|once more|another (?:go|try)))$`, 'i');
+// "Have another go at the grades", "retry the grades", "try again".
+const RETRY_TOO = new RegExp(`^${HEY}(?:(?:have|take) another (?:go|try|shot|stab) at|retry) ${NAMED}$|^${HEY}(?:try (?:again|once more)|have another (?:go|try)|give it another shot)$`, 'i');
 const KEEP = new RegExp(`^${HEY}(?:save|open|put|turn|export|make|get|give me|show me|store|keep|download) (?:me )?(?:(that|it|this)(?: (?:report|one))?|(?:the|that|this|my|your) (.+?)) (?:as|in|into|to)(?: (?:a|an|my|the))? ?(?:(?:microsoft |ms )?(word|excel|powerpoint)(?: (?:document|doc|file|sheet|workbook|spreadsheet))?|(document|doc|spreadsheet|sheet|workbook|pdf|text file))(?: (?:file|document))?(?: for me)?$`, 'i');
 const MAKE = new RegExp(`^${HEY}(?:make|create|give me|get me)(?: me)? (?:an? |my )?(?:(?:microsoft |ms )?(word|excel)(?: (?:document|doc|file|sheet|workbook|spreadsheet))|(document|doc|spreadsheet|workbook|pdf|text file)) (?:of|out of|from|with) (?:(that|it|this)|the (results?|report|research|comparison|findings))(?: for me)?$`, 'i');
 const TELL = /^(?:(?:ok(?:ay)?|hey|and|so|now|bob|please|can you|could you)[, ]+)*(?:tell|ask) (?:the |that )?(.+?) (?:job|task|one|search|research)(?: to)?[, ]+(.+)$/i;
@@ -94,7 +96,7 @@ const reading = understood((text) => {
   if (told) return about('tell', told, { text: told[2] });
   const made = MAKE.exec(t), keep = made ? [made[0], made[3], made[4], made[1], made[2]] : KEEP.exec(t), as = keep && { word: 'docx', document: 'docx', doc: 'docx', excel: 'xlsx', spreadsheet: 'xlsx', sheet: 'xlsx', workbook: 'xlsx', pdf: 'pdf', 'text file': 'txt' }[(keep[3] || keep[4]).toLowerCase()];
   if (as) return { act: 'save', name: keep[2] || '', this: /^this$/i.test(keep[1] || ''), told: !!keep[1] || (!made && /\b(?:that|this) (?:table|list|summary|answer)\b/i.test(keep[0])), as };
-  const retry = RETRY.exec(t);
+  const retry = RETRY.exec(t) || RETRY_TOO.exec(t);
   if (retry) return { act: 'again', name: !retry[1] || /^(?:it|that)$/i.test(retry[1]) ? '' : retry[1] };
   for (const [act, re] of [['first', SOONER], ['pause', HOLD], ['resume', GO_ON], ['drop', STOP]]) {
     const m = re.exec(t);
