@@ -41,11 +41,21 @@ class Hand {
 
   /** Everything there is, the newest first. `at` is 0 for what has not come up lately. */
   all(kinds) {
+    const there = this.held ? (this.held.all ||= this.gather()) : this.gather();
+    return there.filter((e) => !kinds || [].concat(kinds).includes(e.kind));
+  }
+  /** While one sentence is looked at, nothing changes: what there is is then asked for once, not for each thing that it could mean. */
+  still(look) {
+    if (this.held) return look();
+    this.held = {};
+    try { return look(); } finally { this.held = null; }
+  }
+  gather() {
     const now = this.now(), standing = this.live().map((e) => ({ items: [], can: {}, before: null, ...e, live: true, at: Math.max(e.at || 0, this.times.get(e.id) || 0) })), ids = new Set(standing.map((e) => e.id));
     // Who made it says what can be done with it, who told of it what can be asked: one thing all the same.
     for (const e of standing) Object.assign(e, { can: { ...this.noted.find((x) => x.id && x.id === e.id && x.kind === e.kind)?.can, ...e.can } });
     return [...this.noted.filter((e) => now - e.at < FRESH_MS && !(e.id && ids.has(e.id))), ...standing]
-      .filter((e) => !kinds || [].concat(kinds).includes(e.kind)).sort((a, b) => b.at - a.at);
+      .sort((a, b) => b.at - a.at);
   }
   /** The newest of these kinds, at most ten minutes old. */
   latest(kinds) {

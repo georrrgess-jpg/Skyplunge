@@ -2,6 +2,7 @@
 // How people speak of something that Bob did before or has begun: "carry on with the budget from yesterday", "do the
 // same as last time but for March", "did you ever finish that comparison", "that file you made on Tuesday". Reads the
 // words only. Which task is meant, and whether there is one at all, is found in match.js.
+const { Opened } = require('../opening');
 const { dayOf } = require('../connect/days');
 const { clues } = require('../library/clues');
 
@@ -13,7 +14,7 @@ const SINCE = `(?:,? (?:(?:from )?where (?:you|we) (?:left off|were|stopped|had 
 const REF = '(.+?)';
 
 const flat = (text) => String(text).replace(/[‘’]/g, "'").replace(/[“”"]/g, '').replace(/\s+/g, ' ').trim().replace(/[.!?…\s]+$/, '');
-const re = (s) => new RegExp(`^(?:${s})$`, 'i');
+const re = (s) => new Opened(`^(?:${s})$`, 'i');
 
 // `strong` ones say by themselves that something has begun already; "finish the video" may be about anything.
 const ON = [

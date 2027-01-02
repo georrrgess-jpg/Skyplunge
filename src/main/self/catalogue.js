@@ -6,6 +6,7 @@
 // say, how people speak of it, comes from ./words.js.
 //
 // Read once, shortly after the start (see ../parts/self.js) or when somebody asks before that.
+const { Opened } = require('../opening');
 const fs = require('fs');
 const path = require('path');
 const { SETTINGS, KIT, MORE, INSIDE, DOES, dollars } = require('./words');
@@ -32,7 +33,7 @@ function rows(html) {
   return { rows: out, titles };
 }
 
-const whole = (pattern) => new RegExp(`^(?:${pattern})$`, 'i');
+const whole = (pattern) => new Opened(`^(?:${pattern})$`, 'i');
 const literal = (s) => s.toLowerCase().replace(/[’‘]/g, "'").replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** What a value is called that the page shows as a number or a switch. */

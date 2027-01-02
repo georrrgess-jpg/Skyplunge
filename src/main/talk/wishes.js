@@ -7,6 +7,7 @@
 // belong to what stands before it. Whether it can depends on what the first half is (kindOf), what the second is (sortOf) and how
 // they are joined. "Remind me to call Mum and close the garage" is one reminder. Where both readings hold, the sentence stays whole,
 // so that no word is lost, and he asks whether to do the second as well.
+const { understood } = require('../later');
 const { straight } = require('../language');
 const { unquoted } = require('../crew/clauses');
 const { WHERE: SCENE } = require('../crew/opening');
@@ -139,7 +140,7 @@ const WHEN_IT_RINGS = /^(remind me (?:to|about|of|that) .+?),? (?:when|once|as s
 /** "…, and in an hour put the computer to sleep": the order comes behind its time. */
 const WHEN_FIRST = /^(?:in|after) (?:an?|half an|\d+|\w+)(?: and a half)? (?:seconds?|minutes?|mins?|hours?),? (?=\p{L})/iu;
 /** The places where a sentence may be cut, with what is said there. */
-function joints(text) {
+const joints = understood((text) => {
   const plain = unquoted(text), out = [];
   for (const m of plain.matchAll(JOINT)) {
     const from = m.index, to = from + m[0].length, rest = text.slice(to).replace(POLITE, '').replace(WHEN_FIRST, '');
@@ -149,7 +150,7 @@ function joints(text) {
     out.push({ from, to, oh: stop && /\b(?:oh|also|another thing|one more thing|plus)\b/.test(words), strong: stop || !!words.replace(/\b(?:and|um+|uh+)\b/g, '').trim(), stop: stop && !words });
   }
   return out;
-}
+});
 
 /** "You make for me the calculator open, and you say me what means deadline": the orders of somebody who thinks in another language. */
 const ordered = (t) => t.replace(/(^|[,.;]\s*|\b(?:and|also|please|then)[\s,]+)you (?=(?:make|say|tell|open|close|put|set|play|show|write|give|find|search|start|stop|turn|remind|add) )/gi, '$1').replace(/\bsay me (?=what|who|when|where|how|the)/gi, 'tell me ');

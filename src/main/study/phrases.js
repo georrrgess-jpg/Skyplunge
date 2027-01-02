@@ -1,5 +1,6 @@
 'use strict';
 // What is said about studying, and what is said while a quiz is on.
+const { understood } = require('../later');
 const { readWhen } = require('../tasks/when');
 
 const tidy = (text) => text.trim().replace(/[’‘]/g, "'").replace(/[.!?\s]+$/, '').replace(/^(?:(?:hey|hi|ok|okay|so|um|uh|and|now|bob|please|can you|could you|would you|let's|i want (?:you )?to|i'd like (?:you )?to)\b[\s,]*)+/i, '').replace(/[\s,]+(?:please|bob|thanks|now)$/i, '').trim();
@@ -13,7 +14,7 @@ const ASKS = "(?:(?:let'?s |we could |can we )?(?:do|play|try|have|start|begin|m
 const FORM = 'questions?|quiz(?:zes)?|cards?|test|round|game|exercises?|mode|style|session', ABOUT = '(?:on|about|from|in|with|for|of|over)';
 const WAYS = Object.entries(WAY).map(([way, src]) => [way, new RegExp(`^(?:${ASKS})?(?:(\\d{1,2}) )?(?:${src})(?: (?:${FORM}))*(?: ${ABOUT} (.+?))?(?: (?:instead|only))?$`, 'i'), new RegExp(`^(?:quiz|test|ask|drill) me (?:(?:on|about|in|over) (.+?) )?(?:with|in|as|by|using) (?:a |some )?(?:${src})(?: (?:${FORM}))*$`, 'i')]);
 /** Which way they want, with what to ask about: { way, name, most } or null. "Flash cards from my notes" are to be made first. */
-function wayIn(text) {
+const wayIn = understood((text) => {
   const t = tidy(text);
   for (const [way, one, two] of WAYS) {
     const m = one.exec(t), n = m ? null : two.exec(t);
@@ -21,7 +22,7 @@ function wayIn(text) {
     if (n) return { way, name: n[1] || '', most: 0 };
   }
   return null;
-}
+});
 
 // --- while a quiz is on ---
 const DURING = [

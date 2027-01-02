@@ -1,6 +1,8 @@
 'use strict';
 // "How much is 50 euros in dollars?" The whole table of the day is fetched, so that neither the sum
 // nor the currency leaves the PC. A table is kept until the next one comes out.
+const { understood } = require('../later');
+const { Opened } = require('../opening');
 const facts = require('../facts');
 const { rx } = require('../patterns');
 
@@ -47,7 +49,7 @@ const SUM = `(?:(${SIGNS}) ?(${NUMBER})(?: ?(${NAMES}))?|(${NUMBER}) ?(${NAMES}|
 const WHAT = "(?:(?:and|what(?:'s| is| are| was| would| does| do)?|how much(?:'s| is| are| would| do| does| will)?|tell me(?: how much(?: is| are)?)?|do you know (?:what|how much)(?: is| are)?) )?", DO = '(?:(?:convert|change|turn|exchange) )?';
 const WORTH = '(?: (?:be|is|are|worth|cost|costs|equal|equals|make|makes|come|comes|to|get me|that))*', NOW = '(?: (?:right now|now|today|currently|at the moment|these days|please))*';
 const OURS = '(?:my|our|local) (?:own )?(?:currency|money)';
-const all = (s) => new RegExp(`^${s}${NOW}$`, 'i');
+const all = (s) => new Opened(`^${s}${NOW}$`, 'i');
 const SUM_IN = all(`(?:${WHAT}|${DO})${SUM}${WORTH} (?:to|in|into|as)(?: (?:an? )?(${NAMES}|${OURS}))`);
 const SUM_ONLY = all(`(?:how much|what)(?:'s| is| are) ${SUM}(?: worth)?(?: (?:here|at home))?`);
 const HOW_MANY = all(`how many (${NAMES}) (?:is|are|in|for|does|do|would|will|(?:do|can|would|will|could) (?:i|you|we) get (?:for|from|with))(?: there)?(?: in)? ${SUM}(?: (?:be|make|cost|get me|come to|buy))?`);
@@ -76,7 +78,9 @@ function amount(said) {
 }
 
 /** "How much is 50 euros in dollars?" to { n, from, to, rate } or null. "That" and "the table" are on the screen, and pounds may be a weight. */
-function moneyQuestion(text, country = 'US') {
+const moneyQuestion = (text, country = 'US') => (asked[country] ||= understood((t) => question(t, country)))(text);
+const asked = {};
+function question(text, country) {
   const t = text.trim().replace(/[‘’]/g, "'").replace(/[?.!\s]+$/, '').replace(/^(?:(?:hey|hi|ok|okay|so|and)[ ,]+)*(?:bob[ ,.!]+)?(?:(?:can|could|would) you )?(?:please )?/i, '').replace(/[ ,]+(?:please|for me)$/i, '');
   if (t.length > 90) return null;
   let n = 1, from, to, rate = false, m = SUM_IN.exec(t);

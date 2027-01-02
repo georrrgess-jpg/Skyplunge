@@ -1,6 +1,7 @@
 'use strict';
 // "What did the landlord say about the deposit?": which questions are about the
 // user's own documents, and what goes to the model with them.
+const { remembered } = require('../later');
 const path = require('path');
 const { blot } = require('../memory/secrets');
 const { DOCUMENT } = require('../files');
@@ -43,13 +44,13 @@ const tidy = (text) => text.trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/
 
 const isNamed = (t) => ((c) => !!c.when || !!c.order)(clues(t));
 /** @returns 'plain' when they say that it is in their files, 'likely' when it may be, or '' */
-function aboutFiles(text) {
+const aboutFiles = remembered((text) => {
   const t = tidy(text);
   if (t.length > 300 || DO.test(t) || DO_TOO.test(t)) return '';
   if (IN_FILES.test(t)) return 'plain';
   if (NOT.test(t)) return '';
   return IN_PAPER.test(t) || WHO_SAID.test(t) || NAME_SAID.test(t) || THEIRS.test(t) || (OF_PAPER.test(t) && isNamed(t)) ? 'likely' : '';
-}
+});
 
 const place = (p) => [p.name, p.place].filter(Boolean).join(', ');
 const date = (ms) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });

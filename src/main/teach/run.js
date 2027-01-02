@@ -1,6 +1,7 @@
 'use strict';
 // From "do my weekly invoice for Miller" to the lines to run, and what is
 // learned when a step had to be done another way.
+const { remembered } = require('../later');
 const { keyOf } = require('./store');
 const { guarded } = require('./checkpoint');
 const { meant } = require('./dates');
@@ -12,7 +13,7 @@ const DO = /^(?:(?:can|could|would) you |please |now |let'?s |go (?:ahead )?and 
 const LINKS = /^(?:for|with|to|from|about|on|in|at|of|by|called|named|titled|saying|and|using|dated|as|is|=|:|,)\b[:,\s]*|^[:,=\s]+/i;
 // "... for Miller and then send it to him": more than the skill can do, and no name of a customer.
 const MORE = new RegExp(`(?:\\b(?:and|then)|[,;])\\s+(?:(?:and|then|also|after that|please)[, ]+)*(?:${VERBS}|print|do|run|call|show) (?=\\w)|\\b(?:and then|then) (?:${VERBS}|print|do|run|call|show)\\b|,\\s*then\\b`, 'iu');
-const straight = (s) => s.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim().replace(/[.!?]+$/, '').replace(/,? please$/i, '');
+const straight = remembered((s) => s.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim().replace(/[.!?]+$/, '').replace(/,? please$/i, ''));
 const same = (a, b) => a.toLowerCase() === b.toLowerCase();
 
 /** Cuts "for Miller with amount 200" into the values of the params, or null when some of it is left over. */

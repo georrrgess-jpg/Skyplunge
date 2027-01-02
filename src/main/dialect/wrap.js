@@ -1,6 +1,7 @@
 'use strict';
 // What people put before and after a request where they live: "ta-ra", "howzit", "abeg", "sharp sharp", "eh", "lah". It says
 // hello or thank you or nothing at all, and never what is to be done. Only a word that stands by itself goes, never the thing asked for.
+const { understood } = require('../later');
 const { unwrapped } = require('../plainer');
 
 // “Skip this son” is a song that was heard wrong, and nobody who is spoken to.
@@ -30,7 +31,7 @@ function afterComma(t) {
 const NAMES = /\b(?:open|launch|start|run|play|find|search|google|call)\b/i;
 
 /** One layer after the other, the outside first. @returns [the sentence with less and less around it], without the sentence itself */
-function layers(text) {
+const layers = understood((text) => {
   const out = [];
   let t = text.replace(/[\s.!?…]+$/, '');
   for (let i = 0; i < 8; i++) {
@@ -46,6 +47,6 @@ function layers(text) {
     out.push(t);
   }
   return out;
-}
+});
 
 module.exports = { layers };

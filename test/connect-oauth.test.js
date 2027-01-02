@@ -309,6 +309,7 @@ test('background checks stay quiet and a direct voice request asks before openin
     if (q) setImmediate(() => session.agent.answer(true));
   });
   session.say('Any new mail?');
+  for (let i = 0; i < 1000 && !session.captions.length; i++) await new Promise((r) => setTimeout(r, 10)); // the browser goes there and back in the meantime
   await session.answered();
   assert.equal(session.questions.length, 1);
   assert.match(session.questions[0].question, /senders and subjects.*first@example.org/);

@@ -5,6 +5,8 @@
 //
 // It is the one place for this question. That a sentence is understood here does not mean that it is acted on here:
 // "draw a fox" has its own skill, as has "explain how a heat pump works". `own` marks those.
+const { understood } = require('../later');
+const { Opened } = require('../opening');
 const { limits } = require('../mended');
 const { clean, subject } = require('./words');
 const { buildable, idea, hidden, ours, DOES, head } = require('./things');
@@ -28,7 +30,7 @@ const THAT = '(?:it all|all (?:of )?(?:this|that|it)|this one|that one|this|that
 const POINTS = new RegExp(`^${THAT}$`, 'i');
 const TOO = '(?: (?:too|instead|as well|please|for me|then|rather|now|a bit|again|in my head|in my mind|out|up|down|real quick|quickly|so i get it|for a second|by the way))*';
 const SEE = '(?:visualize|picture|imagine|see|envision)';
-const whole = (...alts) => new RegExp(`^(?:${alts.join('|')})${TOO}$`, 'i');
+const whole = (...alts) => new Opened(`^(?:${alts.join('|')})${TOO}$`, 'i');
 
 // --- the forms by name -------------------------------------------------------------------------------------------------
 const CHART = '(?:(?:mind|concept|tree|bar|pie|line|donut|venn|gantt|org(?:ani[sz]ation(?:al)?)?|flow|family|block|step|bubble|cycle|decision|fishbone|sankey|tree) ?(?:map|chart|graph|diagram|tree)|diagram|flowchart|chart|graph|timeline|infographic|mind map|roadmap|org chart|histogram|plot|venn diagram|swot|overview|schematic|scheme)s?';
@@ -181,7 +183,7 @@ function built(t) {
 const HOWS = /^(?:how|why|what (?:happens?|goes on|is going on|makes?|causes?)|where .+ (?:go|come)s?)\b/i;
 const USING = /^how (?:to|do i|can i|i can|i|we|you can|do you|much|many|long|far|old|big|are you|is it going|about|it goes|come)\b/i;
 /** "Help me picture how gravity bends light", "explain the water cycle with pictures" */
-function visual(t) {
+const visual = understood((t) => {
   const ways = '(?:visually|with (?:some |a |a few )?(?:pictures?|visuals?|images?|drawings?|diagrams?|animations?|illustrations?|graphics)|in (?:pictures|images|a visual way)|as an? (?:animation|visual lesson|picture story)|in a way i can see)';
   let m = whole(
     `(?:help me (?:to )?|let me |i(?:'d (?:like|love)| want| need) to |i(?:'m trying| try) to |make me |i wish i could )(?:really |actually )?${SEE} ${THAT}`, `i (?:still |really |just )*(?:can(?:'t|not)|couldn't|don't) (?:really |quite |even |actually )*(?:picture|visualize|imagine|envision|see) ${THAT}(?:,? (?:so )?(?:can|could|would) you show me| show me)?`,
@@ -212,7 +214,7 @@ function visual(t) {
   m = /^(?:show me|let me see|i(?:'d (?:like|love)| want| need) to see|i wish i could see|make me see|(?:can|could) i see|illustrate|animate|demonstrate|draw(?: me| out)?|sketch(?: out)?|see|watch)(?: visually)?(?: (?:step by step|slowly|in detail))? ((?:how|why|what (?:happens?|goes on)) .+)$/i.exec(t);
   if (m && !USING.test(m[1]) && !/^how (?:it|that|this|they|these|those)\b/i.test(m[1]) && !ours(m[1]) && !OF_PC.test(m[1]) && !/^how .+ (?:is|are|was|were) (?:doing|going|looking)$/i.test(m[1])) return yes(/^sketch out|^draw out|\bflows? between\b/i.test(t) ? 'diagram' : 'explain', m[1]);
   return null;
-}
+});
 const FORM_OF = { do: '', does: 's', did: '' };
 /** "how does a jet engine work" as something one can be told: "how a jet engine works" */
 function turned(how, does, rest) {

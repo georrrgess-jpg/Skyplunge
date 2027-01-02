@@ -8,6 +8,8 @@ const os = require('node:os');
 const path = require('node:path');
 
 const env = process.env;
+// Nor does a test depend on the hour at which somebody runs it. A page or a program that is only looked at keeps the real time.
+if (!process.execArgv.includes('--test') && (env.BOB_TEST_NOW || env.NODE_TEST_CONTEXT || /\.test\.js$/.test(process.argv[1]))) require('./daytime');
 if (!env.BOB_TEST_HOME) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-home-')), real = os.homedir();
   const local = path.join(home, 'AppData', 'Local'), roaming = path.join(home, 'AppData', 'Roaming');

@@ -1,6 +1,7 @@
 'use strict';
 // What people say about quicker ways: "is there a faster way to do this?", "what's the shortcut for bold in Word?", "don't show
 // me that again", "how much time have shortcuts saved me?".
+const { understood } = require('../later');
 const { PROGRAMS } = require('../know/shortcuts');
 
 const QUICK = '(?:faster|quicker|easier|shorter|better|speedier|less (?:clicky|fiddly))', THIS = '(?:this|that|it|the same(?: thing)?|what i (?:just )?did(?: just now)?|what i(?:[’\']m| am) doing|the last thing(?: i did)?|these things|this thing)';
@@ -22,7 +23,7 @@ const SUM = /^(?:(?:what|which) (?:short ?cuts|keyboard shortcuts|quicker ways) 
 const FORGET = /^(?:please )?(?:forget|delete|clear|erase|wipe) (?:what (?:buttons|menus|keys) i press(?:ed)?|which (?:buttons|menus)(?: and (?:buttons|menus))? i press(?:ed)?|(?:the |my |all )?(?:shortcut counts?|counts? of (?:my )?(?:buttons|clicks|presses)|(?:keyboard )?shortcuts i(?:[’']ve| have)? learn(?:ed|t)|quicker ways))$/i;
 
 /** @returns { act: 'last' | 'about' | 'never' | 'sum' | 'forget', words, program } or null */
-function understand(raw) {
+const understand = understood((raw) => {
   const text = String(raw).trim().replace(/[.!?\s]+$/, '').replace(/,? (?:please|bob|thanks)$/i, ''), program = NAMED.find(([, re]) => re.test(text))?.[0] || '';
   if (NEVER.test(text)) return { act: 'never' };
   if (SUM.test(text)) return { act: 'sum' };
@@ -35,5 +36,5 @@ function understand(raw) {
     if (m) return { act: 'about', words: m[1].trim(), program };
   }
   return null;
-}
+});
 module.exports = { understand };

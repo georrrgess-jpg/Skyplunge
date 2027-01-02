@@ -2,6 +2,8 @@
 // Working the PC by voice alone, without a name for anything: a number on each thing that can be pressed, and a grid for
 // the places that have nothing to press. This is what is understood, and where the numbers stand; ../parts/numbers.js does it.
 // Nothing in here costs anything or leaves this PC.
+const { remembered } = require('../later');
+const { Opened } = require('../opening');
 const { kindOf, holds } = require('../outline');
 
 const ONES = { zero: 0, oh: 0, one: 1, won: 1, two: 2, to: 2, too: 2, three: 3, four: 4, for: 4, five: 5, six: 6, seven: 7, eight: 8, ate: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };
@@ -25,7 +27,7 @@ function count(words) {
   return n;
 }
 
-const re = (s) => new RegExp(`^(?:${s})$`, 'i');
+const re = (s) => new Opened(`^(?:${s})$`, 'i');
 const NUMBERS = '(?:the |some |all the )?(?:number|label)s?(?: labels| overlay)?';
 const SHOW = re(`(?:(?:show|display|give|put up|turn on|bring up|use)(?: me)? ${NUMBERS}|${NUMBERS} on|number everything|what can i (?:press|click|tap)(?: here)?)(?: (?:here|(on|for|in) (?:this|the) (?:window|page|program|app)|(?:on |for |in )?(?:the )?(taskbar|task bar)|(everywhere|on everything|for everything|on the whole screen)))?`);
 const HIDE = re(`(?:(?:hide|remove|clear|turn off|switch off|take away|close|stop|no)(?: me)? (?:showing )?${NUMBERS}|${NUMBERS} off|take ${NUMBERS} away)`);
@@ -41,7 +43,7 @@ const MARK = new RegExp(`^mark (?:(?:the )?(?:number|square|box|cell) )?(${N})$`
 const SCROLL = new RegExp(`^scroll (?:(?:in |on )?(?:number )?(${N}) )?(up|down)(?: (?:in |on )?(?:number )?(${N}))?$`, 'i');
 
 const howOf = (words) => (words ? Object.keys(HOW).find((k) => HOW[k].test(words.trim())) || null : 'press');
-const flat = (text) => String(text).replace(/[‘’]/g, "'").replace(/^(?:(?:ok|okay|now|and|then|please|bob|hey bob)[\s,]+)+/i, '').replace(/(?:[\s,]+(?:please|now|bob))*[\s.!?]*$/i, '').replace(/\s+/g, ' ').trim();
+const flat = remembered((text) => String(text).replace(/[‘’]/g, "'").replace(/^(?:(?:ok|okay|now|and|then|please|bob|hey bob)[\s,]+)+/i, '').replace(/(?:[\s,]+(?:please|now|bob))*[\s.!?]*$/i, '').replace(/\s+/g, ' ').trim());
 
 /**
  * @param on what is up: { numbers: how many, or 0, grid: true|false }

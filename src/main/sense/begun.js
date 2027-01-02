@@ -1,6 +1,7 @@
 'use strict';
 // "How long do I boil an egg?" "About six minutes." "Right, they're in." Now they want the six minutes to run, and nobody has to
 // say "set a timer for six minutes" for it. Here is told which answers name such a length, and which short words say it has begun.
+const { remembered, understood } = require('../later');
 
 const { spanIn, spanText, toNumber, NUMBER, MINUTE, HOUR } = require('../tasks/when');
 
@@ -23,7 +24,7 @@ const BEGUN = [
 /** "Okay, they're in now" is a wish only straight after the answer; these stand by themselves for longer. */
 const PLAIN = /\b(?:timer|time (?:it|that|them)|tell me when|let me know)\b/i;
 
-const clean = (s) => String(s || '').trim().replace(/[‘’]/g, "'").replace(/\s+/g, ' ').replace(/[.!?,\s]+$/, '').replace(/,? please$/i, '');
+const clean = remembered((s) => String(s || '').trim().replace(/[‘’]/g, "'").replace(/\s+/g, ' ').replace(/[.!?,\s]+$/, '').replace(/,? please$/i, ''));
 const COUNTED = new RegExp(`(?:^|\\s)(${NUMBER})(?: ?(?:to|-|–|or|and) ?)(${NUMBER}) ?(minutes?|mins?|hours?)\\b`, 'i');
 
 /**
@@ -54,7 +55,7 @@ function lengthIn(question, answer) {
 }
 
 /** Whether this says that it has begun. @returns { ago: ms, plain } or null */
-function begun(text) {
+const begun = understood((text) => {
   const t = clean(text);
   if (!t || t.length > 90) return null;
   for (const re of BEGUN) {
@@ -64,7 +65,7 @@ function begun(text) {
     return n >= 0 ? { ago: n * MINUTE, plain: PLAIN.test(t) } : null;
   }
   return null;
-}
+});
 
 const FOOD = '(eggs?|pasta|spaghetti|rice|tea|coffee|dough|bread|pizza|cake|cookies|potatoes|chicken|steak|salmon|fish|vegetables|broccoli|noodles|glue|paint|varnish|plaster|mask|plank)';
 const BARE = [new RegExp(`^(.{3,40}?),? (?:for|on) (?:the |my |a )?${FOOD}$`, 'i'), new RegExp(`^(?:the |my )?${FOOD}[:,]? (?:for )?(.{3,40})$`, 'i')];

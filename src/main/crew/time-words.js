@@ -1,8 +1,10 @@
 'use strict';
 // What people ask about the time that a job takes, and how they want to be called when it is over. See ../parts/times.js.
+const { understood } = require('../later');
+const { Opened } = require('../opening');
 const HEY = '^(?:(?:so|and|but|hey|ok|okay|um|uh|bob)[, ]+)*', END = '(?: please| now| about| roughly| do you think| you think)*$';
 const IT = '(?:that|this|it|you|the (?:job|task|thing|rest|search|research|download list)|all (?:of )?(?:that|this|it)|everything)';
-const re = (s, end = END) => new RegExp(HEY + s + end, 'i');
+const re = (s, end = END) => new Opened(HEY + s + end, 'i');
 const LONG = [
   re(`(?:roughly |about )?how (?:much )?long(?:er)?(?: (?:is|will|does|would|might|should|do you think)(?: (?:it|that|this) (?:will|is going to))?)?(?: ${IT})?(?: (?:still |going to |gonna |usually |probably )*(?:take|need|be|run|last|go))?(?: you)?(?: to (?:finish|be done|be ready|go))?`),
   re(`how long (?:have|do) (?:i|we)(?: still)? (?:got|have)(?: to wait)?`), re(`how (?:much|many) (?:more )?(?:time|minutes|longer)(?: (?:is|are) (?:there )?)?(?: (?:left|more|to go|remaining|will (?:it|that|this|you) (?:still )?(?:take|need)))?`),
@@ -48,7 +50,7 @@ const WOULD = new RegExp(`${HEY}(?:roughly |about )?how long (?:would|will|does|
 const WITH = new RegExp(`^((?:(?:can|could|would) you |please |bob,? )*(?:${VERBS})\\b.{3,400}?)[,.;:!?]* (?:and (?:also )?)?(?:(?:tell me|say|let me know)(?: first| roughly)? how long (?:that|it|this|you)(?:[’']ll| will| would)? (?:takes?|needs?)|how long (?:will|would|does|is) (?:that|it|this)(?: going to)? takes?)(?: please)?$`, 'i');
 
 /** @returns { act, … } or null. `rest` is the request in which the question was. */
-function understand(raw) {
+const understand = understood((raw) => {
   const text = String(raw).replace(/\s+/g, ' ').trim().replace(/[.!?\s]+$/, '');
   const hold = HOLDS.find(([, r]) => r.test(text));
   if (hold) return { act: hold[0] };
@@ -74,5 +76,5 @@ function understand(raw) {
   if (FAR.some((r) => r.test(text))) return { act: 'far' };
   const with_ = WITH.exec(text);
   return with_ ? { act: 'with', rest: with_[1] } : null;
-}
+});
 module.exports = { understand };

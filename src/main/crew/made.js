@@ -5,6 +5,7 @@
 //
 // What only goes with another thing does not wait for it: a beat for the video can be made while the video is. What is made of
 // it, or lies in it, does. Where the words leave a doubt, `sure` is false, and one small question to the model settles it.
+const { remembered } = require('../later');
 const { clauses, unquoted } = require('./clauses');
 const planner = require('./plan');
 const { SCENES } = require('../craft/parts');
@@ -70,7 +71,7 @@ const MORE_OF_FILM = /^(?:(?:give me|make|export|save|create)(?: me)? )?(?:an? |
 const INSIDE = /^((?:please )?(?:make|create|build|design|write|prepare)(?: me| us)? .+?) with (an? [^,]*?) (?:in|on|inside) (?:it|them)$/i, CARRIED = /^craft:(?:blender|shape|music|film)$/;
 /** "I like it but make it red", "great, now make a poster with it": what he is to do stands after the praise. */
 const PRAISE = /^(?:(?:oh|ok(?:ay)?|hey|bob|well|yeah|yes|wow|and|so|hmm+)[, ]+)*(?:i (?:really |do )?(?:like|love) (?:it|that|this|them|the [\w-]+|how it (?:looks|sounds))(?: (?:a lot|so much|already))?|(?:(?:that|it|this|they)(?:'s| is|'re| are| looks?| sounds?)|looks|sounds) (?:(?:really|very|pretty|so|quite|already|almost) )*(?:good|great|nice|cool|perfect|fine|ok(?:ay)?|awesome|amazing|beautiful|lovely|not bad)|(?:very |really |pretty )?(?:good|great|nice|cool|perfect|awesome|amazing|beautiful|lovely|not bad|thanks|thank you|well done)(?: (?:job|work|one|start))?)(?: so far| already)?(?:[,.!;]+ *(?:(?:but|and|now|just|only|though)[, ]+)*|,? (?:(?:but|and|now|just|only)[, ]+)+|[, ]+(?=(?:make|add|give it|change|remove|can you|could you)\b))(?=\S+ \S)/i;
-const unpraised = (t) => String(t).replace(/[‘’]/g, "'").replace(PRAISE, '');
+const unpraised = remembered((t) => String(t).replace(/[‘’]/g, "'").replace(PRAISE, ''));
 const GOOD = '(?:good|great|nice|cool|perfect|fine|awesome|amazing|beautiful|lovely|wonderful|brilliant|fantastic|excellent|gorgeous|cute|funny|super|impressive)';
 const ONLY_PRAISE = new RegExp(`^(?!.*\\b(?:but|and|if|with|without|when|make|more|less|to|should|could|would)\\b)(?:(?:oh|ok(?:ay)?|hey|bob|well|yeah|yes|wow|and|so|hmm+|thanks|thank you)[,! ]+)*(?:(?:i|we) (?:really |do |just |absolutely )?(?:like|love|adore) (?:it|that|this|them|(?:the|your|this|that|how the|how your) [\\w' -]{2,40}?)(?: (?:a lot|so much|very much|already|looks|sounds|turned out))?|(?:the|this|that|your) [\\w' -]{2,40}? (?:is|are|looks?|sounds?|turned out|came out) (?:(?:really|very|pretty|so|quite|absolutely|just) )*${GOOD}|(?:what an? |such an? )?${GOOD} [\\w-]+(?: [\\w-]+)?)(?:[, ]+(?:bob|thanks|thank you|well done))*[.! ]*$`, 'i');
 /** "I like the jingle", "great poster": nothing is to be made or changed. It named a thing that he can make, and he made another one, for money. */

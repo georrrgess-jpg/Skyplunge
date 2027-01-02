@@ -4,7 +4,8 @@ const net = require('node:net');
 const tls = require('node:tls');
 const { generateKeyPairSync, sign, randomBytes } = require('node:crypto');
 
-// --- a certificate for "localhost", made afresh, so that no key lies in the repository ---
+// --- a certificate for "localhost", made afresh, so that no key lies in the repository. Node looks at it by the real
+// clock, whatever time a test gives itself: so it holds on any day ---
 const der = (tag, ...parts) => {
   const body = Buffer.concat(parts.map((p) => (Buffer.isBuffer(p) ? p : Buffer.from(p))));
   const n = body.length, size = n < 128 ? [n] : n < 256 ? [0x81, n] : [0x82, n >> 8, n & 255];
@@ -17,7 +18,7 @@ function certificate(name = 'localhost') {
   const who = der(0x30, der(0x31, der(0x30, oid(0x55, 4, 3), der(0x0c, name))));
   const time = (ms) => der(0x17, new Date(ms).toISOString().replace(/[-:T]|\.\d+/g, '').slice(2));
   const extension = (id, critical, value) => der(0x30, oid(0x55, 0x1d, id), ...(critical ? [der(1, [255])] : []), der(4, value));
-  const body = der(0x30, der(0xa0, der(2, [2])), der(2, Buffer.concat([Buffer.from([1]), randomBytes(8)])), how, who, der(0x30, time(Date.now() - 86400e3), time(Date.now() + 86400e3)), who, publicKey.export({ type: 'spki', format: 'der' }),
+  const body = der(0x30, der(0xa0, der(2, [2])), der(2, Buffer.concat([Buffer.from([1]), randomBytes(8)])), how, who, der(0x30, time(Date.UTC(2000, 0)), time(Date.UTC(2049, 0))), who, publicKey.export({ type: 'spki', format: 'der' }),
     der(0xa3, der(0x30, extension(19, true, der(0x30, der(1, [255]))), extension(17, false, der(0x30, der(0x82, name))))));
   const cert = der(0x30, body, how, der(3, [0], sign('sha256', body, privateKey)));
   return { key: privateKey.export({ type: 'pkcs8', format: 'pem' }), cert: `-----BEGIN CERTIFICATE-----\n${cert.toString('base64').match(/.{1,64}/g).join('\n')}\n-----END CERTIFICATE-----\n` };

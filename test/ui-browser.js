@@ -107,6 +107,7 @@ function launch({ grayscaleText = false } = {}) {
     }
     async function open(file, width, height, init, fixture) {
       await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+      if (process.env.BOB_TEST_CLOCK) await call('Page.addScriptToEvaluateOnNewDocument', { source: require('./daytime').page });
       await call('Page.addScriptToEvaluateOnNewDocument', { source: '(' + init + ')(' + JSON.stringify(fixture) + ')' });
       await call('Page.enable');
       await call('Page.navigate', { url: origin + '/' + file + '.html' });

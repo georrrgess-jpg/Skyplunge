@@ -1,6 +1,7 @@
 'use strict';
 // What people say when they want to see pictures of something, and what they say to the reference board once it is there.
 // Only what is plain is taken: a picture of theirs, of something on the screen or in a file is not for here.
+const { Opened } = require('../opening');
 const { core } = require('../art/wish');
 
 const VISUAL = '(?:visual |photo |picture |image |design |art |drawing |colou?r |style |pose )?';
@@ -111,7 +112,7 @@ function which(words, count = 14) {
 }
 
 const only = (s) => `^(?:${s})$`;
-const RE = (s) => new RegExp(only(s), 'i');
+const RE = (s) => new Opened(only(s), 'i');
 const VIEW = '(?:bigger|larger|large|big|closer|up close|close up|full ?screen|in detail|again|on its own)';
 const COMMANDS = [
   [RE('(?:close|hide|dismiss|put away) (?:it|this|that|them|these|those)|put (?:it|this|that|them|these|those) away|(?:i(?:\'m| am) )?(?:done|finished) with (?:it|this|that|them|these|those)'), () => ({ do: 'shut' })],

@@ -5,13 +5,15 @@
 //
 // A wish is only taken when every word of it is accounted for. “Make your voice slower for the kids’ video” has words left
 // over, so it goes to the model, which can ask or do more.
+const { remembered, later, sieve } = require('../later');
+const { Opened } = require('../opening');
 const { unwrapped } = require('../plainer');
 const { straight } = require('../language');
 const { catalogue } = require('./catalogue');
 const { lookFor } = require('./looks');
 const { pageFor } = require('./pages');
 
-const re = (s) => new RegExp(`^(?:${s})$`, 'i');
+const re = (s) => new Opened(`^(?:${s})$`, 'i');
 const NUMBERS = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, hundred: 100, half: 0.5 };
 const DEG = '(?:just )?(?:(?:a |the |one )?(?:(?:little|tiny|wee|small) )?(?:bit|touch|tad|notch|smidge|step|shade)(?: more)?|a little|slightly|somewhat|much|(?:quite )?a (?:whole )?lot|lots|way|far|even|still|really|very|quite|considerably|a good deal|so much|so|as far as (?:it|you) (?:goes|go|can)|all the way|right)';
 const degrees = new RegExp(`(?<![\\w'])${DEG}(?![\\w'])`, 'gi');
@@ -26,7 +28,7 @@ const ENDS = /\b(?:most|maximum|max|full|least|minimum|min)\b|\w+est\b/i;
 
 const clean = (s) => s.replace(/\s+/g, ' ').trim();
 /** A sentence down to what is meant, in small letters. */
-const flat = (text) => clean(unwrapped(straight(String(text))).toLowerCase().replace(/[“”"]/g, '').replace(/([.!?…])+$/, '').replace(/^(?:hey |ok(?:ay)? )?bob\b[,\s]+(?!'s)(?=\S)/, ''));
+const flat = remembered((text) => clean(unwrapped(straight(String(text))).toLowerCase().replace(/[“”"]/g, '').replace(/([.!?…])+$/, '').replace(/^(?:hey |ok(?:ay)? )?bob\b[,\s]+(?!'s)(?=\S)/, '')));
 
 const said = new Map(); // a setting's name as it is looked for in a sentence, made once
 function namesOf(e) {
@@ -36,8 +38,12 @@ function namesOf(e) {
   r.lastIndex = 0;
   return r;
 }
+/** Most sentences name none of them, and are not held against each. */
+const ANY = later(() => new RegExp(`(?<![\\w'])(?:${catalogue().list.map((e) => e.say).join('|')})(?![\\w'])`, 'i'));
+const namesAny = remembered((s) => ANY().test(s));
 /** Each place where a sentence names this setting. @returns [{ rest, owned, long }]: the sentence without the name */
 function named(e, s) {
+  if (!namesAny(s)) return [];
   if (!seen.has(s)) (seen.size >= 24 && seen.clear(), seen.set(s, new Map()));
   const there = seen.get(s);
   if (!there.has(e)) there.set(e, places(e, s));
@@ -164,11 +170,16 @@ const plainly = (e, n) => e.kind === 'switch' && (SWITCHED.test(n.rest) || (!n.r
 const rank = (e, n) => (n.rest ? 0 : -200) + (e.named ? 100 : 0) - n.long;
 
 const HOLDS = new Set(['memory', 'keepUndo', 'learning', 'rewind']); // what these have gathered is more than a setting
+const WANTS = later(() => catalogue().list.flatMap((e) => e.wants.map(([re, v]) => [e, v, re]))), wanting = later(() => sieve(WANTS().map(([, , re]) => re)));
 /** One wish for one setting. @param loose in a list: “dark mode, bigger text” need not say each time whose @returns { e, to } | { e, by, deg } or null */
 function wish(s, { loose = false } = {}) {
   if (QUESTION.test(s)) return null;
   const { list } = catalogue();
-  for (const e of list) for (const [re, v] of e.wants) if (re.test(s)) return v === '+' || v === '-' ? { e, by: v === '+' ? 1 : -1, deg: '', sole: true } : { e, to: v, sole: true };
+  const wanted = wanting()(s).next().value;
+  if (wanted) {
+    const [e, v] = WANTS()[wanted[0]];
+    return v === '+' || v === '-' ? { e, by: v === '+' ? 1 : -1, deg: '', sole: true } : { e, to: v, sole: true };
+  }
   // “Go dark”, “turn blue”, “make yourself purple”
   const bare = /^(\w+)(?: (?:yourself|bob))? (.+)$/.exec(s), whose = /^\w+ (?:yourself|bob) /.test(s);
   if (bare) for (const e of list) {
@@ -202,6 +213,8 @@ const ALTER = re("(?:change|adjust|alter|edit|set(?: up)?|choose|pick|customi[sz
 const ASKS = /^(?:what|which|how|are|is|do|does|did|will|would|have|has|can|tell me|am i|say)\b/;
 const ASK_FILL = /\b(?:what's|what're|what|which|how's|how|are|is|do|does|will|would|have|has|can|tell me|kind of|sort of|you|your|bob|he|set to|set|to|at|on|in|a|an|the|of|right now|now|at the moment|currently|just now|these days|today|like|using|use|have|got|there|it|much|big|large|loud|long|fast|many|or not|or|and|as|with|for me|for|i|me|my|if|whether|present|current|running|working|be|value|when you work|when you answer|still|first|always)\b/gi;
 
+const like = (x) => x.toLowerCase().replace(/[’‘]/g, "'").replace(/[“”"?.]/g, '').replace(/\bi am\b/g, 'you are').replace(/\bmy\b/g, 'your').replace(/\bi\b/g, 'you').replace(/^(?:the|your|a|an) /, '').replace(/ (?:that|which) /g, ' ').trim();
+const calls = later(() => catalogue().list.map((e) => [e, [like(e.name), like(e.is)]]));
 /** The setting that a few words name, without a value. */
 function which(words, { loose = true } = {}) {
   const s = clean(words.replace(/^(?:the|a|an) /, '')), found = [];
@@ -209,8 +222,8 @@ function which(words, { loose = true } = {}) {
   found.sort((a, b) => a.rank - b.rank);
   if (found.length) return found[0].e;
   // What the page or he himself calls it, word for word: “Think ahead”, “Offer to type live”.
-  const like = (x) => x.toLowerCase().replace(/[’‘]/g, "'").replace(/[“”"?.]/g, '').replace(/\bi am\b/g, 'you are').replace(/\bmy\b/g, 'your').replace(/\bi\b/g, 'you').replace(/^(?:the|your|a|an) /, '').replace(/ (?:that|which) /g, ' ').trim();
-  return catalogue().list.find((e) => like(e.name) === like(s) || like(e.is) === like(s)) || null;
+  const said = like(s);
+  return calls().find(([, names]) => names.includes(said))?.[0] || null;
 }
 
 /** “Are you set to ask before sending?”, “what's your voice speed?”, “how large is your text?” */

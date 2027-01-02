@@ -22,6 +22,7 @@ test.after(async () => {
 async function open({ ease = {}, w = 1366, h = 728 } = {}) {
   const p = await browser.newPage({ viewport: { width: w, height: h } }), errors = [];
   p.on('pageerror', (e) => errors.push(e.message));
+  await p.addInitScript(require('./daytime').page);
   await p.addInitScript((ease) => {
     const on = {};
     window.sent = [];

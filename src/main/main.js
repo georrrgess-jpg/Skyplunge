@@ -1,4 +1,5 @@
 'use strict';
+require('./pattern-flags'); // before everything else
 const { app, BrowserWindow, Tray, Menu, dialog, globalShortcut, ipcMain, screen, session: electronSession, protocol, net, shell, clipboard, ClipboardItem, nativeImage, nativeTheme, powerMonitor } = require('electron');
 const path = require('path');
 const fs = require('fs');

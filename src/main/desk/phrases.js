@@ -4,6 +4,7 @@
 //
 // A window is { here: true } for the one in front, { id, name } for one that is open, or
 // { open: a step of the instant lane, name } for one that has to be opened first.
+const { remembered } = require('../later');
 const { tidy, loose, number } = require('../language');
 const { windowOf, labelOf, GENERIC, NOT_A_NAME, bare } = require('../phrases');
 const { monitorIn, takeOut, RESERVED, N, ONE, MOUSE } = require('./places');
@@ -23,7 +24,7 @@ const OUT = '(?:screen between|spreadsheet|sheet|document|column|row|cell|table|
 const HOW = /\b(?:how (?:do|to|can|does|would)|what(?:'s| is| does)|why|when|whether|if|unless|until|don'?t|do not|never|did|tell|write|say|says|remind|remember|email|message|text|note that|every time|always|from now on|whenever|call(?=\s)|before|after)\b/i;
 
 /** The sentence without what only leads up to it, and with "no, the left one" taken for what it is. */
-function plain(text) {
+const plain = remembered((text) => {
   let t = tidy(text).replace(/[’`]/g, "'").replace(/\bim\b/gi, "i'm").replace(/\bill\b(?= (?:need|want|have|be))/gi, "i'll").replace(/\s+/g, ' ').replace(/[\s,.!?]+$/, '');
   t = t.replace(/^(?:(?:ok(?:ay)?|hey|hi|so|and|now|then|bob|please|just|actually|also|alright|right|um+|uh+|er+|well|like|yo|yeah|quickly|real quick|quick)[ ,]+)+/i, '');
   t = t.replace(/^(?:(?:can|could|would|will) (?:you|u|ya)|i(?:'d| would) like (?:you )?to|i (?:want|need) (?:you )?to|i(?:'d| would) like|go ahead and|let's|try to|would you mind|do me a favou?r and|help me|you can|you could|make sure to|(?:can|could|may) i (?:please )?(?:get|have|see)|let me (?:get|have|see))(?: (?:please|just|maybe|quickly|go ahead and))* /i, '');
@@ -33,7 +34,7 @@ function plain(text) {
   t = t.replace(/^(?:get|have) (.{2,25}?) (?:going|running|playing|open|opened|pulled up|up) (?=(?:on|in|over|where) )/i, 'open $1 ').replace(/^(open(?: up)?|launch|start) (?:a |another )(?:new )?(?=\S+ (?:on|in|where) )/i, '$1 ');
   t = t.replace(/ on one (?:side|half),? (?:and|with) (.+?) on the other(?: side| half| one)?(?= |$)/i, ' on the left and $1 on the right');
   return t.replace(/\b(?:um+|uh+|er+|like,|you know,?|i mean,?(?= (?:my|the) ))\s*/gi, '').replace(/\s+/g, ' ').replace(/,\s*,/g, ',').trim();
-}
+});
 
 /** "on my main monitor, no, the left one": the last one counts. */
 function settled(t, names) {

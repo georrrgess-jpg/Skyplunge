@@ -10,20 +10,22 @@
 //     folder: 'this' for the one in front or what is selected in it, 'downloads' 'desktop' 'documents', else a name in the user's words
 //     to.same / from.same: "the same sheet": the target of the last card
 //   choose(text, options) -> the option of a "which one?" that they name, or null
+const { remembered } = require('../later');
+const { opened } = require('../opening');
 const { roleOf } = require('./labels');
 
 const POLITE = /^(?:(?:hey|hi|ok|okay|oh|um+|uh+|er|bob|please|now|so|and|well|then|also|great|good|perfect|thanks|right|alright|just|quickly|kindly|(?:can|could|would|will) you(?: please| maybe| just| quickly)?|i(?:'d| would)? (?:want|like|need) you to|go ahead and|let's|you can|you could)[,!.]*\s+)+/i;
 const TAIL = /(?:[,.]? +(?:please|for me|thanks|thank you|bob|now|right now|then|will you|would you|if you can|quickly|if possible))+$/i;
 /** How it is to be done, which he does anyway. */
 const MANNER = /[, ]+(?:(?:just |exactly |the )*(?:same (?:way )?)?(?:as|like) (?:last time|before|usual|always|the last (?:one|time))|the same way(?: as (?:last time|before))?|the usual way|(?:and |but )?(?:show|let) me (?:see )?(?:it |the card |that )?(?:first|before)|in the background)$/i;
-const tidy = (text) => {
+const tidy = remembered((text) => {
   let s = String(text).trim().replace(/[‘’`]/g, "'").replace(/["“”]/g, '"').replace(/\s+/g, ' ').replace(/[.!\s]+$/, ''), was;
   if (/\?$/.test(s)) s = /^(?:(?:hey|ok|okay|bob|please|um+|uh+)[, ]+)*(?:can|could|would|will|do) you\b/i.test(s) ? s.replace(/[?\s]+$/, '') : `${s}`;
   s = s.replace(/^((?:(?:hey|ok|okay|bob|please)[, ]+)*)(?:would|do) you mind (putt|enter|add|copy|transferr|tak|gett|mov|typ|fill)ing\b/i, (_, lead, verb) => lead + ({ putt: 'put', transferr: 'transfer', tak: 'take', gett: 'get', mov: 'move', typ: 'type' }[verb.toLowerCase()] || verb));
   do { was = s; s = s.replace(POLITE, '').replace(TAIL, '').replace(MANNER, '').trim(); } while (s !== was);
   return s.replace(/\bin to\b/gi, 'into').replace(/\bspread sheet/gi, 'spreadsheet').replace(/\be-mail/gi, 'email').replace(/\bweb ?form/gi, 'web form').replace(/\bweb ?page/gi, 'web page').replace(/\bweb ?site/gi, 'website').replace(/\bout of\b/gi, 'from').replace(/\boff(?: of)?\b(?= (?:the|this|that|my|these)\b)/gi, 'from');
-};
-const re = (s, f = 'i') => new RegExp(s, f);
+});
+const re = opened;
 const full = (s) => re(`^(?:${s})$`);
 
 // --- what it is taken from --------------------------------------------------------------------------------------------------

@@ -2,6 +2,7 @@
 // What people say to their PC itself: "turn Spotify down", "sound to my headphones", "how much space do I
 // have left", "turn the PC off in half an hour". The whole sentence has to be about that, so a sentence that
 // only mentions it goes on to the others.
+const { sieve } = require('../later');
 const { number } = require('../language');
 const { meant } = require('./settings');
 
@@ -162,12 +163,12 @@ function suffers(text) {
   return { act: 'slow', need: NEW_ONE.test(t), loud: /\b(?:loud|noisy|hot|boiling|warm|fans?|jet|vacuum|hoover|dryer)\b/i.test(t) };
 }
 
+const fitting = sieve(FORMS.map(([, form]) => form)), loud = sieve(VOLUME.map(([form]) => form));
 function understand(t, now = Date.now(), about = {}) {
   const ill = suffers(t);
   if (!t || t.length > 90) return ill;
-  for (const [act, form, more] of FORMS) {
-    const m = form.exec(t);
-    if (!m) continue;
+  for (const [at, m] of fitting(t)) {
+    const [act, , more] = FORMS[at];
     const r = more ? more(m) : {};
     if (!r) continue;
     if (act === 'awake' && r.vague && !r.ms) continue;
@@ -187,10 +188,8 @@ function understand(t, now = Date.now(), about = {}) {
   if (ill) return ill;
   const but = BUT.exec(t);
   if (but) return { act: 'only', who: but[1] };
-  for (const [form, more] of VOLUME) {
-    const m = form.exec(t);
-    if (!m) continue;
-    const r = more(m), alone = /^(?:just|only) |,? (?:but )?not (?:the )?\S.*$/i;
+  for (const [at, m] of loud(t)) {
+    const r = VOLUME[at][1](m), alone = /^(?:just|only) |,? (?:but )?not (?:the )?\S.*$/i;
     if (r.by && LITTLE.test(t)) r.by /= 2;
     r.who = r.who.replace(/ a (?:bit|little|touch|lot)$/i, '');
     // "The music but not the game" is about one program, where "the music" alone is the PC as a whole.

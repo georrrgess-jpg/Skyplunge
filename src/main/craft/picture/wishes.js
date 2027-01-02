@@ -8,17 +8,19 @@
 //
 // Pictures that show something ("a poster of a tiger", "a cat sticker", "a birthday card") stay with ../../art, and
 // infographics to look at on the board with ../../visual.
+const { remembered } = require('../../later');
+const { Opened } = require('../../opening');
 
 const LEAD = /^(?:(?:(?:hey|hi|hello|ok|okay|yes|yeah|so|well|now|and|also|then|please|alright|right|great|cool|thanks|bob|actually|maybe|sorry|(?:can|could|would|will) you|(?:can|could) i (?:have|get)(?= )|i(?:'d| would) (?:like|love|want) you to|i (?:want|need) you to|you can|you should|go ahead and|let's|try to|just|quickly|kindly|help me(?: to)?|do me a favou?r and|be so (?:kind|nice) (?:and|to)|it would be (?:nice|great) if you(?: could)?|would you mind|is it possible to|are you able to) )+)/;
 const TAIL = /(?: (?:please|for me|thanks|thank you|bob|now|right now|quickly|if you can|if you could|if possible|real quick|will you|would you|can you|okay|ok))+$/;
 
 /** Lower case, without what people say while they think. Quoted words become one, since they are to be written and not understood. */
-function plain(text) {
+const plain = remembered((text) => {
   let t = String(text || '').replace(/[’‘]/g, "'").replace(/["“”][^"“”]*["“”]/g, ' quoted ').toLowerCase().replace(/(\d)[.:](\d)/g, '$1_$2').replace(/[^\p{L}\p{N}'_&%#$€£+@-]+/gu, ' ').replace(/(\d)_(\d)/g, '$1:$2');
   t = ` ${t} `.replace(/ (?:u+h+m*|u+m+|e+rm*|hm+|a+h+|you know|i mean|sort of|kind of|kinda|basically|i guess|or something(?: like that)?|or so)(?= )/g, ' ').replace(/ (an?|me|my|the|make|need|want) like(?= )/g, ' $1').replace(/ (an?|the|me|for|my) (?=\1 )/g, ' ').replace(/ an? (?=(?:an?|the|my|our) )/g, ' ').replace(/\s+/g, ' ').trim();
   for (let i = 0; i < 2; i++) t = t.replace(TAIL, '');
   return t.replace(LEAD, '').trim();
-}
+});
 
 const MAKE = "(?:make|create|design|build|do(?= (?:me|us|an?|the|some|two|three|my|our) )|draft|craft|produce|generate|prepare|lay out|come up with|(?:whip|knock|draw|cook|work)(?: me| us)? up|(?:put|throw|knock)(?: me| us)? together|(?:making|creating|designing))";
 const NEED = "(?:i(?:'ll| will)? (?:need|want)|we (?:need|want)|i(?:'d| would) (?:like|love)(?: to have)?|give me|give us|i(?:'m| am) (?:looking for|after)|i could use)";
@@ -112,7 +114,7 @@ const QUALITY = `(?:${LOOK}|(?:more|less|not (?:so|as|too)|so|too) ${MANNER}|${M
 const SPOT = '(?:up|down|left|right|higher|lower|(?:to |in |into |at |on |towards )?(?:the )?(?:very )?(?:top|bottom|left|right|middle|cent(?:er|re)|corner|upper|lower|side|edge|front|back|other side)(?: (?:left|right|corner|side|edge|half|third|of (?:it|the \\w+)))*|(?:under|below|above|over|next to|beside|behind|around|in front of|closer to|away from) (?:it|the \\w+(?: \\w+)?|each other))';
 const OTHER_WORLD = /\b(?:windows?(?! seat)|volume|sound|music|songs?|playlist|louder|quieter|faster|slower|folders?|files?|desktop|downloads|documents?|chrome|edge|pdfs?|web ?pages?|(?:this|the|web) pages?|web ?forms?|forms|links?|captions?|subtitles?|charts?|tables?|heading \d|icons|clock|zone|billing|duplicates?|line breaks?|selected|your(?:self)?|i (?:just )?copied|recycle|trash|screen ?shots?|screens?|weather|tabs?|timers?|alarms?|reminders?|remind|brightness|cursor|mouse|apps?|browser|calendar|lamp|lights|calls?|meetings?|appointments?|slides?|decks?|presentation|cells?|columns?|rows?|spreadsheet|paragraphs?|essay|letter to|report|shopping|cart|lists?|notes?|account|password|settings|keyboard|laptop|computer|pc|bluetooth|wi-?fi|video|movie|film|audio|track|contacts?|messages?|inbox|chat|subject line|repository|commit|code(?<!qr ?-?code)|function|variable|model|beat|bass|drums|excel|power ?point|photoshop|canva|figma|gmail|outlook|bob)\b/;
 const EDITS = '(?:make|turn|change|set|put|move|give|add|use|try|remove|take|swap|replace|scale|rotate|switch|drop|delete|get rid of|lose|include|align|cent(?:er|re)|write|have|keep|shift|push|bring|increase|decrease|reduce|enlarge|shrink|fix)';
-const re = (s) => new RegExp(`^(?:${s})$`, 'u');
+const re = (s) => new Opened(`^(?:${s})$`, 'u');
 const CHANGES = [
   re(`(?:make|turn|have|change|set) (?:${DESIGN}|${OF}${PART})(?: and ${OF}${PART})?(?: to be| look| to look| to| into| in)? ${MUCH}${QUALITY}(?: (?:and|but) ${MUCH}${QUALITY})?(?: colou?rs?| than (?:the|now|before).*)?`),
   re(`(?:${OF}${PART}|it|this|that) (?:should be|needs? to be|could be|must be|has to be|can be|should look|should go|needs? to go|should) (?:${MUCH}${QUALITY}|(?:go )?${SPOT}|gone|removed)`),

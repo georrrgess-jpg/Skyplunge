@@ -2,6 +2,7 @@
 // Which sentences ask for a picture, or for a change to the one just made.
 // Only what is plain and complete is taken here; anything that needs the
 // screen, the conversation or a plan is left to the model.
+const { remembered } = require('../later');
 const { late } = require('../late');
 const { findStyle } = require('./styles');
 const { designed, facts } = late(() => require('../craft/wish'));
@@ -69,13 +70,13 @@ function surprise(what) {
   return { wish: `${style ? `${style.name} of ` : ''}${pickOne(mood ? mood[1] : SURPRISE)}`, surprise: true };
 }
 
-const clean = (text) => String(text).replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim();
+const clean = remembered((text) => String(text).replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim());
 /** The request itself, without "hey Bob, could you please" and "for me, thanks". */
-function core(text) {
+const core = remembered((text) => {
   let t = clean(text).replace(/[.!?\s]+$/, '');
   for (let k = 0; k < 3; k++) t = t.replace(TAIL, '');
   return t.replace(LEAD, '').trim();
-}
+});
 
 const VERB = new RegExp(`^(draw|sketch|paint|doodle|illustrate) (?:me |us |up )?(?:(?:a |another |some )?(?:quick |nice |beautiful |small |little |simple |cute |new )*(?:picture|image|drawing|painting|sketch|illustration|doodle)s? (?:of|with|showing|where) )?(.+)$`, 'i');
 const MAKE = new RegExp(`^(?:make|create|generate|design|produce|render|do|craft) (?:me |us )?(${COUNT} ${HOW}(?:${MADE}|${SEEN})s?\\b.*)$`, 'i');
