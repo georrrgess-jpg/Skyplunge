@@ -2,6 +2,7 @@
 // "Save this as my school setup", "set up for work", "add Spotify to it": what is said
 // about setups, understood without the model. A sentence is only taken when it says setup,
 // workspace or layout, or names one that is there.
+const { Opened } = require('../opening');
 const { tidyName, keyOf } = require('./store');
 const { rxi } = require('../patterns');
 
@@ -22,7 +23,7 @@ const OTHER = /^(?:a|an|the|new|this|that|some|any|initial|network|printer|email
 // "Save this as a PDF on my desktop": a file and the place for it, and no arrangement of windows.
 const AS_FILE = /\b(?:pdf|word (?:file|doc\w*)|docx?|xlsx?|csv|txt|jpe?g|png|gif|picture|image|photo|file|copy|template|draft)\b|\b(?:on|to|in|into) (?:the |my )?(?:desktop|documents|downloads|usb|onedrive|drive|cloud)\b|\bunder (?:my )?documents\b/i;
 
-const re = (s) => new RegExp(`^${s}$`, 'i');
+const re = (s) => new Opened(`^${s}$`, 'i');
 const R = {
   saveAs: re(`(?:${SAVE}|call|name|make) ${THIS} (?:as |like |for |under )?(?:a |an )?(?:new )?(?:${ONE} )?(?:called |named )?(?:my |the |our )?(.{1,40}?)(?: ${ONE})?`),
   make: re(`(?:${SAVE}|make|create|add) (?:a |an |the |this |this as a |it as a )?(?:new |current )?${ONE}(?: (?:called|named|for|as)(?: my| the)? (.{1,40}))?`),

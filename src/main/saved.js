@@ -1,6 +1,8 @@
 'use strict';
 // What is said to get rid of something that Bob has just kept or saved: "delete that", "delete what you just saved",
 // "you saved that by accident", "delete the file you just made". Only reads the words; parts/saved.js knows what there is.
+const { understood, remembered } = require('./later');
+const { Opened } = require('./opening');
 
 const POLITE = /^(?:(?:hey|hi|ok(?:ay)?|oh|no|nope|wait|stop|sorry|so|and|well|now|then|please|just|bob|actually|hmm+|(?:can|could|would|will) you(?: please)?|i (?:want|need) you to|i'd like you to|go ahead and|i (?:told|asked|said to|want(?:ed)?) you to|i (?:already |just )?(?:said|told you)(?: to)?|you (?:need|have) to|you (?:were (?:supposed|meant) to|should(?:'ve| have)?)|(?:that's|that is|this is|it's) not what i (?:wanted|want|meant|asked for|said)|you still (?:need|have) to|try to)[,.! ]+)+/i;
 const TAIL = /(?:[, ]+(?:please|bob|for me|again|already|thanks|thank you|now|right now|then|instead|completely|for good|permanently|entirely|(?:from|off|on) (?:my|the|this) (?:pc|computer|laptop|desktop|files|screen)|(?:from|out of|in) your memory))+$/i;
@@ -42,7 +44,7 @@ const KINDS = [
 const NOUN = `(?:${KINDS.map(([, re]) => re).join('|')})`;
 const kindsOf = (word) => KINDS.filter(([, re]) => new RegExp(`^${re}$`, 'i').test(word.trim())).map(([k]) => k);
 
-const re = (s) => new RegExp(`^(?:${s})$`, 'i');
+const re = (s) => new Opened(`^(?:${s})$`, 'i');
 const BARE = re(`(?:${RID.replace('|forget', '')}) ${IT}|(?:it|that)(?:'s| is) still (?:there|saved|in there|on there)(?:[,.;]? (?:please )?${RID} ${IT})?|${RID}d?(?: ${IT})?,? (?:and |but )?not (?:to )?(?:saved?|keep|kept|store|remember)(?: ${IT})?|(?:but )?you (?:didn't|did not|haven't|have not|still haven't|still didn't|never) (?:really |actually )?(?:deleted?|removed?|erased?|got rid of|get rid of) ${IT}|why is (?:it|that) still (?:there|saved|in there|here)|i (?:want|need) (?:it|that) (?:gone|deleted|removed)`);
 const LAST = re(`${RID} (?:what|whatever|everything|all(?: that)?|(?:the |that )?(?:last |latest |only )?(?:thing|one|stuff)) ${YOU}|${RID} the (?:last|latest) (?:thing|one)? ?${YOU}|un-?save (?:it|that|this)|(?:${RID}|undo|cancel) (?:the|that|this) (?:last )?save`);
 // "You saved that by accident", with or without the wish itself.
@@ -54,14 +56,14 @@ const NAMED = new RegExp(`^${RID} (?:the|that|this|my|your|those|these)(?: (?:la
 const ABOUT = new RegExp(`^${RID} (?:(?:what|whatever|everything|all|anything|the (?:things?|stuff|info(?:rmation)?|facts?|memor(?:y|ies)|notes?)|that (?:fact|memory|note)) (?:(?:that )?(?:you|bob)(?:'ve| have)? (?:just )?(?:saved|kept|stored|remember(?:ed)?|know|noted|wrote down|have)(?: down)? )?(?:about|on|regarding)|the (?:fact|memory) that) (.+?)(?: (?:from|in) your memory)?$|^(?:remove|delete|erase|take|clear) (.+?) (?:from|out of|off) your memory$`, 'i');
 
 /** Two sentences may be one: "I didn't want that. Delete it." */
-function tidy(text) {
+const tidy = remembered((text) => {
   let t = String(text || '').replace(/[‘’]/g, "'").replace(/["“”]/g, '').replace(/\s+/g, ' ').trim().replace(/[.!?\s]+$/, ''), was;
   do {
     was = t;
     t = t.replace(POLITE, '').replace(TAIL, '').trim();
   } while (t !== was);
   return t;
-}
+});
 
 /**
  * @returns null or { how, kinds?, about? }
@@ -71,7 +73,7 @@ function tidy(text) {
  *       'kind'   the last one of these kinds; sure: that Bob saved it is said as well
  *       'about'  facts by what they are about
  */
-function understand(text) {
+const understand = understood((text) => {
   const t = tidy(text);
   if (!t || t.length > 180) return null;
   if (LAST.test(t) || (MISTAKE.test(t) && !PLAINLY.test(t))) return { how: 'last', kept: KEEPS.test(t) };
@@ -82,6 +84,6 @@ function understand(text) {
   const about = ABOUT.exec(t) || (/ your memory\W*$/i.test(text) && ABOUT.exec(`${t} from your memory`));
   if (/^(?:me|us|it|that|this|them|myself|everything)$/i.test((about?.[1] || about?.[2] || '').trim())) return null; // all of it: that is for the memory itself
   return about ? { how: 'about', about: (about[1] || about[2]).trim() } : null;
-}
+});
 
 module.exports = { understand };

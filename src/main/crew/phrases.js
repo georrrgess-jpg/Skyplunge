@@ -1,6 +1,7 @@
 'use strict';
 // What people say about several things at once, as far as the words alone make it plain: that a wish is made of several,
 // that something should go on behind their own work, and what should become of one of the jobs.
+const { remembered, understood } = require('../later');
 const { ORDER } = require('../jobs');
 const { opening } = require('./opening');
 const { starts } = require('./wishes');
@@ -54,7 +55,7 @@ const STUDY = new RegExp(`^${HEY}(?:i(?:'d| would) like you to |i (?:want|need) 
 // Something that is here, that was talked about, or that has to be done with it afterwards is not for the web alone.
 const HERE = /\b(?:this|that|these|those|it|them|here|ours?|my|mine|your?|we|ones?|others?|last|latter|screen|page|tab|window|files?|folders?|documents?|docs?|(?:spread)?sheets?|slides?|inbox|calendar|clipboard|meeting|attached|selected|open|click|excel|word|powerpoint|outlook)\b|[,;]? (?:and|then|,) (?:then |also )?(?:e-?mail|send|put|save|book|buy|order|add|schedule|post|text|call|message|print|remind|upload|fill|set|play|type|paste|insert|draw|show|make|create|build)\b/i;
 
-const plain = (text) => text.trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(/(?<!\b(?:say|says|saying|read|reads|write|with|a|an|big|add|the words?)),? (?:please|bob|thanks|thank you)$/i, '').trim();
+const plain = remembered((text) => text.trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(/(?<!\b(?:say|says|saying|read|reads|write|with|a|an|big|add|the words?)),? (?:please|bob|thanks|thank you)$/i, '').trim());
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** How many things to do are in these words: "sort my downloads, find a hotel and write a letter" has three. */
@@ -77,7 +78,7 @@ function read(text) {
   // "Pause the music, look up the flights and write a list" is no word about a job with that long a name.
   return said?.name && ['pause', 'resume', 'drop', 'first'].includes(said.act) && /[,;] (?:and |then )?\w+|\band (?:then )?(?:write|make|find|look|search|draft|check|create|tell|open)\b/i.test(said.name) ? null : said;
 }
-function reading(text) {
+const reading = understood((text) => {
   // "I'm going to keep writing here, so don't get in my way. Compare the two contracts": nothing of it at their mouse.
   const open = opening(text, starts);
   if (open.behind && ORDER.test(open.text) && !AT_ONCE.test(open.text)) return orders(open.text) > 1 ? { act: 'split', text: capital(String(text).trim()), background: true } : { act: 'behind', text: capital(open.text.trim()) };
@@ -107,7 +108,7 @@ function reading(text) {
   }
   if (STUDY.test(t) && !HERE.test(t.replace(new RegExp(`^${HEY}(?:i(?:'d| would) like you to |i (?:want|need) you to |help me )?(?:make|write|give me|get me|put together)?(?: me)?`, 'i'), ''))) return { act: 'study', text: capital(t.replace(new RegExp(`^${HEY}`, 'i'), '')) };
   return null;
-}
+});
 
 const SMALL = new Set(['the', 'a', 'an', 'my', 'of', 'for', 'to', 'in', 'on', 'and', 'with', 'one', 'job', 'task', 'that', 'this']);
 const words = (s) => String(s).toLowerCase().match(/[\p{L}\p{N}]+/gu)?.filter((w) => !SMALL.has(w)) || [];

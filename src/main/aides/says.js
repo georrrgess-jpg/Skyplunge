@@ -2,6 +2,8 @@
 // What is said to Bob about other AIs and about projects with them, understood on this PC.
 // understand(text, about) -> { do: '…', … } or null. "Claude" can also be a friend and "project" a folder, so a sentence only
 // belongs here when it can mean nothing else, or when `about` says that such a project or chat has just been the subject.
+const { remembered } = require('../later');
+const { Opened } = require('../opening');
 const { things } = require('./planner');
 const { AIDES, named } = require('./sites');
 const { kindOf, ANY } = require('./choose');
@@ -9,9 +11,9 @@ const { kindOf, ANY } = require('./choose');
 const CHAT = 'chat ?gpt|gpt|claude(?! code)|gemini(?! cli)|(?:microsoft )?co-?pilot|perplexity|notebook ?lm|mid ?journey|ideogram|runway|suno|eleven ?labs|v[- ]?(?:0|zero)|cursor|hugging ?face';
 const CLI = 'claude[- ]code|codex(?: cli)?|gemini (?:cli|command line)';
 const AI = `(?:${CLI}|${CHAT})`, ANYAI = `(?:${AI}|(?:the |an? )?(?:other |another )?ai(?:s| programs?| tools?)?)`;
-const re = (s) => new RegExp(`^(?:${s})$`, 'i');
+const re = (s) => new Opened(`^(?:${s})$`, 'i');
 const POLITE = /^(?:(?:hey |ok |okay )?bob[,!]? |please |(?:can|could|would|will) you (?:please )?|(?:i(?:['’]d| would) (?:like|want)|i want|i need) you to |(?:now |then |and |so |okay,? |ok,? ))+/i;
-const tidy = (t) => { let s = String(t || '').replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim(), was; do { was = s; s = s.replace(POLITE, '').replace(/(?:,? (?:please|thanks|thank you|for me please))$/i, '').trim(); } while (s !== was); return s.replace(/[.!\s]+$/, ''); };
+const tidy = remembered((t) => { let s = String(t || '').replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim(), was; do { was = s; s = s.replace(POLITE, '').replace(/(?:,? (?:please|thanks|thank you|for me please))$/i, '').trim(); } while (s !== was); return s.replace(/[.!\s]+$/, ''); });
 /** Between people, or in the program itself: no project, and with somebody named Claude no prompt either. */
 const END = '(?=$|[,.?]| (?:to|for|about|from|that|of|on|in|at|with|this|next|between|and)\\b)'; // the thing itself, and not “a chat app”
 const SOCIAL = new RegExp(`\\b(?:weekend|trip|holidays?|vacation|party|wedding|picnic|evening|event|group|restaurant|coffee|dinner|lunch|walk|visit)${END}`, 'i');

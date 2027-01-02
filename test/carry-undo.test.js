@@ -56,6 +56,19 @@ test('a box that was typed in since keeps its words; the others are empty again'
   assert.deepEqual(p.pressed, []);
 });
 
+test('a folder that went into one file in two goes is taken back in one sentence, and the sentence is not said twice', async (t) => {
+  const d = await reach(t), file = d.put('Documents/Expenses.csv', 'Date,Supplier,Total\n2026-02-03,Willow Garden,108.00\n'), was = fs.readFileSync(file);
+  d.ctx.files.found = [{ file, score: 3 }];
+  const [ref] = await d.to.find(wish('excel', 'expenses'));
+  for (let i = 0; i < 2; i++) { const target = await d.to.open(ref, { like: null }); await d.beside(() => d.to.write(target, three(target), {})); }
+  const jobs = d.undo.journal.jobs.filter((j) => j.steps.length), said = await d.undo.undoJob(...jobs.map((j) => j.id));
+  assert.equal(jobs.length, 2);
+  assert.ok(fs.readFileSync(file).equals(was), 'byte for byte');
+  assert.equal(said.match(/Taken back/g).length, 1, said);
+  assert.equal(said.match(/Expenses/g).length, 1, said);
+  await assert.rejects(d.undo.undoJob(...jobs.map((j) => j.id)), /nothing left/);
+});
+
 test('two targets are two entries, and each goes by itself', async (t) => {
   const d = await reach(t), a = d.put('Documents/Alpha.csv', 'Date,Supplier,Total\n2026-02-03,Willow Garden,108.00\n'), b = d.put('Documents/Beta.csv', 'Date,Supplier,Total\n2026-02-03,Willow Garden,108.00\n'), was = fs.readFileSync(a, 'utf8');
   for (const file of [a, b]) {

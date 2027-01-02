@@ -2,6 +2,7 @@
 // "Move the flashcards that are in the top right of monitor 1 to the middle of the screen and make them bigger":
 // what is meant, where it stands now, and what is to become of it. Only reads the words; ../parts/placing.js
 // knows what is there. Nothing in here is a guess: what does not fit from end to end is null and goes to others.
+const { remembered } = require('../later');
 const { monitorIn } = require('../desk/places');
 
 const POLITE = /^(?:(?:hey|hi|ok|okay|so|um+|uh+|and|now|then|actually|no|wait|bob|please|just|(?:can|could|would|will) you(?: please)?|i want you to|i'd like you to|i need you to|go ahead and|sorry|oh|hmm+|er+|yeah|yes|well|alright|right|maybe|you can|you should)\b[\s,]*)+/i;
@@ -10,7 +11,7 @@ const FILLER = /[\s,]+(?:um+|uh+|er+|erm|like|you know|i mean|kind of|sort of|ki
 const CLOSE = /(?:[\s,]+(?:please|bob|thanks|thank you|for me|now|instead|dude|man|bro|buddy|mate|pal|real quick|quickly|if you can|if possible|will you|would you|can you|ok|okay))+$/i;
 // Speech and quick typing leave the apostrophe out: "its too big, i cant read it"
 const MARKS = [[/\bits(?= (?:way|too|so|still|covering|blocking|hiding|overlapping|on top|in (?:the|my) way|huge|tiny|really)\b)/gi, "it's"], [/\bthats\b/gi, "that's"], [/\b(can|don|won|isn|doesn)t\b/gi, "$1't"], [/\btheyre\b/gi, "they're"]];
-const tidy = (s) => MARKS.reduce((t, [re, to]) => t.replace(re, to), String(s || '')).replace(/[‘’]/g, "'").replace(/[“”"]/g, '').replace(/[.!?\s]+$/, '').replace(/\s+/g, ' ').trim().replace(FILLER, ' ').replace(POLITE, '').replace(CLOSE, '').replace(/[\s,]+(?:so (?:that )?(?:i|we) can .{2,40}|so (?:that )?it(?:'s| is) .{2,40}|because i .{2,40})$/i, '');
+const tidy = remembered((s) => MARKS.reduce((t, [re, to]) => t.replace(re, to), String(s || '')).replace(/[‘’]/g, "'").replace(/[“”"]/g, '').replace(/[.!?\s]+$/, '').replace(/\s+/g, ' ').trim().replace(FILLER, ' ').replace(POLITE, '').replace(CLOSE, '').replace(/[\s,]+(?:so (?:that )?(?:i|we) can .{2,40}|so (?:that )?it(?:'s| is) .{2,40}|because i .{2,40})$/i, ''));
 
 const V = '(top|upper|bottom|lower|middle|cent(?:er|re))', H = '(left|right|middle|cent(?:er|re))(?:[- ]hand)?';
 const END = '(?: side| corner| edge| part| area| half| portion| section)?', FAR = '(?:(?:very|far|exact|dead|absolute|true|whole) )?';

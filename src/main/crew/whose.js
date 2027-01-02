@@ -6,6 +6,7 @@
 //
 // It answers only when the words name one job and say what is to become of it. What could as well be a new wish, or is about
 // several, is left alone or given back as unclear, so that he asks, or lets the small model tell (see ask below).
+const { Opened } = require('../opening');
 const { headOf } = require('./made');
 const { swaps } = require('./order');
 const { VERB } = require('../sense/verbs');
@@ -47,7 +48,7 @@ function by(name, live) {
 }
 
 const THE = "((?:the|my|that|this|your|our) [\\w' -]{2,50}?)", ANY = "((?:(?:the|my|that|this|your|our|an?|any) )?[\\w' -]{2,50}?)", IT = '(it|that|this|them)';
-const re = (s) => new RegExp(`^${s}$`, 'i');
+const re = (s) => new Opened(`^${s}$`, 'i');
 const NAME = `(?:${THE}|${IT})`;
 const DROP = [`(?:i|we) (?:(?:do not|don't|no longer|won't) (?:really )?(?:need|want)|can do without) ${NAME}(?: any ?more| any longer| at all| now)?`, `(?:stop|cancel|drop|skip|forget|forget about|scrap|abort|kill|leave out|leave|lose|ditch|never ?mind(?: about)?|don't (?:do|make|write|bother with|worry about)|do not (?:do|make|write|bother with)|no need for|enough with) ${NAME}(?: for (?:me|now|today)| any ?more| altogether| entirely)?`, `(?:(?:stop|quit) (?:looking|searching|hunting)|(?:don't|do not) (?:look|search|hunt)) for ${ANY}(?: for (?:me|now|today)| any ?more)?`, `${THE} (?:is not|isn't|is no longer|are not|aren't) (?:needed|necessary)(?: any ?more)?`, `we can (?:drop|skip|leave out|forget) ${NAME}`, `there(?:'s| is) no need for ${NAME}(?: any ?more)?`].map(re);
 const WAITS = [`(?:hold off(?: on| with)?|hold|pause|wait with|stop working on|take a break (?:from|with)|put off|leave|suspend|freeze) ${NAME}(?: (?:until|till|for (?:a|the|now|later|today|\\w+ min)|for later|while|on hold|as (?:it is|is))\\b.*)?`, `put ${NAME} on hold(?: .*)?`, `don't (?:start|begin|go on with) ${NAME} yet(?: .*)?`].map(re);

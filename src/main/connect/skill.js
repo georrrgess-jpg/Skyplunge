@@ -2,6 +2,7 @@
 // "What's on today", "any new mail", "read me the last mail from Dana", "when am I free
 // tomorrow": answered from the connected mail and calendar without the model. Only plain
 // words count. Whatever says more than that, or something else, is left to the model.
+const { Opened } = require('../opening');
 const { request } = require('./selection');
 const { Trouble } = require('./net');
 const { span, dayName, clock, minutes, dayOf, onClock, DAY } = require('./days');
@@ -22,7 +23,7 @@ const AGENDA = '(?:calendar|schedule|agenda|diary)';
 const MEETING = '(?:meetings?|appointments?|events?|calls?)';
 // Who a mail is from: a name, never "my boss" or "him", which take knowing who that is.
 const NAME = "(?!(?:my|the|him|her|them|it|that|this|a|an|me|you|us|today|yesterday|last|work|someone|anyone|everyone)\\b)([\\p{L}][\\p{L}'’.-]*(?: (?!(?:or|and)\\b)[\\p{L}][\\p{L}'’.-]*){0,2}|[^\\s@]+@[^\\s@]+)";
-const re = (s) => new RegExp(`^${s}$`, 'iu');
+const re = (s) => new Opened(`^${s}$`, 'iu');
 
 const ON = [
   re('what(?:\'s| is) on(?: for)?(?: (.+))?'),

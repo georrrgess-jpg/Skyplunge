@@ -1,6 +1,7 @@
 'use strict';
 // What people say about a video: a question, the main points, a place to go to, being told when something comes, and
 // "do what this video does". Without the word "video" only while one has just been talked about.
+const { opened } = require('../opening');
 
 /** An address of a page that may have a video, as it was typed or read out, or ''. */
 function linkIn(text) {
@@ -19,7 +20,7 @@ const THIS = `(?:(?:this|that|the|my|current|open|whole|entire|youtube|vimeo|tra
 const WHO = '(?:he|she|they|it|the (?:speaker|guy|man|woman|lady|author|presenter|teacher|lecturer|professor|instructor|host|narrator|youtuber|creator|person))';
 const NUMBER = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12, first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10, last: -1 };
 const count = (s) => (/^\d+$/.test(s || '') ? Number(s) : NUMBER[String(s || '').toLowerCase()] || 0);
-const re = (s, flags = 'i') => new RegExp(s, flags);
+const re = opened;
 
 const ABOUT = re(`\\b(?:in|from|of|on|during|by) (?:${THIS})\\b|\\b${THIS}\\b`);
 /** Theirs, still to come or in a room: "what should I ask at my interview tomorrow" is about no recording. */

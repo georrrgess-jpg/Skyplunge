@@ -1,6 +1,7 @@
 'use strict';
 // One thing Bob knows about the user: what it is about, whether it takes the
 // place of another one, and how it is said back to them.
+const { understood } = require('../later');
 const { split, stem, EMPTY } = require('./words');
 const { rx } = require('../patterns');
 
@@ -84,7 +85,7 @@ const kindOf = (v) => {
  * What a fact is about, if it is the kind that has one answer.
  * @returns { slot, value, kind, single } or null
  */
-function slotOf(text) {
+const slotOf = understood((text) => {
   const t = lower(text).replace(/\b(favo|colo)r/g, '$1ur').replace(/ (?:now|currently|these days|at the moment|from now on)$/, '').replace(/\b(is|are) (?:now|currently|actually) /, '$1 ');
   let m;
   const fresh = (r) => r.replace(/^(?:new|current) /, ''), role = (r) => CANON.get(fresh(r));
@@ -120,7 +121,7 @@ function slotOf(text) {
     return { slot: `${who} ${trait}`, value: m[3].replace(/^(?:called|named) /, ''), kind: kindOf(m[3]), single: SINGLE.has(trait) || /^(?:favourite|preferred|usual|default)\b/.test(trait) };
   }
   return null;
-}
+});
 
 const FILLERS = new Set('always usually now really actually currently often prefer'.split(' '));
 const core = (text) => split(lower(text).replace(NOT, ' ')).filter((w) => (!EMPTY.has(w) || ['my', 'need', 'want'].includes(w)) && !FILLERS.has(w) && !LIKES.test(w)).map(stem);

@@ -2,6 +2,7 @@
 // What somebody wants done with their code, understood without a model. Only sentences that can hardly mean anything else are
 // taken: "which branch am I on" is, "which branch of the bank is open" is not. The ones marked `near` could be about other
 // things too, such as "commit this" or "run the tests", and count only while they are at their code.
+const { remembered } = require('../later');
 
 const POLITE = /^(?:(?:hey|hi|ok(?:ay)?|so|and|now|please|bob|well|can you|could you|would you|will you|i want you to|i'd like you to|i need you to|let's|just|go ahead and|quickly|then)[,.! ]+)+/i;
 const AFTER = /(?:[, ]+(?:please|bob|for me|thanks|thank you|now|right now|quickly|real quick))+$/i;
@@ -88,7 +89,7 @@ const RULES = [
 const CHANGE = /^(?:fix|change|add|make|rename|remove|delete|replace|refactor|implement|write|update|extract|move|clean up|simplify|speed up|convert|handle|validate|log|cache|sort|translate|support)\b.{6,}/i;
 const IN_CODE = /\b(?:in|to|from|of) (?:my|the|this|our) (?:code|code ?base|repo(?:sitory)?|source(?: code)?)\b/i;
 
-const plain = (text) => String(text).replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim().replace(/[.!?\s]+$/, '').replace(POLITE, '').replace(AFTER, '').trim();
+const plain = remembered((text) => String(text).replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim().replace(/[.!?\s]+$/, '').replace(POLITE, '').replace(AFTER, '').trim());
 
 /**
  * @param o { names: how the project that they named is called, so that "in shop" is not taken for a part of the wish }

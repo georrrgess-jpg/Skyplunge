@@ -1,6 +1,7 @@
 'use strict';
 // "Sign this contract", "black out my address and all account numbers", "change Monday to Friday in this PDF": which tool of
 // "Work on a PDF" is meant, and for which file. What is about Word, a web page or a sign on a door is none of these.
+const { Opened } = require('../opening');
 const { wanted } = require('./seek');
 
 const PDF = /\bpdfs?\b/i;
@@ -10,7 +11,7 @@ const bare = (s) => s.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replac
   .replace(/^(?:(?:hey|hi|ok(?:ay)?|so|bob|please|can you|could you|would you|will you|i want you to|i need you to|i'd like you to|i want to|i need to|i'd like to|help me(?: to)?|let's|just|now)[ ,]+)+/i, '').replace(/(?:[ ,]+(?:for me|please|bob|thanks|thank you|now))+$/i, '').trim();
 const quoted = (s) => s.trim().replace(/^(?:the )?(?:words?|name|date|amount|price|text|number) (?=["“])/i, '').replace(/^["']|["']$/g, '').trim();
 const IN = '(?: (?:in|on|from|out of|of|inside) (?<file>(?:my |the |this |that |these |an? )?[^,;]{2,90}?))?';
-const re = (s) => new RegExp(`^${s}$`, 'i');
+const re = (s) => new Opened(`^${s}$`, 'i');
 
 const SIGN = [re('sign (?:(?:on )?page \\w+ of )?(?<file>.{2,90})'), re('(?:put|add|place|insert|set) (?:my |a )?signature (?:on|onto|under|in|into|to|below) (?<file>.{3,90})')];
 const WITH_NAME = /^sign (?<file>(?:the |this |that |my |these |an? )?[^,;]{2,80}?) (?:with|in|using|as) (?<who>my|the|an?|[\p{L}][\p{L}.' -]{1,40}?(?:'s?)?) (?:full |own |drawn )?(?:name|signature|initials)$/iu;

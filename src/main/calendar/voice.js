@@ -1,6 +1,7 @@
 'use strict';
 // Only a calendar request can turn a phrase into an event. Names, places and
 // notes stay in the private page even if a date still needs clarification.
+const { remembered } = require('../later');
 const { tidy, VERBS } = require('../language');
 const { pull, referenceDay, settle, dayKey, nextAfter, readSpan, cap, MINUTE } = require('../tasks/when');
 const { hours, duration, options, consistent, period } = require('./dates');
@@ -314,14 +315,16 @@ function birthday(words) {
 const CHANGES = new Set(['cancel', 'move', 'later', 'earlier', 'resize', 'extend', 'shorten', 'rename', 'place']);
 // Short replies are meaningful only straight after an event was made, moved or told of.
 // A provider name, guest action or a different app always belongs to its own route.
+/** The sentence as the calendar reads it, without what is only wrapped around it. */
+const begin = remembered((text) => tidy(spelled(text)).replace(/[?!.]+$/, '').trim().replace(/^whats /i, "what's ")
+  .replace(/^(?:(?:can|could|shall|should) (?:we|i|you)|let['’]?s|i (?:need|want|have) to|i['’]d like to)(?: please| just)? (?=(?:push|move|shift|bring|pull|put|make|cancel|skip|reschedule|call off|delete|extend|shorten)\b)/i, ''));
 /** @param listed what day or days he has just told of, as it was said  @param of(name) → { day, ends } of the one event that is called so, or of “it”
  * @param recent one event was just spoken of  @param several more than one was, and he asked which  @param known(name) whether one that is called so is in the book */
 function command(text, { connected = false, recent = false, several = null, known = () => false, now = Date.now(), near = true, title = '', day = '', listed = '', slots = null, slot = null, of = () => null } = {}) {
   if (typeof text !== 'string' || text.length > 600) return;
   const booked = slots?.length ? slotted(text, slots) : slot ? called(text, slot) : null;
   if (booked) return booked;
-  let words = tidy(spelled(text)).replace(/[?!.]+$/, '').trim().replace(/^whats /i, "what's ")
-    .replace(/^(?:(?:can|could|shall|should) (?:we|i|you)|let['’]?s|i (?:need|want|have) to|i['’]d like to)(?: please| just)? (?=(?:push|move|shift|bring|pull|put|make|cancel|skip|reschedule|call off|delete|extend|shorten)\b)/i, '');
+  let words = begin(text);
   if (elsewhere.test(words) || task.test(words) || /\b(?:and then|then (?:add|open|go)|on (?:google|outlook|icloud)|in (?:outlook|icloud|google))\b/i.test(words)) return;
   // "Put the dentist in for Friday at two", "pencil in lunch with Sam": the "in" belongs to the putting.
   words = putDown(birthday(figures(words).replace(/[‘’]/g, "'")));

@@ -1,6 +1,8 @@
 'use strict';
 // "Bigger text", "captions on", "speak slower", "wait longer for me": every choice that makes him easier to see, hear and
 // use, by voice as well. Says what is to change and what he answers; ../parts/easier.js puts it on.
+const { remembered } = require('../later');
+const { Opened } = require('../opening');
 const { flat, count } = require('./numbers');
 const { quieting } = require('../talk/quiet');
 
@@ -11,13 +13,13 @@ const near = (list, v, by) => {
 };
 const round = (n) => Math.round(n * 100) / 100, clamp = (n, low, high) => Math.min(high, Math.max(low, n));
 const ON = '(?:turn on|switch on|enable|use|show(?: me)?|start|give me|put on|i (?:want|need|would like)|set)', OFF = '(?:turn off|switch off|disable|hide|stop|close|remove|no(?: more)?|get rid of|without)';
-const re = (s) => new RegExp(`^(?:${s})$`, 'i');
+const re = (s) => new Opened(`^(?:${s})$`, 'i');
 
 /** Something that is on or off. @param name how it is called, as a pattern */
 const toggles = (name) => {
   const on = re(`${ON} (?:the |your |some )?(?:${name})|(?:the |your )?(?:${name}) on(?: please)?|(?:turn|switch) (?:the |your )?(?:${name}) on|(?:${name})`);
   const off = re(`${OFF} (?:the |your |showing )?(?:${name})|(?:the |your )?(?:${name}) off|(?:turn|switch) (?:the |your )?(?:${name}) off`);
-  return (t) => (off.test(t) ? false : on.test(t) ? true : null);
+  return remembered((t) => (off.test(t) ? false : on.test(t) ? true : null));
 };
 const T = {
   contrast: toggles('high contrast(?: mode| look| colou?rs)?|more contrast|(?:a )?higher contrast'),

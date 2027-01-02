@@ -2,16 +2,18 @@
 // "Elaborate." "I still don't get it." "Give me an example." What somebody wants who has just been told something and
 // wants more of it, understood on this machine. Only whole sentences count: "give me an example of a haiku" is a request
 // of its own, and "I don't understand this error" is about something else.
+const { remembered, understood } = require('../later');
+const { Opened } = require('../opening');
 
 const OPENING = /^(?:(?:hey |hi |ok(?:ay)? )?bob|ok(?:ay)?|alright|all right|right|so|um+|uh+|hm+|well|wait|sorry|oh|yeah|yes|no|but|and|now|please|just|maybe|actually|thanks|thank you|cool|great|interesting|(?:can|could|would|will) you(?: please| maybe| just| also)?|can we|(?:i want|i'd like|i would like|i need) you to|do you think you could|would you mind|go ahead and|let's|try to|try and)\s+/;
 const CLOSING = /\s+(?:please|for me|to me|bob|now|thanks|thank you|then|if you can|if possible|though|real quick|quickly)$/;
 /** Without the words around it that say nothing. */
-function plain(text) {
+const plain = remembered((text) => {
   let t = String(text).toLowerCase().replace(/[’‘]/g, "'").replace(/[“”"]/g, '').replace(/[.!?,;:]+/g, ' ').replace(/\s+/g, ' ').trim(), before;
   do (before = t), (t = t.replace(OPENING, '').replace(CLOSING, '').trim());
   while (t !== before);
   return t;
-}
+});
 
 const PIECE = '(?:part|bit|step|scene|point|section|answer|one|thing|sentence|explanation|concept|idea|topic|process|picture)';
 const IT = `(?:it|this|that|these|those|them|(?:all|any|some|most) of (?:it|this|that)|everything|(?:this|that|the)(?: last| previous| first| whole| same)? ${PIECE}|what you (?:just )?(?:said|told me|explained|meant|showed(?: me)?)|how (?:it|that|this) (?:all )?works|the reason|the details)`;
@@ -20,7 +22,7 @@ const MORE = `${BIT}(?:more|further|deeper|better|more in[- ](?:depth|detail)|in
 const EASY = '(?:simple|simpler|plain|easy|easier|basic|normal|everyday|layman\'?s?)(?: enough)?';
 const YOUNG = '(?:(?:a )?(?:five|5|six|6|seven|7|eight|8|nine|9|ten|10|twelve|12)(?:[- ]years?[- ]olds?)?|(?:a |an )?(?:complete |total |absolute )?(?:kid|child|beginner|baby|idiot|dummy|toddler|newbie|noob)|new to (?:this|it)|in (?:first|second|third|fourth|fifth) grade|(?:in )?(?:kindergarten|elementary school))';
 const TELL = '(?:explain|describe|say|put|tell me|tell|teach me|show me|show|phrase|break down|go over|go through|do)';
-const whole = (...alts) => new RegExp(`^(?:${alts.join('|')})$`);
+const whole = (...alts) => new Opened(`^(?:${alts.join('|')})$`);
 
 // `weak`: it may as well be a small question about the last answer, or belong to something else.
 const RULES = [
@@ -63,7 +65,7 @@ const STEP = /^(.*?)\s*(?:\b(?:on|about|of|for|into|with|in)\s+)?(?:the )?(?:ste
  * What they want more of, and how.
  * @returns { kind, weak, about, i } or null: `about` is what it is to be compared with, `i` the step they name
  */
-function moreOf(text) {
+const moreOf = understood((text) => {
   const t = plain(text);
   if (!t || t.length > 140 || /^(?:say|repeat) (?:it|that|this)(?: again| once more)?$/.test(t)) return null; // the same words once more, and no new explanation
   for (const { kind, re, weak = false } of RULES) {
@@ -75,7 +77,7 @@ function moreOf(text) {
   if (!at) return null;
   const found = [at[1], `${at[1]} that`].map((s) => (s.trim() ? moreOf(s) : null)).find(Boolean) || (/^(?:explain|tell me (?:more )?about|more (?:on|about)|go deeper|deeper)$/.test(at[1]) ? { kind: 'deeper', weak: false, about: '' } : null);
   return found && found.kind !== 'on' ? { ...found, i: (Number(at[2]) || COUNT.indexOf(at[2]) + 1) - 1 } : null;
-}
+});
 
 /** "What if there was no gas in it?" A question that turns on something in the explanation. */
 const WHATIF = /^(?:what (?:if|(?:would |will )?happens? (?:if|when)|about when|would change if|would it look like if)|suppose|imagine) (.{4,100})$/;

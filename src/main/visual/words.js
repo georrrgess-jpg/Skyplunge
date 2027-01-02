@@ -1,6 +1,7 @@
 'use strict';
 // What was said, made plain enough to be understood: without the chatter around it, and with the words that a microphone
 // gets wrong put right. Only words of seeing and showing are mended here; everything else stays as it was said.
+const { understood } = require('../later');
 
 const MISHEARD = [
   [/\b(?:visual (?:eyes?|ize|lies|ice)|vizuali[sz]e|visuali[sz]e|visualice)\b/gi, 'visualize'],
@@ -28,7 +29,7 @@ const FILLER = /(?:^|(?<=[ ,]))(?:um+|uh+|erm*|hmm+|you know,|i mean,|like,|kind
 /**
  * @returns { text, no }: the wish itself, and whether it began by turning something down ("no, a drawing")
  */
-function clean(said) {
+const clean = understood((said) => {
   let t = String(said || '').replace(/[’‘]/g, '\'').replace(/[“”"]/g, '').replace(/\s+/g, ' ').trim().replace(/[.!?…,;:\s]+$/, ''), no = false, before;
   for (const [re, to] of MISHEARD) t = t.replace(re, to);
   t = t.replace(FILLER, '');
@@ -38,7 +39,7 @@ function clean(said) {
     t = t.replace(LEAD, '').replace(TAIL, '').replace(/[.!?…,;:\s]+$/, '').trim();
   } while (t !== before && t);
   return { text: t.replace(BUILD, 'build ').replace(/^(?:showing|drawing|sketching|building|making|visualizing|picturing|explaining) (?=me|it|that|this|a |an |the )/i, (s) => VERBS[s.trim().toLowerCase()] + ' '), no };
-}
+});
 const VERBS = { showing: 'show', drawing: 'draw', sketching: 'sketch', building: 'build', making: 'make', visualizing: 'visualize', picturing: 'picture', explaining: 'explain' };
 
 /** The thing itself, from the words that stood where it was named. */

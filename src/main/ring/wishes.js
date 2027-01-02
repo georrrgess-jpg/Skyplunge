@@ -1,5 +1,6 @@
 'use strict';
 // What people say about the ring itself. Its switches are understood by ../self like all the others.
+const { remembered } = require('../later');
 const RING = '(?:the |my |your |that )?(?:mouse |pointer )?ring(?: (?:at|around|by|near) (?:the |my )?(?:mouse|pointer|cursor))?(?: menu)?';
 const RULES = [
   ['open', `(?:open|show(?: me)?|bring up|pop up|give me|call up) ${RING}(?: here| now)?`],
@@ -8,10 +9,10 @@ const RULES = [
   ['forget', `(?:delete|forget|clear|erase|reset) (?:the |my |all )*(?:counts?|counter|numbers|statistics|stats|usage)(?: data)? (?:of|for|from|in|about) ${RING}|forget (?:how|what) i(?:'ve| have)? used? (?:in )?${RING}`],
 ].map(([what, re]) => [what, new RegExp(`^(?:${re})$`, 'i')]);
 
-const bare = (t) => String(t || '').trim().replace(/[‘’]/g, "'").replace(/[.!?]+$/, '').replace(/^(?:(?:hey |ok(?:ay)? )?bob,? |please |now |(?:can|could|would) you (?:please )?|i(?:'d like| want) (?:you )?to )+/i, '').replace(/,? (?:please|now|bob|for me)$/i, '').trim();
+const bare = remembered((t) => String(t || '').trim().replace(/[‘’]/g, "'").replace(/[.!?]+$/, '').replace(/^(?:(?:hey |ok(?:ay)? )?bob,? |please |now |(?:can|could|would) you (?:please )?|i(?:'d like| want) (?:you )?to )+/i, '').replace(/,? (?:please|now|bob|for me)$/i, '').trim());
 /** @returns 'open' | 'settings' | 'used' | 'forget' | '' */
-function wish(text) {
+const wish = remembered((text) => {
   const t = bare(text);
   return RULES.find(([, re]) => re.test(t))?.[0] || '';
-}
+});
 module.exports = { wish };

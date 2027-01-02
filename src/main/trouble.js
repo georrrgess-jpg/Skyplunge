@@ -2,12 +2,13 @@
 // "Why can't you hear me?" What stands in the way of hearing, speaking and working, told from what can really be
 // known on this PC, and the one press that mends it. No guesses: where nothing is wrong, he says what he has looked at.
 // parts/trouble.js finds the facts.
+const { Opened } = require('./opening');
 const { straight } = require('./language');
 const { unwrapped } = require('./plainer');
 
 // --- what is asked ---------------------------------------------------------------
 const NOW = "(?: (?:any ?more|now|right now|at all|today|properly|then|bob|either))*";
-const re = (s) => new RegExp(`^(?:${s})${NOW}$`, 'i');
+const re = (s) => new Opened(`^(?:${s})${NOW}$`, 'i');
 const YOU_NOT = "(?:can't|cannot|don't|do not|didn't|aren't|won't)", MIC = '(?:my|the|your) (?:microphone|mic)';
 const VERY = '(?:so|very|really|too|being|this|that|quite|pretty|always|suddenly|such|a (?:bit|little))';
 const ASKED = [

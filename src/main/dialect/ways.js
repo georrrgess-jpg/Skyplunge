@@ -3,6 +3,8 @@
 // then (wrap.js) and the spelling is everybody's (spell.js). Each begins and ends with the request, so that "he said he'd bin
 // the contract" is never one of them. A way that ends something is marked `ends`: only such a one may lead to a closing,
 // a switching off or a sending, see index.js.
+const { understood } = require('../later');
+const { Opened } = require('../opening');
 
 const THE = '(?:the |this |that |my |me |your |our |a |an |one |some |these |them |those |all the )?', IT = '(?:this|that|it|the|my|your|a|one|these|them|those)';
 const PUT = '(?:chuck|stick|whack|bung|pop|lob|fling|sling|shove|toss|throw|plonk|stuff|scooch|scoot|park|carry|hang up|hang|shift|shunt|nudge|put|slide|slap|yeet|drop|get|give|set|have|run)';
@@ -125,9 +127,9 @@ const WAYS = [
 const VERB = { call: 'call', phon: 'phone', ring: 'ring', pay: 'pay', tak: 'take', mak: 'make', writ: 'write', gett: 'get', giv: 'give', leav: 'leave', driv: 'drive' };
 
 let compiled = null;
-const all = () => (compiled ||= WAYS.map(([r, to, ends]) => [new RegExp(r.source || r, 'iu'), to, !!ends]));
+const all = () => (compiled ||= WAYS.map(([r, to, ends]) => [new Opened(r.source || r, 'iu'), to, !!ends]));
 /** @returns [{ text, ends }]: what everybody else would say for it, likeliest first */
-function ways(text) {
+const ways = understood((text) => {
   const out = [], bare = text.replace(/[.!\s]+$/, ''); // however the transcriber ended it
   for (const [r, to, ends] of all()) {
     const m = r.exec(bare), said = m && to(m, text);
@@ -135,6 +137,6 @@ function ways(text) {
     if (out.length > 5) break;
   }
   return out;
-}
+});
 
 module.exports = { ways };

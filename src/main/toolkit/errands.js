@@ -3,6 +3,7 @@
 // documents", "find the video I downloaded last week", "sort these by date". Understood here, and done on this PC by
 // the same careful hands as everything else with files (../undo/disk.js), so each of them can be taken back.
 // Only whole sentences count. Whatever has more to it is for the others.
+const { Opened } = require('../opening');
 const fs = require('fs');
 const path = require('path');
 const { KINDS, kindOf } = require('./kinds');
@@ -28,7 +29,7 @@ const MORE = [
 const THING = '(?:screen ?(?:shot|grab)|video(?: file)?|movie|clip|recording|song|music file|audio file|mp3|installer|set ?up file|installation file|exe(?: file)?|word (?:file|document|doc)|power ?point(?: (?:file|presentation))?|presentation|folder|pdf(?: (?:file|document))?|photo|picture|image|pic|(?:jpe?g|png|webp|heic|gif)(?: file)?|csv(?: file)?|excel(?: (?:file|sheet))?|spread ?sheet|zip(?: file)?|document|doc|file)';
 const PLACE = '(?:desktop|documents|downloads?|pictures|photos|music|videos|onedrive|home folder)', FOLDER = `(?:(?:my |the |our )?(?<at>${PLACE})(?: folder)?|(?<here>here|this folder|the current folder)|(?:my |the )?(?<named>[\\w &'-]{2,40}?) folder)`;
 const at = (n) => FOLDER.replace(/<(at|here|named)>/g, (_, x) => `<${x}${n}>`);
-const re = (s) => new RegExp(`^${s}$`, 'i');
+const re = (s) => new Opened(`^${s}$`, 'i');
 
 /** "excel files" to the kind of file, with the words for one and for many of them. */
 function thing(said) {

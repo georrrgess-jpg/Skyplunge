@@ -1,6 +1,7 @@
 'use strict';
 // Told or asked, not ordered: what is only said to Bob gets a warm word back, and must not send him to
 // work on the screen. What could be about the screen or a job stays with the model that can see it.
+const { remembered } = require('../later');
 
 const FEELS = "(?:tired|sleepy|bored|sad|happy|excited|nervous|stressed|anxious|worried|scared|lonely|hungry|exhausted|sick|upset|proud|angry|mad|overwhelmed|burned out|burnt out|heartbroken|thrilled|in love|grumpy|cold|down|okay|fine|good|great|terrible|awful|not (?:feeling|doing) (?:well|great|good|so (?:well|good)))";
 const FEELING = new RegExp(`^(?:i'?m|i am|i feel|i'?m feeling|i'?ve been|i(?: just)? got)(?: (?:so|very|really|a bit|a little|kind of|pretty|super|just|too|feeling))* ${FEELS}(?: (?:today|tonight|now|right now|lately|again|all day|of (?:school|work|everything)))*$`, 'i');
@@ -41,7 +42,7 @@ function reacts(text) {
 const WAITS = /^(?:(?:hey|bob|okay|ok|just|please|um|oh)[ ,]+)*(?:(?:give|gimme) ?(?:me )?(?:just )?(?:an?|one) (?:sec|second|minute|moment|min)|(?:wait )?(?:just )?(?:a|one) (?:sec|second|minute|moment)|(?:wait|hang on) (?:a|one) (?:sec|second|minute|moment|bit)|hang on(?: a (?:sec|tick|mo))?|hold on (?:a|one) (?:sec|second|minute|moment|tick|mo)|let me think(?: about (?:it|that))?|i'?ll be right back|brb|be right back)(?:[ ,]+(?:bob|please))?[.!…\s]*$/i;
 // With nothing going on there is nothing to hold; while a job runs, "wait" is about the job.
 const HOLDS_ON = /^(?:(?:oh|no|um|bob|hey)[ ,]+)*(?:wait|hold on|wait wait)(?:[ ,]+(?:bob|please))?[.!…\s]*$/i;
-const waits = (text) => WAITS.test(String(text).trim().replace(/[‘’]/g, "'"));
+const waits = remembered((text) => WAITS.test(String(text).trim().replace(/[‘’]/g, "'")));
 
 // "Could you play some jazz" has the shape of a question and is an order.
 const ORDER = /^(?:(?:hey|hi|ok|okay|so|um)[ ,]+)*(?:bob[ ,]+)?(?:can|could|would|will) you (?:please |maybe |quickly |just |kindly |perhaps |possibly |be so kind (?:as )?(?:to|and) |be able to )*(?:time (?!travel)|play|put|open|close|move|send|text|email|call|find|search|book|order|buy|make|create|write|draw|start|stop|turn|set|add|remove|delete|clean|sort|organi[sz]e|fix|change|check|read|save|print|download|install|scroll|click|type|copy|paste|rename|remind|schedule|finish|do (?:my|the|this)|help me (?:with|write|find|clean|make)|look (?:at|up|for)|show|bring|take|switch|go|share|upload|post|reply|fill|edit|format|record)\b/i;
