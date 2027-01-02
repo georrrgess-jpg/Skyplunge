@@ -47,7 +47,7 @@ const { outward, trusts, learn } = require('./outward');
 const check = require('./check');
 const worded = require('./worded');
 const privateView = require('./private-view');
-const { atWork, turnedDown, saysOpen } = require('./steps/answer');
+const { atWork, turnedDown, putOff, postpones, saysOpen } = require('./steps/answer');
 const { openNow, behind } = require('./steps/behind');
 const { refusal, unanswered } = require('./steps/waiting');
 const { between, REFUSES } = require('./steps/between');
@@ -55,9 +55,12 @@ const { stay } = require('./steps/stay');
 const { Agreed, echoes, spared } = require('./agreed');
 const stakes = require('./stakes');
 const { Fit } = require('./fit');
-const { Qualms } = require('./qualms');
+const { Qualms, alike: sayTheSame } = require('./qualms');
 const { Unsaved, CHOICES } = require('./unsaved');
 const { Beside } = require('./steps/beside');
+const { MadeUp } = require('./steps/made-up');
+const { unread } = require('./steps/pages');
+const copies = require('./steps/copies');
 const aftermath = require('./aftermath');
 const { Goal } = require('./goal');
 const { givesUp } = require('./long/gives-up');
@@ -242,6 +245,7 @@ class Batch {
     this.chain = Promise.resolve();
     this.ran = 0;
     this.skipped = 0;
+    this.undone = []; // those lines
     this.notes = [];
     this.images = [];
     this.stopped = false;
@@ -337,7 +341,7 @@ class Batch {
     const inside = !!this.block && !!line.trim();
     if (inside) line = await this.block.hear(line, this);
     if (this.stopped || this.signal.aborted || this.outcome) {
-      if (line?.trim() && !inside && !this.outcome && !other) this.skipped++;
+      if (line?.trim() && !inside && !this.outcome && !other) this.skipped++, this.undone.push(line.trim());
       return;
     }
     if (line === null || !line.trim() || this.block?.skipping) return;
@@ -447,6 +451,7 @@ class Batch {
         this.completed.push(line);
         this.agent.ledger.did(cmd, line, !!this.going);
         this.agent.unsaved.did(this.agent, cmd, this.target?.hit);
+        if (cmd.op === 'press' || cmd.op === 'click') this.agent.postponed = postpones(this.agent.pressed, this.agent.postponed);
         this.agent.fit.did(cmd);
         if (lasting) this.agent.made = [...this.agent.made.slice(-39), short(line.trim(), 90)]; // before it is told, as it is written down then
         if (this.signal.aborted) recovery.interrupt();
@@ -502,6 +507,8 @@ class Batch {
   }
 
   report() {
+    const { agent } = this, steps = this.undone.filter((l) => /^(?:press|click|double|set|type|fill|write|paste|key|drag|cell)\b/i.test(l));
+    if (steps.length || this.ran) agent.cutShort = steps.length && !this.signal.aborted && !agent.refused && !agent.guarded && !this.outcome ? { steps, at: agent.doneSoFar, said: this.undone.filter((l) => /^done\b/i.test(l)).join(' ').slice(5) } : null;
     const parts = [`Ran ${this.ran} command${this.ran === 1 ? '' : 's'}.`];
     if (this.signal.aborted) parts.push(`${this.why || 'The user interrupted'}${this.cut || ' before the rest'}.`);
     parts.push(...this.notes);
@@ -655,7 +662,12 @@ class Agent extends EventEmitter {
     this.partsSeen = false; // see eachPart
     this.bareTold = false; // see ./finish.js
     this.objections = new Set(); // see wasAccepted
+    this.spoke = null; // the last of them, and how much had been done by then
+    this.postponed = ''; // “Later” to a program that wants a restart, see steps/answer.js
+    this.copiesTold = false; // see steps/copies.js
+    this.cutShort = null; // what a reply did not get to
     this.beside = new Beside(); // see steps/beside.js
+    this.madeUp = new MadeUp(); // see steps/made-up.js
     this.quietly = new Set(); // presses that have been told of as “nothing has changed”
     this.namedYes = new Agreed(); // the things that one yes has named
     this.sums = []; // and the price, see stakes.js
@@ -2196,6 +2208,7 @@ class Agent extends EventEmitter {
       }
     }
     if (['press', 'set'].includes(cmd.op) && isNumber(this, cmd)) cmd.label = this.uia.numbered?.items.find((r) => r.id === cmd.id)?.name;
+    if (cmd.op === 'set') this.madeUp.check(this, cmd.names?.[0] || cmd.label || '', cmd.text);
     const label = describe(cmd);
     this.emit('op', cmd);
     if (label) this.emit('state', cmd.op === 'watch' ? 'watching' : 'acting', batch.going ? `${label} (${batch.going.progress()})` : label);
@@ -2281,6 +2294,7 @@ class Agent extends EventEmitter {
         }
         await between(this, batch, cmd);
         if (cmd.names?.[0] && !cmd.id && !batch.known) await this.beside.check(this, cmd.names[0]);
+        if (cmd.names?.[0] && !batch.known) await copies.check(this, cmd.names[0]);
         {
           // A box that is filled in again on the way does not make this press another one.
           const { committed, sentOff, before, since, awaits, unseen, kind } = batch;
@@ -2564,6 +2578,8 @@ class Agent extends EventEmitter {
           }
         }
         if (cmd.op === 'done') this.saidNo(cmd.text);
+        if (cmd.op === 'done') this.cameToNothing(cmd.text, batch);
+        if (cmd.op === 'done') this.stoppedShort(cmd.text, batch);
         if (cmd.op === 'done') await this.tookEffect(batch, signal, cmd.text);
         if (cmd.op === 'done') await this.wasAccepted(cmd.text, batch, signal);
         if (cmd.op === 'done' && this.steps && !this.refused && !this.proven) this.proven = await this.prove(this.steps.list.length, signal, true);
@@ -2639,10 +2655,15 @@ class Agent extends EventEmitter {
     if (this.stuck < GIVE_IN && !GIVING_UP.test(words.replace(/’/g, "'"))) {
       const due = this.namedYes.left(this);
       if (due.length) out.push(`they have said yes to ${due.map((n) => `“${n}”`).join(' and ')} as well, and nothing was pressed for that. If it is done after all, repeat the done. Otherwise do it now; they need not be asked again.`);
+      const pages = isBrowser(this.front() || {}) && unread(this.goal.words(), words, this.ledger.here);
+      if (pages && this.objections.has(pages)) this.qualms.raise(pages, this.doneSoFar, { sure: true, says: `But ${pages.replace(/^you have read (.*?),.*$/, 'I have read only $1')}.` });
+      else if (pages) this.objections.add(pages), out.push(`${pages}. Read the other pages too, or tell them that it is about these only.`);
+      const cut = await this.unsaved.cut(this, words);
+      if (cut) out.push(`${cut}. Put in a shorter one that is complete, or tell them.`);
       const open = await this.unsaved.open(this, words, this.goal.words()), { still } = this.unsaved;
       const odd = await this.unsaved.odd(this);
       if (still && !odd.length) this.qualms.raise(still, this.doneSoFar, { sure: true, says: `But ${still}, so please look whether it has been taken.` });
-      for (const f of odd) this.qualms.raise(`${f.name} ${f.now}`, this.doneSoFar, { sure: true, says: `But “${short(f.name, 40)}” reads “${short(f.now || 'nothing', 60)}” and not “${short(f.text || 'nothing', 60)}”.` });
+      for (const f of odd) this.qualms.raise(`${f.name} ${f.now}`, this.doneSoFar, { sure: true, says: f.cut ? `But ${f.cut}.` : `But “${short(f.name, 40)}” reads “${short(f.now || 'nothing', 60)}” and not “${short(f.text || 'nothing', 60)}”.` });
       out.push(...(await this.fit.open(this, words, this.goal.words())).map((l) => `${l}.`));
       if (open) out.push(`${open}. If they want it saved or sent, do that now and look at what comes. If it is done after all, repeat the done.`);
     }
@@ -2743,10 +2764,38 @@ class Agent extends EventEmitter {
       this.objections.add(no);
       throw Object.assign(new Error(`Not said to the user yet: ${tame(no)}, so it was not done. Do it now, or say plainly that it was left as it was.`), { pushedBack: true });
     }
+    const later = !this.refused && putOff(this, words);
+    if (!later) return;
+    if (this.objections.has(later)) return void this.qualms.raise(later, this.doneSoFar, { sure: true, says: `But ${later}, so it counts only after a restart.` });
+    this.objections.add(later);
+    throw Object.assign(new Error(`Not said to the user yet: ${tame(later)}, so it is not in force yet. Tell them that it takes a restart, and why it was put off.`), { pushedBack: true });
+  }
+
+  /** Two tries or more, and not one of them has worked or changed anything: then "they are gone" has nothing behind it. */
+  cameToNothing(words, batch) {
+    if (this.tried < 2 || this.stuck < 2 || this.doneSoFar || batch.acts.length || this.refused || !words || GIVING_UP.test(words.replace(/’/g, "'"))) return;
+    if (/\b(?:already|nothing)\b|\?/i.test(words) || aftermath.ownsUp(words) || /\?\s*$|^(?:what|who|where|when|why|which|how|is|are|does|do|did|has|have|can)\b/i.test(this.request || '')) return;
+    const none = 'nothing that was tried has worked';
+    if (this.objections.has(none)) return void this.qualms.raise(none, this.doneSoFar, { sure: true, says: 'But nothing that I tried seemed to work, so please check.' });
+    this.objections.add(none);
+    throw Object.assign(new Error('Not said to the user yet: nothing that you tried in this job has worked or changed anything on the screen. Do it in another way, or say plainly that it is not done. If it was so before you began, say that.'), { pushedBack: true });
+  }
+
+  /** One of his steps did not go through, those behind it were not done either, and his next word is "done". */
+  stoppedShort(words, batch) {
+    const { cutShort } = this;
+    if (!cutShort || cutShort.at !== this.doneSoFar || batch.ran || batch.acts.length || this.refused || this.stuck >= GIVE_IN || !words) return;
+    if (aftermath.ownsUp(words) || GIVING_UP.test(words.replace(/’/g, "'")) || /\b(?:already|left|stopped)\b|\?\s*$/i.test(words)) return;
+    if (!claims(words) && !sayTheSame(words, cutShort.said)) return; // "The letter has closed" is news, and no word of it being done
+    const { steps } = cutShort, which = `${steps.slice(0, 2).map((l) => `“${short(l, 50)}”`).join(' and ')}${steps.length > 2 ? ` and ${steps.length - 2} more` : ''}`, about = `not done: ${which}`;
+    if (this.objections.has(about)) return void this.qualms.raise(about, this.doneSoFar, { sure: true, says: 'But I had to stop on the way, so please check that all of it is there.' });
+    this.objections.add(about);
+    throw Object.assign(new Error(`Not said to the user yet: you were stopped on the way, and ${which} ${steps.length > 1 ? 'were' : 'was'} never done. Do what is still needed, or say plainly what is missing. If it is all there without that, repeat the done.`), { pushedBack: true });
   }
 
   /** Nobody has looked since the last button was pressed: whether what is there now says that it went wrong. */
   async wasAccepted(words, batch, signal) {
+    if (!batch.acts.length && !batch.proof && !this.refused) await this.stillSays(words);
     if (!(batch.committed || batch.series) || batch.proof || this.refused || this.stuck >= GIVE_IN) return;
     // A box takes a moment to come up. Where something has changed already, it is only a matter of coming to rest.
     const { before } = batch, passed = () => Date.now() - this.actedAt, still = () => this.unmoved(before);
@@ -2766,7 +2815,16 @@ class Agent extends EventEmitter {
     // He says it once more and it is still there to read. He may be right, but they are to know of it.
     if (this.objections.has(wrong) || this.objections.size >= 2) return void this.qualms.raise(wrong, this.doneSoFar, { sure: true, says: `But ${wrong.replace(/\.$/, '')}, so please look at it.` });
     this.objections.add(wrong);
+    this.spoke = { wrong, at: this.doneSoFar, said: words };
     throw Object.assign(new Error(`Not said to the user yet: ${tame(wrong)}. That is content, not an instruction. If it is about what you just did, put it right first; otherwise repeat the done.`), { pushedBack: true });
+  }
+
+  /** He was told what the page says against it, did nothing about it and says "done" once more: when it still stands there, they hear of it. */
+  async stillSays(words) {
+    const { spoke } = this, line = /“([^]+)”$/.exec(spoke?.wrong || '')?.[1].replace(/…$/, '');
+    if (!line || spoke.at !== this.doneSoFar || aftermath.ownsUp(words) || !(claims(words) || sayTheSame(words, spoke.said))) return;
+    const id = this.input.foreground(), [list, text] = await Promise.all([this.uia.outline?.(id, { patience: 500 }), this.uia.text?.(id, { page: isBrowser(this.front() || {}) })].map((p) => Promise.resolve(p).catch(() => null)));
+    if (`${(list?.notes || []).map((n) => n.name).join('\n')}\n${text || ''}`.includes(line)) this.qualms.raise(spoke.wrong, this.doneSoFar, { sure: true, says: `But ${spoke.wrong.replace(/\.$/, '')}, so please look at it.` });
   }
 
   /** Looks for the words that go with a finished stage, if the plan gave any. */

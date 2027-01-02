@@ -29,7 +29,7 @@ const { basis } = require('../craft/after');
 const { isSmall } = require('../craft/small');
 const { LUNA } = require('../thrift');
 const planner = require('../crew/plan');
-const { pointsAt, madeBy } = require('../crew/at-hand');
+const { marks, pointsAt, madeBy } = require('../crew/at-hand');
 const { called, unpraised, praises } = require('../crew/made');
 const { voice } = require('../daily/common');
 const offRecord = require('../off-record');
@@ -441,7 +441,7 @@ module.exports = (ctx) => {
       if (!tool && !about.size) return null; // nearly all that is said in a day: nobody has to take it apart
       // "A model of a fox and an essay about them" is two things, and the first tool that knows one of them must not take all.
       if (ctx.parts.crew?.several?.(text)) return null;
-      if (tool && planner.maker.atHand(text)) return null;
+      if (tool && (marks(text) || planner.maker.atHand(text))) return null;
       if (known && craft.within?.has(text) && talk.others?.(text)) return null;
       if (tool) return { care: 'certain', passes: true, run: () => (known && !craft.wanted(text) ? begin(tool, `${text.replace(/[.!\s]+$/, '')}${/\bscreen\b/i.test(text) ? '' : ' on screen'} in Blender`, null, called(text)) : begin(tool, text, null, one?.title)) };
       if (ANEW.test(text) || DAILY.test(text)) return null;

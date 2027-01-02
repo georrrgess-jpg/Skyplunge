@@ -122,6 +122,9 @@ const BUYS = /^(?:buy|purchase|pay|order|place|check ?out|checkout|book|reserve|
 /** "a ticket for 39": a price said without its coin. People, nights and hours are none. */
 const bare = (wish) => [...String(wish || '').matchAll(/(?<!\b(?:table|room|seats?|dinner|lunch|breakfast|reservation|booking|tickets|party|group) )\b(?:for|under|below|up to|at most|max(?:imum)?) (?:about |around |only )?(\d{1,5}(?:[.,]\d{2})?)(?![\d:.,]*\d)(?! ?(?:%|[ap]m\b|o.?clock|h\b|st\b|nd\b|rd\b|th\b))(?=$|[.,!?;]| (?:and|or|if|please|on|from|with|at|to|max\w*|in total|altogether|each)\b)/gi)].map((m) => Number(m[1].replace(',', '.'))).filter((n) => n >= 10); // less than that is mostly people
 
+// Names that do not say what it goes for.
+const BARE = /^(?:yes|ok(?:ay)?|continue|proceed|confirm|submit|delete|remove|erase|send|approve(?: all)?|accept|publish|post|share|replace|uninstall|löschen|senden|entfernen|supprimer|envoyer|eliminar|enviar|elimina|invia|verwijderen|verzenden)$/iu;
+const plainly = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 /**
  * The question with what belongs to it. @param question what risk.js asks, such as Click “Book now”?
  * @param about { label, words, items, wish, choices: what was chosen on the way, agreed: an earlier sum that they said yes to, kind }
@@ -141,6 +144,11 @@ function tell(question, { label = '', words = '', items = [], wish = '', choices
   }
   const gone = (!page || words.length < 400 ? lost(words) : '') || (kind === 'warned' && warns(words));
   if (gone && !/changes would be lost/.test(question)) say(`It says: “${short(gone.replace(/[“”]/g, '"'), 160)}”`);
+  // The box that this button belongs to says what it is about: “Delete” alone could be anything.
+  else if (!page && BARE.test(name) && !more.length) {
+    const ask = lines(words).find((l) => /\?$/.test(l) && l.length > 8 && plainly(l) !== plainly(name));
+    if (ask && ask.length <= 200 && !clean(question).includes(ask)) say(`It says: “${short(ask.replace(/[“”]/g, '"'), 160)}”`);
+  }
   const no = against(wish, /delete|remove|erase|löschen/i.test(name) ? 'delete' : kind === 'replace' ? 'replace' : gone ? 'lost' : 'send');
   if (no && (buys || gone || kind === 'replace' || /^(?:delete|remove|erase|publish|post|share|hand in)\b/i.test(name))) say(`You said: “${short(no, 90)}”.`);
   return more.length ? `${question} ${more.join(' ')}` : question;

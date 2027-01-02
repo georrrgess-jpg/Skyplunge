@@ -21,12 +21,16 @@ const CHECKED = new RegExp('^(?:(?:and|but|so|then|please|just|also|oh)[, ]+)*(?
 /** @returns whether it says how the wish before it is to be done, and is none of its own */
 const checked = (p) => CHECKED.test(straight(p).trim().replace(/[.!?\s]+$/, ''));
 
+// "Draw a red circle around Day ticket": a mark on something goes where that something is, and no desk makes a picture of it.
+const MARKS = /(?:^|[.!?,;]\s+|\b(?:and|then|please|you|to)\s+)(?:draw|put|make|add|place|set|do|paint|stick|trace)\b(?: me| us)?\s+(?:an?|the|two|three|some|another|one)\s+(?:(?!(?:of|with|for|about)\b)[\w-]+\s+){0,3}(?:circles?|rings?|ovals?|box(?:es)?|rectangles?|squares?|frames?|arrows?|lines?|cross(?:es)?|ticks?|check ?marks?|underlines?|outlines?|borders?|brackets?)\s+(?:right\s+)?(?:a?round|under(?:neath)?|below|over|through|next to|beside|above|from|pointing (?:at|to)|at|behind|between|to)\s+(?!(?:a|an)\b)\S/i;
+
 /** "The file is open there", "I have it open": what they mean stands before them. */
 const IS_OPEN = /\b(?:(?:is|are|it's|that's|they're|'s) (?:already |still |right )?open(?: (?:there|here|already|now|in front|on (?:my|the) screen|in (?!the (?:evening|morning))\w+))?(?=$|[,.;]| and )(?! (?:on|from|until|till|at|all|late|today|tomorrow))|(?:i(?:'ve| have)(?: got)?|i left) (?:it|them|that|the [\w-]+(?: [\w-]+)?|everything) (?:already )?open\b|(?:on|in) (?:my|the) screen(?: (?:right )?now)?$|(?:in|with) the (?:program|app|window|editor|tool) (?:that(?:'s| is) )?(?:open|in front(?: of me)?|here)\b)/i;
 // These hold the user's own work, and no tool of his stands behind them: what is to be done to "my picture in Paint" is done in Paint.
 const EDITORS = '(?:ms |microsoft )?(?:paint(?:\\.net| 3d)?|gimp|krita|word|publisher|canva|figma|affinity|procreate|one ?note|notepad|google (?:docs|slides|drawings))';
 const OWN_THERE = new RegExp(`\\b(?:on|onto|around|round|in|into|to|under|over|above|below|behind|beside|next to|of|from|remove|crop|resize|rotate|change|recolou?r|erase|fix|fill|flip|edit|paint|sharpen|brighten|darken) (?:my|the|this|that) (?:(?!(?:in|on|of)\\b)[\\w-]+ ){1,3}(?:that(?:'s| is) )?(?:open )?in ${EDITORS}\\b`, 'i');
 const SOMETHING_NEW = /^(?:(?:please|now|then|and|also)[, ]+)*(?:make|create|design|write|build|turn|convert|compose|prepare)(?: me| us)? .*\b(?:from|out of|of|using|based on|like) (?:my|the|this|that) /i; // made of it, and not done to it
+const marks = (p) => MARKS.test(straight(p));
 const pointsAt = (p) => { const t = straight(p).replace(/[.!?\s]+$/, ''); return IS_OPEN.test(t) || (OWN_THERE.test(t) && !SOMETHING_NEW.test(t)); };
 
 const MAKER = /^(?:maker|printer|print|creator|create|designer|design|builder|build|studio|editor|edit|generator|writer|composer|pro|master|wizard|factory|press|shop)$/;
@@ -41,4 +45,4 @@ function madeBy(p, app) {
   return words.slice(1).some((w) => own.some((o) => o === w || o.startsWith(w) && MAKER.test(o.slice(w.length)))) || own.includes(words.at(-1));
 }
 
-module.exports = { checked, pointsAt, madeBy };
+module.exports = { checked, marks, pointsAt, madeBy };

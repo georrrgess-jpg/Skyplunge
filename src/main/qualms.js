@@ -49,4 +49,4 @@ class Qualms {
   }
 }
 
-module.exports = { Qualms };
+module.exports = { Qualms, alike };
