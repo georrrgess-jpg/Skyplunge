@@ -543,7 +543,7 @@ const dayAt = ({ day, times }) => {
 // ----------------------------------------------------------------------- checklists ---
 // Who comes along, and what each entry is to have beside it: neither is an entry of a list that was made "for" something.
 const PEOPLE = /\b(?:people|persons?|adults?|kids?|child(?:ren)?|toddlers?|bab(?:y|ies)|teenagers?|guests?|friends?|famil(?:y|ies)|colleagues?|parents?|mum|mom|dad|grand\w+|brothers?|sisters?|cousins?|wife|husband|partner|girlfriend|boyfriend|sons?|daughters?|class|team|dogs?|cats?|(?:a|an|the|my) (?:bank|company|school|doctor|client|boss))\b/i;
-const BESIDE = /\b(?:names?|numbers?|prices?|costs?|dates?|times?|deadlines?|addresses|places?|amounts?|quantit(?:y|ies)|columns?|boxes|for each|each|per)\b/i;
+const BESIDE = /\b(?:names?|numbers?|prices?|costs?|dates?|times?|deadlines?|addresses|places?|amounts?|quantit(?:y|ies)|columns?|(?:tick|check) ?boxes|boxes (?:to|for)|for each|each|per)\b/i;
 /** "Tent, stove and matches" is a row of things; "two kids", "a baby", "names and phone numbers", "Tom and Lisa" are not. */
 function rowOfThings(said, name = '') {
   const all = things(said) || [];

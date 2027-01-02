@@ -160,3 +160,17 @@ test('why they ask which job is first is no part of the question', () => {
   assert.equal(asksThem('which one is done first? I have to leave in ten minutes', { jobs }), 'first');
   assert.notEqual(asksThem('which one is done first? I want you to print that one', { jobs }), 'first', 'that is a wish');
 });
+
+test('“forget it, my neighbour got it”, right after a reminder, takes the reminder back and no job', async (t) => {
+  for (const [first, then] of [['remind me at four to pick up the parcel', 'actually forget it, my neighbour got it'], ['set a timer for ten minutes', 'oh, cancel that, I found the other one']]) {
+    const b = await midway(t, [POSTER]), open = () => b.ctx.parts.tasks.inside.list.open().length, before = open();
+    await b.say(first);
+    assert.equal(open(), before + 1, first);
+    assert.deepEqual([(await b.say(then)).did, open()], [[], before], then);
+  }
+  const b = await midway(t, [POSTER]);
+  await b.say('remind me at four to pick up the parcel');
+  assert.deepEqual((await b.say('make that half past four, and add that I need my passport for it')).did.filter((d) => /^change/.test(d)), [], 'the poster has nothing to do with it');
+  // Said of the poster itself it still goes there.
+  assert.deepEqual((await midway(t, [POSTER]).then((x) => x.say('forget it, I found one'))).did, ['drop Poster for the school concert']);
+});

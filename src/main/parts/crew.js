@@ -78,6 +78,8 @@ const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 const cutId = (j) => `cut-${j.id}-${j.at}`.slice(0, 80); // a card of a job that was cut off
 
+/** “Make that half past four”: another hour for what has one. */
+const ANOTHER_HOUR = /^(?:(?:oh|no|ok(?:ay)?|well|actually|sorry|please|and)[\s,]+)*(?:make|set|change|move|push|put) (?:it|that) (?:to |at |for |back to )?(?:(?:half|(?:a )?quarter|ten|five|twenty)(?: an hour)? (?:past|to|after) \w+|noon|midnight|midday|\d{1,2}[:.]\d\d|\d{1,2} ?(?:[ap]\.?m|o['’]clock)|(?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?: o['’]clock| instead)?(?= ?[,.;]| and |$))/i;
 const CLEAR = /^(?:(?:please|bob|hey bob|ok(?:ay)?|can you|could you),? )*(?:clear|remove|delete|hide|clean up|tidy(?: up)?|get rid of|forget|dismiss)(?: away)? (?:all )?(?:(?:of )?(?:the|your|my|those|these) )?(?:(?:finished|completed|done|old|past|previous|failed|ended) (?:background )?(?:jobs?|tasks?|results?)|(?:background )?(?:jobs?|tasks?) (?:that|which) (?:are|have) (?:finished|over|done|completed|failed)|results? (?:in|from) the workshop|(?:the )?workshop)(?: (?:list|from the (?:list|workshop|bar)))?(?: please)?[.!]*$/i;
 
 module.exports = (ctx) => {
@@ -742,6 +744,8 @@ module.exports = (ctx) => {
       const now = around(), found = (!agent.running && takesBack(text) && changedNow(now)) || aware(text, now);
       if (!found) return null;
       if (found.act !== 'several' && found.act === 'change' && meansTheirs(text, now)) return null;
+      // “Make that half past four, and add that I need my passport”, right after a reminder: that is when he is to remind them, and nothing about the poster.
+      if (found.act === 'change' && ANOTHER_HOUR.test(text) && Date.now() - (ctx.parts.tasks?.inside?.skill?.touched?.at || 0) < TOPIC_MS) return null;
       if (found.items?.length > 1 && !['cost', 'list', 'where'].includes(found.act)) found.items = toldApart(text, found.items);
       const list = found.act === 'several' ? found.list : [found];
       if (found.act === 'change' && found.items.some((i) => !i.job && i.entry && require('../know/studio').inEditor(text, i.entry, input))) return null;

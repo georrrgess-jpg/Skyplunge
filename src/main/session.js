@@ -127,6 +127,8 @@ const MURMUR = /^\W*(?:m+-?h+m+|mm+|uh-?huh|hm+|huh)\W*$/i;
 const STAYS = new Set(['read', 'known', 'known in brief']); // what was read in the words stays the same until he acts, unlike what is to be done about them
 const SURELY = new Set(['whole', 'writes', 'costly', 'asks', 'known']), MAYBE_MS = 1000; // when it is likely enough that nothing follows, see over.js
 const PASSED = Symbol('passed'); // a part that took a sentence at once saw that it is for somebody else after all
+/** "Actually forget it, my neighbour got it", right after a reminder: that one is meant, whatever else is being made. */
+const TAKES_BACK = /\b(?:cancel|forget|scratch|never ?mind)(?: (?:it|that))?$/i;
 
 class Session extends EventEmitter {
   constructor({ agent, socket, screen, input, apps, uia, settings, saveScreenshot, voice, chat, weather }) {
@@ -1863,9 +1865,9 @@ class Session extends EventEmitter {
     const stopping = isStop(text);
     // "Stop it, they're burnt already": the same with a reason behind it.
     const why = !stopping && !guarded && !by && !reviewed && !this.agent.approval && reasoned(text), idle = !this.agent.running && !this.busy && !this.agent.studio?.job && !this.jobs.queue.length && !this.jobs.asides.some((j) => !j.ended);
-    const halt = why && isStop(why.order) ? why.order : '';
+    const order = why && why.order.replace(/^(?:(?:oh|ah|no|well|ok(?:ay)?|actually|sorry|hm+|so)[\s,]+)+(?=\S)/i, ''), halt = why && isStop(order) ? order : '';
     this.lettingGo = stopping || !!halt; // a deed of its own, though it has no number of its own: see undo/last.js
-    const gone = (stopping || (halt && idle)) && this.letGo?.(halt || text); // it was only about the timer they have just set
+    const gone = (stopping || (halt && (idle || TAKES_BACK.test(halt)))) && this.letGo?.(halt || text); // it was only about the timer they have just set
     this.lettingGo = false;
     if (gone) return this.say(text, gone);
     // "Drop the lighthouse, and the other one can wait": what is said of jobs beside the one in front, see crew/remarks.js.
