@@ -1,5 +1,5 @@
 {
- "about": "Sentences about a text, said to the whole Bob: node test/text-bench.js whole. `first` and `follow` are the analysts' 101; `fresh first` and `fresh follow` were written after the rules, `others` are for somebody else although a text is selected. `says how` was typed into the text by the dictation before, `others, dictated` are words that are to be written down.",
+ "about": "Sentences about a text, said to the whole Bob: node test/text-bench.js whole. `first` and `follow` are the analysts' 101; `fresh first` and `fresh follow` were written after the rules, `others` are for somebody else although a text is selected. `says how` was typed into the text by the dictation before, `others, dictated` are words that are to be written down. `later …` were written when all of it was done and joined.",
  "first": [
   "Make this simpler",
   "Put this in simpler words",
@@ -212,5 +212,52 @@
   "Write this see you at the British museum",
   "Write this clearly the plan works",
   "Write this sounds good to me"
+ ],
+ "later first": [
+  "My grandma has to understand this, can you redo it",
+  "Turn this into something a ten-year-old would get",
+  "Tidy up the sentences in here",
+  "Every sentence starts the same way, can you mix it up",
+  "Give me a couple of ways to say this",
+  "This needs to be in Canadian spelling",
+  "Break up that huge sentence in the middle",
+  "Say the same thing but warmer",
+  "Get rid of the repetition here",
+  "Bring this up to university level",
+  "Could this paragraph read less choppy?",
+  "Take the jargon out of this",
+  "I need this in Aussie English",
+  "Word this differently but keep all the numbers",
+  "Make it sound less like a robot wrote it, it is too stiff"
+ ],
+ "later follow": [
+  "Not quite that simple",
+  "Keep that but lose the last sentence",
+  "Can I see them next to each other?",
+  "Same thing in British spelling",
+  "A touch warmer",
+  "Shorter sentences please",
+  "The last paragraph again, more formal",
+  "I preferred what I had",
+  "Go with number one",
+  "Still too hard to read",
+  "What grade is it at now?",
+  "You dropped the part about the building"
+ ],
+ "later others": [
+  "Turn the volume up a touch",
+  "What is the grade boundary for an A?",
+  "Which university is the best in Canada?",
+  "Break for ten minutes",
+  "Mix me a playlist for running",
+  "Is British Airways on strike?",
+  "Simple question, what is seven times eight?",
+  "Turn this song down",
+  "Get rid of that window",
+  "Read my last mail",
+  "What time does the library open?",
+  "Give me a couple of minutes",
+  "Go to number one in the list",
+  "Keep an eye on the download"
  ]
 }

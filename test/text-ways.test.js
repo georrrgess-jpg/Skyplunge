@@ -472,3 +472,27 @@ test('the lines for the model go along only when it is about a text', () => {
   for (const s of ['make the sentences flow better', 'put this at a grade 5 level', 'change my text to British English', 'merge these two sentences', 'rewrite the selected part']) assert.ok(pack.when.test(s), s);
   for (const s of ['play some American music', 'open the letter', 'what is the grade 6 curriculum', 'book a flight with a British airline', 'show me two versions of the logo']) assert.ok(!pack.when.test(s), s);
 });
+
+test('who is to understand it, what is wrong with it, and “not quite that simple”: the wish behind it is heard', () => {
+  const level = (t) => understand(t)?.choice?.level, built = (t) => understand(t)?.sentences?.[0];
+  for (const t of ['My grandma has to understand this, can you redo it', 'Our customers need to be able to follow this', 'My little brother should be able to read this']) assert.equal(understand(t)?.do, 'change', t);
+  assert.equal(level('Turn this into something a ten-year-old would get'), 'grade-5');
+  assert.equal(built('Every sentence starts the same way, can you mix it up'), 'vary');
+  for (const t of ['Break up that huge sentence in the middle', 'Split this endless sentence']) assert.equal(built(t), 'split', t);
+  assert.equal(understand('Say the same thing but warmer')?.choice?.tone, 'friendly');
+  // What is to become of a text, who has to read it by when, and what he himself wants to understand is none.
+  for (const t of ['My boss has to read this by Monday', 'My team needs to get this', 'Say the same thing but to Anna', 'Break up the long list', 'Turn this into something useful', 'Every song starts the same way']) assert.notEqual(understand(t)?.do, 'change', t);
+  assert.equal(followUp('Not quite that simple').step, 1);
+  for (const t of ['I preferred what I had', 'I liked it how it was', 'What I wrote was better']) assert.equal(followUp(t)?.do, 'original', t);
+  for (const t of ['Can I see them next to each other?', 'Show me both side by side', 'Compare it with mine']) assert.equal(followUp(t)?.beside, true, t);
+  for (const t of ['Put them side by side', 'Compare the prices', 'I like it', 'Not now', 'Not that one', 'Not too bad']) assert.equal(followUp(t), null, t);
+});
+
+test('old and new stand side by side when that is asked for, however little is different', async (t) => {
+  const b = await open(t, () => TEXT.replace('Work begins in', 'Work starts in').replace('thanked', 'has thanked'));
+  await b.ask('Rewrite this a little');
+  await b.ask('Can I see them next to each other?');
+  assert.equal(b.card.now.mode, 'compare');
+  assert.equal(b.card.now.old, TEXT);
+  assert.equal(b.asked.length, 1);
+});
