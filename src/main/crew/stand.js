@@ -1,6 +1,7 @@
 'use strict';
 // How things stand, asked the way people ask each other: "everything okay over there?", "give me a quick update", "are you
 // still on that biology thing?", "what have you found so far?", "you can stop there". All of it is known on this PC.
+const { Opened } = require('../opening');
 const HI = /^(?:(?:ok(?:ay)?|hey|and|so|now|oh|alright|right|bob|please|wait|actually|just|um|uh|can you|could you|would you|will you)[, ]+)+/i;
 const END = /[,.!? ]+(?:please|bob|thanks|thank you|mate|buddy|for me|real quick|quickly|right now|at the moment|by now|then)$/i;
 const plain = (t) => {
@@ -8,7 +9,7 @@ const plain = (t) => {
   for (let was = ''; was !== s; ) s = (was = s).replace(END, '');
   return s;
 };
-const re = (...s) => new RegExp(`^(?:${s.join('|')})$`, 'i');
+const re = (...s) => new Opened(`^(?:${s.join('|')})$`, 'i');
 
 const THERE = '(?:over there|back there|in there|on your (?:end|side)|in the background|behind the scenes|with (?:you|everything|all that|all of (?:it|that)|the work|your work|the jobs?|the tasks?))';
 const GIVE = "(?:give me |can i (?:get|have) |i(?:'d| would) like |let me have )?(?:(?:an?|the) )?(?:quick |short |brief |little |full )*", OF_IT = "(?:of|on|about) (?:what(?:'s| is| has| all)? ?(?:you(?:'ve| have|'re| are)?|going on|running|happening|been done|done)[^,;]{0,30}|(?:all )?(?:your|the) (?:jobs|tasks|work|progress)|where (?:you are|things stand|we are)|how (?:it's|things are|you're|it is) (?:going|doing|getting on))";

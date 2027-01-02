@@ -1,6 +1,7 @@
 'use strict';
 // Circuits with an Arduino, ESP32 or Raspberry Pi Pico, or without a board. The model writes parts, nets and the sketch as one
 // short text; Bob checks it, runs it, finds the holes on the breadboard and draws it, all on the PC: see ../circuit.
+const { Opened } = require('../../opening');
 const { late } = require('../../late');
 const fs = require('fs/promises');
 const path = require('path');
@@ -165,7 +166,7 @@ const OTHER = /\b(?:circuit (?:training|workout|breaker|board poster|court)|shor
 const THERE = /\b(?:in|into|on|inside) (?:my|the|this|that) (?:open|current|already open|running) |\bin (?:this|that|the|my) (?:window|tab|browser tab)\b|\b(?:tinker ?cad|wokwi|arduino ide|fritzing)\b[^.?!]*\b(?:that is|that[’']s|which is|i have|i[’']ve got|already) open\b|\bon (?:my|the) screen\b|\bin (?:my|the|a) browser\b|\bin my (?:tinker ?cad|wokwi|fritzing|arduino ide)\b/i;
 // “Make a … about, with, for circuits” is a list or a quiz, not a circuit.
 const PAPER = /\b(?:lists?|quiz(?:zes)?|reports?|course|class|lesson|folder|files?|flash ?cards?|calendar|events?|(?<!breadboard )pictures? of|homework|summary|summar\w+|sign (?:that|saying|with)|table (?:comparing|of|with)|t-?shirt|spreadsheet|mind ?map|notes?|link|club|meeting|ideas|data ?sheets?|manual|map|symbols|pattern|book|exam|test (?:about|on)|learn|bluetooth|wi-?fi|office|car|homepage|podcast|joke|riddle)\b/i;
-const re = (s) => new RegExp(s, 'i');
+const re = (s) => new Opened(s, 'i');
 const SURE = [ // each is enough alone
   re(`\\b${DO}\\b[^.?!]{0,70}\\b(?:electronic(?:s|al)? |electrical |electric |simple |little |small |basic |tinker ?cad |arduino |breadboard )*(?:circuits?|circuit diagrams?|schematics?|wiring diagrams?|breadboard (?:layout|diagram|picture|plan)s?)\\b`),
   re(`\\b(?:${DO}|turn|use)\\b[^.?!]{0,90}\\b${BOARD}\\b`),

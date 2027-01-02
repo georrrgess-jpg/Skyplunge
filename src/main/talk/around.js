@@ -2,6 +2,7 @@
 // What people say to him that is no request yet: "help", "what can you do", "okay", "are you done yet",
 // "hurry up", "I can't hear anything", "oh dear, I clicked the wrong thing". Each has one exact answer on this
 // PC, or one good question. Only tells which it is; the answers are in ../parts/around.js.
+const { remembered } = require('../later');
 const { straight } = require('../language');
 const { linear } = require('../linear');
 
@@ -36,11 +37,11 @@ const KINDS = [
 ];
 
 /** @returns 'can', 'help', 'still' ..., or '' when it is something else */
-function around(text) {
+const around = remembered((text) => {
   const t = flat(text);
   if (/^(?:no+|nope|nah)\b\W*(?:thanks?|thank you|ta)\b/i.test(straight(text).trim()) && t.length < 6) return 'okay';
   return t.length > 90 ? '' : KINDS.find(([, re]) => re.test(t))?.[0] || '';
-}
+});
 
 const lower = (s) => (/^(?:I|TV|PC|PDF)\b/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1));
 const quoted = (list) => {

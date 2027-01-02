@@ -63,11 +63,11 @@ const fieldsOf = (title) => Object.entries(FIELDS).filter(([, [re]]) => re.test(
 /** Words to listen for with this window in front, likeliest first: for vocabulary({ trade }) in ./hearing.js. */
 const expects = (title = '') => [...new Set(fieldsOf(title).flatMap((f) => FIELDS[f][1]))].slice(0, LISTENED);
 
-const looks = new Map(); // how each word is looked for, made once
-const lookFor = (w) => looks.get(w) || looks.set(w, new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}s?\\b`, 'i')).get(w);
+const looks = new Map(); // how the words of a trade are looked for, made once
+const lookFor = (name, list) => looks.get(name) || looks.set(name, new RegExp(`\\b(?:${list.filter((w) => w.length > 4).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') || '(?!)'})s?\\b`, 'i')).get(name);
 
 /** Whether a word of that trade, written as it should be, stands in the sentence: then the work is plain without a window. */
-const speaksOf = (text, [re, list, slips]) => re.test(text) || slips.filter(([slip, right]) => { const m = slip.exec(text); return m && m[0].toLowerCase() !== String(right).toLowerCase(); }).length > 1 || list.some((w) => w.length > 4 && lookFor(w).test(text));
+const speaksOf = (text, [re, list, slips], name) => re.test(text) || slips.filter(([slip, right]) => { const m = slip.exec(text); return m && m[0].toLowerCase() !== String(right).toLowerCase(); }).length > 1 || lookFor(name, list).test(text);
 
 /**
  * Puts right what a transcriber makes of these words.
@@ -80,7 +80,7 @@ function mendTerms(text, { front = '', known = () => false } = {}) {
   const here = new Set(fieldsOf(front)), from = [], to = [];
   let now = text;
   for (const [name, field] of Object.entries(FIELDS)) {
-    const plain = here.has(name) || speaksOf(now, field);
+    const plain = here.has(name) || speaksOf(now, field, name);
     for (const [re, right] of field[2]) {
       now = now.replace(new RegExp(re.source, 'gi'), (m, ...rest) => {
         const is = typeof right === 'function' ? right(m) : right.replace('$1', typeof rest[0] === 'string' ? rest[0] : ''), end = / $/.test(m) && !/ $/.test(is) ? ' ' : '';

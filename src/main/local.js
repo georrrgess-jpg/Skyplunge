@@ -4,6 +4,7 @@
 // chained: "take a screenshot and paste it into the chat".
 // language.js takes a sentence apart, phrases.js knows what each phrase does,
 // and this file puts the two together.
+const { remembered } = require('./later');
 const { restAfter, SURE_MS } = require('./breath');
 const { keyFor } = require('./browsers');
 const { spokenStyle } = require('./ink');
@@ -560,7 +561,7 @@ function rehearse(env, others = [], takers = []) {
   setTimeout(next, 8).unref?.();
 }
 
-const isStop = (text) => STOP.test(text.trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, ''));
+const isStop = remembered((text) => STOP.test(text.trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '')));
 
 // "Open the..." followed by a breath: more is coming. What makes one is in ./breath.
 /** @returns how long to wait for the rest, in milliseconds, 0 when nothing is missing */

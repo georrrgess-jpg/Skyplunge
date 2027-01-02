@@ -3,6 +3,8 @@
 // "what's the score of the Leafs game" becomes "what is the score of the T game", and what is
 // left has to be one of the forms below from its first word to its last. Whatever says more
 // than that, or something else, is for the model.
+const { remembered, understood } = require('../later');
+const { Opened } = require('../opening');
 const { called, LONGEST } = require('./teams');
 const { rx } = require('../patterns');
 
@@ -26,7 +28,7 @@ const G = '(?:(?:S|L) )?(?:game|match|matchup|fixture)';
 const ABOUT = `(?:(?:the |that |this )?(?:W )?(?:${N}|${MY}|their) (?:last |latest |current )?${G}|${WHO}|(?:the |that )?(?:W )?${G}(?: (?:between|with|against|for|of|from) ${N})?)`;
 const W = '(?: W)*';
 const LATEST = '(?:current |latest |live |final |last )?';
-const re = (s) => new RegExp(`^${s}$`);
+const re = (s) => new Opened(`^${s}$`);
 
 /** About a game, and not about the people alone: "is Boston done" may be anything. */
 const playing = (m) => /\b(?:game|match|matchup|fixture)\b/.test(m[0]);
@@ -93,15 +95,15 @@ const UNPIN = [re(`(?:stop|quit) (?:watching|following|tracking|monitoring|showi
 
 const apos = (s) => s.replace(/[‘’`]/g, "'");
 /** Small letters, short forms written out, nothing polite around it. */
-function plain(text) {
+const plain = remembered((text) => {
   let t = apos(text).toLowerCase().normalize('NFC').replace(/[?!…]+/g, ' ').replace(/\.(?=\s|$)(?<!\b(?:st|d\.c)\.)/g, ' ').replace(/[,;:"“”]+/g, ' ').replace(/ ?[-–—] /g, ' ').replace(/\s+/g, ' ').trim();
   for (let was = ''; was !== t; ) t = (was = t).replace(POLITE, '').replace(TAIL, '').trim();
   return t.replace(/\b(what|who|how|when|where|that|there|it|score|game)'s\b(?! (?:score|game|match|record|next))/g, '$1 is').replace(/\bwhat's\b/g, 'what is').replace(/\b(what|who|how|when)s (?=the|my|winning)/g, '$1 is ').replace(/\bhow'd\b/g, 'how did').replace(/\b(they|we)'re\b/g, '$1 are').replace(/\bi'm\b/g, 'i am').replace(/\bi've\b/g, 'i have').replace(/\b(they|we)'ve\b/g, '$1 have')
     .replace(/\b(is|are|did)n't\b/g, '$1 not').replace(/\bteam's\b|\bteams'/g, 'team');
-}
+});
 
 /** Takes the names out. @returns { form, teams: [{ said, list }], leagues, sports, whens } */
-function strip(t) {
+const strip = understood((t) => {
   const leagues = [], sports = [], whens = [], teams = [];
   for (const [r, key] of LEAGUE) t = t.replace(r, () => (leagues.push(key), ' L '));
   t = t.replace(WHEN, (w) => (whens.push(w), /'s$/.test(w) ? ` ${/^(?:for|from|on|of|in) /.exec(w)?.[0] || ''}W ` : ' W ')); // "of tonight's Suns game" is of the game
@@ -121,7 +123,7 @@ function strip(t) {
   }
   const form = out.join(' ').replace(SPORT, (_, w, s) => (sports.push(s), w && sports.push('women'), 'S')).replace(/\b(women's|men's)\b ?/g, (_, w) => (w === "women's" && sports.push('women'), ''));
   return { form: form.trim(), teams, leagues, sports, whens };
-}
+});
 
 /**
  * The time that is meant: { word, from, to } with days counted from today, { season } or null.

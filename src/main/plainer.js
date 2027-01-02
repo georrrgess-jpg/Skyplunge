@@ -4,6 +4,7 @@
 // said, it is said again without what was only wrapped around it, or in the usual words, and they are asked
 // once more. Nothing here decides anything: a reading only counts when one of them understands all of it.
 // See Session.reading().
+const { remembered } = require('./later');
 const { straight, figures } = require('./language');
 const { reasoned, reasonFirst } = require('./talk/reason');
 const { limits } = require('./mended');
@@ -32,7 +33,7 @@ const BACK = new RegExp(`[\\s,.!-]+(?:${[
 ].join('|')})[\\s.!?]*$`, 'i');
 
 /** Takes off what is wrapped around a request, layer by layer. */
-function unwrapped(text) {
+const unwrapped = remembered((text) => {
   let t = text.replace(/[.!?…\s]+$/, ''), was;
   do {
     was = t;
@@ -42,7 +43,7 @@ function unwrapped(text) {
     if (/\w/.test(back)) t = back;
   } while (t !== was);
   return t;
-}
+});
 
 // "I need word" and "I want signal" could be about anything. With "open" there is no doubt.
 const EVERYDAY = /^(?:paint|signal|cursor|camera|photos?|pictures?|weather|news|maps?|code|terminal|store|documents?|downloads?|help|words?|slack|teams?|notion|copilot|narrator|magnifier|clock|calendar|files?|music|videos?|signal|settings?|access|discord|steam|zoom|edge|brave|opera|arc|publisher|project|outlook|excel|excess|mail|e-?mails?|google|games?|messages?|phone|weather|sleep|focus|notes?)$/i;

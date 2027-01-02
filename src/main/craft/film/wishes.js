@@ -3,9 +3,10 @@
 // the words alone, since both begin to work at once. So a wish has to name three things: what is to be done, that it is done to
 // something of theirs, and that this is moving pictures or a recording. What names less ("make it louder", "make a video
 // of a cat", "clean up my desktop") is somebody else's or the model's, which can still call for the tool.
+const { Opened } = require('../../opening');
 
 const some = (...alts) => `(?:${alts.join('|')})`;
-const re = (s) => new RegExp(s, 'i');
+const re = (s) => new Opened(s, 'i');
 
 // --- the sentence, made plain ------------------------------------------------------------------------------------------------
 /** What the speech recogniser makes of names and kinds of files. */

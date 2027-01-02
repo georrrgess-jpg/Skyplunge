@@ -7,6 +7,7 @@
 // belong to what stands before it. Whether it can depends on what the first half is (kindOf), what the second is (sortOf) and how
 // they are joined. "Remind me to call Mum and close the garage" is one reminder. Where both readings hold, the sentence stays whole,
 // so that no word is lost, and he asks whether to do the second as well.
+const { understood } = require('../later');
 const { straight } = require('../language');
 const { unquoted } = require('../crew/clauses');
 const { NAMES } = require('../plainer');
@@ -127,7 +128,7 @@ const COURTESY = /^(?:bob\s*[,.!:]\s*(?=\S))?(?:(?:good (?:morning|afternoon|eve
 const TWICE = /^(?:take (?:that|it) back|undo(?: (?:that|it))?)[\s,.;]+(?:and )?(?:take (?:that|it) back|undo(?: (?:that|it))?)$/i;
 
 /** The places where a sentence may be cut, with what is said there. */
-function joints(text) {
+const joints = understood((text) => {
   const plain = unquoted(text), out = [];
   for (const m of plain.matchAll(JOINT)) {
     const from = m.index, to = from + m[0].length, rest = text.slice(to).replace(POLITE, '');
@@ -137,7 +138,7 @@ function joints(text) {
     out.push({ from, to, oh: stop && /\b(?:oh|also|another thing|one more thing|plus)\b/.test(words), strong: stop || !!words.replace(/\b(?:and|um+|uh+)\b/g, '').trim(), stop: stop && !words });
   }
   return out;
-}
+});
 
 /**
  * @param about.known (piece) the words in which a piece that stands beside others is understood here, or ''

@@ -3,9 +3,10 @@
 // (`looks`, `turns`), or whether it sends, buys, gives away, agrees, joins, saves or removes (`decides`).
 // `looks` knows a few languages and says no to everything else, so a name in any other language is asked
 // about. `decides` is for the things that mostly do no harm, links and ticks, and knows more languages.
+const { Opened } = require('../opening');
 
 const whole = (list) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${list.join('|')})(?![\\p{L}\\p{N}])`, 'iu');
-const all = (list) => new RegExp(`^(?:${list.join('|')})$`, 'iu');
+const all = (list) => new Opened(`^(?:${list.join('|')})$`, 'iu');
 
 // Never harmless, wherever it stands in a name.
 const HARD = [

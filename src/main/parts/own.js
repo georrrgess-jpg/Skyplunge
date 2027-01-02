@@ -2,6 +2,7 @@
 // What Bob himself shows at the top of the screen. His pictures of the screen leave him out, so when they ask about
 // "that finished task in your HUD", or point at it, he could only say that he sees nothing. Here he knows what stands
 // there and what the pointer is on, takes away what is over, and tells the model when it is about that.
+const { Opened } = require('../opening');
 const pack = require('../packs/features');
 
 // Only what can be nobody else's: "the status bar" and "my list" belong to programs and to the to-do list.
@@ -11,7 +12,7 @@ const ROW = '(?:tasks?|jobs?|requests?|rows?|entry|entries|items?|things?|ones?|
 const OVER = '(?:(?:finished|completed?|done|old|stuck|leftover|last|previous|ended|failed) )';
 const RID = "(?:remove|clear(?: out| off| up)?|close|dismiss|get rid of|get|hide|delete|take (?:off|away|down)|take|x out|clean(?: up| out)?|tidy(?: up)?|empty)";
 const POINT = "(?:(?:my|the) (?:cursor|mouse|pointer)(?:'s| is)? (?:on|over|at|hovering (?:on|over|at)|pointing (?:at|to|on))|(?:i'?m|i am|am i) (?:pointing (?:at|to|on)|hovering (?:over|on)))";
-const re = (s) => new RegExp(`^(?:${s})$`, 'i');
+const re = (s) => new Opened(`^(?:${s})$`, 'i');
 const CLEAR_HUD = re(`${RID}(?: (?:the|that|this|those|these|all|my|your|of|any))* ?${OVER}?${ROW}(?: (?:that|which)(?:'s| is| are)?(?: already)? (?:done|finished|completed?|over))?${ITS}(?: (?:off|away|down|please|now))*|(?:clear|clean(?: up| out)?|tidy(?: up)?|empty) ${HUD}`);
 // One of his, not "my finished tasks", which are on the to-do list.
 const CLEAR_OVER = re(`${RID} (?:the|that|this) (?:(?:finished|completed?|done|stuck|leftover) (?:task|job|request)|(?:task|job|request) (?:that )?you(?:'ve| have)? (?:just |already )?(?:finished|completed|did))(?: (?:off|away|please|now))*|${RID} (?:the|those|these) (?:finished|completed?|done) jobs`);

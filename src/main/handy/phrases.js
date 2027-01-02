@@ -1,6 +1,7 @@
 'use strict';
 // The small wishes at the keyboard that need no thought: "type my address here", "copy the address of this page", "which windows
 // are open", "force quit Chrome". Whole sentences only: what has more to it goes on to the others.
+const { sieve } = require('../later');
 
 const one = (...forms) => new RegExp(`^(?:${forms.join('|')})(?: (?:now|here|for me|please|again))*$`, 'i');
 const PLACE = "(?: (?:in|into|in here|here|there|for me|(?:in|into|to|on) (?:here|there|this|this (?:box|field|form|page)|the (?:box|field|form))|where (?:the|my) cursor is|at the cursor))*";
@@ -49,10 +50,12 @@ const FORMS = [
   ['lastShot', one("(?:show me|open|find|where(?:'s| is)) (?:my |the )?(?:last|latest|newest|most recent) screen ?shot(?: i took)?", 'open the screen ?shot(?: (?:i|you) just took)')],
 ];
 
+const owning = sieve(OWN.map((o) => o.form)), fitting = sieve(FORMS.map(([, form]) => form));
 /** @param t the sentence without its wrapping  @param about { browser, folder: whether one is in front }  @returns { act, … } or null */
 function understand(t, { browser = false, folder = false } = {}) {
   if (!t || t.length > 110) return null;
-  for (const own of OWN) if (own.form.test(t)) return { act: 'own', key: own.key, facts: own.facts, said: own.key === 'postalCode' ? 'postcode' : own.facts[0] };
+  const mine = owning(t).next().value, own = mine && OWN[mine[0]];
+  if (own) return { act: 'own', key: own.key, facts: own.facts, said: own.key === 'postalCode' ? 'postcode' : own.facts[0] };
   let m = DAYS.exec(t);
   if (m) return { act: 'write', what: 'date', day: { tomorrow: 1, yesterday: -1 }[(m[1] || '').toLowerCase()] || 0 };
   if (HOUR.test(t)) return { act: 'write', what: 'time' };
@@ -60,8 +63,9 @@ function understand(t, { browser = false, folder = false } = {}) {
     const sign = SIGNS.find(([r]) => r.test(m[1]))?.[1];
     if (sign) return { act: 'write', what: sign, name: m[1].toLowerCase() };
   }
-  for (const [act, form, more] of FORMS) {
-    if (!(m = form.exec(t)) || (more?.web && !browser) || (more?.folder && !folder)) continue;
+  for (const [at, m] of fitting(t)) {
+    const [act, , more] = FORMS[at];
+    if ((more?.web && !browser) || (more?.folder && !folder)) continue;
     const r = typeof more === 'function' ? more(m.slice(1).find(Boolean) || '') : {};
     if (r) return { act, ...r };
   }

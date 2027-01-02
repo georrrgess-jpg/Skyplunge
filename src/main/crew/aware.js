@@ -3,12 +3,14 @@
 // second version", "stop the beat but go on with the essay", "what are you doing in Blender?", "how much has it cost so far?".
 // It only finds out what is meant, and by whom; ../parts/crew.js does it. When several would do, it says which, so that he asks
 // instead of guessing. What names nothing of these is left to everybody else.
+const { remembered } = require('../later');
+const { Opened } = require('../opening');
 const { unpraised, fitting, isCraft, JOIN, WHEN } = require('./made');
 const { clauses } = require('./clauses');
 const { begins } = require('./wishes');
 
 const HI = '(?:(?:ok(?:ay)?|hey|and|so|now|oh|alright|bob|please|wait|actually|then|can you|could you|would you|just|also|hmm)[, ]+)*';
-const tidy = (t) => String(t).trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(/(?<!\b(?:say|says|saying|read|reads|write|with|a|an|big|add|the words?)),? (?:please|bob|thanks|thank you|for me|right now|now|yet|by now)$/i, '').replace(new RegExp(`^${HI}`, 'i'), '');
+const tidy = remembered((t) => String(t).trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(/(?<!\b(?:say|says|saying|read|reads|write|with|a|an|big|add|the words?)),? (?:please|bob|thanks|thank you|for me|right now|now|yet|by now)$/i, '').replace(new RegExp(`^${HI}`, 'i'), ''));
 /** "No wait, keep the beat", said after it was dropped. @returns its name, "it", or '' */
 const KEEP = /^(?:(?:no|stop|sorry|hold on|never ?mind|on second thought)[, ]+)*(?:(?:wait|actually|sorry|hold on)[, ]+)*(?:(?:please )?(?:keep|bring back|go on with|continue with|do make|make|don't (?:drop|stop|cancel|forget)|i (?:do |still )?want)) ((?:the|my|that) [\w' -]{2,40}?|it|that)(?: after all| anyway| back| again)*$/i;
 /** "Go on", "continue with them": said to nothing but what was paused or stopped. */
@@ -17,7 +19,7 @@ const WHAT_OF = /^(?:(?:so|and|hey|bob|ok(?:ay)?|wait)[, ]+)*(?:what (?:happened
 /** "Undo that", "I liked it better before": right after a change of something that he made. */
 const UNDOES = /^(?:(?:no|oh|hm+|well|ok(?:ay)?|actually|sorry|bob|wait)[, ]+)*(?:(?:undo|revert|reverse|take back) (?:it|that|this|(?:that|the|your) (?:last |latest )?(?:change|edit|step|one|thing))|(?:change|turn|put|make) (?:it|that) (?:back|(?:back )?(?:to )?(?:how|the way|what|like) it was(?: before)?)|i (?:liked|preferred) (?:it|that|the (?:old|last|first) (?:one|version)) (?:better|more)(?: before)?|(?:it|that) (?:was|looked|sounded) (?:better|nicer) before)\W*$/i, takesBack = (text) => UNDOES.test(tidy(text));
 const kept = (text) => KEEP.exec(tidy(text))?.[1] || '';
-const re = (s) => new RegExp(`^${s}$`, 'i');
+const re = (s) => new Opened(`^${s}$`, 'i');
 const THE = "((?:the|my|that|this|your|our) [^,]{2,50}?|it|that|this|(?:the )?(?:one|thing|job|stuff|work) (?:in|with|on) [^,]{2,30}?)";
 
 const DOING_IN = [`what(?:'s| is| are|'re) (?:you |it )?(?:doing|working on|making|building|up to|going on|happening)(?: there)? (?:in|with|on) (.{2,30})`, `(?:how(?:'s| is| are|'re)) (?:it|that|things|everything|you|the work) (?:going|coming along|doing|getting on)(?: over there)? (?:in|with) (.{2,30})`].map(re);

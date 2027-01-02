@@ -3,6 +3,8 @@
 // closes": he keeps an eye on the window that was in front, also when it is behind others, and says so once. All of it happens
 // on this PC and costs nothing. Windows tells when its title changes or it closes; beside that he reads it now and then, ever more
 // seldom while nothing moves. It ends by itself. What is read is compared and dropped, and private windows are left alone.
+const { understood, later } = require('../later');
+const { Opened } = require('../opening');
 const crypto = require('crypto');
 const { complaint } = require('../aftermath');
 const { appOf } = require('../guides');
@@ -25,7 +27,7 @@ const WHEN = String.raw`(?:when|once|if|as soon as|the moment)`;
 const IT = String.raw`(?:it|this|that|(?:this|the|that) (?:page|window|site|tab|screen|app|program|document|chat|conversation))`;
 const WORK = String.raw`(?:(?:this|the|that|my) )?(?:download|upload|install(?:ation|er)?|setup|build|render(?:ing)?|export|import|copy(?:ing)?|scan|update|backup|conversion|sync|transfer|progress bar|job|process|script|test run|tests)`;
 const HERE = String.raw`(?: (?:here|in here|there|on (?:this|the) page|in this (?:window|chat|tab)|on it))?`;
-const re = (s) => new RegExp(`^${s}$`, 'i');
+const re = (s) => new Opened(`^${s}$`, 'i');
 const ASKS = [
   ['change', re(`${TELL} ${WHEN} (?:${IT}|something|anything)(?: here| on (?:this|the) page| in this window)? (?:changes?|updates?|is updated|has changed|refreshes|is different|happens|moves)${HERE}`)],
   ['change', re(`(?:please )?(?:(?:watch|keep an eye on|keep watching|monitor) (?:this|the|that) (?:page|window|site|tab|chat|conversation|screen)|keep an eye on (?:this|it))(?: for me)?(?: for (?:any )?changes)?(?:,? and (?:tell me|let me know|say so) (?:when|if) (?:it|something|anything) (?:changes|happens|moves))?`)],
@@ -37,25 +39,25 @@ const ASKS = [
   ['says', re(`${TELL} ${WHEN} (?:${IT}) (?:says|shows|reads|has) (.{2,60}?)`)],
   ['says', re(`${TELL} ${WHEN} ["'](.{2,60}?)["'] (?:shows? up|appears?|comes? up|is there|is shown)${HERE}`)],
   ['says', re(`${TELL} ${WHEN} (.{2,60}?) (?:shows? up|appears?|comes? up) (?:here|on (?:this|the) page|in this window)`)],
-];
+].map(([kind, line]) => [kind, later(() => new RegExp(line.source, 'iu'))]);
 const LEFT_OUT = /^(?:the meeting|the time|the timer|my|it is|it's)\b/i;
 const STATUS = /^(?:what|who|which (?:page|window)) are you (?:watching|keeping an eye on|looking out for)(?: for(?: me)?)?(?: right now| now)?$/i;
 const STOP = /^(?:please )?(?:stop|quit|cancel|end) (?:watching|keeping an eye on|the (?:alert|watch)|(?:all )?(?:the )?alerts)(?: (?:it|this|that|for (?:it|that|changes)|(?:this|that|the) (?:page|window|site|tab|chat)|everything|all of them))?$/i;
 
 /** @returns { act: 'watch', kind, text, who } | { act: 'status' } | { act: 'stop' } or null */
-function asks(said) {
+const asks = understood((said) => {
   const t = straight(said).replace(/[.!?\s]+$/, '').replace(/^(?:hey |hi |ok(?:ay)? )?bob,? /i, '');
   if (STATUS.test(t)) return { act: 'status' };
   if (STOP.test(t)) return { act: 'stop' };
   for (const [kind, line] of ASKS) {
-    const m = new RegExp(line.source, 'iu').exec(t);
+    const m = line().exec(t);
     if (!m) continue;
     const text = kind === 'says' ? m[1].replace(/^["']|["']$/g, '').trim() : '';
     if (kind === 'says' && LEFT_OUT.test(text)) continue;
     return { act: 'watch', kind, text, who: kind === 'answer' ? m[1] || '' : '', download: kind === 'done' && /\bdownload\b/i.test(t) };
   }
   return null;
-}
+});
 
 const PROGRESS = /(?:^|[^\d.])(?:\d|[1-9]\d)(?:[.,]\d+)? ?%|\b\d[\d.,]* ?(?:[KMGT]i?B|files|items) of\b|\b(?:remaining|time left|minutes? left|seconds? left)\b|\b(?:downloading|uploading|installing|copying|exporting|rendering|processing|converting|building|loading|scanning|updating|preparing|extracting|please wait|in progress)\b/i;
 const FINISHED = /\b(?:100 ?%|(?:is|was|has been|have been)? ?(?:completed?|finished|successful(?:ly)?)|done|all set|succeeded|ready|up to date)\b/i;
