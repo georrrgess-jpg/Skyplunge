@@ -156,8 +156,10 @@ const CASES = {
   'finder-clears': ['start', `() => { document.querySelector('#seek').click(); (${type('sett')})(); }`, type('')],
   'finder-math': ['start', click('#seek'), type('= 4*12')],
   'personalize-tab': ['start', click('.shortcuts.customize'), sync("[...document.querySelectorAll('.personalize .style-nav button')][1].click()")],
+  'personalize-working': ['start', click('.shortcuts.customize'), sync("[...document.querySelectorAll('.personalize .style-nav button')][2].click()"), { width: 900 }], // the preview has another height there
   'keys-close': ['start', click('.shortcuts.keys'), sync("document.querySelector('dialog[open]').dispatchEvent(new Event('cancel', { cancelable: true }))")],
   'carry-other': ['carry-over', tellC(carry('ready', { card: doubt })), tellC(READY)], // a table takes the place of another: its rows keep their columns while they go
+  'carry-trouble-narrow': ['carry-over', tellC(READY), tellC(carry('trouble', { trouble: 'I can’t open that file.' })), { width: 900 }], // the table lays out its rows in another way
   'carry-again': ['carry-over', tellC(DONE), tellC(READS)],
   'start-lately': ['start', '', fresh("res['start.view'].jobs.unshift({ id: 9, text: 'Rename the photos', said: 'Forty photos', at: Date.now() });")],
 };
@@ -184,9 +186,9 @@ async function home(browser, t, at = 'start', { motion = 'auto', look = 'dark', 
   return p;
 }
 async function film(browser, t, what, o = {}) {
-  const [at, before, change, more = {}] = Array.isArray(what) ? what : CASES[what], p = await home(browser, t, at, { ...o, more: ['goals', 'carry-over'].filter((x) => `${at} ${before} ${change}`.includes(x)) });
+  const [at, before, change, more = {}] = Array.isArray(what) ? what : CASES[what], p = await home(browser, t, at, { ...more, ...o, more: ['goals', 'carry-over'].filter((x) => `${at} ${before} ${change}`.includes(x)) });
   if (before) await p.evaluate(before), await settled(p, 800);
-  return { ...await shoot(p, change, { ignore: 'main#page, .wash, .rays, .orbit, .stars svg, canvas', clip: { x: 0, y: 0, width: o.width || 1160, height: o.height || 780, scale: 0.5 }, ...more, ...o }), errors: p.errors };
+  return { ...await shoot(p, change, { ignore: 'main#page, .wash, .rays, .orbit, .stars svg, canvas', clip: { x: 0, y: 0, width: o.width || more.width || 1160, height: o.height || 780, scale: 0.5 }, ...more, ...o }), errors: p.errors };
 }
 module.exports = { CASES, film, home, wait, sync, async_ };
 

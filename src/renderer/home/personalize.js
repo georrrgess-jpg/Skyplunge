@@ -8,7 +8,7 @@ import { frameView } from '../work-frame.js';
 import { Bob } from '../bob.js';
 import { ICONS } from '../icons.js';
 import { rise, shut } from './kit.js';
-import { swap, swapText } from '../motion.js';
+import { keepStill, swap, swapText } from '../motion.js';
 
 const presets = {
   Everyday: { window: 'glow', singleColor: false, frame: 'aurora', marker: 'gold', activity: true, accent: '#FFB020', scene: 'horizon', layout: 'cards', work: 'pulse', pointer: 'prism', halo: true, edges: true, rings: true, scale: 'normal' },
@@ -237,7 +237,9 @@ export async function personalize({ ui, api, pages, tab, at }) {
   }
   const nav = group('Personalize', tabs.map((name) => btn(name, (event) => {
     // The preview changes only on the way to and from Working; the choices below are others in any case.
+    const top = nav.getBoundingClientRect().top;
     if (name !== tab) softly((tab === 'Working') !== (name === 'Working') ? [preview, fields] : [fields], () => show(name));
+    keepStill(nav, { x: 0, y: nav.getBoundingClientRect().top - top, vx: 0, vy: 0 }); // in a small window the preview has another height there, and the tabs glide along
     event.currentTarget.focus({ preventScroll: true });
   })), 'style-nav');
   const softly = (boxes, change) => (boxes.length ? swap(boxes[0], () => softly(boxes.slice(1), change), { y: 0 }) : change());

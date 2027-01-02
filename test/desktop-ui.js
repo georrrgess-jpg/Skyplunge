@@ -106,7 +106,7 @@ for (const [width, height, look, docked, size] of [[1150, 820, 'dark', false, 'n
     await shortcut('KeyJ');
     assert.equal(await p.evaluate(() => !!document.activeElement.closest('.dinner-page')), true, 'the keyboard goes to what is spoken of');
     await shortcut('KeyG');
-    assert.equal(await p.evaluate(() => !!document.querySelector('.way-card, .way-ring')), false);
+    await p.waitFor(() => !document.querySelector('.way-card, .way-ring')); // it fades, and is gone
 
     // Asked for by voice it is read aloud, since then nobody is looking at the text.
     const before = await p.evaluate(() => sent.filter((x) => x.name === 'narrate' && x.data).length);
@@ -114,7 +114,7 @@ for (const [width, height, look, docked, size] of [[1150, 820, 'dark', false, 'n
     await p.waitFor(() => !!document.querySelector('.way-card'));
     assert.equal(await p.evaluate(() => sent.filter((x) => x.name === 'narrate' && x.data).length), before + 1);
     await p.evaluate(() => tell('home:event', { page: 'quick-control', data: { page: 'dinner', request: { act: 'end' } } }));
-    assert.equal(await p.evaluate(() => !!document.querySelector('.way-card')), false);
+    await p.waitFor(() => !document.querySelector('.way-card'));
     assert.deepEqual(p.errors, []);
   });
 }

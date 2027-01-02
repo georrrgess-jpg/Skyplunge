@@ -161,7 +161,7 @@ test('The sample plan, pen and reading light stay local and Escape restores the 
     return [
       scene.querySelector('.frame-action').textContent, scene.querySelector('.frame-rail').hidden,
       scene.querySelectorAll('.sample-steps .done').length, mark.textContent, getComputedStyle(mark).getPropertyValue('--reading').trim(),
-      pointer.dataset.shape, pointer.style.getPropertyValue('--magnify'), scene.getAnimations({ subtree: true }).length,
+      pointer.dataset.shape, pointer.style.getPropertyValue('--magnify'), scene.getAnimations({ subtree: true }).filter((a) => a.effect.getComputedTiming().endTime > 1).length, // with less motion a change takes a hundredth of a millisecond
       pen.left > mark.getBoundingClientRect().right && pen.right < rail.right && pen.bottom < rail.top,
       [...document.querySelectorAll('.personalize, .custom-fields, .sample-demo')].every((el) => el.scrollWidth <= el.clientWidth + 1),
     ];
