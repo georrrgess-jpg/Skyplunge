@@ -152,6 +152,14 @@ module.exports = (ctx) => {
     note = { text, tone, at: Date.now() };
     panel.tell();
   };
+  /** What he has asked and nobody has answered yet, for as long as an answer counts. */
+  const offered = () => (Date.now() - typist.reworder.offer?.at < ASKED_MS ? typist.reworder.offer : null);
+  /** Their yes or no to it, said or pressed. */
+  const answered = (offer, yes) => {
+    typist.reworder.offer = null;
+    if (yes) offer.yes();
+    return yes ? (pen.now ? 'I’ll change it once the rest is typed.' : '') : 'Okay, it stays.';
+  };
   /** How it is to read, and how it does, for the choices on the panel. Measured once for each text. */
   const reads = { of: null, was: null };
   const readsNow = () => {
@@ -159,7 +167,7 @@ module.exports = (ctx) => {
     if (reads.of !== key && !(pen.now?.feed?.open && Date.now() - reads.at < 1000)) Object.assign(reads, { at: Date.now(), of: key, was: text.trim() ? manner.level(text) : null, tongue: text.trim() ? manner.dialect(text)?.key.slice(0, 2) || tongueOf(text) || 'en' : 'en' });
     const only = (list, kind) => list.map((x) => Object.fromEntries(KINDS_OF[kind].filter((k) => x[k] !== undefined).map((k) => [k, x[k]]))), view = ctx.parts?.manner?.view?.() || { levels: manner.LEVELS, dialects: manner.DIALECTS, tones: manner.TONES };
     return {
-      choice: pen.now ? pen.now.choice : pen.left?.choice || {}, measured: reads.was, tongue: reads.tongue, held: typist.reworder.offer ? 'over' : typist.reworder.busy ? 'rest' : '',
+      choice: pen.now ? pen.now.choice : pen.left?.choice || {}, measured: reads.was, tongue: reads.tongue, held: offered() ? 'over' : typist.reworder.busy ? 'rest' : '',
       offers: { levels: only(view.levels, 'levels'), dialects: only(view.dialects, 'dialects').filter((d) => d.tongue === reads.tongue), tones: only(view.tones, 'tones') },
     };
   };
@@ -257,12 +265,14 @@ module.exports = (ctx) => {
       if (Object.keys(choice).length && (now || pen.left)) return reword({ choice, part: 'rest' });
       return panel.tell();
     },
+    held: (yes) => offered() && say(answered(offered(), yes === true)),
     /** What they have selected, rewritten where it stands. */
     over: async (v) => {
-      const to = document(), l = lane(), choice = manner.clean(v?.choice), only = Object.keys(choice).join() === 'dialect';
+      const to = document(), there = () => !to || String(input.foreground()) === String(to.id), l = lane(), choice = manner.clean(v?.choice), only = Object.keys(choice).join() === 'dialect';
       if (!l?.start || pen.now || starting) return null;
       panel.type(false);
-      if (to && String(input.foreground()) !== String(to.id)) input.focusWindow?.(to.id);
+      if (!there()) input.focusWindow?.(to.id);
+      for (let i = 0; i < 20 && !there(); i++) await new Promise((r) => setTimeout(r, 25)); // Windows takes a moment
       // The same as the spoken wish, so that everything said of it afterwards is understood too.
       const w = understand(`rewrite this live${only ? ' in ' : Object.keys(choice).length ? ', ' : ''}${manner.inWords(choice)}`) || understand('rewrite this live');
       starting = true;
@@ -343,11 +353,8 @@ module.exports = (ctx) => {
       if (about === 'open') return { care: 'now', run: async () => (await open(), { answer: '' }) };
       const it = panel.shown && /^\W*(?:(?:okay|ok|please|now|bob)[ ,]+)*(?:close|hide|dismiss) (?:it|that|this)(?: please| now| again)?\W*$/i.test(text) && ctx.parts?.placing?.handled?.() === 'typing';
       if ((about === 'close' && panel.shown) || it) return { care: 'now', run: async () => (panel.hide(), { answer: '' }) };
-      const { offer } = typist.reworder, asked = offer && Date.now() - offer.at < ASKED_MS;
-      if (asked && (YES.test(text) || NO.test(text))) {
-        typist.reworder.offer = null;
-        return { care: 'now', run: async () => (YES.test(text) ? (offer.yes(), { answer: pen.now ? 'I’ll change it once the rest is typed.' : '' }) : { answer: 'Okay, it stays.' }) };
-      }
+      const offer = offered();
+      if (offer && (YES.test(text) || NO.test(text))) return { care: 'now', run: async () => ({ answer: answered(offer, YES.test(text)) }) };
       const said = pen.now && wish(text), here = said?.how === 'word' && !typist.reworder.knows(said.was) ? null : said;
       const w = pen.now && (here || (BREAKS[amid(text)?.kind] && { how: BREAKS[amid(text).kind] }));
       return w ? { care: 'now', run: () => steer(w) } : null;

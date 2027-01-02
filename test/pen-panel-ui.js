@@ -10,10 +10,9 @@ const { launch } = require('./ui-browser');
 const { nameless, look } = require('./access-checks');
 const { easeOf } = require('../src/main/ease');
 const { rig, until, sleep } = require('./pen-rig');
-const manner = require('../src/main/manner');
+const { model } = require('./pen-bench');
 
 const TEXT = 'Dear all,\n\nthis is the **first** sentence of it. Here comes the second one, which is a little longer. And the third one ends it.';
-const OFFERS = { levels: manner.LEVELS, dialects: manner.DIALECTS, tones: manner.TONES };
 const SLOW = { liveStyle: 'own', liveOwn: { speed: 60, slips: 0, thinks: 0, steady: 90, rephrase: 0 } };
 let browser;
 test.before(() => (browser = launch()));
@@ -27,7 +26,7 @@ function preload({ ease }) {
 }
 async function open(t, { settings = SLOW, ...more } = {}) {
   let waiting = [], pumping = true;
-  const r = rig({ settings, ...more, bridge: (channel, data) => waiting.push([channel, channel === 'pen:state' ? { ...data, manner: { choice: {}, tongue: 'en', offers: OFFERS, ...data.manner } } : data]) }), p = await browser.page(t);
+  const r = rig({ settings, ...more, bridge: (channel, data) => waiting.push([channel, data]) }), p = await browser.page(t);
   await r.part.open(more.view ? { view: more.view } : {});
   const { width, height } = r.wins[0].bounds;
   await p.open('pen-panel', width, height, preload, { ease: easeOf({ ...r.values }, () => ({})) });
@@ -198,5 +197,50 @@ test('level, dialect and style: for a new text, for what is still to come, and f
   await until(() => asked.some(([w]) => w === 'choose'));
   assert.deepEqual(sent('choose'), [{ tone: 'friendly' }]);
   assert.equal(await p.evaluate(() => document.getElementById('overIt').checkVisibility()), false, 'one text at a time');
+  assert.deepEqual(p.errors, []);
+});
+
+test('chosen while he types: the rest is British at once and for nothing, what stands there on a press, and a level goes through the model', async (t) => {
+  const writer = model({ first: 60, say: (text) => text.replace(/one comes last\b/, 'one is the last') });
+  const it = await open(t, { writer }), { r, p, click } = it;
+  const COLOURS = 'The color of the door is gray, as it was before. My neighbor likes that color very much. The center of town has many colors. A gray one comes last of all here.';
+  await click('#fresh');
+  await p.waitFor(() => document.activeElement.id === 'fresh');
+  await p.type(COLOURS);
+  await p.waitFor(() => !document.getElementById('start').disabled);
+  await click('#start');
+  await until(() => r.doc.text.length > 24, 8000);
+  await click('#t-text');
+  await click('#textReads [data-k=dialect]');
+  await click('#textReads [data-v=en-GB]');
+  await until(() => /neighbour likes that colour/.test(r.pen.remains()), 6000);
+  assert.equal(writer.asked.length, 0);
+  await p.waitFor(() => document.getElementById('held').checkVisibility() && /British/.test(document.querySelector('#textReads [data-k=dialect]').getAttribute('aria-label')));
+  await click('#held');
+  await p.waitFor(() => !document.getElementById('held').checkVisibility());
+  await click('#textReads [data-k=level]');
+  await click('#textReads [data-v=simple]');
+  await until(() => writer.asked.length, 8000);
+  assert.ok(!/door is gray/.test(writer.asked[0].text), 'only what is still to come goes to the model');
+  r.pen.now.how.speed = 2000;
+  await until(() => !r.pen.now && /colour of the door/.test(r.doc.text), 40000);
+  assert.match(r.doc.text, /^The colour of the door is grey, as it was before\. My neighbour likes that colour very much\. The centre of town has many colours\. A grey one is the last of all here\./);
+  assert.deepEqual(p.errors, []);
+});
+
+test('what is selected is rewritten live through the rewriter, in their window, and nothing selected is said', async (t) => {
+  const it = await open(t), { r, p, click } = it, got = [];
+  const said = () => p.evaluate(() => document.getElementById('note')?.textContent || document.body.textContent);
+  r.ctx.parts.text.inside.lane = { async start({ live, choice }) { got.push([{ live, choice }, r.input.foreground()]); return got.length > 1 ? null : { answer: 'Made it simple.' }; } };
+  await click('#t-text');
+  await click('#textReads [data-k=level]');
+  await click('#textReads [data-v=simple]');
+  await click('#over');
+  await until(() => got.length);
+  assert.deepEqual(got[0], [{ live: true, choice: { level: 'simple' } }, 7]);
+  await until(async () => /Made it simple\./.test(await said()));
+  await sleep(300);
+  await click('#over');
+  await until(async () => /Select the text in your document first/.test(await said()));
   assert.deepEqual(p.errors, []);
 });
