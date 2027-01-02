@@ -79,6 +79,7 @@ function understand(raw, c) {
   let text = clean(raw.replace(/[‘’]/g, "'")).replace(/(\d|\d ?[ap]\.?m\.?|o'clock|noon|midnight) (?:sharp|exactly|on the dot)\b/gi, '$1');
   text = text.replace(/\b(at|around|about|by) like (?=\d)/gi, '$1 ').replace(/\b(\d{1,2}(?::\d\d)?) ?-?ish\b/gi, '$1');
   if (!text || text.length > 400 || SHOWN.test(text)) return null;
+  if (TWO_WISHES.test(text)) return null;
   // "Call mum at five, no, at six": the second time is meant, and the first is no part of what is to be done.
   const twice = /^(.*?) (?:at|for|by) (?:\d[\d:]*(?: ?[ap]m)?|[a-z]+|half past [a-z]+|quarter (?:past|to) [a-z]+)[\s,.]+(?:(?:no|actually|sorry|wait|i mean|or rather)[\s,.]+)+(?:make (?:it|that) )?((?:at|for|by) .+)$/i.exec(text);
   if (twice && /^(?:remind|wake|set|don'?t let)\b/i.test(twice[1])) return understand(`${twice[1]} ${twice[2]}`, c);
@@ -106,12 +107,16 @@ function understand(raw, c) {
 }
 const HOURS = '(?:half past |quarter (?:past|to) )?(?:\\d{1,2}(?::\\d\\d)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?: (?:thirty|fifteen|forty-?five))?';
 const RINGS = /\b(?:alarms?|wake me|get me up|remind me|reminder)\b/i, HOUR = /\d|\b(?:noon|midday|midnight|half|quarter|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/i;
+/** “An alarm for 6 and a gym alarm for 7”, “… and add milk to my list”: two wishes, which are read one by one. Read as one, the second became the name of the first. */
+const TWO_WISHES = /^(?:set|create|make|add|start|put)(?: me)? (?:an?|another|the|my) (?:[\w-]+ )?(?:alarm|reminder|task|to-?do|timer)\b.*?(?:,|,? and) (?:then |also )?(?:(?:an?|another|my) (?:[\w-]+ ){0,2}(?:alarm|timer|reminder)\b(?! clock)|(?:add|put|set|start|create|make) .*\b(?:alarm|timer|reminder|(?:to|on|onto|in) (?:my|the|our) (?:[\w-]+ ){0,2}(?:list|calendar))\b)/i;
 /**
  * "An alarm for 6, my train is at 6:10": the hour that stands with the alarm is when it rings, and the other one is why. A reminder keeps
  * the why in its words, as they will be glad of it then.
  */
+/** “Wake me at 6, flight at 9”: what one gets up for, said without a verb. Only with an alarm, and only what has an hour of its own. */
+const UP_FOR = new RegExp(`^(.*\\b(?:alarm|wake|get me up)\\b.*?)(?:[,;.:]| -)+ (?:(?:and|but|cause|as|since|because) )?(?:(?:my|the|our|an?|early|first|big) )*((?:[\\p{L}'’-]+ )?(?:flight|plane|train|bus|ferry|boat|taxi|cab|school|work|class|lessons?|lecture|exam|test|meeting|call|interview|shift|appointment|dentist|doctor|physio|check-?in|boarding|departure|kick-?off|race|match|tour|gym|practice|training)(?:'s|’s)? (?:is |are )?(?:at|from) (?:${HOURS})(?: ?[ap]\\.?m\\.?| o'?clock)?)[.! ]*$`, 'iu');
 function withoutWhy(text, c) {
-  const got = RINGS.test(text) && HOUR.test(text) && reasoned(text);
+  const bare = RINGS.test(text) && !/\bremind/i.test(text) && UP_FOR.exec(text), got = bare ? { order: bare[1], why: bare[2] } : RINGS.test(text) && HOUR.test(text) && reasoned(text);
   if (!got || !RINGS.test(got.order)) return null;
   const loud = !/\bremind/i.test(got.order);
   if (!HOUR.test(got.why) && !loud) return null;
@@ -200,6 +205,9 @@ const OPEN_APP = /^(?:open|launch|start) (?:the )?(?:file explorer|windows setti
 const CREATE = new RegExp(`^(?:create|make|add|set up|set|new|give me|schedule|start|put in|save|i need|i want|i'd like)(?: me)?(?: an?| another| one| the)?((?: ${ADJECTIVE})*) (task|to-?do(?: item)?|to do(?: item)?|reminder|alarm)\\b[ ]?(.*)$`, 'i');
 
 function create(text, c) {
+  // “Set my alarm for 6:30”: with one that is set it is that one, see manage(). With none there is only a new one to be meant.
+  const mine = /^(?:set|put|make) my (alarm)(?: clock)? (?:for|to|at) (.+)$/i.exec(text);
+  if (mine && !/\balarm/i.test(mine[2]) && !c.list.open().some(isAlarm)) text = `set an alarm for ${mine[2]}`;
   const short = /^(task|to-?do|reminder) ?[:,-] ?(.+)$/i.exec(text);
   // "Tomorrow at 9, remind me to..." and "every day at 9 create a task to..."
   let early = {};

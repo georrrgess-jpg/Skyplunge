@@ -10,6 +10,9 @@ const { again } = require('../src/main/hand/again');
 const { amended } = require('../src/main/widgets/amended');
 const { things } = require('../src/main/widgets/phrases');
 const { mended } = require('../src/main/talk/changed');
+const { understand } = require('../src/main/tasks/phrases');
+const { away } = require('../src/main/calendar/fills');
+const { everyone } = require('./all-parts');
 
 test('what is to be done on a day at an hour is no appointment, whatever the verb', () => {
   const at = 'on Friday at nine';
@@ -49,4 +52,26 @@ test('“open that file” after one was found is that file, and no name to look
   for (const said of ['open that file', 'open that document', 'show me that file', 'open the document']) assert.deepEqual(again(said, { last }), ['open it'], said);
   for (const said of ['delete that file', 'send that document', 'print this file']) assert.deepEqual(again(said, { last }), [], said);
   assert.equal(again('the insurance one', { last })[0], 'find my insurance');
+});
+
+test('whatever he puts into the calendar himself, he names what is there already', async (t) => {
+  const b = await everyone(t, { pages: new Map(), real: true }), told = async (said) => { b.say(said); await b.answered(); return b.captions.at(-1).replace(/\s/g, ' '); };
+  assert.match(await told('I have physio tomorrow at 9 am'), /^Added Physio/);
+  assert.match(await told('set up a call with the bank for tomorrow at 9:30 am'), /That overlaps with Physio/);
+  assert.match(await told('block an hour tomorrow at 9 am for deep work'), /That overlaps with Physio/);
+  assert.doesNotMatch(await told('set up a call with Sam for tomorrow at 2 pm'), /overlaps/);
+});
+
+test('being away for days stands against an appointment, and a birthday does not', () => {
+  const on = (title, days) => away({ title, allDay: true, start: 0, end: days * 86400e3 });
+  assert.deepEqual([on('Trip to Ottawa', 3), on('Vacation', 1), on('Conference', 1), on('Something', 4), on('Anna’s birthday', 1), on('Payday', 1), on('Something', 1)], [true, true, true, true, false, false, false]);
+});
+
+test('an alarm with its reason behind it is one alarm, and two wishes are never one', () => {
+  const list = (items) => ({ items, open: () => items, get: () => null }), c = (items = []) => ({ now: +new Date(2027, 2, 3, 21, 50), list: list(items), ringing: [], recent: [] });
+  const read = (said, items) => { const got = understand(said, c(items)); return got && (got.act === 'add' ? got.tasks.map((x) => `${x.title} ${x.when?.times}`).join(', ') : got.act); };
+  for (const said of ['Set my alarm for 6:30, school starts at 8', 'set my alarm for 6:30', 'alarm for 6:30, early shift at 7', 'set an alarm for 6:30, train at 7:10']) assert.equal(read(said), 'Alarm 390', said);
+  assert.equal(read('Wake me at 6, flight at 9'), 'Wake up 360');
+  for (const said of ['wake me at 6, Tom at 7', 'set an alarm for 6 and a gym alarm for 7', 'set my alarm for 6 and my gym alarm for 7', 'set an alarm for 6 and a timer for ten minutes', 'set an alarm for 6 tomorrow and add milk to my list', 'create a task to buy milk and a reminder to call Sam at 7'])
+    assert.equal(read(said), null, said);
 });
