@@ -5,6 +5,7 @@ require('./own-home');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { bob } = require('./crew-rig');
+const { everyone } = require('./all-parts');
 const { sleep } = require('./rig');
 const { remarks } = require('../src/main/crew/remarks');
 
@@ -28,6 +29,27 @@ test('a reason behind a deed does not hide the deed', () => {
   assert.equal(read('pump poster', 'Drop the heat pump research, I know enough.'), 'drop pump');
   assert.equal(read('photos', "Hold that until after dinner, my daughter's calling."), 'pause photos');
   assert.match(read('car grades', "I need the grades thing before two o'clock, do that first"), /^first grades/);
+});
+
+test('what is said of two jobs in one breath reaches both, in whatever form it is said', () => {
+  for (const [names, text, want] of [
+    ['dino song', 'Forget the dinosaur, and the song can wait.', 'drop dino; later song'],
+    ['dino song', 'Can the song be a bit faster, and the dinosaur green?', 'change song; change dino'],
+    ['dino report', 'Could the dinosaur have a hat, and can you make the report a bit shorter?', 'change dino; change report'],
+    ['dino song', 'Make the dinosaur green, and the song can wait.', 'change dino; later song'],
+    ['report song', 'The report is due at two, do that first, and pause the song.', 'first report; pause song'],
+    ['report song', 'The song can wait until tonight, and the report needs to be ready by five, so start with it.', 'pause song; first report'],
+    ['dino report', 'Stop the dinosaur and the report.', 'drop dino; drop report'],
+    ['dino report song', 'Pause the dinosaur, the report and the song.', 'pause dino; pause report; pause song'],
+    ['dino report', 'The dinosaur and the report aren’t needed any more.', 'drop report; drop dino'],
+    ['song report', 'Drop the song and the report, make it shorter.', 'drop song; change report'],
+    ['song report', 'The report, and drop the song.', 'drop song'],
+    ['song', 'No more work on the song.', 'drop song'], ['song', 'No more drums in the song, please.', 'change song'],
+    ['poster report', 'Make the poster blue and the text bigger.', 'change poster'],
+    ['pump dino', 'What have you got so far on the heat pumps?', 'sofar pump'],
+  ]) assert.equal(read(names, text), want, text);
+  assert.equal(read('dino report', 'Don’t stop the dinosaur and the report.'), null);
+  assert.equal(read('dino report', 'Drop the dinosaur or the report.'), null);
 });
 
 test('each of several deeds goes to its own job, and what is a wish of its own stays one', () => {
@@ -72,6 +94,30 @@ test('a stop in front of a correction holds the files at once, and the job goes 
   assert.equal(steps[0], 'held');
   assert.match(steps[1], /^Not by year, by place\./);
   assert.equal(steps[2], 'goes on');
+});
+
+test('a reader of one command does not swallow the second half', async (t) => {
+  const b = await bob(t), dino = aside(b, 'Birthday picture of a dinosaur'), song = aside(b, 'Instrumental song'), report = aside(b, 'Report on heat pumps');
+  await sleep(20);
+  const told = [], { steer } = b.talk.jobs;
+  b.talk.jobs.steer = function (id, text) { told.push([id, text]); return steer.call(this, id, text); };
+  await b.talk.submit('Can the song be a bit faster, and the dinosaur green?', { direct: 'typed' });
+  assert.deepEqual(told.map(([id, text]) => [id, /faster/i.test(text), /green/i.test(text)]), [[song.id, true, false], [dino.id, false, true]]);
+  await b.talk.submit('Forget the dinosaur, and the song can wait.', { direct: 'typed' });
+  assert.deepEqual(open(b), ['Instrumental song', 'Report on heat pumps']);
+  assert.equal(song.sooner, -1);
+  await b.talk.submit('Stop the song and the report.', { direct: 'typed' });
+  assert.deepEqual(open(b), []);
+  assert.ok(report.ended || !b.talk.jobs.asides.includes(report));
+});
+
+test('a second order is not taken for the reason of the first', async (t) => {
+  const b = await everyone(t), { jobs } = b.talk;
+  const job = (id, title, text, tool) => ({ id, kind: 'craft', tool, title, text, state: 'background', at: Date.now() - 30e3, spent: { usd: 0 }, after: [], steps: [], detail: 'Thinking' });
+  jobs.asides.push(job('j1', 'Low-poly fox', 'Build a low-poly fox in Blender', 'blender'), job('j2', 'Calm beat', 'Make a calm beat', 'music'));
+  assert.equal(b.talk.jobOrder('forget the fox, my son wants something else now'), 'forget the fox');
+  assert.equal(b.talk.jobOrder('forget the fox, and the beat can wait'), '');
+  jobs.asides.length = 0;
 });
 
 test('everything can be held with a reason, and nothing of it is lost', async (t) => {
