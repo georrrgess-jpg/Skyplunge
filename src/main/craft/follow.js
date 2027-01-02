@@ -119,7 +119,7 @@ module.exports = (ctx, it) => {
     return { answer: [out.length && `${out.length === 1 ? 'It is' : 'They are'} in Documents, in Bob\\${path.basename(p.folder)}: ${list(out.map((n) => `“${n}”`))}.`, gone.length && `Version ${list(gone.map(String))} isn’t there as a file any more. Say “bring back version ${gone[0]}” and I’ll make it again.`].filter(Boolean).join(' ') };
   }
   talk.use({
-    order: 5.96, heeds: 'all', yields: true,
+    order: 5.965, heeds: 'all', yields: true,
     match(text, { practice, wasAsked } = {}) {
       if (practice || wasAsked || busy() || talk.passing || live().length) return null;
       const p = it.last();
