@@ -11,6 +11,7 @@ const { VERBS } = require('./asked');
 const AT_ONCE = 0, KNOWN = 300, WHOLE = 520, OPEN = 800; // ms of quiet
 const ANSWER_MS = 380, YES_MS = 480; // the second is before something is allowed: "yes, but to Anna instead"
 const MAYBE_MS = 1000, LACKS_MS = 1500, BEGUN_MS = 1700; // the first half of something that has two
+const LOOKS_UP_MS = 5000; // in the middle of what is to be written: they look something up, and a question would only throw them out
 const LISTS_MS = 900, SPELLS_MS = 1050;
 const COSTLY_MS = 800, WRITES_MS = 680;
 const STAMMERS_MS = 1300;
@@ -53,6 +54,15 @@ const MAILS = /\b(?:e-?mail|mail|address|contact|send|forward|write|reply|go|vis
 const DOMAIN = /(?:\.| dot )(?:com|org|net|edu|gov|info|io|co|ai|app|dev|me|tv|uk|us|ca|au|de|fr|es|it|nl|ch|at|se|eu|shop|blog)$/i;
 const PART = /\b\p{L}+ (?:dot|underscore|dash|hyphen) \p{L}+$|\b\p{L}+[._]\p{L}+$/iu;
 const TEXT = /\b(?:write|type|note|dictate|text|message|tell (?!me\b)|reply|say|saying|says)\b/i; // what follows may be sentences of its own
+// "Write to Nadia that the meeting on Wednesday": what is to be told has somebody or something in it, and not yet what of it.
+const TOLD = /\b(?:write|text|message|e-?mail|mail|tell|reply|answer|inform|let \S+ know|say|remind)\b(?:(?! (?:a|an|some|this|these) )[^.?!])*?(?<!\b(?:something|anything|everything|one|ones|(?:a|an|some) \p{L}+) )\bthat ((?:(?:the|my|our|his|her|their|your|this|a|an|all|both) |(?=\p{L}+(?:'s)? (?:on|at|in|for|from|of|with)\b))[^.?!,]+)$/iu;
+const DOES = new RegExp(`(?:^|\\s)(?:${VERBS}|\\p{L}+(?:'s|'re|'ll|'ve|'d|n't|ed|es|[^s']s)|is|are|was|were|be|will|has|have|had|can|could|would|should|shall|may|might|must|do|did|goes|went|came|got|took|made|gave|left|lost|won|sold|bought|sent|broke|began|ran|met|paid|put|said|fell|felt|found|kept|knew|let|sat|saw|stood|told|thought|wrote|come|need|want|like|know|understand|see|hear|feel|love|hate|enjoy|read|speak|play|live|eat|drink|look|seem|start|begin|end|work|arrive|leave|stay|cost|fit|hurt|sucks?)(?=\\s|$)`, 'iu');
+const lacksVerb = (s) => {
+  const told = TOLD.exec(s)?.[1].split(/\s+/);
+  if (!told || told.length > 9) return false;
+  const subject = told.slice(/^(?:the|my|our|his|her|their|your|this|a|an|all|both)$/i.test(told[0]) ? 2 : 1);
+  return !subject.length || (/^(?:on|at|in|for|from|of|with|about|between|next|this|last)$/i.test(subject[0]) && !DOES.test(subject.join(' ')));
+};
 const STUTTERS = /(?:^|\s)((?:the|a|an|my|your|to|i|and|in|on|of|for|is|it|he|she|we|with|what|why|how|can you|make (?:it|him|her|them)|i want)),? \1$|(?:^|\s)[b-hj-np-z]$/iu; // "the the", "for the p"
 const CORRECTS = /(?:^|[\s,.…])(?:no|wait|no wait|sorry|actually|or rather|rather|i mean|or no|scratch that|make that|hold on)$/i;
 
@@ -81,6 +91,7 @@ function wording(text, { asked = false } = {}) {
   if (!/\?$/.test(t) && LACKS.test(s) && !POINTS.test(s) && !(asked && count(s) < 4)) return { wait: LACKS_MS, why: 'lacks', must: /^(?:how|what|where|who|when|why|which|is|are)\b/i.test(s) };
   if (!/\?$/.test(t) && !asked && (NEEDS.test(s) || WAY_TO.test(s))) return WAY_TO.test(s) ? { wait: SURE_MS, why: 'lacks', must: true } : { wait: LACKS_MS, why: 'lacks' };
   if (FILLED.test(s)) return { wait: SURE_MS, why: 'thinks', must: true };
+  if (!asked && !/[?!]$/.test(t) && lacksVerb(s)) return { wait: LOOKS_UP_MS, why: 'lacks', must: true };
   const rest = waitsFor(t);
   // Whoever answers says "to Anna" or "the blue": only what can't end anything is no answer.
   if (rest && !(asked && rest < SURE_MS)) return { wait: rest, why: 'lacks', must: rest >= SURE_MS };
@@ -183,6 +194,7 @@ function missing(text, { must = false } = {}) {
     if (m) return ask(m);
   }
   if (!must || count(s) < 3) return '';
+  if (CORRECTS.test(s)) return 'What should it be instead?';
   const last = /\p{L}+$/u.exec(s)?.[0].toLowerCase() || '';
   if (/^(?:for|to|by|at|from|with|about|into|onto|of)$/.test(last)) return `${cap(last)} what?`;
   return last === 'and' ? 'And what else?' : `I have “${s.split(' ').slice(-5).join(' ')}”. How does it go on?`;

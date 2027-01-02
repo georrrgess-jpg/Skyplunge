@@ -63,7 +63,7 @@ class ForHim {
       grasp: grasp || this.grasp(text), quiet: met ? now - met : Infinity, room: others ? now - others.at : Infinity, roomSure: others?.sure,
       theirs: said('them')?.text || talk.said?.text, his: said('bob')?.text || talk.lastLine, others: lines.filter((l) => l.by === 'room').map((l) => l.text).join(' '),
       front: { exe: front.exe || '', title: front.title || '' }, named: (n) => !!talk.namesHere?.().some((x) => x.name.toLowerCase() === n.toLowerCase()),
-      sound: room.sound || '', call: !!room.call, voice: this.voice(heard.how && { ...heard.how, over: heard.how.over ?? room.over }),
+      sound: room.sound || '', call: !!room.call, records: !!room.records, voice: this.voice(heard.how && { ...heard.how, over: heard.how.over ?? room.over }),
     };
   }
 

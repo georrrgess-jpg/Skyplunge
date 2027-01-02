@@ -54,6 +54,7 @@ const { spelled } = require('./sense/refs');
 const { mendTerms } = require('./hearing-terms');
 const { shared, inOrder } = require('./talk/shared');
 const { pageTitle } = require('./guides');
+const { aboutFront } = require('./talk/in-front');
 const { Opener } = require('./talk/opener');
 const { trouble } = require('./talk/troubles');
 const { Wrong } = require('./talk/wrong');
@@ -526,7 +527,7 @@ class Session extends EventEmitter {
     if (this.inked > (this.agent.actedAt || 0) && Date.now() - this.inked < INKED_MS && !this.agent.running && UNDRAW.test(text.trim())) return { text: 'clear the drawings' };
     // "At 7, wait, no, 7:30": what they ended up with comes first, or somebody takes "wait, no" for a part of it.
     // "Draw a dog. No saving." describes a constraint on the drawing.
-    if (this.agent.studio?.paintAsSaid?.(text)) return as;
+    if (this.agent.studio?.paintAsSaid?.(text) || this.scribe?.begins?.(text)) return as; // a letter, which is written down as it is said
     const counted = !this.agent.running && this.counted(text);
     if (counted) return { text, parts: counted };
     const meant = mended(text).find((t) => this.knows(t) && !loses(text, t));
@@ -1371,7 +1372,11 @@ class Session extends EventEmitter {
       if (says.wait && (left > 15 || (this.speaking && this.heard.began - heard.ended < Math.max(says.wait, 1500)))) {
         turn.outcome = 'held';
         this.listens(true);
-        if (whose === 'do' && !says.must && !read.ask) this.head.come(text, { sure: SURELY.has(says.why) && says.wait < MAYBE_MS });
+        if (whose === 'do' && !says.must && !read.ask) {
+          const sure = SURELY.has(says.why) && says.wait < MAYBE_MS;
+          this.head.come(text, { sure });
+          if (sure) this.wordsAhead?.(text);
+        }
         return this.waitForMore({ ...what, must: says.must }, Math.max(left, 15));
       }
       if (says.must) return this.noMore({ ...what, must: true });
@@ -1406,6 +1411,7 @@ class Session extends EventEmitter {
     if (this.live?.line || (isStop(text) && (this.agent.running || this.agent.approval || this.busy > 0 || heard.overBob))) return 'do'; // a stop from anybody, however far away
     if (this.agent.approval && MURMUR.test(text)) return 'show'; // too little for a yes, and too much to say nothing to
     const whose = this.ears.hear(text, heard, begun);
+    if (whose === 'show' && this.scribe?.begins?.(text)) return 'do'; // what follows "take this down" is a letter, and sounds like talk to somebody else
     // An answer gives nothing away and is no yes, so a question about what he waits for needs less certainty than the yes itself.
     return whose === 'show' && this.agent.approval && asksAbout(text, this.agent.approval.question) ? 'do' : whose;
   }
@@ -2088,6 +2094,8 @@ class Session extends EventEmitter {
     // The same wish in words that are known here costs a twentieth of a picture and an answer, see parts/plainly.js.
     if (this.inPlainWords && !done.length && !early.length && !ran.error && !guarded && !wasAsked && !unanswered && !taught && !menu && !this.agent.running && !this.agent.approval && !this.by && !this.jobs.carriesOn(text) && !this.agent.routines.ready(text, { place: placeOf(this.agent.front()), title: this.input.foregroundTitle() })) {
       this.setState('thinking', 'Thinking');
+      this.head.come(text, { sure: false }); // the picture is taken meanwhile, for when the words are of no use
+      this.head.meant(text);
       const { request } = this, lines = await this.inPlainWords(text);
       if (epoch !== this.epoch || request !== this.request || !this.active || lost()) return interrupted();
       if (lines) return this.together(lines, { spoken });
@@ -2112,9 +2120,10 @@ class Session extends EventEmitter {
 
   /**
    * Where a sentence will go once they are certainly done, by the same questions as in accept(), of which none changes anything.
+   * @param leans also what only means something after what was said before
    * @returns 'ask' for the model's knowledge, 'desk' for the model with the screen, or '' for all that is done here or needs a closer look
    */
-  foresee(text) {
+  foresee(text, { leans = false } = {}) {
     return this.weigh(() => {
       const { agent, jobs } = this;
       if (agent.running || agent.approval || agent.offered || this.asked || this.early.length || this.busy > 0 || this.scribe?.on || this.live?.line || this.pendingPage || this.wrong.open || this.missing.open) return '';
@@ -2122,8 +2131,8 @@ class Session extends EventEmitter {
       const read = this.reading(text);
       if (read.parts || read.deep || read.text !== text || this.skillFor(text) || this.understand(text).steps.length) return '';
       if (smallTalk(text) || sums(text) || facts(text) || pardon(text) || (this.weather && weatherQuestion(text)) || refused(text)) return '';
-      if (this.chat && (!hasDeeds(text) || isTold(text)) && isQuestion(text, { after: this.chatted })) return 'ask';
-      if (LEANS.test(text) || clicksOf(text).length || agent.routines.list.length && this.knownRoute(text) || doubtful(text, Date.now() - Math.max(this.lastTalk || 0, agent.repliedAt || 0), TALKING_MS)) return '';
+      if (this.chat && (!hasDeeds(text) || isTold(text)) && isQuestion(text, { after: this.chatted }) && !this.asksFront(text)) return 'ask';
+      if ((!leans && LEANS.test(text)) || clicksOf(text).length || agent.routines.list.length && this.knownRoute(text) || doubtful(text, Date.now() - Math.max(this.lastTalk || 0, agent.repliedAt || 0), TALKING_MS)) return '';
       return 'desk';
     });
   }
@@ -2195,9 +2204,15 @@ class Session extends EventEmitter {
       this.say(text, { answer: 'Okay, I won’t.' });
       return wait ? interrupted('No action was requested.') : true;
     }
-    if ((hasDeeds(text) && !isTold(text)) || !(chat || isQuestion(text, { after: wasChat })) || plan(text, this.env).steps.length) return false;
+    if ((hasDeeds(text) && !isTold(text)) || !(chat || isQuestion(text, { after: wasChat })) || plan(text, this.env).steps.length || this.asksFront(text)) return false;
     const pending = !wait && this.answers.beside() ? this.answers.ask(text, { turn }) : this.answer(text); // work behind the windows is something larger, too
     return wait ? Promise.resolve(pending).then((r) => r || true) : true;
+  }
+
+  /** A question whose answer stands in the window in front goes to the model that sees it. */
+  asksFront(text) {
+    const front = this.env?.front?.();
+    return !!front?.title && !isPrivate(front.title) && aboutFront(text, pageTitle(front.title) || front.title);
   }
 
   async sky(text, question, aside, wait) {

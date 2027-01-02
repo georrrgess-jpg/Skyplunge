@@ -352,7 +352,7 @@ class Lane {
       return at ? { out: without(out, at), bad: [] } : { missing: true };
     }
     if (part) {
-      const ready = f.only ? spliced(source, out, part) : spliced(out, source, part);
+      const ready = f.mine ? spliced(source, out, part, true) : f.only ? spliced(source, out, part) : spliced(out, source, part);
       if (ready) return { out: ready, bad: [] };
       const { part: _, spare: __, ...plain } = w;
       return this.words({ ...plain, fix: false, [f.only ? 'part' : 'spare']: part }, source, { rich }, signal);

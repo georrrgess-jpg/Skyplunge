@@ -258,3 +258,13 @@ test('whoever has stopped for long in this sentence gets as much once more; whoe
   assert.ok(slow > plain + 300 && slow <= 1200, `${plain} ${slow}`);
   assert.equal(judge({ text: 'Open Chrome.', about: { resumed: true, paused: 1300, known: 'now' } }).wait, judge({ text: 'Open Chrome.', about: { resumed: true, paused: 400, known: 'now' } }).wait);
 });
+
+test('a message of which only the who is there gets the time to look something up, and is joined without a seam', () => {
+  const { join } = require('../src/main/listen');
+  for (const t of ['Write to Ines that the lesson on Friday...', 'Tell Tom that my flight from Berlin', 'Text mum that the cake for Saturday', 'Reply that our order of last week.', 'Let Ben know that the keys'])
+    assert.ok(waits(t) >= 4000, `${t} ${waits(t)}`);
+  for (const t of ['Write to Ines that the lesson on Friday is off.', 'Tell him that the key under the mat fits.', 'Tell Nadia that I am late.', 'Say that all is well.', 'Write a mail that the whole team can read.', 'Write me something that the kids in my class understand.', 'Remind me that the train leaves at six.'])
+    assert.ok(waits(t) <= 1000, `${t} ${waits(t)}`);
+  assert.equal(join('Write to Ines that the lesson on Friday...', '...is moved to Monday.', 3000), 'Write to Ines that the lesson on Friday is moved to Monday.');
+  assert.equal(missing('Book a table for tomorrow, no wait', { must: true }), 'What should it be instead?');
+});
