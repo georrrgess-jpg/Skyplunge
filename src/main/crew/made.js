@@ -404,8 +404,10 @@ function made(text, { known = () => false, others = [], changes = null } = {}) {
       }
       if (!into) { sure = false; dim = true; }
     }
+    // "… and remind me to hang it up when it's done": that waits for it, and the poster does not wait for the reminder.
+    if (!own && parts.length && /^remind me\b/i.test(plain) && WHEN.test(raw) && parts.at(-1).kind !== 'now') { parts.push({ n: parts.length + 1, kind: 'hands', text: capital(raw), after: [use(parts.at(-1))], put: { act: 'remind' } }); continue; }
     // A reminder is told as it stands, so it has to say what "it" is.
-    const of = /^remind me\b/i.test(p) && parts.length && /\b(it|them|that|those|these)\b(?=(?: (?:at|on|by|tomorrow|today|tonight|before|in)\b.*)?$)/i.exec(plain), thing = of && (parts.at(-1).title || '').replace(/^\S+/, (w) => (/^\p{Lu}+$|\p{Lu}.*\p{Lu}/u.test(w) ? w : w.toLowerCase()));
+    const of = /^remind me\b/i.test(p) && parts.length && /\b(it|them|that|those|these)\b(?=(?: (?:up|out|in|off|down|away|over|back|round|around|along))?(?: (?:at|on|by|tomorrow|today|tonight|before|in)\b.*)?$)/i.exec(plain), thing = of && (parts.at(-1).title || '').replace(/^\S+/, (w) => (/^\p{Lu}+$|\p{Lu}.*\p{Lu}/u.test(w) ? w : w.toLowerCase()));
     if (thing && known(`${p.slice(0, of.index)}the ${thing}${p.slice(of.index + of[0].length)}`)) { parts.push({ n: parts.length + 1, kind: 'now', text: capital(`${p.slice(0, of.index)}the ${thing}${p.slice(of.index + of[0].length)}`), after: [] }); continue; }
     const put = !own && parts.length ? deed(plain) : null, goal = put ? meant(put, parts) : [];
     if (goal.some((x) => x.kind !== 'now')) { parts.push({ n: parts.length + 1, kind: put.act === 'print' ? 'pc' : 'hands', text: capital(p), after: goal.map(use), put }); continue; }

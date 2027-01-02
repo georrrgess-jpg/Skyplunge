@@ -6,6 +6,8 @@ require('./own-home');
 const test = require('node:test'), assert = require('node:assert/strict');
 const { wishes } = require('../src/main/talk/wishes');
 const { readings } = require('../src/main/plainer');
+const { reasoned } = require('../src/main/talk/reason');
+const { made } = require('../src/main/crew/made');
 const { mended } = require('../src/main/mended');
 const { whose } = require('../src/main/crew/whose');
 const { mend } = require('../src/main/heard');
@@ -37,6 +39,18 @@ test('a slip is put right within its own part', () => {
   assert.equal(mended('set a timer for eight minutes, no, nine, and add tea to my list, no, coffee'), 'set a timer for nine minutes, and add coffee to my list');
   assert.equal(mended('add butter and milk to my list, no, oat milk'), 'add butter and oat milk to my list');
   for (const t of ['add tea to my list, no, wait for me', 'add tea and milk to my list, no, coffee', 'add tea to my list, no, leave it', 'add tea to my list, no, open Word']) assert.equal(mended(t), t, t);
+});
+
+test('what comes then is no reason, and a reminder does not keep the thing waiting that it is about', () => {
+  for (const t of ['add bread to my list, then take it off again', 'set a timer for five minutes, next put the kettle on my list']) assert.equal(reasoned(t), null, t);
+  assert.equal(reasoned('pause the music, then I can hear her')?.order, 'pause the music');
+  const was = planner.maker, tool = (s) => (/\bposter\b/i.test(s) ? 'picture' : '');
+  planner.maker = { tools: () => [{ key: 'picture', makes: 'posters' }], wanted: tool, part: tool, name: () => 'Design desk', makes: () => 'posters' };
+  try {
+    const of = (t) => made(t, { known: (p) => (/^remind me to .* at six$/i.test(p) ? p : '') }).parts.map((p) => [p.kind, p.text, p.after]);
+    assert.deepEqual(of('make a poster for the bake sale and remind me to hang it up at six'), [['craft:picture', 'Make a poster for the bake sale', []], ['now', 'Remind me to hang the poster for the bake sale up at six', []]]);
+    assert.deepEqual(of("make a poster for the bake sale and remind me to hang it up when it's done"), [['craft:picture', 'Make a poster for the bake sale', []], ['hands', "Remind me to hang it up when it's done", [1]]]);
+  } finally { planner.maker = was; }
 });
 
 test('music that only goes with a picture or a model begins at once', () => {
