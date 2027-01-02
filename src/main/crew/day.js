@@ -98,6 +98,7 @@ function afterMidnight(text, now = new Date()) {
 function twoDays(text, now = new Date(), plans = () => false) {
   const t = String(text).replace(/[‘’]/g, "'");
   if (now.getHours() > 3 || t.length > 110 || (t.match(/\btomorrow\b/gi) || []).length !== 1 || /\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\bday after\b/i.test(t)) return null;
+  if (/\b(?:notes?|memo|post-?it)\b/i.test(t) && !/\b(?:remind|wake|calendar)\b/i.test(t)) return null; // what goes into a note stays as they said it
   if (!/\b(?:remind(?:ers?)?|wake|alarms?|calendar|appointments?|schedule|book|put|add)\b/i.test(t) && !plans(t)) return null;
   const name = (n) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + n).toLocaleDateString('en-US', { weekday: 'long' });
   const put = (day) => t.replace(/\btomorrow('s)?(?: (morning|afternoon|evening|night))?\b/i, (_, s, part) => day(part) + (s || ''));

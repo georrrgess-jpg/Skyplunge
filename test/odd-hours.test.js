@@ -28,6 +28,7 @@ test('what names its day, or only looks, is not asked about, and neither is anyt
   assert.match((await say(t, night, 'what is on tomorrow')).said, /^Tomorrow/);
   assert.match((await say(t, '2027-01-02T06:00-05:00', 'dentist tomorrow at two')).said, /Added Dentist/);
   assert.match((await say(t, '2026-12-31T23:30-05:00', 'remind me tomorrow at nine to call the bank')).said, /tomorrow at 9 AM/);
+  assert.doesNotMatch((await say(t, night, 'add a note: tomorrow bring cake')).said, /Did you mean/, 'a note keeps their words');
   assert.equal(twoDays('find a train to Ottawa tomorrow at nine', new Date(2027, 0, 2, 0, 30)), null, 'the model knows the hour itself');
 });
 
