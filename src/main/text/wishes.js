@@ -210,7 +210,7 @@ function beyond(t) {
   if (r && !r.hold && !r.off) {
     const on = objectOf(r.left || '', u);
     if (r.asks) return null;
-    if (on && (r.sentences || r.step || Object.keys(r.choice || {}).length) && !ELSEWHERE.test(u) && !SCREENS.test(u) && (!on.bare || r.sentences || r.choice?.dialect || SENTENCES.test(u))) {
+    if (on && (r.sentences || r.step || Object.keys(r.choice || {}).length) && !ELSEWHERE.test(r.choice?.level ? u.replace(/\bput (it|this|that|them) at\b/i, '$1') : u) && !SCREENS.test(u) && (!on.bare || r.sentences || r.choice?.dialect || SENTENCES.test(u))) {
       // "Merge the first two sentences" was understood whole, and still is about those two.
       const part = on.part || scopeIn(u)?.part;
       return change({ ...(part ? { part } : {}) });
@@ -402,10 +402,11 @@ function later(t, core) {
 }
 /** A level, a dialect or a wish about the sentences by itself: "grade 6", "Canadian instead", "merge the first two". */
 function tweaked(t, core) {
+  core = core.replace(/^(?:could it be |can it be )?(?:a (?:bit|little) |much |some(?:what)? )?more (?:grown-?up|mature|adult)$/i, 'one level up');
   const two = /^(?:merge|join|combine|connect) the (?:first|last) (?:two|three)$/i.test(core) ? `${core} sentences` : core;
   const r = manner.read(two);
   if (r && !r.hold && !r.off && !r.asks && (r.sentences || r.step || Object.keys(r.choice || {}).length)) {
-    const on = /^(?:that(?:'s| is))?$|^(?:(?:is |would be |will be |'s )?(?:enough|fine|ok(?:ay)?|plenty|better|right|good)|like an? would (?:say|put|write|word) it)$/i.test(r.left) ? { all: true } : objectOf(r.left, two), some = scopeIn(two)?.part;
+    const on = /^(?:that(?:'s| is))?$|^(?:(?:is |would be |will be |'s )?(?:enough|fine|ok(?:ay)?|plenty|better|right|good)|like an? would(?: \w+)? it)$/i.test(r.left) ? { all: true } : objectOf(r.left, two), some = scopeIn(two)?.part;
     if (!on) return null;
     const how = finished({ do: 'tweak', wish: two, ...(on.part || some ? { part: on.part || some } : {}) }, two);
     return { ...how, ...ways.saying(how) };

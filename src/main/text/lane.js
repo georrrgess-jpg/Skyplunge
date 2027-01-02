@@ -4,7 +4,7 @@
 // window or a key pressed meanwhile, and the text stays as it is.
 const { understand, followUp, onCard, onReading, bare } = require('./wishes');
 const { fit, core } = require('./fit');
-const { Craft, spliced, without, toDialect, had, kept: staying } = require('./craft');
+const { Craft, warm, spliced, without, toDialect, had, kept: staying } = require('./craft');
 const { together, locate, countOf } = require('./demands');
 const { differences } = require('./mistakes');
 const { pairs } = require('./compare');
@@ -79,6 +79,8 @@ class Lane {
     if (wasAsked) return null;
     const go = reader.active || reader.kept ? onReading(text) : null;
     if (go && (reader.active ? reader.fresh || ['on', 'stop', 'start'].includes(go) || /\b(?:sentence|paragraph|read(?:ing)?)\b/i.test(text) : go === 'on' && this.recent(this.reading, 2))) return { care: 'now', run: () => this.steer(go) };
+    // "What did you change?" is about his last deed, and that was this one. ../parts/undo.js would only name it.
+    if (this.last && !this.last.offered && this.recent(this.last, 1) && followUp(text)?.do === 'changes' && !this.newer?.(this.last.at)) return { care: 'certain', run: () => this.changed(this.last) };
     const what = card.shown && !card.now.busy && card.now.mode !== 'strip' && this.recent(this.shown, 2) ? onCard(text) : null;
     if (what === 'replace' && this.review) {
       return { care: 'soon', run: () => /\breplace\b/i.test(text) ? this.replaceCard() : { answer: 'Choose Copy or Replace on the preview.' } };
@@ -154,7 +156,9 @@ class Lane {
     return this.during(async (signal) => {
       if (w.do === 'lines') return this.previewLines(w, signal);
       const since = Date.now();
-      const s = await this.selected.take({ write: w.do === 'change', signal });
+      const taking = this.selected.take({ write: w.do === 'change', signal });
+      if (w.do === 'change' && !w.local) taking.catch(() => {}), setImmediate(warm, 2);
+      const s = await taking;
       if (signal.aborted) return true;
       if (!s && /^(?:level|dialect)$/.test(w.about) && this.recent(this.last, 3)) return this.measured(this.last.undone ? this.last.source : this.last.out, w.about);
       if (!s) return w.do === 'read' ? this.readLast() : null; // nothing is selected, so it means something else

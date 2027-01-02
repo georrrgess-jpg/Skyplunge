@@ -104,6 +104,22 @@ function spliced(one, two, part, asIs = false) {
   return one.slice(0, a[0]) + two.slice(b[0], b[1]) + one.slice(a[1]);
 }
 
+/**
+ * The patterns that measure a text take some tenths of a second the first time. That happens once, while Bob has to
+ * wait anyway: for the selected text, and for the first words of the model.
+ */
+const SAMPLE = 'Dr. Lee said "we are late" on 3 May at 5 pm. The colour of the 12 boxes does not matter, see (Lee, 2019) and https://example.org.';
+const steps = [() => manner.read('make this simpler in british english'), () => manner.brief({}, { text: SAMPLE }), () => manner.restore(SAMPLE, SAMPLE.replace('late', 'early'), {}), () => manner.judge(SAMPLE, SAMPLE.replace('does not', 'does'), { choice: { change: 'clearly' } })];
+function warm(upTo) {
+  while (steps.length > upTo) steps.shift()();
+}
+/** One of them at a time while nothing else is going on. */
+function warmSlowly() {
+  if (!steps.length) return;
+  warm(steps.length - 1);
+  setTimeout(warmSlowly, 400).unref?.();
+}
+
 class Craft {
   constructor({ writer }) {
     this.writer = writer;
@@ -236,7 +252,9 @@ class Craft {
     const plan = !how.place && !w.titled && !w.shape && words >= PLANNED && (choice.change === 'wholly' || !!w.sentences?.some((s) => s === 'order' || s === 'point'));
     const brief = w.to ? inTongue(choice) : manner.brief(choiceSaid(choice, wants), { text, step: w.step, sentences: w.sentences });
     const about = { ...how, titled: w.titled, manner: brief, plan };
-    const first = await this.writer.change(text, w.wish, about);
+    const coming = this.writer.change(text, w.wish, about);
+    if (steps.length) coming.catch(() => {}), setImmediate(warm, 0);
+    const first = await coming;
     if (first === null || signal?.aborted) return null;
     const right = (t) => this.righted(t, source, { ...w, wish: w.wish }, all), look = (t) => this.judged(t, text, w, all);
     let out = right(first), bad = look(out), mended = false;
@@ -307,7 +325,7 @@ class Craft {
       if (signal?.aborted) return null;
       const held = (t) => sense.some((s) => t.toLowerCase().includes(s.toLowerCase()));
       const next = apply(out, editsIn(reply).edits.filter(([a, b]) => held(a) && b && b.length < a.length * 2 + 20)).text;
-      if (!manner.facts(original || text, next, {}).length) out = next;
+      if (!manner.facts(original || text, next, {}).length && !manner.swap(next, key).changes.length) out = next;
     }
     return { out, bad: [], changes: out === text ? [] : differences(text, out), free: !asked, dialect: key };
   }
@@ -472,4 +490,4 @@ async function sideBySide(all, work, signal) {
   return out;
 }
 
-module.exports = { Craft, settled, cut, spliced, without, swapped, toDialect, beside, had, kept, EMOJI };
+module.exports = { Craft, warm, warmSlowly, settled, cut, spliced, without, swapped, toDialect, beside, had, kept, EMOJI };

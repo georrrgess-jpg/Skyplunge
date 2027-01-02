@@ -24,7 +24,10 @@ const SEVERAL = [
 ];
 /** Right after a change, when it can only be about that. `more`: what stands there now stays one of them. */
 const MORE_ONES = new RegExp(`^(?:${ASK_FOR} )?(?:(?:(another) )?(${COUNT}) )?((?:some |a few )?more |other |new |different )?${LIKE}${ONE_OF}(?: to choose from| of (?:it|that|this))?$`, 'i');
+/** The long rules take a while to get ready, and most of what is said has none of these words. */
+const MAY_BE = /\b(?:versions?|options?|alternatives?|variants?|variations|takes|drafts|rewrites|rewordings|rephrasings|suggestions|possibilities|ways|styles|times)\b/i;
 function several(t) {
+  if (!MAY_BE.test(t)) return null;
   for (const r of SEVERAL) {
     const m = r.exec(t);
     if (m) return { count: many(m[1]), rest: m[2] || '' };
@@ -32,6 +35,7 @@ function several(t) {
   return null;
 }
 function moreOnes(t) {
+  if (!MAY_BE.test(t)) return null;
   const m = MORE_ONES.exec(t);
   if (!m || !/(?:s|versions)$/i.test(t.replace(/ (?:to choose from|of (?:it|that|this))$/i, '')) || (!/\b(?:more|other|another|new|different)\b/i.test(t) && !/\b(?:versions|rewordings|rephrasings|rewrites)\b/i.test(t))) return null;
   return { count: many(m[2] || (m[3] && 'two')), more: !!(m[1] || /more/i.test(m[3] || '')) };
@@ -94,7 +98,7 @@ function partAgain(t) {
 const LIVE = /(?:,? (?:and )?)?\b(?:live|(?:while|so (?:that )?) ?i (?:can )?watch|as i watch|before my eyes|in front of me|letter by letter)\b/i;
 /** "Rewrite this paragraph live in plainer words" is the same without "live", and is typed where it stands. */
 function live(t) {
-  if (!/^(?:please |can you |could you )*(?:re-?write|re-?word|re-?phrase|paraphrase|make|put|say|change|turn|simplify|shorten|improve|polish|translate|fix|correct|convert|do|type)\b/i.test(t) || /\b(?:live (?:typing|stream|score|music|on|at|version|video|show)|we live|i live|they live|to live|more live)\b/i.test(t) || !LIVE.test(t)) return null;
+  if (!LIVE.test(t) || !/^(?:please |can you |could you )*(?:re-?write|re-?word|re-?phrase|paraphrase|make|put|say|change|turn|simplify|shorten|improve|polish|translate|fix|correct|convert|do|type)\b/i.test(t) || /\b(?:live (?:typing|stream|score|music|on|at|version|video|show)|we live|i live|they live|to live|more live)\b/i.test(t)) return null;
   return t.replace(LIVE, '').replace(/\s+/g, ' ').trim();
 }
 

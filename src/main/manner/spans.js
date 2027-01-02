@@ -70,7 +70,7 @@ function names(text, german, add) {
       const w = words[i];
       if (!w.big) continue;
       const before = line.slice(0, w.a), own = w.w.replace(/['’]s$/, '');
-      const first = !/[\p{L}\p{N},;)%’'&-]["”’]?\s+$/u.test(before) || /(?:^|[.!?:]["”’)]?\s+)(?:["“‘(*_]+)?$/.test(before), title = FOLLOWS_TITLE.test(before), greeted = HELLO.test(before) && before.trim().split(/\s+/).length <= 3;
+      const first = !/[\p{L}\p{N},;)%’'&-]["”’]?\s+$/u.test(before) || /(?:^|[.!?:]["”’)]?\s+)(?:["“‘(*_]+)?$/.test(before) || /^\s*(?:[-–*•]|\d+[.)])\s+$/.test(before), title = FOLLOWS_TITLE.test(before), greeted = HELLO.test(before) && before.trim().split(/\s+/).length <= 3;
       if (/^\p{Lu}{2,}s?$/u.test(own) && !ALONE.test(own)) { add(at + w.a, at + w.a + own.length, 'name'); continue; } // NASA, PDFs
       // The run of capitals from here on, with the small words between them: "Ministry of Defence", "Anna van Dyk".
       let j = i;
