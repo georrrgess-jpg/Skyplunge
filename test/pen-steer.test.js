@@ -242,3 +242,12 @@ test('it is there to be watched: the rule stands in the lines for the model, and
   assert.match(all, /Never promise anything about detectors/);
   assert.match(fs.readFileSync(path.join(__dirname, '../src/renderer/pen-panel.html'), 'utf8'), /Made to be watched\. Not for making a teacher, an examiner or an AI detector believe that you typed it/);
 });
+
+test('the same wishes in the words of somebody else', () => {
+  const { wish } = require('../src/main/pen/steer');
+  for (const t of ['tone it down a bit from here', 'can the rest be shorter', 'the last sentence again in other words', 'less jargon please', 'a touch more professional', 'keep it simple from here on', 'that sentence is too long']) assert.equal(wish(t)?.how, 'reword', t);
+  assert.equal(wish('the last sentence again in other words').part, 'last');
+  assert.equal(wish('apply that to the whole text').how, 'all');
+  assert.equal(wish('how many minutes left').how, 'takes');
+  for (const t of ['how many minutes left in the game', 'can the meeting be shorter', 'drop me a line tomorrow', 'stop at the next station', 'more coffee', 'too loud', 'the last paragraph of the contract worries me']) assert.ok(!wish(t), t);
+});

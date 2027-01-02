@@ -67,16 +67,17 @@ const REWORD = new RegExp(`^(?:${REST} (?:in|as|with|without) .+|(?:make|write|s
 
 // --- how it should read, and which part of it -------------------------------------------------------------------
 const THAT = '(?:that|this|(?:that|this|the|your) (?:last |previous )?(?:sentence|line|bit|one)|the last (?:thing|bit|part))';
-const OTHERWISE = new RegExp(`^(?:say|put|phrase|word|write|do|try|type) ${THAT} (?:differently|another way|some other way|otherwise|(?:in )?(?:a |some )?(?:different|other) (?:way|words)|anew)$|^(?:rephrase|reword|rewrite|paraphrase) ${THAT}$|^(?:find|use) other words(?: for ${THAT})?$`);
+const OTHERWISE = new RegExp(`^(?:say|put|phrase|word|write|do|try|type) ${THAT} (?:differently|another way|some other way|otherwise|(?:in )?(?:a |some )?(?:different|other) (?:way|words)|anew)$|^(?:rephrase|reword|rewrite|paraphrase) ${THAT}$|^(?:find|use) other words(?: for ${THAT})?$|^${THAT} (?:(?:again|once more|anew),? ?)?(?:in (?:a |some )?(?:different|other) (?:way|words)|differently|another way)$`);
 const AND_THEN = /^(?:go|step|move|jump|take it) back(?: by)? (?:(a|an|one|two|three|four|five|a couple of) sentences?|(?:a|one) (paragraph))(?: and| then| but)+ (.+)$/;
 const WHERE = [
-  ['rest', /^(?:(?:for |of )?(?:the|all (?:of )?the) (?:rest|remainder|remaining (?:text|part))(?: of (?:it|the text|this|that))?|what (?:comes|is) (?:next|left|still to come)|everything (?:that is |that's )?(?:left|after (?:this|that)))$/],
+  ['rest', /^(?:(?:can|could|should) )?(?:(?:for |of )?(?:the|all (?:of )?the) (?:rest|remainder|remaining (?:text|part))(?: of (?:it|the text|this|that))?(?: be)?|what (?:comes|is) (?:next|left|still to come)|everything (?:that is |that's )?(?:left|after (?:this|that)))$/],
   ['last', /^(?:that was|(?:that|this|the|your) (?:last |previous )?(?:sentence|line|bit|one)(?: was)?|the last (?:thing|bit|part))$/],
   ['next', /^(?:for )?(?:the )?next (?:one|sentence|line|bit)(?: should(?: be)?)?$/],
   ['paragraph', /^(?:for )?(?:the rest of )?(?:this|the) paragraph(?: should(?: be)?)?$/],
   ['next paragraph', /^(?:for )?the next paragraph(?: should(?: be)?)?$/],
 ];
 const ALL = /\b(?:all of (?:it|this|that)|the (?:whole|entire) (?:thing|text)|everything(?! (?:that|from|left|after|else)))\b/;
+const TONED = /^(?:tone|water) (?:it|this|that|the rest) down(?: (?:a (?:bit|little)|slightly|somewhat))?$/;
 const PLAINLY_WORDS = '(?:semicolons?|exclamation marks?|dashes|hyphens|emojis?|contractions|jargon|foreign words|brackets|bullet points|lists|clichés|slang|filler words|adverbs|passive(?: voice)?)';
 const WITHOUT = new RegExp(`^(?:no(?: more)?|without(?: any)?(?: more)?|avoid|don't use(?: any)?(?: more)?|stop using|fewer|less) ${PLAINLY_WORDS}$`);
 /** Their words as a wish about a text, without where he is to begin with it. */
@@ -84,8 +85,8 @@ const asWish = (text) => String(text).trim().replace(new RegExp(`\\b${REST}\\b`,
 
 /** @returns { how: 'reword', part, wish, choice, step, sentences }, or null when it is no wish about how the text reads, or none for this text */
 function manners(text) {
-  const t = plainly(text), known = manner.read(text);
-  if (WITHOUT.test(t)) return { how: 'reword', part: 'rest', wish: asWish(text), choice: {}, step: 0, sentences: null };
+  const t = plainly(text), known = manner.read(text.replace(/,? from now(?=[.!?\s]*$)/i, ''));
+  if (WITHOUT.test(t) || TONED.test(t.replace(/ from (?:here|now)(?: on(?:wards?)?)?$/, ''))) return { how: 'reword', part: 'rest', wish: asWish(text), choice: {}, step: 0, sentences: null };
   if (!known || known.hold === 'program' || known.off || known.asks || known.doubt) return null;
   const left = tidy(known.left), { choice, step, sentences } = known, always = known.hold === 'always';
   if (always && (step || sentences || left || !Object.keys(choice).length)) return null;
@@ -101,9 +102,9 @@ const PLACES = [
   [/^(?:delete|remove|take (?:back|out|away)) (?:the last|that|this) paragraph$/, () => ({ how: 'drop', part: 'stood', unit: 'paragraph' })],
   [/^(?:stop|finish|end|pause)(?: (?:it|typing|the typing))? (?:after|at the end of|with|behind) (?:this|that|the) (sentence|paragraph|line)$|^finish (?:this|that|the) (sentence|paragraph|line)(?:,)? (?:and|then)(?: then)? (?:stop|that's it)$|^only (?:finish )?(?:this|that) (sentence|paragraph)(?: more)?$|^(?:stop|pause) (?:when|once|as soon as) (?:this|that|the) (sentence|paragraph|line) (?:is|has been) (?:done|finished|over|typed)$|^(?:stop|pause) (?:when|once) you(?:'re| are|'ve| have) (?:done with|finished|through with) (?:this|that|the) (sentence|paragraph|line)$/, (m) => ({ how: 'until', unit: unitOf(m.slice(1).find(Boolean)) })],
   [/^(?:explain|elaborate(?: on)?|expand on) (?:that|this|it|that last (?:bit|part|sentence)|the last sentence)(?: (?:more|better|further|in (?:more )?detail))*$/, () => ({ how: 'add', value: 'one or two sentences that explain the last one', say: '' })],
-  [/^(?:how (?:much )?long(?:er)?(?: (?:still|now|to go|left|will (?:it|this|that|you) (?:still )?(?:take|be|need)|(?:does|is) (?:it|this|that) (?:still )?(?:going to )?(?:take|need)|do you (?:still )?need))?(?: (?:still|now|left))?|how much time (?:is left|does it take|do you need)|when (?:will|are) you (?:be )?(?:done|finished|ready))$/, () => ({ how: 'takes' })],
+  [/^(?:how (?:much )?long(?:er)?(?: (?:still|now|to go|left|will (?:it|this|that|you) (?:still )?(?:take|be|need)|(?:does|is) (?:it|this|that) (?:still )?(?:going to )?(?:take|need)|do you (?:still )?need))?(?: (?:still|now|left))?|how much time (?:is left|does it take|do you need)|when (?:will|are) you (?:be )?(?:done|finished|ready)|how many minutes(?: are)?(?: still)? (?:left|to go))$/, () => ({ how: 'takes' })],
   [/^(?:(?:read|tell|show)(?: (?:me|out))? )?what(?:'s| is| comes| are you (?:going to )?(?:typing|type|writing|write))(?: still)? (?:next|to come|coming(?: next| up)?|still to come)$|^(?:read|show)(?: me)? the (?:rest|next (?:sentence|bit|part))$/, () => ({ how: 'tells' })],
-  [/^(?:(?:and|now) )?(?:(?:do |change )?(?:the same|that)(?: (?:for|to|with|in))? (?:all of it|all of the text|everything|the (?:whole|entire) (?:thing|text)|the (?:beginning|start|first part|part before)(?: too)?|what(?:'s| is| you(?:'ve| have)?)(?: already)? (?:there|typed|written|stands there)(?: already)?(?: too)?)|(?:do|change) (?:the (?:beginning|start)|what(?:'s| is| stands) there) (?:too|as well))$/, () => ({ how: 'all' })],
+  [/^(?:(?:and|now) )?(?:(?:do |change |apply )?(?:the same|that)(?: (?:for|to|with|in))? (?:all of it|all of the text|everything|the (?:whole|entire) (?:thing|text)|the (?:beginning|start|first part|part before)(?: too)?|what(?:'s| is| you(?:'ve| have)?)(?: already)? (?:there|typed|written|stands there)(?: already)?(?: too)?)|(?:do|change) (?:the (?:beginning|start)|what(?:'s| is| stands) there) (?:too|as well))$/, () => ({ how: 'all' })],
 ];
 const ADD = /^\W*(?:(?:hey|ok|okay|bob|please|now|just|can you|could you|and|then|also)[\s,]+)*(?:(?:add|put in|write|insert|include|squeeze in|give|say)(?: me| in)? (?:here )?((?:an?|one|another|one more|two|a few)(?: (?:short|more|quick|little|brief))? (?:sentences?|lines?|examples?|remarks?|notes?|paragraph)(?: or two)?)(?: here)?(?: (?:about|on|that|with|saying|for|of|to say) (.+?))?|(?:mention|say something about|write something about) (?!it\b|that\b|this\b)(.+?))(?: (?:here|too|as well|please))*[.!?\s]*$/i;
 const QUOTED = '["“”\'‘’]?';
