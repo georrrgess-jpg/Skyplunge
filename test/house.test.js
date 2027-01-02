@@ -197,7 +197,7 @@ test('a word at the lower edge is gone when a dialog opens, and a title that tak
 test('the guide goes through the parts of the page that is open, and Esc ends it', { skip }, async (t) => {
   const p = await open(t, 'everyday');
   await p.keyboard.press('F1');
-  const card = p.locator('.way-card');
+  const card = p.locator('body > .way-card'); // a copy of it fades out for a moment, and nobody reads that
   await card.waitFor();
   assert.match(await card.textContent(), /1 of 2.*Everyday/s);
   await card.getByRole('button', { name: 'Next' }).click();
