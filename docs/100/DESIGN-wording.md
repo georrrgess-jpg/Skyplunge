@@ -271,3 +271,10 @@ Other accents and dialects than those in 3.2; mixing versions freely ("a bit of 
 - `parts/manner.js`: `stopped(text)` besides, asked by `talk.letGo` in `parts/sense.js`, as "stop that" never reaches the skills. "My emails" means Outlook and Gmail. `outlookweb` counts as `outlook`.
 - `packs/manner.js`: from 300 wanted words on the line about the point of each paragraph goes along without a choice too (about 35 tokens), as it is what makes a long text hang together.
 - **The limit of `deceives`**: it knows words and no meaning. Of 50 deceiving wishes that were written after it had been built, ten at a time, it knew 12 at first sight, and then the rules learnt from each ten. So it is a hurdle for the plain ones, no proof. The rule for the model in `packs/live-typing.js` stays beside it.
+
+**TYPING, after building:**
+- **Said while he types.** Only what he knows from the text is taken as a word of it ("change library to archive" needs a library in it). "Change that word" and "start over" go where they went: which word, and what over, he would have to guess. "From now on in American English" holds for the rest and is kept for all texts as well.
+- **`agent.js`** has a few lines more: `Batch.feeds` takes a `live` whose text is still being written, and the whole line stands in his books once it is over; a reply that broke off is told to the text.
+- **`pack.holds`.** What always holds for a text that the model types live goes along as its `choice`, so that the panel shows it. Nothing is asked of the model for it.
+- **The button "Rewrite what is selected"** goes through `lane.start(wish)` with the words "rewrite this live, …".
+- **Second thoughts** were not built, as section 11 says.

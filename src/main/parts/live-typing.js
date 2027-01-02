@@ -16,6 +16,7 @@ const { isBrowser } = require('../apps');
 const { appOf } = require('../guides');
 const { toRich } = require('../markup');
 const { tongueOf } = require('../text/tongue');
+const { understand } = require('../text/wishes');
 const { outOfBar } = require('../typing');
 const manner = require('../manner');
 const pack = require('../packs/live-typing');
@@ -267,13 +268,18 @@ module.exports = (ctx) => {
     held: (yes) => offered() && say(answered(offered(), yes === true)),
     /** What they have selected, rewritten where it stands. */
     over: async (v) => {
-      const to = document(), there = () => !to || String(input.foreground()) === String(to.id), none = () => say('Select the text first, then press this again.', 'no');
-      if (!lane() || pen.now || typist.busy) return none();
+      const to = document(), there = () => !to || String(input.foreground()) === String(to.id), l = lane(), choice = manner.clean(v?.choice), only = Object.keys(choice).join() === 'dialect';
+      if (!l?.start || pen.now || starting) return null;
       panel.type(false);
       if (!there()) input.focusWindow?.(to.id);
       for (let i = 0; i < 20 && !there(); i++) await new Promise((r) => setTimeout(r, 25)); // Windows takes a moment
-      const r = await lane().rewrite({ choice: manner.clean(v?.choice) });
-      return r ? say(r.answer || '', r.failed ? 'no' : '') : none();
+      // The same as the spoken wish, so that everything said of it afterwards is understood too.
+      const w = understand(`rewrite this live${only ? ' in ' : Object.keys(choice).length ? ', ' : ''}${manner.inWords(choice)}`) || understand('rewrite this live');
+      starting = true;
+      panel.tell();
+      const r = await l.start({ ...w, choice, live: true });
+      starting = false;
+      return r ? say(r.answer || '') : say('Select the text in your document first, then press this again.', 'no');
     },
     start: (v) => typeof v?.text === 'string' && v.text.length <= 200000 && begin(v.text, { choice: manner.clean(v.choice), window: v.window === 'click' ? 'click' : theirs().find((w) => String(w.id) === String(v.window))?.id || 0 }),
     left: () => pen.left && begin('', { rest: true }),

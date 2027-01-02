@@ -231,16 +231,16 @@ test('chosen while he types: the rest is British at once and for nothing, what s
 test('what is selected is rewritten live through the rewriter, in their window, and nothing selected is said', async (t) => {
   const it = await open(t), { r, p, click } = it, got = [];
   const said = () => p.evaluate(() => document.getElementById('note')?.textContent || document.body.textContent);
-  r.ctx.parts.text.inside.lane = { async rewrite(about) { got.push([about, r.input.foreground()]); return got.length > 1 ? null : { answer: 'Made it simple.' }; } };
+  r.ctx.parts.text.inside.lane = { async start({ live, choice }) { got.push([{ live, choice }, r.input.foreground()]); return got.length > 1 ? null : { answer: 'Made it simple.' }; } };
   await click('#t-text');
   await click('#textReads [data-k=level]');
   await click('#textReads [data-v=simple]');
   await click('#over');
   await until(() => got.length);
-  assert.deepEqual(got[0], [{ choice: { level: 'simple' } }, 7]);
+  assert.deepEqual(got[0], [{ live: true, choice: { level: 'simple' } }, 7]);
   await until(async () => /Made it simple\./.test(await said()));
   await sleep(300);
   await click('#over');
-  await until(async () => /Select the text first/.test(await said()));
+  await until(async () => /Select the text in your document first/.test(await said()));
   assert.deepEqual(p.errors, []);
 });

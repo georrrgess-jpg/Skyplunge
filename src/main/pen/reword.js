@@ -308,7 +308,8 @@ class Reworder {
     const one = Reworder.joined(all);
     pen.emit('moment');
     try {
-      await this.parts(job, one, ready);
+      const { dialect } = pen.now.choice; // the one that holds for this text, also when this wish is about something else
+      await this.parts(job, dialect ? { ...one, choice: { dialect, ...one.choice } } : one, ready);
     } catch (e) {
       job.error = e;
     }
