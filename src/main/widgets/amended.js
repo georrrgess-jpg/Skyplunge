@@ -14,7 +14,7 @@ const same = (a, b) => words(a).join(' ') === words(b).join(' ');
 /** The clauses of it. */
 const cut = (said) => said.split(CUT).filter((c) => c?.trim());
 /** Whether something is taken back in there. */
-const corrects = (said) => HINT.test(said) && cut(said).some((c, i) => FILLS.exec(c)?.[2] || /^(?:and |but )?not\b/i.test(c) || (i && AWAY.test(c)));
+const corrects = (said) => HINT.test(said) && cut(said).map((c) => c.trim().replace(/^(?:(?:oh|and|but|so|um+|uh+|hm+|please)[\s,]+)+(?=\S)/i, '')).some((c, i) => FILLS.exec(c)?.[2] || /^(?:and |but )?not\b/i.test(c) || (i && AWAY.test(c)));
 
 /** @param things(words) cuts a plain row  @returns what goes on the list, or null when that is not certain */
 function amended(said, things) {
@@ -41,6 +41,9 @@ function amended(said, things) {
       if (/^(?:that|it|this|the last(?: one)?|last one|that one)$/i.test(x)) { if (!list.length) return null; list.pop(); continue; }
       const gone = things(x);
       for (const g of gone) {
+        // “Bread and butter, no, not the butter”: what was taken for one thing is two.
+        const pair = list.findIndex((i) => / and /i.test(i) && i.split(/ and /i).some((half) => same(half, g)));
+        if (pair >= 0) { const rest = things(list[pair].split(/ and /i).filter((half) => !same(half, g)).join(', ')); list.splice(pair, 1, ...rest); continue; }
         const exact = list.filter((i) => same(i, g)), part = exact.length || not ? exact : list.filter((i) => words(g).every((w) => words(i).includes(w)));
         if (part.length === 1) list.splice(list.indexOf(part[0]), 1);
         else if (part.length || !not) return null; // it may stand on the list already, or is no thing at all
@@ -50,7 +53,7 @@ function amended(said, things) {
     }
     if (fixed && MORE.test(c) && !/^make/i.test(c) && list.length) return null; // "eggs, no, add butter": in place of them, or as well?
     const more = things(c.replace(MORE, ''));
-    if (!more.length || more.some((t) => /^(?:no|not|forget|scrap|scratch)\b/i.test(t))) return null;
+    if (!more.length || more.some((t) => /^(?:(?:no|not|forget|scrap|scratch)\b|(?:to|on|onto|in) (?:my|the|our)\b)/i.test(t))) return null;
     if (fixed && list.length) {
       // "Milk, no wait, oat milk": in the place of the only one, or of the one it shares a word with.
       const old = list.length === 1 ? list : list.filter((i) => more.length === 1 && words(i).some((w) => words(more[0]).includes(w)));

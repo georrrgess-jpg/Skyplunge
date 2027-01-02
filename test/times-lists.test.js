@@ -8,7 +8,7 @@ const { command } = require('../src/main/calendar/voice');
 const { change } = require('../src/main/hand/follow');
 const { again } = require('../src/main/hand/again');
 const { amended } = require('../src/main/widgets/amended');
-const { things, understand: widget } = require('../src/main/widgets/phrases');
+const { things, takenBack, understand: widget } = require('../src/main/widgets/phrases');
 const { shut, holiday } = require('../src/main/tasks/shut');
 const { mended } = require('../src/main/talk/changed');
 const { understand } = require('../src/main/tasks/phrases');
@@ -45,6 +45,10 @@ test('what is taken back in the same breath does not get onto the list', () => {
     // what only looks like it stays whole
     ['no-sugar cola and milk', 'No-sugar cola, Milk'], ['drop scones and milk', 'Drop scones, Milk'], ['forget-me-nots', 'Forget-me-nots'], ['milk, eggs and bread', 'Milk, Eggs, Bread']]) assert.equal(amended(said, things)?.join(', '), want, said);
   for (const said of ['milk, eggs, no wait, butter', 'eggs, no, add butter', 'milk, forget the cheese', 'milk, no', 'milk, no sugar cola']) assert.equal(amended(said, things), null, said);
+  for (const [said, want] of [['add bread, butter and jam to my shopping list, oh no leave out the butter', 'add bread, butter and jam, oh no leave out the butter to my shopping list'], ['add bread to my shopping list, no wait, rolls', 'add bread, no wait, rolls to my shopping list'],
+    ['add eggs to my shopping list, no, to my to-do list', ''], ['add bread to my shopping list, actually set a timer for ten minutes', ''], ['add bread to my shopping list', '']]) assert.equal(takenBack(said), want, said);
+  assert.deepEqual(amended('bread and butter, no not the butter', things), ['Bread']);
+  assert.deepEqual(amended('bread, oh no leave out the bread, jam', things), ['Jam']);
   assert.deepEqual(mended('add call mum, buy stamps, no, forget the stamps'), []);
 });
 

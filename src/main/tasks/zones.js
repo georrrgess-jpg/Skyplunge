@@ -13,7 +13,7 @@ const SHORT = { ET: 'America/New_York', EST: 'America/New_York', EDT: 'America/N
 const PARTS = '(?: (?:in the (?:morning|afternoon|evening)|at night))?', WEEKDAY = '(?:mon|tues|wednes|thurs|fri|satur|sun)day';
 const NUMBER = '(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\\d{1,2})', CLOCK = `(?:\\d{1,2}(?::\\d\\d)? ?[ap]\\.?m\\.?|\\d{1,2}:\\d\\d|noon|midday|midnight|${NUMBER}(?: (?:fifteen|thirty|forty-?five))?(?: o'?clock)?)`;
 /** An hour, perhaps the day behind it, and then whose time it is. */
-const WHOSE = new RegExp(`\\b(${CLOCK}${PARTS}(?:,? (?:on |this |next )?(?:${WEEKDAY}|today|tomorrow|tonight)${PARTS}(?: (?:morning|afternoon|evening))?)?),? ?(?:(?:in |by )?((?:(?:their|his|her|local|the local)|(?:the )?[\\p{L}.'-]+(?: [\\p{L}.'-]+){0,2})) time\\b|\\(?(${Object.keys(SHORT).join('|')})\\b\\)?)(?! (?:for|of|to (?!\\w+ (?:sam|mum|the))|in|i|we|he|she|they)\\b)`, 'iu');
+const WHOSE = new RegExp(`\\b(${CLOCK}${PARTS}(?:,? (?:on |this |next )?(?:${WEEKDAY}|today|tomorrow|tonight)${PARTS}(?: (?:morning|afternoon|evening))?)?),? ?(?:(?:in |by )?((?:(?:their|his|her|local|the local)|(?:the )?[\\p{L}.'-]+(?: [\\p{L}.'-]+){0,2})) time\\b|\\(?(${Object.keys(SHORT).join('|')})\\b\\)?)(?! (?:for|of|to (?!(?:my|the|our|a|an|join|call|ring|ask|tell|text|watch)\\b)|i|we|he|she|they)\\b)`, 'iu');
 const OFTEN = /\b(?:every|each|daily|weekly|weekdays|weekends|monthly|(?:mon|tues|wednes|thurs|fri|satur|sun)days)\b/i;
 const NO_PLACE = /^(?:my|our|your|this|that|the|same|same the|a|an|any|no|some|what|which|next|last|first|one|every|each|good|bad|big|all|play|show|lunch|dinner|tea|bed|nap|story|break|school|work|opening|closing|summer|winter|prime|free|spare|half|extra|long|short|in|on|at|about|or|and|by|just|right|real|quality|family)\b/i;
 
@@ -99,7 +99,7 @@ const ASKS = [`what time (?:is|will|would) (?:it|that)(?: be)? ${HERE} (?:when|i
 function asked(text, options) {
   const plain = String(text).replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim(), m = ASKS.map((re) => re.exec(plain)).find(Boolean), zone = m && zoneOf(m[3]);
   const got = zone && elsewhere(`at ${m[1]}${m[2] ? ` ${m[2]}` : ''} ${m[3].replace(/(^|\s)\p{L}/gu, (c) => c.toUpperCase())} time`, options);
-  return got?.at ? `${got.theirs} is ${got.same ? 'the same here' : `${got.here} here`}.${got.odd}` : '';
+  return got?.at ? `${got.theirs.replace(/^\p{Ll}/u, (c) => c.toUpperCase())} is ${got.same ? 'the same here' : `${got.here} here`}.${got.odd}` : '';
 }
 
 module.exports = { elsewhere, asked };

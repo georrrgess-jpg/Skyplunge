@@ -10,7 +10,7 @@ const { rx, rxi } = require('../patterns');
 const { ANOTHER_TIME } = require('../sense/kind');
 const { isShopping, which } = require('./shopping');
 const { named: calledSo } = require('../talk/call-it');
-const { amended } = require('./amended');
+const { amended, corrects } = require('./amended');
 const { ordered } = require('../hand/words');
 
 const BACK_MS = 300000; // and for this long what was taken off a list can be missed there
@@ -546,7 +546,16 @@ const put = (id, said) => {
   const texts = amended(said, things);
   return texts && { act: 'put', id, texts };
 };
+/** “Add bread and butter to my shopping list, oh no leave out the butter”: the second thought comes behind the name of the list. */
+const LATER = /^(?:(?:and|also|please) )*((?:add|put|write) .+?) ((?:to|on|onto|in) (?:the|my|our) (?:[\w'-]+ ){0,4}?(?:check ?list|list))[,;. ]+((?:(?:oh|and|but|um+|uh+),? )?(?:no|nope|wait|actually|sorry|scratch|scrap|forget|not|hang on|hold on|never ?mind|leave out|skip|drop|don't)\b.+)$/i;
+/** @returns the same sentence with the second thought before the name of the list, when it surely is one about the things of it; else '' */
+function takenBack(text) {
+  const m = LATER.exec(text), said = m && `${m[1].replace(/^\S+ /, '')}, ${m[3].replace(/[.!\s]+$/, '')}`, texts = said && corrects(said) ? amended(said, things) : null;
+  return texts && !texts.some((x) => ordered(x)) ? `${/^\S+/.exec(m[1])[0]} ${said} ${m[2]}` : '';
+}
 function list(text, c) {
+  const later = takenBack(text);
+  if (later) return { ...list(later, c), whole: true };
   const looked = lookIn(text);
   const { rest, here } = cutHere(looked.rest.replace(/\bto do (?=(?:check ?)?list\b)/gi, 'to-do '));
   let m;
@@ -748,4 +757,4 @@ function answers(raw) {
   return list?.length && list.every((t) => t.split(' ').length < 12) ? list : null;
 }
 
-module.exports = { understand, answers, refer, named, entry, things, mentions, tokens, FRESH_MS };
+module.exports = { understand, answers, refer, named, entry, things, takenBack, mentions, tokens, FRESH_MS };
