@@ -194,6 +194,9 @@ function putBack(was, is, kind) {
   return out;
 }
 
+/** How they spell themselves, outside what they quote. */
+const ownWords = (was) => new Set(spans(was).reduceRight((t, s) => (s.kind === 'number' ? t : `${t.slice(0, s.from)} ${t.slice(s.to)}`), was).toLowerCase().match(/[\p{L}\p{M}]+/gu));
+
 /** @returns { text, did: ['remarks' | 'quotes' | 'code' | 'links' | 'names' | 'dialect' | 'paragraphs'] } */
 function restore(was, is, { choice = {} } = {}) {
   was = String(was || '');
@@ -216,7 +219,7 @@ function restore(was, is, { choice = {} } = {}) {
       }
       step('names', names);
       const oxford = key !== 'en-US' && !!mine && mine.signs.some((w) => /iz(?:e[sdr]?|ing|ations?)$/.test(w));
-      step('dialect', swap(text, key, { spelling: !choice?.dialect, oxford, keep: choice?.dialect ? null : new Set(was.toLowerCase().match(/[\p{L}\p{M}]+/gu)) }).text);
+      step('dialect', swap(text, key, { spelling: !choice?.dialect, oxford, keep: choice?.dialect ? null : ownWords(was) }).text);
     }
   }
   const gaps = (t) => (t.trim().match(/\n[ \t]*\n/g) || []).length;
