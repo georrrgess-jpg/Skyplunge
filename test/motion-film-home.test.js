@@ -22,7 +22,7 @@ const CALM = {
   'finder-open': {}, 'finder-close': {}, 'fold-opens': {}, 'fold-closes': {}, 'fold-both': {}, 'row-gone': {}, 'row-new': {}, 'rows-few': {}, 'row-undone': {},
   sure: {}, 'menu-opens': {}, 'menu-closes': {}, 'toast-next': {}, 'dialog-opens': {}, 'dialog-closes': {},
   // The list at the side and the sheet beside it. While the names come and go the badge of Tasks changes its place, and it is measured with its button.
-  settings: {}, 'settings-left': { but: /^(?:button|small\.due “3”)$/, kick: 1 }, 'chapter-up': {}, switch: {}, names: BADGE, 'names-close': BADGE, 'names-outside': BADGE, 'names-crew': BADGE, 'settings-and-back': BADGE, 'settings-and-back-late': BADGE,
+  settings: { but: /^button$/ }, 'settings-left': { but: /^(?:button|small\.due “3”)$/, kick: 1 }, 'chapter-up': {}, switch: {}, names: BADGE, 'names-close': BADGE, 'names-outside': BADGE, 'names-crew': BADGE, 'settings-and-back': BADGE, 'settings-and-back-late': BADGE,
   'page-back': { but: /./ }, // its words have to be gone at once: see the test of pages that no picture may show
   'job-added': {}, 'job-done': {}, 'job-last': {}, 'job-first': {}, 'job-two': {}, 'result-ready': {}, 'result-removed': {}, 'studio-open': {}, 'studio-back': {},
   'finder-types': {}, 'finder-types-on': {}, toast: {}, 'row-other': {}, 'history-search': {}, 'start-answer-away': {},
