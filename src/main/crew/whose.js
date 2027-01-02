@@ -134,4 +134,4 @@ function whose(text, { live = [], lately = [], focus = null, busy = null } = {})
   return turned && live.length && LIMIT.test(t) ? { act: 'unclear', items: live, text: t } : null;
 }
 
-module.exports = { whose, bare, turns, by, headWord };
+module.exports = { whose, bare, turns, by, headWord, content: words };

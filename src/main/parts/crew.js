@@ -14,6 +14,8 @@ const ownNotes = require('../crew/own-notes');
 const { deal, missing, needed, unsure, twin } = require('../crew/deal');
 const { last, switchesOff } = require('../crew/last');
 const { remarks, alike, TELLS } = require('../crew/remarks');
+const { strangeReason } = require('../crew/to-whom');
+const { onlyOne } = require('../crew/only-one');
 const { tellAt, promise } = require('../crew/tell-at');
 const { afterthought } = require('../crew/afterthought');
 const { nextAfter } = require('../tasks/when');
@@ -474,6 +476,11 @@ module.exports = (ctx) => {
 
   // --- what is said about things that are made -------------------------------------------------------
   const LATELY_MS = 2 * 24 * 3600e3, SPOKEN_MS = 2 * 60e3, TEXT_MS = 2 * 3600e3, WHICH_MS = 60e3, FRESH_MS = 10 * 60e3, WORKS_MS = 15e3; // the last: so long after his word about it, they have gone on with something else
+  const JUST_SPOKE_MS = 30e3, TOPIC_MS = 90e3;
+  let lately = []; // the last two things they said to him, and when: what comes right after goes on from that
+  talk.on('asked', (text) => (lately = [{ text, at: Date.now() }, ...lately].slice(0, 2)));
+  /** When they last said something to him before this sentence, which may be counted already. */
+  const spokeBefore = (text) => lately.find((x, i) => i || x.text !== text)?.at || 0;
   let focus = null, asked = null; // the one they spoke of last; a question of which one, that is still open
   /** What is going on and what was made lately, as ../crew/aware.js looks at it. */
   /** What they have in front themselves, if it has a title, a font or slides of its own and is none of what he made. */
@@ -747,6 +754,21 @@ module.exports = (ctx) => {
       return aimed(text);
     },
   });
+  // "Oh, and no balloons", "actually, no, Porto": half a sentence is about the only job there is, unless something else was spoken of since.
+  hears({
+    order: 4.955, heeds: 'all', yields: true, brief: true, fickle: true,
+    match(text, { practice, wasAsked } = {}) {
+      if (practice || wasAsked || !jobs.room || placed() || within || talk.passing || agent.approval || agent.running || agent.offered) return null;
+      const { live, writing, focus: near } = around();
+      const between = live.length === 1 && near?.n !== live[0].n && spokeBefore(text) > (live[0].job.since || 0);
+      if (live.length !== 1 || (between && Date.now() - spokeBefore(text) < TOPIC_MS)) return null;
+      const found = onlyOne(text, live[0]);
+      if (!found || atOnce(text)) return null;
+      // A text of their own in front may be meant as well, and what it was is one small question.
+      const said = { act: 'change', items: live, text: found.text };
+      return { care: 'certain', run: () => (found.act === 'sure' && !between && !(writing && near?.n !== live[0].n) ? heeding(said) : sorting({ ...said, text })) };
+    },
+  });
   // "Make the yoga page look like the flower page", whether they are done or not: both are needed for it, and not only the one.
   const likening = {
     order: 4.965, heeds: 'all', brief: true,
@@ -873,16 +895,25 @@ module.exports = (ctx) => {
     return d.items.length > 1 && act === 'drop' ? (await Promise.all(d.items.map((x) => heed({ act, items: [x], text: '' })))).join(' ') : heed({ act, items: [one], text: said });
   }
   const UNSEND = /^(?:(?:no|nope|oh|ah|wait|stop|hold on|hey|bob|please|sorry|actually)[\s,.!]+)*(?:don['’]t|do not) send (?:it|that|them|(?:the|that|this) (?:e-?)?(?:mail|message|letter|text|invitation))(?: yet| after all| please| now)*[\s.!]*$/i, IS_SENT = /\b(?:(?:has|have|was|were|is|are) (?:been )?sent|(?:i|i['’]ve|i have) sent)\b|^sent\b/i, SENDING = /\b(?:send|e-?mail|mail|message)\b/i, GONE_MS = 10 * 60e3;
+  /** Nothing is dropped before they have said that it was for him. The job goes on meanwhile. */
+  function meantMe(live) {
+    const some = spokenLast(live, whoseNow().focus), [one] = some.length === 1 ? some : [];
+    const question = one ? `Was that for me? Then I drop ${quoted(one)}.` : 'Was that for me? Then say which one I should drop.';
+    if (one) agent.offered = { question, request: `Drop ${quoted(one)}`, at: Date.now(), no: () => agent.declined--, run: async () => done(one.job.ended ? `${quoted(one)} is over already.` : await heed({ act: 'drop', items: [one], text: '' })) };
+    return { ...done(question), ask: true };
+  }
   /**
    * What ../crew/remarks.js reads, done. Asked before the plain "stop", as "cancel that" with three jobs under way is none that ends them all.
    * @returns a promise of what is left to do of their words, or null when it is for somebody else
    */
-  talk.ofJobs = (text, { stopping = false, look = false } = {}) => {
+  talk.ofJobs = (text, { stopping = false, look = false, spoken = false, named = false } = {}) => {
     // "No wait, don't send it!", when it has gone: whoever is told "okay" then would believe that it was held back.
     const gone = !agent.running && !agent.approval && !placed() && UNSEND.test(text.trim()) && past[0];
     if (gone && gone.state === 'done' && Date.now() - gone.over < GONE_MS && IS_SENT.test(gone.line || '') && !mine().some((j) => !j.ended && SENDING.test(j.text || ''))) return look ? { deeds: [], rest: [] } : Promise.resolve({ told: done(`It’s too late for that: ${quoted(gone)} has gone already. I can write another one that puts it right.`), rest: '' });
     const live = whoseNow().live.filter((x) => !x.job.own && !x.job.ended);
     if (!live.length || placed() || within || talk.passing || agent.approval || (asked && Date.now() - asked.at < WHICH_MS && picked(text, asked.items))) return null;
+    // "Nah, cancel it, I'm not going on Saturday anyway": that may have been for somebody in the room. See ../crew/to-whom.js.
+    if (spoken && !named && !agent.running && Date.now() - spokeBefore(text) > JUST_SPOKE_MS && strangeReason(text, live)) return look ? { deeds: [], rest: [] } : Promise.resolve({ told: meantMe(live), rest: '' });
     const near = whoseNow().focus, prior = lastDeed && Date.now() - lastDeed.at < DEED_MS ? lastDeed : null;
     const known = prior && !live.some((x) => x.job === prior.item.job) ? null : near;
     const now = around(), read = remarks(text, { live, done: now.made, programs: now.programs, at: known, last: prior, busy: agent.running });

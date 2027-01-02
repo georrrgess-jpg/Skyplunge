@@ -25,6 +25,11 @@ const theirs = (agent) => `${agent.goal?.words?.() || ''}\n${agent.wish || ''}`;
  * taken from turns as often ("not", "only", "without") as the change does.
  */
 function asSaid(text, said) {
+  // "No, Porto. And make it the second week" is two sentences of theirs, and each has its own "no".
+  const each = String(text).split(/[.!?;\n]+/).filter((s) => words(s).length || turns(s));
+  return each.length > 1 ? each.every((s) => pieceSaid(s, said)) : pieceSaid(text, said);
+}
+function pieceSaid(text, said) {
   const change = words(text), have = new Set(words(said));
   if (!change.length || !change.every((w) => have.has(w) || LINKS.has(w))) return false;
   const own = change.filter((w) => !LINKS.has(w)), pieces = plain(said).split(/[.!?;\n]+/).flatMap((s) => [s, ...s.split(/,| and | but /)]), holds = pieces.filter((s) => { const w = words(s); return own.every((x) => w.includes(x)); });
