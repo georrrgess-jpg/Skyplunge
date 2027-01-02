@@ -65,3 +65,15 @@ test('the computer is not asked to shut down before the saving is done, nor afte
     else { await until(() => !jobs.asides.length && !jobs.queue.length, 8000); await sleep(600); assert.equal(off.length, 0, 'the work failed, so the computer stays on'); }
   }
 });
+
+test('a part that the plan has left out is put back, behind whoever makes what it needs', () => {
+  const { missing, needed } = require('../src/main/crew/deal');
+  const parts = ['Model a little wooden metronome in Blender', 'Render it from the front', 'Make the render my wallpaper', 'Compose a slow waltz to go with it', 'Make a short film with the picture and the waltz'].map((text, i) => ({ n: i + 1, text }));
+  const list = [{ n: 1, kind: 'craft:blender', title: 'Metronome', text: 'Model a little wooden metronome in Blender and render it from the front' }, { n: 2, kind: 'craft:music', title: 'Waltz', text: 'Compose a slow waltz' }];
+  assert.deepEqual(missing(parts.slice(0, 4), list).map((p) => p.text), ['Make the render my wallpaper']);
+  assert.deepEqual(missing(parts.slice(0, 2), list.slice(0, 1)), [], 'two parts in one job are both there');
+  assert.deepEqual(needed(parts[2].text, list), [1]);
+  assert.deepEqual(needed(parts[4].text, list), [1, 2]);
+  assert.deepEqual(needed('Compose a slow waltz to go with it', [list[0], { n: 3, kind: 'pc', text: 'Make the render my wallpaper' }], true), [1], '“it” is a thing and no deed');
+  assert.deepEqual(needed('Find a hotel in Rome', list), []);
+});

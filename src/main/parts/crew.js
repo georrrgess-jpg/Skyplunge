@@ -11,7 +11,7 @@ const path = require('path');
 const { read, meant } = require('../crew/phrases');
 const planner = require('../crew/plan');
 const ownNotes = require('../crew/own-notes');
-const { deal, missing, unsure, twin } = require('../crew/deal');
+const { deal, missing, needed, unsure, twin } = require('../crew/deal');
 const { last, switchesOff } = require('../crew/order');
 const { remarks, alike, TELLS } = require('../crew/remarks');
 const { tellAt, promise } = require('../crew/tell-at');
@@ -402,7 +402,7 @@ module.exports = (ctx) => {
     }
     // A plan that leaves out a part would leave it undone, and nobody would hear of it.
     const from = list.length && !simple.length && found.parts.length > 1 ? missing(leads.length ? left : found.parts.filter((p) => p.kind !== 'now'), list) : [];
-    for (const p of from) list.push({ n: Math.max(leads.length, ...list.map((j) => j.n)) + 1, kind: p.kind || planner.kindOf(p.text), title: '', text: p.text, after: LEANS.test(p.text) && list.length ? [list.at(-1).n] : [] });
+    for (const p of from) list.push({ n: Math.max(leads.length, ...list.map((j) => j.n)) + 1, kind: p.kind || planner.kindOf(p.text), title: '', text: p.text, after: needed(p.text, list, LEANS.test(p.text)) });
     // An alarm, the calendar, a list, music and the weather are Bob's own: the plan knows of no such kind and gives them to the mouse or the web.
     for (const p of list) if (['hands', 'pc'].includes(p.kind) ? atOnce(p.text) : p.kind === 'web' && weatherQuestion(p.text)) Object.assign(p, { kind: 'hands', local: true });
     // Without a plan the rest is one job, which gets what the ones before it bring.

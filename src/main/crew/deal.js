@@ -94,8 +94,12 @@ const DULL = new Set(['the', 'and', 'for', 'its', 'one', 'out', 'make', 'write',
 const telling = (s) => (String(s).toLowerCase().match(/[\p{L}\d]{3,}/gu) || []).filter((w) => !DULL.has(w)).map((w) => w.replace(/(?:ies|es|s|ing)$/, ''));
 /** The parts of which a plan says nothing at all. The model may well put two into one job, but none may vanish. */
 function missing(parts, plan) {
-  const said = new Set(plan.flatMap((j) => telling(`${j.title} ${j.text}`)));
-  return parts.filter((p) => { const words = telling(p.text.split('\n')[0]); return words.length > 0 && words.filter((w) => said.has(w)).length < Math.max(1, words.length / 3); });
+  const said = new Set(plan.flatMap((j) => telling(`${j.title} ${j.text}`))), all = parts.map((p) => telling(p.text.split('\n')[0]));
+  return parts.filter((p, i) => {
+    const words = all[i], own = words.filter((w) => !all.some((o, k) => k !== i && o.includes(w)));
+    // "Make the render my wallpaper" beside "render it from the front": the render is in the plan either way, and only the wallpaper tells that this part is not.
+    return words.length > 0 && (words.filter((w) => said.has(w)).length < Math.max(1, words.length / 3) || (own.length > 0 && own.length < words.length && !own.some((w) => said.has(w))));
+  });
 }
 
 /** The number of what is under way already and that a line of the plan only says once more, under whatever number, or 0. */
@@ -105,4 +109,18 @@ function twin(text, leads, open) {
   return leads.map((p) => ({ n: p.n, hits: hits([p]) })).sort((a, b) => b.hits - a.hits)[0].n;
 }
 
-module.exports = { deal, missing, unsure, twin };
+const PICTURE = /\b(?:pictures?|images?|render(?:ing)?s?|drawings?|photos?|paintings?|sketch(?:es)?|models?)\b/i, SHOWS = /^craft:(?:blender|picture|photo|art|shape|circuit)$/;
+/**
+ * What a part needs that the plan has left out, and of whose place it therefore says nothing. "Make the render my wallpaper" needs whoever renders.
+ * @param list the jobs before it  @param leans whether it says "it" or "them"  @returns their numbers
+ */
+function needed(text, list, leans = false) {
+  const named = [...String(text).matchAll(/\b(?:the|my|both|that) ((?:[\p{L}-]+ )?[\p{L}-]+)/giu)].flatMap((m) => telling(m[1])), says = (j) => telling(`${j.title || ''} ${String(j.text).split('\n')[0]}`);
+  const pictured = [...String(text).matchAll(/\bthe ([\p{L}-]+)/giu)].some((m) => PICTURE.test(m[1]));
+  const on = list.filter((j) => says(j).some((w) => named.includes(w)) || (pictured && (SHOWS.test(j.kind || '') || (/^(?:make|draw|paint|sketch|model|render|design)\b/i.test(j.text) && PICTURE.test(j.text)))));
+  // "It" is a thing, and no deed on the PC.
+  const it = leans && !on.length && (list.findLast((j) => !['pc', 'hands', 'now'].includes(j.kind)) || list.at(-1));
+  return [...new Set([...on, ...(it ? [it] : [])].map((j) => j.n))];
+}
+
+module.exports = { deal, missing, needed, unsure, twin };
