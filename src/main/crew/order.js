@@ -12,6 +12,8 @@ const HALTS = /^(?:stop|cancel|drop|forget(?: about)?|abort|scrap|skip|pause|hol
 const ALL = "(?:everything|all(?: of)?(?: (?:it|that|this|them|these|those|the jobs|your jobs|the work|your work))?|whatever|anything|what|the (?:jobs|tasks|work)|all the (?:jobs|tasks|work|stuff)|all (?:that|your) (?:jobs|tasks|work|stuff))";
 const YOURS = "(?:that |which )?(?:you(?:'re| are)|you've got|you have)(?: (?:currently|still|now|just))?(?: (?:working on|doing|busy with|making|running|going|up to|at))?(?: (?:right now|at the moment|now|there))?";
 const WHOLE = new RegExp(`^(stop|cancel|drop|abort|pause|hold|halt)(?: with)? (?:${ALL} ${YOURS}|(?:all of (?:it|that|this|them|these|those)|all (?:that|your|the) (?:jobs|tasks|work|stuff)))$`, 'i');
+// “Stop with what you have” wants to see that: it is handed over, see parts/times.js, and not thrown away.
+const HANDED = /\bwith (?:what(?:ever)?|everything|all)(?: that)? you(?:'ve got| have|'ve)(?: got)?(?: (?:so far|by now|now|right now|there|already))*$/i;
 const A_WHILE = /^(?:stop|pause|rest)(?: (?:working|your work|the work|all work))?(?: (?:for (?:a (?:while|moment|minute|bit|second)|now|the moment)))$/i;
 const FIRST = [
   /^(?:i|we)(?:'ll| will| do)? (?:really |badly |urgently )?need (the .{2,50}?|my .{2,50}?)(?: (?:before|by|until|till|at|in|for|today|tonight|this|soon|urgently|really|asap)\b[^,.;]*)?[,.;]+ (?:so |and |please )*(?:do|make|start|finish|begin with|take) (?:that|it|this|those|them)(?: one)?(?: (?:first|now|next|before the rest))$/i,
@@ -30,7 +32,7 @@ function plainOrder(text) {
   if (!t || t.length > 240 || /["“]/.test(t)) return '';
   for (const r of FIRST) { const m = r.exec(t); if (m) return `do ${m[1]} first`; }
   const told = HALTS.test(t) && !/\?\s*$/.test(said) ? reasoned(t)?.order : null, first = !told && reasonFirst(t)?.order, order = told || (first && HALTS.test(first) && !/\b(?:it|that|this|them)\b/i.test(first) ? first : t);
-  const all = WHOLE.exec(order);
+  const all = !HANDED.test(order) && WHOLE.exec(order);
   if (all) return `${/^(?:pause|hold)$/i.test(all[1]) ? 'pause' : 'stop'} everything`;
   if (A_WHILE.test(order)) return 'pause everything';
   if (order !== t) return order;

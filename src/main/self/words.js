@@ -329,7 +329,7 @@ const INSIDE = {
   aidesOk: 'asked once for each program, taken back on the AI projects page', aidesPrefer: 'said in words, listed on the AI projects page',
   scholarTold: 'whether he has said what goes out when he looks for papers',
   ringSets: 'arranged by dragging, in Settings under “At your mouse”',  costWas: 'what comes back when Cheapest ends', costToday: 'chosen for one day, on the Cost page',  homeAt: 'where his window was', penAt: 'where the typing controls were put', liveOwn: 'set in the typing controls', liveSpeed: 'taken over by liveStyle', liveSlips: 'taken over by liveStyle', shortcutTold: 'a note', misheard: 'taught by words, on the Memory page', spellings: 'taught by words, on the Memory page', styleKit: 'taken apart, see KIT', desktopTools: 'its own page, Desktop tools',
-  halfHour: 'asked once, see parts/terms.js',
+  halfHour: 'asked once, see parts/terms.js', quietUntil: 'until when it is quiet: said in words, and over by itself',
   monitors: 'taught by words', placed: 'where boards were put', wallpaper: 'their own picture, to be put back', onboarded: 'a note', lensMet: 'a note', readerMet: 'a note', habits: 'what he has found out about costs', format: 'of the file',
 };
 
