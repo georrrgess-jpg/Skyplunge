@@ -7,6 +7,7 @@ clock.install();
 const EventEmitter = require('node:events');
 const fs = require('node:fs');
 const path = require('node:path');
+const v8 = require('node:v8');
 
 const emitters = new Set();
 const { on } = EventEmitter.prototype;
@@ -40,6 +41,12 @@ const size = (dir) => fs.readdirSync(dir, { withFileTypes: true, recursive: true
   return sum;
 }, { files: 0, bytes: 0 });
 
+/** What he holds on to, and apart from it what the engine has compiled: an expression becomes machine code when it is used again, so that grows for some hours and then stays. */
+const memory = () => {
+  const code = v8.getHeapSpaceStatistics().filter((x) => /^code_/.test(x.space_name)).reduce((a, x) => a + x.space_used_size, 0), mb = (n) => +(n / 1e6).toFixed(1);
+  return { heapMB: mb(process.memoryUsage().heapUsed - code), codeMB: mb(code) };
+};
+
 (async () => {
   const ends = [], quiet = console.error;
   console.error = console.warn = () => {};
@@ -52,7 +59,7 @@ const size = (dir) => fs.readdirSync(dir, { withFileTypes: true, recursive: true
     global.gc?.();
     global.gc?.();
     const heard = listeners(), handles = process.getActiveResourcesInfo().filter((x) => !/Timeout|Immediate|TTY|Pipe/.test(x));
-    console.log(JSON.stringify({ hour, said, heapMB: +(process.memoryUsage().heapUsed / 1e6).toFixed(1), timers: clock.timers.size, listeners: Object.values(heard).reduce((a, x) => a + x, 0), files: fs.existsSync('/proc/self/fd') ? fs.readdirSync('/proc/self/fd').length : 0, handles: handles.length, disk: size(dir), ...(process.env.WHO ? { heard, waits: [...clock.timers.values()].map((t) => `${t.ms} ${String(t.fn).replace(/\s+/g, ' ').slice(0, 90)}`).sort() } : {}) }));
+    console.log(JSON.stringify({ hour, said, ...memory(), timers: clock.timers.size, listeners: Object.values(heard).reduce((a, x) => a + x, 0), files: fs.existsSync('/proc/self/fd') ? fs.readdirSync('/proc/self/fd').length : 0, handles: handles.length, disk: size(dir), ...(process.env.WHO ? { heard, waits: [...clock.timers.values()].map((t) => `${t.ms} ${String(t.fn).replace(/\s+/g, ' ').slice(0, 90)}`).sort() } : {}) }));
   };
   report(0);
   for (let hour = 1; hour <= HOURS; hour++) {
