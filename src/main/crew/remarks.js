@@ -11,9 +11,11 @@ const { by, bare, headWord } = require('./whose');
 const { who } = require('./aware');
 const { begins } = require('./wishes');
 const { switchesOff } = require('./last');
+const { plainOrder } = require('./order');
 
 const straight = (t) => String(t).trim().replace(/[‘’]/g, "'").replace(/…/g, '...').replace(/\s+/g, ' ');
-const HEY = /^(?:(?:ah|oh|ooh|no|nah|nope|hey|ok(?:ay)?|well|so|and|but|please|bob|sorry|actually|hm+|u[hm]+|also|then|just|right|yeah|yes|thanks|alright|all right|in that case|on second thoughts?|i mean|(?:can|could|would|will) you(?: please)?|you (?:can|may|could)|go ahead and|let's|maybe)(?:\s*[,.!–—-]+\s*|\s+|$))+/i;
+// "No pictures" and "no more work on it" are what they want: only a no that stands by itself is left out.
+const HEY = /^(?:(?:ah|oh|ooh|no(?=\s*[,.;:!…–—-]|\s+(?:stop|cancel|drop|skip|forget|make|keep|use|pause|hold|leave|write|put|change|wait|please|actually|not|no|i|it|the|my)\b|$)|nah|nope|hey|ok(?:ay)?|well|so|and|but|please|bob|sorry|actually|hm+|u[hm]+|also|then|just|right|yeah|yes|thanks|alright|all right|in that case|on second thoughts?|i mean|(?:can|could|would|will) you(?: please)?|you (?:can|may|could)|go ahead and|let's|maybe)(?:\s*[,.!–—-]+\s*|\s+|$))+/i;
 /** Another one is meant than the one that was said just before. */
 const TURN = /^\W*(?:(?:ah|oh|hey|bob|well)[\s,.!]+)*(?:no|nope|sorry|wait|rather|i mean|i meant|actually)\b/i;
 const HALT = /^(?:(?:no|hey|bob|oh|ah)[\s,.!]+)*(?:(?:stop|wait|halt|whoa|hold (?:on|it))(?:\s*[,.;:!–—-]+\s*|\s+(?=(?:stop|wait|halt|whoa|no|not|don't)\b)))+/i;
@@ -25,12 +27,18 @@ const ALL = /^(?:stop|pause|hold|halt|suspend|freeze|drop|cancel|abort) (?:doing
 const DEEDS = [
   ['drop', new RegExp(`^(?:(?:we|i) can )?(?:stop|cancel|drop|skip|forget(?: about)?|scrap|abort|kill|leave out|lose|ditch|scratch|never ?mind|no need for|(?:i|we) (?:don't|no longer) (?:need|want)) ${NAME}${AFTER}$`, 'i')],
   ['drop', /^(.+?) (?:is|are|'s|'re) (?:no longer|not) (?:needed|necessary|wanted|required|called for)(?: any ?(?:more|longer))?$/i, true], ['drop', /^(.+?) (?:isn't|aren't) (?:needed|necessary|wanted|required)(?: any ?(?:more|longer))?$/i, true],
+  ['drop', new RegExp(`^no (?:more|further) (?:work(?:ing)?|effort|time|energy|money) (?:on|for|in|into) ${NAME}${AFTER}$`, 'i'), true],
   ['enough', /^(?:stop|leave it|call it a day)(?: (?:there|at that|here))(?: (?:now|then|please))*$|^that(?:'s| is) enough$/i],
-  ['pause', new RegExp(`^(?:hold(?: off)?(?: on| with)?|pause|wait with|put off|leave|suspend|freeze) ${NAME}(?: (?:(?:until|till)|for (?=a|the|an|later|now|today|half|\\d)|while)\\b.*|${AFTER})$`, 'i')], ['pause', /^put (.+?) on hold(?: .*)?$/i],
+  ['pause', new RegExp(`^(?:hold(?: off)?(?: on| with)?|pause|wait with|put off|leave|suspend|freeze) ${NAME}(?: (?:(?:until|till)|for (?=a|the|an|later|now|today|half|\\d)|while)\\b.*|${AFTER})$`, 'i')], ['pause', /^put (.+?) on hold(?: .*)?$/i], ['pause', /^(.+?) (?:can|could|may|might|must|has to|have to|will have to|'ll have to) (?:wait|rest|pause) (?:for (?!now)|(?:until|till) ).+$/i],
+  ['later', /^(.+?) (?:can|could|may|might|must|has to|have to|will have to|'ll have to) (?:wait|come last)(?: (?:for now|then|now|please|a (?:bit|while)))?$/i],
   ['resume', new RegExp(`^(?:resume|unpause|continue(?: with)?|go on with|carry on with|pick up|get back to|go back to|finish|keep(?: (?:going|on|at) (?:with|at)?)?) ${NAME}${AFTER}$`, 'i')],
-  ['first', new RegExp(`^(?:do|make|finish|take|start(?: with)?|begin with) ${NAME} (?:first|next|right away|straight away|before (?:the|all|any|everything).*)$`, 'i')],
+  ['first', new RegExp(`^(?:do|make|finish|take|start(?: with)?|begin with) ${NAME} (?:first|next|right away|straight away|before (?:the|all|any|everything).*)$`, 'i')], ['first', /^(?:start|begin|go on) with (.+?)$/i],
   ['first', /^(?:i|we)(?:'ll| will)? (?:need|must have|have to have) (.+?) (?:first|most|urgently|quickly|soon(?:est)?|now|(?:before|by|until|till|at|in|for) .+|today|tonight)$/i], ['first', /^(.+?) (?:is|are)(?: (?:more|most|very|really|the most))? (?:urgent|important)$/i], ['first', /^(.+?) first$/i],
 ];
+/** "The essay is due at two, do that first": said of one of them, so that "that" is it. */
+const DUE = /^(.+?) (?:(?:is|are|has|have|must|needs?)(?: to)?(?: be)? (?:due|ready|done|finished|handed in|in|over|needed)\b.*|(?:is|are) for (?:today|tonight|tomorrow|this|the|my)\b.*)$/i;
+/** "The beat can be faster, and the fox green": the second is short for "make the fox green". */
+const SHORT = /^((?:the|my|our|that) .+?)((?: (?!(?:to|on|onto|in|into|at|for|of|with|from|by|is|are|was|has|can|will|should|one|and)\b)[\w'-]+){1,4})$/i;
 /** "When X is ready, …", and what is to come of it. */
 const ONCE = /^(?:when(?:ever)?|once|as soon as|after) (?:you(?:'re| are| have|'ve) (?:done with|finished(?: with)?|got) )?(.+?)(?:(?: (?:is|are|has|have)|'s|'ve)(?: (?:been|all|finally))?)? (?:ready|done|finished|there|over|in|complete|made|written)(?:,? (.+))?$/i, GOT = /^(?:when|once|as soon as) you(?:'ve| have)(?: got)? (.+?)(?: (?:ready|done|finished|there))?(?:, (.+))?$/i;
 /** The same the other way round: "shut the computer down when the film is done", "read me the short version once the research is ready". */
@@ -43,6 +51,7 @@ const REASON = /^(?:(?:because|since|as|'?cause|anyway|otherwise|so that|so)\s+)
 const ASKS_HIM = /\b(?:you (?:to|should|must|could)|(?:i|we) (?:want|need|'d like|would like) (?!it\b|them\b|to\b|(?:the|my|this|all) [\w ]{2,24}? (?:to|for|back|now|free|myself|right)\b)|can you|could you|please)\b/i;
 const STATE = /^(?:what(?: a|')re you (?:(?:still|currently) )?(?:busy with|working on|doing|at|up to)(?: (?:now|right now|at the moment))?|what(?: is|'s) (?:still )?(?:running|going on|left|under way|on)|how far are you|how(?: is|'s) it (?:going|coming along)|where are you(?: with (?:it|that|them))?)$/i;
 const SO_FAR = /^(?:what (?:have|did) you (?:got|get|found|find|done|do)(?: (?:so far|by now|until now|up to now|already))?|what(?: is|'s| do you have| have you) (?:there |got )?so far|(?:is|are) what you(?:'ve| have) (?:got )?(?:so far |by now )?(?:any use|any good|usable|worth anything|enough)|is (?:it|that|there) (?:any use|any good|anything usable|usable)(?: (?:so far|yet|by now))?)$/i;
+const SO_FAR_ON = /^(?:what (?:have|did|do) you (?:got|get|found|find|done|do|have)(?: (?:so far|by now|until now|up to now|already))? (?:on|for|about|of|from|in) (.+?)(?: (?:so far|by now|until now|up to now|already))?|(?:show|read|tell|give) me what you(?:'ve| have) (?:got )?(?:so far )?(?:on|for|about|of) (.+?)(?: so far)?)$/i;
 const JOINS = /^(?:put|add|use|include|insert|place|lay|print) (.+?) (?:in|into|to|on|onto|under|at|with) (?:the [\w -]{2,24} of )?(.+?)(?:,? (?:when|once|as soon as|after) .*)?$/i;
 /** What a job is told about its thing, once it is known which one. */
 const CHANGE = /^(?:leave .+ (?:out|off|as (?:it|they) (?:is|are)|blank|empty)$|say|make|use|write|keep|put|add|give|let|change|set|leave out|take out|turn|have|mention|include|only|just|not|no|without|with|more|less|fewer|at most|at least|shorter|longer|instead|(?:\w+ ){1,4}(?:is|are) enough|(?:\w+ ){1,4}instead)\b/i;
@@ -82,6 +91,13 @@ const SPLIT = /(\s*[;]\s*|(?<!\b(?:a\.?m|p\.?m|st|dr|mr|mrs|ms|no))[.!?]+\s+|\s+
 
 /** Those whose thing is called by its name in a sentence. */
 const naming = (c, live) => { const words = (c.toLowerCase().match(/[\p{L}\d'-]+/gu) || []).map((w) => w.replace(/ies$/, 'y').replace(/(?<=s|x|sh|ch)es$|(?<!s|u|i)s$/, '')); return live.filter((j) => { const head = headWord(j), all = [head, ...(j.also || [])].filter((w) => w && w.length > 2); return words.some((w) => w === head) || (/\b(?:the|my) /i.test(c) && all.some((w) => new RegExp(`\\b(?:the|my) (?:[\\w-]+ )?${w.replace(/[^\p{L}\p{N}-]/gu, '.')}s?\\b`, 'iu').test(c))); }); };
+const calledSo = (name, j) => { const own = new Set(`${j.title} ${String(j.text).split('\n')[0]}`.toLowerCase().match(/[\p{L}\d]+/gu) || []); return (name.toLowerCase().match(/[\p{L}\d]+/gu) || []).slice(1).every((w) => own.has(w)); };
+/** "Make the dinosaur green", "could the dinosaur have a hat?", of the picture of a dinosaur: the one whose thing it is called by its own words. */
+function whomOf(c, live) {
+  const some = naming(c, live), words = some.length ? [] : (/^(?:make|give|turn|keep|let|put|leave|paint|colou?r|can|could|would|will|may|should) ((?:the|my|our|that) .+)$/i.exec(c)?.[1] || '').split(' ');
+  for (let n = Math.min(4, words.length - 1); n > 1; n--) { const name = words.slice(0, n).join(' '), one = find(name, { live, at: null })?.one; if (one && calledSo(name, one)) return [one]; }
+  return some;
+}
 /** The one that a few words mean: { one }, { many } when several would do, or null. */
 function find(name, { live, at }) {
   const t = name.trim().replace(/[,.!?\s]+$/, '');
@@ -95,7 +111,7 @@ function find(name, { live, at }) {
 /**
  * @param live [{ n, kind, text, title, job }] what is under way or waits, oldest first  @param at the one they spoke of last, or null
  * @param last { act, item } what has just been done to one of them, for "no, the other one"  @param busy whether he is at the mouse meanwhile
- * @returns { deeds: [{ act: 'drop' | 'enough' | 'pause' | 'resume' | 'first' | 'change' | 'once' | 'state' | 'sofar' | 'fact', items, text, then, until }],
+ * @returns { deeds: [{ act: 'drop' | 'enough' | 'pause' | 'resume' | 'first' | 'later' | 'change' | 'once' | 'state' | 'sofar' | 'fact', items, text, then, until }],
  *   rest: [what is a wish of its own], halt: whether it began with "stop" } or null when it is not, or not wholly, about these
  */
 function remarks(text, { live = [], done = [], programs = [], at = null, last = null, busy = false } = {}) {
@@ -103,11 +119,11 @@ function remarks(text, { live = [], done = [], programs = [], at = null, last = 
   if (!live.length || t.length < 6 || t.length > 400) return null;
   const halting = HALT.exec(t), halt = !!halting && /\b(?:stop|wait|halt|whoa|hold)\b/i.test(halting[0]) && halting[0].length < t.length;
   const pieces = clauses(t.replace(/[.!?\s]+$/, ''), SPLIT), deeds = [], rest = [];
-  let now = null, spoke = false, began = null, no = false; // no: what was said before is taken back
+  let now = null, spoke = false, began = null, row = [], no = false; // no: what was said before is taken back
   const see = () => ({ live, at: now || at });
   const add = (act, found, more = {}) => { const d = { act, items: found.one ? [found.one] : found.many, text: more.text || '', ...more }; deeds.push(d); if (found.one) now = found.one; return d; };
   for (let i = 0; i < pieces.length; i += 2) {
-    const joint = pieces[i - 1] || '', raw = pieces[i].trim(), turned = TURN.test(raw) || no, c = (bare(raw) === raw.replace(/[.!?\s]+$/, '') ? raw : raw).replace(HEY, '').trim(), glue = /^\s*,\s*$|\b(?:and|but)\s*$/i.test(joint);
+    const joint = pieces[i - 1] || '', raw = pieces[i].trim(), turned = TURN.test(raw) || no, own = raw.replace(HEY, '').trim(), c = (/^(?:can|could|would|will|may|should)\b/i.test(own) && whomOf(own, live).length && plainOrder(own)) || own, glue = /^\s*,\s*$|\b(?:and|but)\s*$/i.test(joint);
     if (!c || /^(?:(?:stop|wait|halt|no|yes|whoa|hold on|not)\b ?)+$/i.test(c)) { if (/^(?:stop|wait|halt|whoa|hold on)/i.test(c) && i && !/^(?:wait|hold on)$/i.test(c)) return null; no = turned; continue; }
     no = false;
     if (began) { // "once X is ready, read me the short version": what follows is what is to be done then
@@ -119,6 +135,8 @@ function remarks(text, { live = [], done = [], programs = [], at = null, last = 
     // "How far are you?" alone is told by the clock of the jobs, which knows how many are over. See ../parts/times.js.
     if (STATE.test(c)) { if (/^how far\b/i.test(c) && /^\W*(?:(?:so|and|hey|ok|okay|bob)\W+)*how far are you\W*$/i.test(text)) return null; add('state', { many: live }); continue; }
     if (SO_FAR.test(c)) { const f = find('it', see()); add('sofar', f || { many: live }); continue; }
+    const gotOn = SO_FAR_ON.exec(c), ofOne = gotOn && find(gotOn[1] || gotOn[2], see());
+    if (ofOne) { add('sofar', ofOne); continue; }
     const once = ONCE.exec(c) || GOT.exec(c), of = once && find(once[1], see());
     if (once && WHOLE.test(once[1]) && live.length > 1 && (once[2] || pieces[i + 2])) { const d = add('once', { many: live }, { then: once[2] || '', all: true }); if (!once[2]) began = d; continue; }
     if (once && of?.one && (once[2] || pieces[i + 2])) { const d = add('once', of, { then: once[2] || '' }); if (!once[2]) began = d; continue; }
@@ -126,9 +144,12 @@ function remarks(text, { live = [], done = [], programs = [], at = null, last = 
     const only = find(c, see());
     if (only?.one && (OTHER.test(c) || /^(?:the|that|my|our|this) /i.test(c))) {
       const prior = deeds.at(-1);
+      // "Stop the fox and the essay": the same for both. With a comma and an "it" behind, that one begins something of its own.
+      if (!turned && !spoke && prior && /^\s*(?:,|,?\s*(?:and|or))\s*$/i.test(joint) && ['drop', 'pause', 'resume', 'later'].includes(prior.act) && !(pieces[i + 2] && /\b(?:it|that|this)\b/i.test(pieces[i + 2]))) { add(prior.act, only); continue; }
       if (turned && prior && ['drop', 'pause', 'resume', 'first', 'enough'].includes(prior.act) && prior.items[0] !== only.one) { prior.items = [only.one]; now = only.one; continue; }
       if (turned && !deeds.length && last && last.item !== only.one) { add(last.act, only, { instead: last.item }); continue; }
       now = only.one; spoke = true;
+      if (/^\s*(?:,\s*)?(?:and\s*)?$/i.test(pieces[i + 1] || 'x')) row.push(only.one); // "the fox and the beat can wait"
       continue;
     }
     if (turned && OTHER.test(c) && (deeds.length || last)) { const were = deeds.pop() || last, was = were.items?.[0] || were.item, others = live.filter((j) => j !== was); add(were.act, others.length === 1 ? { one: others[0] } : { many: others }, were === last ? { instead: was } : {}); continue; }
@@ -146,6 +167,10 @@ function remarks(text, { live = [], done = [], programs = [], at = null, last = 
       if (name && IT.test(name) && f?.one && naming(back[1], live).includes(f.one)) return null;
       if (f?.one || (f && all)) { add('once', f, { then: back[1], ...(f.many && { all: true }) }); continue; }
     }
+    const due = DUE.exec(c), what = due && find(due[1], see()), short = !!deeds.at(-1) && deeds.at(-1).act === 'change' && glue && SHORT.exec(c), other = short && find(short[1], { live, at: null });
+    if (what?.one && pieces[i + 2]) { now = what.one; spoke = true; continue; }
+    // By a word of its own: "the text bigger" is about the poster before it, whatever else is being written.
+    if (other?.one && other.one !== now && calledSo(short[1], other.one)) { add('change', other, { text: `make ${c}` }); continue; }
     let hit = null;
     for (const [act, re, plain] of DEEDS) {
       const m = re.exec(c);
@@ -158,8 +183,10 @@ function remarks(text, { live = [], done = [], programs = [], at = null, last = 
       hit = add(act, found, act === 'pause' ? { until: /\b(?:until|till) (.+)$/i.exec(c)?.[1] || '' } : act === 'resume' ? { name: m[1] } : plain ? { plain } : {});
       break;
     }
+    if (hit && hit.items.length === 1 && row.length && ['drop', 'pause', 'resume', 'later'].includes(hit.act) && /^(?:the|my|our|that|this) /i.test(c)) for (const x of row) if (x !== hit.items[0]) deeds.push({ ...hit, items: [x] });
+    if (hit) row = [];
     if (hit) continue;
-    const named = naming(c, live);
+    const named = whomOf(c, live);
     // "The cheapest will do", after "what have you found so far?": that much of it.
     if (deeds.at(-1)?.act === 'sofar' && /^(?:just |only )?(?:give|tell|show|read) (?:me|us) /i.test(c)) { deeds.at(-1).text = c; continue; }
     // "Put the prices on the back of the poster": that is between two of them, and whoever joins things knows how.
@@ -174,6 +201,7 @@ function remarks(text, { live = [], done = [], programs = [], at = null, last = 
     if (deeds.at(-1)?.act === 'change' && glue && !begins(c) && !REASON.test(c)) { deeds.at(-1).text += `${joint}${raw}`; continue; }
     if (!deeds.length && !spoke && FACT.test(c) && WHEN_WHERE.test(c)) { const d = add('fact', { many: live.filter(MAKES) }, { text: c }); d.open = true; continue; }
     if (deeds.at(-1)?.act === 'fact' && !begins(c)) { deeds.at(-1).text += `, ${raw}`; continue; }
+    if (deeds.length && /^(?:i|we) (?:need|want|prefer|like) .+ (?:more|better)$/i.test(c)) continue; // why it is the other one that goes
     if (REASON.test(c) && !ASKS_HIM.test(c) && (deeds.length || spoke || (i === 0 && pieces.length > 2))) continue;
     if (begins(c)) { rest.push(raw.replace(HEY, '')); continue; }
     if (rest.length && glue) { rest[rest.length - 1] += `${joint}${raw}`; continue; }

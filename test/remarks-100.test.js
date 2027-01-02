@@ -30,6 +30,27 @@ test('a reason behind a deed does not hide the deed', () => {
   assert.match(read('car grades', "I need the grades thing before two o'clock, do that first"), /^first grades/);
 });
 
+test('what is said of two jobs in one breath reaches both, in whatever form it is said', () => {
+  for (const [names, text, want] of [
+    ['dino song', 'Forget the dinosaur, and the song can wait.', 'drop dino; later song'],
+    ['dino song', 'Can the song be a bit faster, and the dinosaur green?', 'change song; change dino'],
+    ['dino report', 'Could the dinosaur have a hat, and can you make the report a bit shorter?', 'change dino; change report'],
+    ['dino song', 'Make the dinosaur green, and the song can wait.', 'change dino; later song'],
+    ['report song', 'The report is due at two, do that first, and pause the song.', 'first report; pause song'],
+    ['report song', 'The song can wait until tonight, and the report needs to be ready by five, so start with it.', 'pause song; first report'],
+    ['dino report', 'Stop the dinosaur and the report.', 'drop dino; drop report'],
+    ['dino report song', 'Pause the dinosaur, the report and the song.', 'pause dino; pause report; pause song'],
+    ['dino report', 'The dinosaur and the report aren’t needed any more.', 'drop report; drop dino'],
+    ['song report', 'Drop the song and the report, make it shorter.', 'drop song; change report'],
+    ['song report', 'The report, and drop the song.', 'drop song'],
+    ['song', 'No more work on the song.', 'drop song'], ['song', 'No more drums in the song, please.', 'change song'],
+    ['poster report', 'Make the poster blue and the text bigger.', 'change poster'],
+    ['pump dino', 'What have you got so far on the heat pumps?', 'sofar pump'],
+  ]) assert.equal(read(names, text), want, text);
+  assert.equal(read('dino report', 'Don’t stop the dinosaur and the report.'), null);
+  assert.equal(read('dino report', 'Drop the dinosaur or the report.'), null);
+});
+
 test('each of several deeds goes to its own job, and what is a wish of its own stays one', () => {
   assert.equal(read('tax teacher', "The one to the teacher, say Friday not Thursday, and the other one, drop it, I'll phone him."), 'change teacher; drop tax');
   assert.equal(read('pump dino', 'What are you still busy with? Drop the dinosaur, and once the heat pump thing is ready read me the short version.'), 'state pump+dino; drop dino; once pump > read me the short version');

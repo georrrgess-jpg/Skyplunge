@@ -861,7 +861,9 @@ module.exports = (ctx) => {
     // One plain command has readers of its own, who know more forms of it.
     if (!stopping && alone && read.pieces === 1 && !halt && !['once', 'fact', 'sofar', 'join', 'state'].includes(d.act) && !d.instead && !d.until && !d.plain) return null;
     // Whoever reads such a sentence as a whole already knows the things behind it better than one who has cut it.
-    if (!stopping && !(alone && d.act === 'drop' && d.items.length === 1) && !(d.act === 'join' && /\b(?:when|once|as soon as|after)\b|\bof (?:the|my)\b/i.test(text)) && [...readers].some((r) => r.match(text, {}))) return null;
+    // For two of them in one breath it is the other way round: a reader of one command gives all of it to the first.
+    const apart = deeds.length > 1 && !deeds.some((x) => ['once', 'join', 'fact'].includes(x.act)) && deeds.every((x) => x.items.length === 1) && new Set(deeds.map((x) => x.items[0])).size > 1;
+    if (!stopping && !apart && !(alone && d.act === 'drop' && d.items.length === 1) && !(d.act === 'join' && /\b(?:when|once|as soon as|after)\b|\bof (?:the|my)\b/i.test(text)) && [...readers].some((r) => r.match(text, {}))) return null;
     if (talk.asked && deeds.some((x) => ['fact', 'change', 'sofar'].includes(x.act))) return null;
     // A fact is for what was wished for just now; another time it is news and no order.
     if (deeds[0].all && agent.running) return stopping || alone && read.pieces === 1 ? null : Promise.resolve({ stop: true });
