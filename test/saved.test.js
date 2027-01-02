@@ -90,6 +90,7 @@ test('setups, spellings, monitor names, rules and decks too', async (t) => {
     [() => { fs.writeFileSync(p.long.file, JSON.stringify({ version: 1, job: { wish: 'sort the invoices', at: Date.now() } })); p.long.load(); }, () => !!p.long.unfinished()],
     // As it is after he was started again: what was stopped a moment ago is not what "delete that" is about.
     [() => { const { store } = p['live-typing'].inside; fs.writeFileSync(store.file, JSON.stringify({ rest: 'and the last page of it', ends: 'This is the first page ', at: Date.now() })); store.there = true; p['live-typing'].pen.left = store.load(); }, () => !!p['live-typing'].pen.left],
+    [() => p.manner.set({ dialect: 'en-GB', tone: 'friendly' }), () => p.manner.list().length > 0],
     [() => p.memory.memory.add('The spare key hangs in the shed'), () => p.memory.memory.items.some((f) => /hangs in the shed/.test(f.text))],
   ]) {
     await b.say('tell me a joke');
