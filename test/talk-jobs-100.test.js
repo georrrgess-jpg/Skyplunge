@@ -59,8 +59,8 @@ test('with their own document in front, its last paragraph is meant and not that
 });
 
 test('quiet for a child does not throw his work away, and what is over is only shown then', async (t) => {
-  for (const s of ['Shh, the baby’s asleep', 'not so loud', 'keep your voice down please', 'be quiet, my son is sleeping', 'whisper please']) assert.ok(quieting(s)?.softer, s);
-  for (const s of ['stop', 'stop everything', 'be quiet and open Word', 'mute the sound', 'is the baby asleep?']) assert.equal(quieting(s), null, s);
+  for (const s of ['Shh, the baby’s asleep', 'not so loud', 'keep your voice down please', 'be quiet, my son is sleeping', 'whisper please', 'a bit less loud, the baby is asleep']) assert.ok(quieting(s)?.softer, s);
+  for (const s of ['stop', 'stop everything', 'be quiet and open Word', 'mute the sound', 'is the baby asleep?', 'less loud please']) assert.equal(quieting(s), null, s);
   const b = await midway(t, [ESSAY, LOGO]);
   for (const s of ['Be quiet, the baby is asleep.', 'Shh.', 'Keep your voice down please, my kids are asleep']) {
     const r = await b.say(s);

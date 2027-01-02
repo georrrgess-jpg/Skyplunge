@@ -12,10 +12,13 @@ const TAIL = '(?:please|now|right now|bob|thanks|thank you|will you|would you|fo
 const ALL = new RegExp(`^${HEY}(?:${HUSH}|${SOFT})(?:[\\s,.!;:–-]+(?:and )?(?:${HUSH}|${SOFT}|${TAIL}|${WHY}))*[\\s.!]*$`, 'i'), WHO = new RegExp(`^(${HEY}${WHY})[\\s,.!;:–-]+(?:so )?(.+)$`, 'i');
 const SOFTLY = new RegExp(`(?<![\\w'])(?:${SOFT}|${SLEEPS}|you'll wake|at night|it's (?:late|night))`, 'i');
 
+/** Alone it is the other way round from "more loud please", and that is about the sound of the PC. With a reason it is about him. */
+const LESS = /^(?:please )?(?:a (?:bit|little) )?less loud(?: please)?$/i;
+
 /** @returns { softer } when all of it is about how loud he is, or null */
 function quieting(text) {
   const t = straight(String(text || '')).replace(/[.!?\s]+$/, '').trim(), turned = WHO.exec(t), s = turned && ALL.test(turned[2]) ? turned[2] : t;
-  return t.length < 120 && ALL.test(s) ? { softer: SOFTLY.test(t) } : null;
+  return t.length < 120 && ALL.test(s) && !LESS.test(t) ? { softer: SOFTLY.test(t) } : null;
 }
 
 module.exports = { quieting };
