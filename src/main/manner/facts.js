@@ -93,7 +93,7 @@ function found(text, { tongue = tongueOf(text), other = '' } = {}) {
   }
   if (t.length === text.length) {
     for (const [rule, of] of DATES) for (const m of t.matchAll(rule)) {
-      const d = of(m), ok = d.a ? d.a <= 31 && d.b <= 31 && (d.a <= 12 || d.b <= 12) : d.m && d.d >= 1 && d.d <= 31;
+      const d = of(m), ok = !(/^\p{L}/u.test(m[0]) && !d.y && /\bin $/i.test(t.slice(Math.max(0, m.index - 4), m.index))) && (d.a ? d.a <= 31 && d.b <= 31 && (d.a <= 12 || d.b <= 12) : d.m && d.d >= 1 && d.d <= 31); // “In May 20 tables were sold” has no date
       if (ok && free(m.index, m.index + m[0].length)) add('date', '', m.index, m.index + m[0].length, d);
     }
     for (const [rule, of, loose] of TIMES) for (const m of t.matchAll(rule)) {
@@ -119,7 +119,7 @@ function found(text, { tongue = tongueOf(text), other = '' } = {}) {
     else for (const m of t.matchAll(/\p{L}+/gu)) if (Object.hasOwn(ELSEWHERE, m[0].toLowerCase()) && free(m.index, m.index + m[0].length)) add('number', '', m.index, m.index + m[0].length, { value: ELSEWHERE[m[0].toLowerCase()], unit: unitAt(t.slice(m.index + m[0].length + 1)), written: true });
   }
   // Names word by word: "Dr. Anna Weiss" may be "Anna Weiss" now.
-  const word = (raw, from) => { const own = raw.replace(/['’]s$/, ''); if (own.length > 1 && !COMMON.test(own) && !taken[from]) add('name', bare(own), from, from + own.length); };
+  const word = (raw, from) => { const own = raw.replace(/['’]s$/, ''); if (own.length > 1 && !COMMON.test(even(own)) && !taken[from]) add('name', bare(own), from, from + own.length); };
   for (const s of all) if (s.kind === 'name') for (const m of text.slice(s.from, s.to).matchAll(/\p{L}[\p{L}\p{M}\p{N}'’-]*/gu)) if (/^\p{Lu}/u.test(m[0])) word(m[0], s.from + m.index);
   const known = new Set(out.filter((x) => x.kind === 'name').map((x) => x.key));
   for (const m of text.matchAll(/\p{Lu}[\p{L}\p{M}]+/gu)) {
@@ -137,6 +137,7 @@ function cited(raw) {
 }
 
 const sameDate = (a, b) => {
+  if (a.a && b.a && a.raw.match(/[./]/)[0] === b.raw.match(/[./]/)[0]) return a.a === b.a && a.b === b.b && a.y === b.y; // which one is the month nobody can tell, so it stays as it is
   const pair = (x) => (x.a ? [x.a, x.b] : [x.m, x.d]).sort((p, q) => p - q).join('-');
   return pair(a) === pair(b) && (!a.y || !b.y || a.y === b.y);
 };
@@ -145,7 +146,7 @@ const near = (a, b) => Math.abs(a - b) < 1e-9 * Math.max(1, Math.abs(a));
 
 /** How sentences say no. */
 const NOT = /\b(?:not|no|never|none|nothing|nobody|nowhere|neither|nor|without|cannot|hardly|barely|unable|fails?|failed|refus\w+|avoid\w*|lacks?|lacking|instead of|rather than|un(?:til|less)\b(?!)|\w+n't)\b|\b(?:nicht|kein\w*|nie|niemand|nichts|ohne|weder|ne|n'|pas|jamais|rien|sans|nunca|nadie|nada|sin|ni|non|mai|senza|não|sem|niet|geen|nooit|zonder)\b/giu;
-const SMALL = /^(?:a|an|the|of|to|in|on|at|is|are|was|were|be|been|and|or|but|that|this|it|its|do|does|did|has|have|had|will|would|can|could|should|i|we|you|he|she|they|them|us|me|my|our|your|his|her|their|for|with|as|by|from|so|if|then|than|very|really|just|also|not|no|never|there|please|t|s|re|ve|ll|d|m)$/;
+const SMALL = /^(?:a|an|the|of|to|in|on|at|is|are|was|were|be|been|and|or|but|that|this|it|its|do|does|did|has|have|had|will|would|can|could|should|i|we|you|he|she|they|them|us|me|my|our|your|his|her|their|for|with|as|by|from|so|if|then|than|very|really|just|also|not|no|never|there|please|nobody|somebody|anybody|everybody|nothing|something|anything|everything|none|some|any|t|s|re|ve|ll|d|m)$/;
 const nots = (s) => (even(s).replace(/\b(?:(?:do not|don't|never) forget|not only|no doubt|no longer than|why not|whether or not|no matter|if not)\b/gi, ' ').match(NOT) || []).length;
 const stem = (w) => w.replace(/(?:ing|ed|es|s|ly)$/, '').slice(0, 7);
 const core = (s) => new Set((even(s).toLowerCase().replace(/\b\w+n't\b/g, (w) => w.replace("n't", '')).match(/[\p{L}\p{N}]+/gu) || []).filter((w) => !SMALL.test(w)).map(stem));
@@ -163,6 +164,27 @@ function turned(was, is) {
     if (best && best.like >= 0.6 && (o.no > 0) !== (best.n.no > 0)) out.push({ kind: 'not', was: o.s, is: best.n.s, at: best.n.from, in: o.from });
   }
   return out;
+}
+
+/**
+ * "Built in 1904 and sold in 1931" with the years the other way round: both are still there, each beside the words of the other.
+ * Only told for two facts of one kind that stand in the text just once, and only when it is plain on both sides.
+ */
+function crossed(old, now, was, is) {
+  const beside = (x, text) => {
+    const left = text.slice(Math.max(0, x.from - 60), x.from).split(/[.;:,!?\n]|\b(?:and|but|or|while|und|aber|et|y|e)\b/i).at(-1), right = text.slice(x.to, x.to + 60).split(/[.;:,!?\n]|\b(?:and|but|or|while|und|aber|et|y|e)\b/i)[0];
+    return new Set([...[...core(left)].slice(-3), ...[...core(right)].slice(0, 3)]);
+  };
+  const key = (x) => `${x.kind} ${x.key} ${x.value ?? ''} ${x.unit ?? ''} ${x.at ?? ''} ${x.m ?? x.a ?? ''} ${x.d ?? x.b ?? ''} ${x.y ?? ''}`;
+  const once = (list) => list.filter((x) => /^(?:number|date|time|name)$/.test(x.kind) && list.filter((n) => key(n) === key(x)).length === 1);
+  const a = once(old).slice(0, 60), b = new Map(once(now).map((x) => [key(x), x])), meets = (p, q) => [...p].some((w) => q.has(w)), out = [];
+  const all = a.filter((x) => b.has(key(x))).map((x) => ({ x, n: b.get(key(x)), before: beside(x, was), after: beside(b.get(key(x)), is) }));
+  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+    const [p, q] = [all[i], all[j]];
+    if (p.x.kind !== q.x.kind || (p.x.unit || '') !== (q.x.unit || '') || Math.abs(p.x.from - q.x.from) > 200) continue;
+    if (meets(p.before, q.after) && meets(q.before, p.after) && !meets(p.before, p.after) && !meets(q.before, q.after)) out.push({ kind: p.x.kind, was: p.x.raw, is: q.x.raw, at: q.n.from, in: p.x.from }, { kind: q.x.kind, was: q.x.raw, is: p.x.raw, at: p.n.from, in: q.x.from });
+  }
+  return out.slice(0, 4);
 }
 
 /**
@@ -190,6 +212,7 @@ function facts(was, is, { less = false } = {}) {
       if (fit.some((n) => !x.unit || !n.unit || n.unit === x.unit || !same)) return !(x.unit && same && !fit.some((n) => n.unit === x.unit)) || !UNIT_TELLS.test(x.unit) || fit.some((n) => n.written && !n.unit && x.written);
       if (fit.length) return false;
       if (x.unit === 'day' && x.value % 7 === 0 && list.some((n) => n.unit === 'week' && n.value === x.value / 7)) return true;
+      if (x.unit === 'day' && x.value === 7 && /\b(?:a|one|the|this|another) (?:\w+ )?week\b/i.test(plain)) return true;
       if (x.unit === 'week' && list.some((n) => n.unit === 'day' && n.value === x.value * 7)) return true;
       if (x.unit === 'min' && list.some((n) => n.unit === 'h' && near(n.value * 60, x.value))) return true;
       if (x.unit === 'h' && list.some((n) => n.unit === 'min' && near(n.value, x.value * 60))) return true;
@@ -218,7 +241,7 @@ function facts(was, is, { less = false } = {}) {
     if (n || !less) out.push({ kind: x.kind, was: show(x), is: show(n), at: n ? n.from : null, in: x.from });
   }
   for (const n of added) out.push({ kind: n.kind, was: '', is: show(n), at: n.from, in: null });
-  if (same) out.push(...turned(was, is));
+  if (same) out.push(...crossed(old, now, was, is), ...turned(was, is));
   return out;
 }
 const UNIT_TELLS = /^(?:%|‰|\$|€|£|CHF|lb|km\/h|mph|km|cm|mm|m²|m|mi|ft|in|kg|g|mg|t|oz|l|ml|°C|°F|GB|MB|TB|kWh|kW|W|s|min|h|day|week|month|year)$/;

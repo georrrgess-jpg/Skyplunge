@@ -19,6 +19,35 @@
 .wr-tones { display: flex; flex-wrap: wrap; gap: var(--gap-2); margin-top: var(--gap-2); }
 .wr-sentence { display: block; margin-top: 2px; }
 .writing-page .group > .card + .labelled { margin-top: var(--gap-5); }
+
+/* How I write for you: an example on a sheet of paper, and below it the steps that change it. */
+.wm-card { display: grid; gap: var(--gap-5); padding-block: var(--gap-4) var(--gap-5); }
+.wm-paper { display: grid; gap: var(--gap-1); align-content: start; min-height: calc(6em * var(--lh)); padding: var(--gap-4) var(--gap-5); border-radius: var(--r-2); background: var(--fill); }
+:is(.wm-paper, .wm-other) small { font-size: var(--t-1); font-weight: var(--w-2); color: var(--dust); }
+.wm-sample { font-size: var(--t-4); line-height: var(--lh); color: var(--cream); text-wrap: pretty; }
+.wm-new { animation: wr-took var(--d-scene) var(--glide); }
+.wm-card .mp-open { gap: var(--gap-5); }
+.wm-langs { display: grid; gap: var(--gap-3); }
+.wm-tongues { gap: var(--gap-4); }
+.wm-others { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 2px; font-size: var(--t-2); color: var(--dust); }
+.wm-own { display: grid; gap: var(--gap-2); margin-top: var(--gap-5); }
+.wm-reads { font-size: var(--t-2); line-height: var(--lh); color: var(--cream); }
+.wm-reads:empty { display: none; }
+.wm-other { display: grid; gap: 2px; padding: var(--gap-3) var(--gap-4); border-radius: var(--r-2); background: var(--fill); }
+.wm-other[hidden] { display: none; }
+.wm-other p { line-height: var(--lh); color: var(--cream); }
+.wm-other ins { text-decoration: underline; text-decoration-color: var(--area); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.wm-program { display: grid; grid-template-columns: auto minmax(5em, 1fr) auto auto; align-items: center; gap: 8px var(--gap-3); padding: 10px 0; }
+.wm-program + .wm-program { border-top: 1px solid var(--line); }
+.wm-program b { font-weight: var(--w-2); color: var(--cream); }
+.wm-program .mp-sheet { grid-column: 1 / -1; padding: var(--gap-3) var(--gap-4) var(--gap-4); border-radius: var(--r-2); background: var(--fill); }
+.wm-add { margin-top: var(--gap-3); }
+.wm-add select { width: auto; max-width: 100%; }
+@container writing (width < 640px) {
+  .wm-program { grid-template-columns: auto 1fr auto; }
+  .wm-program .mp-pills { grid-column: 1 / -1; grid-row: 2; }
+}
 @container writing (width < 460px) {
+  .wm-paper { padding: var(--gap-4); }
   .wr-paper { display: grid; justify-items: start; padding: var(--gap-4); }
 }

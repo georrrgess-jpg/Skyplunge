@@ -94,13 +94,13 @@ test('another dialect costs nothing where the PC knows its words', async (t) => 
 });
 
 test('words that depend on the sense are asked for by themselves, in a small request', async (t) => {
-  const b = await open(t, () => 'flat => apartment', { text: 'The flat is in the centre of the city, and its walls are grey.' });
+  const b = await open(t, () => 'boot => trunk\nbiscuits => cookies', { text: 'We parked on the pavement, and the biscuits were in the boot of the grey car.' });
   await b.ask('Put this in American English');
-  assert.equal(b.e.text, 'The apartment is in the center of the city, and its walls are gray.');
+  assert.equal(b.e.text, 'We parked on the sidewalk, and the cookies were in the trunk of the gray car.');
   assert.equal(b.asked.length, 1);
-  const c = await open(t, () => assert.fail('the spelling alone asks nobody'), { text: 'The flat is in the centre of the city, and its walls are grey.' });
+  const c = await open(t, () => assert.fail('the spelling alone asks nobody'), { text: 'The boot of the car is in the centre, and it is grey.' });
   await c.ask('Change this to American spelling');
-  assert.equal(c.e.text, 'The flat is in the center of the city, and its walls are gray.');
+  assert.equal(c.e.text, 'The boot of the car is in the center, and it is gray.');
 });
 
 test('a French text in British English is a translation, and his own dialect stays in any other wish', async (t) => {
@@ -302,7 +302,7 @@ test('for the live typing: sentences come as soon as they are checked, and a wro
   const writer = { change: async (_, __, { onText }) => { for (let i = 0; i < text.length; i += 7) onText(text.slice(0, i + 7)); onText(text); return text; }, senses: async () => '' };
   const made = await new Craft({ writer }).rework(TEXT, { wish: 'Say it differently', onPiece: (x) => pieces.push(x) });
   assert.ok(pieces.length >= 3);
-  assert.equal(pieces.join('').trim(), made.out.trim());
+  assert.equal(pieces.join(''), made.out);
   assert.match(made.out, /thanked 312 volunteers for their help/);
   assert.equal(made.kept, 1);
   const whole = await new Craft({ writer: { change: async () => null } }).rework('x', { wish: 'Say it differently' });

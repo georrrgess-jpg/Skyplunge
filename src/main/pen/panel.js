@@ -217,6 +217,10 @@ class PenPanel {
       this.moment();
     }, 0);
   }
+  /** Letters that the model has written since the page was shown the text. */
+  since() {
+    return Math.max(0, (this.pen.now?.fed || 0) - (this.fed || 0));
+  }
   /** The letters that go by, as he types them. */
   moment() {
     if (!this.shown || !this.ready) return;
@@ -224,7 +228,8 @@ class PenPanel {
     if (!v) return;
     if (v.version !== this.sentVersion) {
       this.sentVersion = v.version;
-      this.send('source', { version: v.version, text: now.source });
+      this.fed = now.fed;
+      this.send('source', { version: v.version, text: this.pen.all() });
     }
     this.send('now', { state: v.state, left: v.left, all: v.all, version: v.version, ms: v.ms, speed: v.speed, why: v.why, stray: now.stray.join('') });
   }

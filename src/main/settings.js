@@ -7,6 +7,7 @@ const { read, writeSync, keep, drop, forget } = require('./safe-file');
 const { EASE } = require('./ease');
 const { CLAUDE_CODE_AT_FIRST } = require('./aides/terms');
 const { along, dayPatch, levelOf, dayKey } = require('./cost-level');
+const { clean, inWords } = require('./manner/lists');
 
 const DEFAULTS = {
   homeAt: {}, // how his window was left: { x, y, width, height, max }
@@ -249,7 +250,7 @@ class Settings {
   // What renderers may see. Never the key itself.
   view() {
     const key = this.key();
-    return { ...this.values, ...(this.today() && this.values.costToday.values), ...this.trial, sessionSaver: !!this.sessionSaver, hasKey: !!key, keyLost: !!this.lost, keyHint: key ? `…${key.slice(-4)}` : '' };
+    return { ...this.values, ...(this.today() && this.values.costToday.values), ...this.trial, sessionSaver: !!this.sessionSaver, hasKey: !!key, keyLost: !!this.lost, keyHint: key ? `…${key.slice(-4)}` : '', mannerSaid: inWords(clean(this.values.manner?.always)) };
   }
 }
 

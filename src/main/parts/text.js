@@ -76,8 +76,8 @@ module.exports = (ctx) => {
     talk, agent, selected, writer, reader, card, copy, undo: () => ctx.parts.undo?.inside || null,
     manner: (about) => ctx.parts.manner?.inForce?.(about),
     over: (...about) => {
-      const typist = ctx.parts['live-typing']?.inside?.typist;
-      return typist?.over ? typist.over(...about) : Promise.resolve(null);
+      const pen = ctx.parts['live-typing'];
+      return pen?.over ? pen.over(...about) : Promise.resolve(null);
     },
     newer: (time) => !!ctx.parts.canvas?.attention?.().fresh && (ctx.parts.canvas.current()?.at || 0) > time,
   });

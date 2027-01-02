@@ -16,7 +16,7 @@ function book(tongue) {
     const { KEYS, rows, OPEN, ISE } = require('./english'), key = (k) => `en-${k.toUpperCase()}`;
     b = {
       keys: ['en-GB', 'en-US', 'en-CA', 'en-AU', 'en-NZ', 'en-IE', 'en-IN'], loose: ISE,
-      rows: rows.map((r) => ({ kind: r.kind, never: new Set([...r.never].map(flat)), forms: Object.fromEntries(KEYS.map((k) => [key(k), r[k]])) })),
+      rows: rows.map((r) => ({ kind: r.kind, back: r.back, never: new Set([...r.never].map(flat)), forms: Object.fromEntries(KEYS.map((k) => [key(k), r[k]])) })),
       open: OPEN.flatMap((o) => o.to.split(' ').map((to) => ({ ...o, word: to === 'us' ? o.gb : o.us, is: to === 'us' ? o.us : o.gb, kind: o.word ? 'word' : 'spelling', to: key(to) }))),
       phrases: [], grammar: {},
     };
@@ -39,7 +39,7 @@ function book(tongue) {
 }
 function wordsFor(b, key) {
   if (b.to.has(key)) return b.to.get(key);
-  const map = new Map(), right = new Set(b.rows.map((r) => flat(r.forms[key])));
+  const map = new Map(), right = new Set(b.rows.filter((r) => !r.back || r.forms[key] === r.forms['en-GB']).map((r) => flat(r.forms[key]))); // a word that is only the way back from Britain is not the word of the others
   for (const r of b.rows) for (const k of b.keys) {
     const f = flat(r.forms[k]);
     if (f !== flat(r.forms[key]) && !r.never.has(f) && !right.has(f) && !map.has(f)) map.set(f, { is: r.forms[key], kind: r.kind });
@@ -114,10 +114,10 @@ function openIn(text, b, key, touched) {
 
 /**
  * The words that are sure, put into another dialect of the same language.
- * @param o spelling: only how words are written, not other words; oxford: -ize stays, as it is right in Britain too
+ * @param o spelling: only how words are written, not other words; oxford: -ize stays, as it is right in Britain too; keep: words in small letters that stay as they are
  * @returns { text, changes: [[was, is]], open: [{ word, from, to, hint }] in the new text, how: 'table' all is done | 'pairs' open words are left | 'whole' the grammar differs }
  */
-function swap(text, key, { spelling = false, oxford = false, tongue } = {}) {
+function swap(text, key, { spelling = false, oxford = false, tongue, keep = null } = {}) {
   text = String(text || '');
   const same = { text, changes: [], open: [], how: 'table' }, mine = tongue || tongueOf(text), lang = String(key || '').slice(0, 2);
   const b = book(lang);
@@ -129,7 +129,7 @@ function swap(text, key, { spelling = false, oxford = false, tongue } = {}) {
   }
   walk(text, (from, to, f) => {
     const hit = map.get(f);
-    if (!hit || (spelling && hit.kind !== 'spelling') || (oxford && b.loose?.has(f)) || touched(from, to) || inside(text, from, to)) return false;
+    if (!hit || keep?.has(f) || (spelling && hit.kind !== 'spelling') || (oxford && b.loose?.has(f)) || touched(from, to) || inside(text, from, to)) return false;
     if (NOT_HERE.some(([w, before, after]) => w.test(f) && (before?.test(text.slice(Math.max(0, from - 12), from)) || after?.test(text.slice(to, to + 20))))) return true;
     put(from, to, like(text.slice(from, to), hit.is));
     return true;

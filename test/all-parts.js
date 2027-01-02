@@ -136,6 +136,7 @@ async function everyone(t, options) {
   add('library');
   add('map');
   add('live-typing');
+  add('manner');
   add('live', { fetch: options?.fetch });
   add('long');
   add('memory');

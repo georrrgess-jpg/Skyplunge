@@ -12,6 +12,7 @@ const { holdKey } = require('../writing/hold');
 const { PROGRAMS, USUAL } = require('../writing/places');
 const { small } = require('../writing/suggest-cloud');
 const { fresh, kept, perPage } = require('../writing/pages');
+const mannerPage = require('../manner-page');
 
 const lines = (list, limit) => Array.isArray(list) ? [...new Set(list.filter((s) => typeof s === 'string').map((s) => s.trim()).filter(Boolean))].slice(0,limit) : [];
 function preferences(raw = {}) {
@@ -82,7 +83,7 @@ module.exports = (ctx) => {
     const s = stats();
     return { on: wanted(), active: !!session, refused, broken, windows: !!ctx.isWin, key: !!settings.key?.(),
       cheap: !!(settings.sparing || settings.sessionSaver), prefs: data.prefs, frequent: data.frequent,
-      stats: { shown: s.shown, taken: s.taken, usd: s.usd }, page: perPage(data.pages, smallOne()), revision, shortcut: shortcut.bound };
+      stats: { shown: s.shown, taken: s.taken, usd: s.usd }, page: perPage(data.pages, smallOne()), revision, shortcut: shortcut.bound, manner: reads.view() };
   }
   const refresh = (expired = false) => {
     if (visit.active()) home.tell('writing', expired ? { expired } : { refresh: true });
@@ -161,7 +162,9 @@ module.exports = (ctx) => {
   function check(rev) {
     if (broken || owner !== account() || rev !== revision) throw Error('Reopen Writing to load the current settings.');
   }
+  const reads = mannerPage(ctx); // level, dialect and tone are a setting, and not locked away with the phrases
   const visit = page(ctx, 'writing', {
+    'manner-set': reads.set, 'manner-drop': reads.drop, 'manner-offer': reads.offer, 'manner-sample': reads.sample, 'manner-taste': reads.taste,
     view,
     turn({ on } = {}) { turn(on === true); return view(); },
     again() { refused = ''; sync(); return view(); },
