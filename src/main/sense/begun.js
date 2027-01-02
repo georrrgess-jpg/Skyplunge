@@ -17,13 +17,13 @@ const AGO = `(?:,? (?:for |since )?(?:about )?(${NUMBER}|a|half a) minutes?(?: a
 const BEGUN = [
   new RegExp(`^${LEAD}${THEY}(?:'s|'re| is| are| went| just went| have gone| has gone)(?: all| just| both)?(?: now)? ${PLACE}(?: now)?${AGO}$`, 'iu'),
   new RegExp(`^${LEAD}(?:i've|i have|i|we've|we) (?:just |now )?(?:put|dropped|popped|placed|got|started|poured|turned) ${THEY.replace('they', 'them')}(?: (?:in|on|over))?(?: (?:the |my )?(?:oven|water|pot|pan|cup|bowl|fridge|freezer|microwave|air ?fryer))?(?: now)?${AGO}$`, 'iu'),
-  new RegExp(`^${LEAD}(?:\\p{L}+ )?(?:go|start|begin|now|starting now|time it|time (?:it|that|them) for me|start (?:it|the clock|counting|timing|the time|the timer)|(?:set|start|put on) (?:the|a|that|me a) timer(?: for (?:it|that|them|me))?|count it down|tell me when(?: (?:it's|they're|it is|they are|the time's|time's) (?:done|ready|up))?|let me know when (?:it's|they're|time's) (?:done|ready|up))$`, 'iu'),
+  new RegExp(`^${LEAD}(?:just |then |you can )?(?:go(?: ahead(?: and start)?)?|start|begin|now|starting now|time it|time (?:it|that|them) for me|start (?:it|the clock|counting|timing|the time|the timer)|(?:set|start|put on) (?:the|a|that|me a) timer(?: for (?:it|that|them|me))?|count it down|tell me when(?: (?:it's|they're|it is|they are|the time's|time's) (?:done|ready|up))?|let me know when (?:it's|they're|time's) (?:done|ready|up))$`, 'iu'),
   new RegExp(`^${LEAD}(?:eggs?|pasta|rice|dough|pizza|bread|cake|tea) (?:is |are )?in(?: now)?$`, 'iu'),
 ];
 /** "Okay, they're in now" is a wish only straight after the answer; these stand by themselves for longer. */
 const PLAIN = /\b(?:timer|time (?:it|that|them)|tell me when|let me know)\b/i;
 
-const clean = (s) => String(s || '').trim().replace(/[‘’]/g, "'").replace(/\s+/g, ' ').replace(/[.!?,\s]+$/, '');
+const clean = (s) => String(s || '').trim().replace(/[‘’]/g, "'").replace(/\s+/g, ' ').replace(/[.!?,\s]+$/, '').replace(/,? please$/i, '');
 const COUNTED = new RegExp(`(?:^|\\s)(${NUMBER})(?: ?(?:to|-|–|or|and) ?)(${NUMBER}) ?(minutes?|mins?|hours?)\\b`, 'i');
 
 /**

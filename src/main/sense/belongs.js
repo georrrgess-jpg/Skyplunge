@@ -7,8 +7,8 @@ const { asksOf } = require('./told');
 const THE = "(?:the |our |my |this |that )?", DAY = "(?: (?:on |this |next )?(?:mon|tues|wednes|thurs|fri|satur|sun)day| (?:today|tonight|tomorrow|this (?:week|weekend|afternoon|evening)))?";
 const OFF = '(?:off|cancell?ed|called off|not (?:happening|taking place|on)(?: any ?more)?|been (?:cancell?ed|called off|dropped|scrapped))';
 const SAYS = [
-  new RegExp(`^${THE}(.{3,50}?)${DAY}(?:'s| is| are| was| were| has| have| got)(?: now| all)? ${OFF}(?: now| then)?${DAY}$`, 'i'),
-  new RegExp(`^(?:we|i)(?:'ve| have|'re| are|'m| am)?(?: just)? (?:cancell?ed|called off|calling off|cancell?ing|not (?:having|doing|holding)) ${THE}(.{3,50}?)${DAY}$`, 'i'),
+  new RegExp(`^${THE}(.{3,50}?)${DAY}(?:(?:'s| is| are| was| were| has| have| got)(?: now| all)? ${OFF}|(?: isn't| is not| won't be| will not be) (?:happening|taking place|on)(?: any ?more)?)(?: now| then)?${DAY}$`, 'i'),
+  new RegExp(`^(?:we|i)(?:'ve| have|'re| are|'m| am)?(?: just)? (?:cancell?ed|called off|calling off|cancell?ing|(?:had|have|need|decided) to (?:cancel|call off)|not (?:having|doing|holding)|(?:won't|will not|aren't|can't) (?:have|be having|having|hold)) ${THE}(.{3,50}?)${DAY}(?: after all| any ?more)?$`, 'i'),
   new RegExp(`^there (?:won't|will not|isn't|is not) (?:be |going to be )?(?:a |any )(.{3,50}?)${DAY}$`, 'i'),
 ];
 const ORDER = new RegExp(`^(?:please )?(?:cancel|delete|remove|scrap|drop|call off|take out) ${THE}(.{3,50}?)${DAY}(?: from (?:my |the )?calendar)?$`, 'i');
@@ -25,7 +25,8 @@ function calledOff(text) {
   const order = ORDER.exec(t);
   if (order) return { name: order[1], told: false };
   const last = clean(t.split(/(?<=[.!])\s+|\s[-–]\s/).at(-1)).replace(/^(?:(?:so|and|but|well|sadly|unfortunately|sorry|okay|ok|then|i'm afraid|it looks like|looks like)[, ]+)+/i, '');
-  for (const re of SAYS) { const m = re.exec(last); if (m) return { name: m[1], told: true }; }
+  // "The picnic is cancelled, it is going to rain": the reason may stand behind it, or before.
+  for (const part of [...last.split(/, (?:and |so |but |because |as )?| because | as | so /), last]) for (const re of SAYS) { const m = re.exec(part.trim()); if (m) return { name: m[1], told: true }; }
   return null;
 }
 
