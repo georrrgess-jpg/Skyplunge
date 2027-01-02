@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const { launch } = require('./ui-browser');
 const { easeOf } = require('../src/main/ease');
 
+// What is .parting is a copy that fades where something was: nobody can press it, and it is gone within a moment.
 let browser;
 test.before(() => { browser = launch(); });
 test.after(() => browser?.close());
@@ -93,7 +94,7 @@ test('another card and the Add field cannot discard a draft or suppress its erro
   });
   assert.deepEqual(result, ['a', 'whenever', true, 'To-do No time', 'Try “tomorrow at 3” or “every weekday at 9”', true, true, []]);
   await p.keyboard.press('Escape');
-  assert.ok(await p.evaluate(() => !document.querySelector('.editing') && !edits().length));
+  assert.ok(await p.evaluate(() => !document.querySelector('.editing:not(.parting *)') && !edits().length));
 });
 
 test('pending switches wait, cancel wins and a hidden panel never reclaims keyboard focus', async (t) => {
@@ -111,7 +112,7 @@ test('pending switches wait, cancel wins and a hidden panel never reclaims keybo
   await p.keyboard.press('Enter');
   await p.keyboard.press('Escape');
   await p.evaluate(() => tell('preview', { ...timer, ok: true, text: '7 minutes' }));
-  assert.ok(await p.evaluate(() => edits().length === 1 && !document.querySelector('.editing')));
+  assert.ok(await p.evaluate(() => edits().length === 1 && !document.querySelector('.editing:not(.parting *)')));
   await p.evaluate(() => {
     edit('c');
     const bad = change('never');

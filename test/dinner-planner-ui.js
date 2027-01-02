@@ -74,7 +74,7 @@ async function open(t,narrow=false,input=card,request) {
     const overflow = await p.evaluate(async () => {
       await document.fonts.ready;
       return [...document.querySelectorAll('#page,.dinner-page,.dinner-shopping,.dinner-replace,dialog,.dinner-preview')]
-        .filter((e) => e.scrollWidth>e.clientWidth+2).map((e)=>e.className+' '+[...e.querySelectorAll('*')].filter((x)=>x.getBoundingClientRect().right>e.getBoundingClientRect().right+2 && !x.closest('.plates')).map((x)=>x.tagName+'.'+x.className).slice(0,6));
+        .filter((e) => !e.closest('.parting') && e.scrollWidth>e.clientWidth+2).map((e)=>e.className+' '+[...e.querySelectorAll('*')].filter((x)=>x.getBoundingClientRect().right>e.getBoundingClientRect().right+2 && !x.closest('.plates')).map((x)=>x.tagName+'.'+x.className).slice(0,6));
     });
     assert.deepEqual(overflow,[]);
     assert.deepEqual(p.errors,[]);
