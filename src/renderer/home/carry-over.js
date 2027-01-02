@@ -4,7 +4,8 @@
 // the box to put it right in are the ones of the bar (../carry-card.js). No path of a file is known here.
 import { ICONS } from '../icons.js';
 import { fixed, listed, many, notesOf, titled, valueBox } from '../carry-card.js';
-import { arrive, flow, place, pop, scene, shared, swapText } from '../motion.js';
+import { arrive, flow as move, place, pop, rectOf, scene, shared, swapText } from '../motion.js';
+import { lend } from './ground.js';
 
 const LATE_MS = 700; // what is there sooner needs no word about waiting
 const LONG = 32; // letters: a value up to that stands on one line in a table, a longer one is broken between its words
@@ -15,11 +16,30 @@ const rowOf = (at) => (typeof at === 'number' || /^\d+$/.test(at) ? `row ${at}` 
 
 export async function mount(el, { call, on, ui }) {
   const { h, icon, button, note } = ui, id = await call('enter'), ask = (name, data = {}) => call(name, { id, data }), sign = (name) => icon(...ICONS[name]);
+  const after = []; // what begins once the page stands
   let back = '', state = await ask('view'), left = false, open = null, held = null, late = null, waiting = false, opened = '', going = null;
   const line = h('div', { class: 'cv-line', role: 'status' }), front = h('div', { class: 'cv-now' }), below = h('div', { class: 'cv-below' });
   el.classList.add('cv');
 
-  const say = (words, tone = 'tip') => { line.replaceChildren(words ? note(words, tone) : ''); if (words) arrive(line.firstChild, { y: 0 }), ui.tell(words, tone === 'bad'); };
+  // --- how one state becomes the next: what goes fades where it stood, what stays moves, the card keeps its ground and only
+  // its height changes. All of it is one movement, so that nothing inside begins one of its own meanwhile.
+  let moving = false;
+  const isCard = (x) => x.parentElement === front && x.classList.contains('card');
+  const parts = () => [line, ...line.children, front, ...front.querySelectorAll(':scope > *, :scope > .card > *, .cv-title > *, .cv-table tbody > tr, .cc-notes > *, .cv-rest > *, .cv-acts > *, .acts > *, .cv-last > li'),
+    below, ...below.querySelectorAll(':scope > *, .cv-groups, .cv-group, .cv-group > *, .cv-group [role="listitem"], .cv-last > li')].filter((x) => !x.closest('.parting'));
+  const called = new WeakMap(), nameOf = (x) => { if (!called.has(x)) called.set(x, like(x)); return called.get(x); }; // what stays is the same, also when its words change
+  const like = (x) => (isCard(x) ? 'card' : !front.contains(x) ? x : isCard(x.parentElement) && /^(?:cv-title|cv-acts|acts)$/.test(x.className) ? x.className.replace('cv-acts', 'acts') : /^(?:H2|BUTTON)$/.test(x.tagName) ? `${x.className} ${x.textContent}` : x);
+  const lending = () => { for (const x of front.children) if (isCard(x)) lend(x); };
+  function flow(box, change, all) {
+    if (moving) return change();
+    if (!all) return move(box, change);
+    lending();
+    return move(box, () => { moving = true; try { change(); } finally { moving = false; lending(); } }, { rows: parts, key: nameOf, many: 24 });
+  }
+  const say = (words, tone = 'tip') => {
+    if (words || line.firstElementChild) flow(el, () => line.replaceChildren(words ? note(words, tone) : ''), true);
+    if (words) ui.tell(words, tone === 'bad');
+  };
   /** What is new. While somebody types in a box it waits, so that nothing moves under their hands. */
   function take(next) {
     if (left || !next) return;
@@ -27,10 +47,12 @@ export async function mount(el, { call, on, ui }) {
     // Taken back: what came of it stands on the card, in place of the general words.
     if (next.stage !== 'done' || next.fresh) back = '';
     else if (next.said) back = next.said, next = { ...next, back };
+    let over = false;
     const same = JSON.stringify({ ...next, said: '' }) === JSON.stringify({ ...state, said: '' });
-    if (!next.said && (next.stage !== state.stage || next.batch?.running !== state.batch?.running)) line.replaceChildren(); // it was about what is over
+    if (!next.said && (next.stage !== state.stage || next.batch?.running !== state.batch?.running)) over = true; // what the line says was about what is over
     state = next;
-    if (!same) draw();
+    if (!same || over) flow(el, () => { if (over) line.replaceChildren(); if (!same) draw(); }, true);
+    for (const then of after.splice(0)) then();
     if (next.said && !next.back && !(next.stage === 'trouble' && !same)) say(next.said); // what went wrong stands on the page itself
   }
   /** A press: whatever it began is shown by take(). The same one twice counts once. */
@@ -251,7 +273,12 @@ export async function mount(el, { call, on, ui }) {
       const look = open_ && doubt > 0 && `${doubt} to look at`, far = look && now === 'many', words = [next.place, far ? sum : [sum, look].filter(Boolean).join(', '), next.short, next.note].filter(Boolean).map((w, i) => (i ? w : w[0].toUpperCase() + w.slice(1)));
       if (far) text(jump, look);
       const line_ = [...words, far && jump, link].filter(Boolean), of = JSON.stringify([words, !!far, !!link]);
-      if (sub.dataset.of !== of) sub.dataset.of = of, place(sub, line_.flatMap((w, i) => [...(i ? [' · '] : []), w]).map((w) => (typeof w === 'string' ? document.createTextNode(w) : w)));
+      if (sub.dataset.of !== of) {
+        const all = line_.flatMap((w, i) => [...(i ? [' · '] : []), w]);
+        sub.dataset.of = of;
+        if (sub.contains(document.activeElement)) place(sub, all.map((w) => (typeof w === 'string' ? document.createTextNode(w) : w))); // the keyboard stays where it is
+        else swapText(sub, all);
+      }
       const says = now === 'one' ? next.rows[0].notes : [];
       if (told.dataset.of !== JSON.stringify(says)) told.dataset.of = JSON.stringify(says), place(told, notesOf(says));
       const rows = () => place(body, now === 'one' ? single(next.rows[0], ticks) : several(next, ticks));
@@ -267,11 +294,11 @@ export async function mount(el, { call, on, ui }) {
       if (fresh && next.stage === 'ready') pending = fly;
     }
     let pending = null;
-    /** Once, when they have just been found: each quote goes from its line to its box. */
+    /** Once, when they have just been found: each value comes from its quote into its box. The quote itself comes with its line, so nothing of it is shown before that. */
     function fly() {
       if (kind !== 'one') return;
       const area = [...body.children].filter((tr) => { const r = tr.getBoundingClientRect(), q = tr.querySelector('q'); return q && !q.hidden && r.top >= 0 && r.bottom <= innerHeight; }).slice(0, SEEN);
-      area.forEach((tr, i) => { const show = tr.querySelector('.cc-show'); if (show) shared(tr.querySelector('q'), show, { delay: i * 25 }); });
+      area.forEach((tr, i) => { const show = tr.querySelector('.cc-show'); if (show) shared({ rect: rectOf(tr.querySelector('q')) }, show, { delay: i * 25 }); });
     }
     return { el: box, set, title, land: () => { const f = pending; pending = null; f?.(); } };
   }
@@ -314,7 +341,7 @@ export async function mount(el, { call, on, ui }) {
   function read() {
     const { from: a, to: b } = state.names || { from: named(picked.from), to: named(picked.into) }, title = heading(b ? titled({ title: `${a} → ${b}` }) : [a]), of = JSON.stringify([a, b]);
     if (reading.dataset.of !== of) reading.dataset.of = of, reading.replaceChildren(title, step, h('div', { class: 'cv-bones' }, ui.bones(4)), ui.acts({ away: button('Stop', () => work('stop'), 'quiet') }));
-    text(step, waiting ? state.step || 'Reading' : '');
+    swapText(step, waiting ? state.step || 'Reading' : '');
     return reading;
   }
   const named = ({ kind, name, words }) => ({ front: 'The window I had open', calendar: 'My calendar' })[kind] || name || words || '';
@@ -343,7 +370,7 @@ export async function mount(el, { call, on, ui }) {
       text(li.children[2], at || told);
       return li;
     }) : [];
-    flow(last, () => place(last, rows));
+    if (rows.length) flow(last, () => place(last, rows)); // else it goes with what it holds
     last.hidden = !rows.length;
     const wrong = !b.running && b.why ? b.why : '', more = !b.running && b.more ? `${many(b.more, 'more paper')} ${b.more === 1 ? 'is' : 'are'} in the folder. I take ${b.total.toLocaleString('en-US')} at a time.` : '';
     if (oops.dataset.of !== wrong + more) oops.dataset.of = wrong + more, oops.replaceChildren(...[wrong && note(`${wrong} ${b.in ? `The ${b.in} that are in stay in.` : 'Nothing was written.'}`, 'bad'), more && note(more, 'tip')].filter(Boolean));
@@ -495,11 +522,10 @@ export async function mount(el, { call, on, ui }) {
     if (shown !== own) {
       shown = own;
       place(front, [now]);
-      if (before) scene(now, name_ === 'first' ? [from, into] : [...now.children].slice(0, 5));
       if (had && !now.contains(document.activeElement)) (now.querySelector('h2[tabindex]') || start).focus({ preventScroll: true });
       if (before && front.getBoundingClientRect().top < 0) front.scrollIntoView({ block: 'start' });
     }
-    if (name_ === 'card') main.land();
+    if (name_ === 'card') before ? after.push(main.land) : main.land();
     const b = state.batch, wait = waitingOf(b), quiet = name_ === 'first' || (name_ === 'batch' && !b.running);
     if (state.ways.length || kept.querySelector('.undone')) ui.list(kept, state.ways, (w) => w.id, way);
     place(below, [b && name_ !== 'batch' && run(b), wait, name_ === 'first' && examples, quiet && (state.ways.length > 0 || kept.querySelector('.undone')) && ways, !state.kept && nothing].filter(Boolean));

@@ -553,11 +553,11 @@ export async function mount(el, { call, on, ui, go: leadTo, open, ask: other }) 
 
   /** What can move on this page, the outer ones first. The same words in the same place are the same thing, however it was drawn. */
   const seen = () => [desk, wish, ...desk.lastChild.children, calmLine, left, flowing.el, stage, stage.firstElementChild, ...side.children, ...about.children, ...links.children, ...timeline.children, ...tell.children, ...keys.children,
-    boardBox, title, ...board.querySelectorAll('.cw-card, .cw-card > *'), ...[wanting.el, none, overBox].flatMap((x) => [x, ...x.children]), ...[wanting, brought].flatMap((x) => [...x.el.querySelectorAll('.rs-card, .rs-wish, .rs-group > .h2')]), slow];
+    boardBox, title, ...board.querySelectorAll('.cw-card, .cw-card > *'), ...[wanting.el, none, overBox].flatMap((x) => [x, ...x.children]), ...[wanting, brought].flatMap((x) => [...x.el.querySelectorAll('.rs-card, .rs-card > header > :not(:first-child, div), .rs-card > .acts, .rs-wish, .rs-group > .h2')]), slow];
   const nameOf = (x) => {
     const card = x.closest('.cw-card'), done = x.closest('.rs-card');
     if (card) return `job ${card.dataset.id} ${x === card ? '' : x.classList[0]}`;
-    if (done) return `result ${done.dataset.id}`;
+    if (done) return `result ${done.dataset.id} ${x === done ? '' : x.className}`; // what stands at the right edge of a card travels with that edge
     if (x.closest('.rs-group')) return x.textContent; // of the headings
     return [about, links, timeline, keys].includes(x.parentElement) ? `${x.parentElement.className} ${x.localName} ${x.textContent}` : x;
   };
