@@ -34,6 +34,11 @@ test('a file that is written meanwhile is as old as the clock says, and one that
   }
   const plain = fs.statSync(f), exact = fs.statSync(f, { bigint: true });
   assert.deepEqual([exact.mtimeMs, exact.mtimeNs / 1000000n], [BigInt(Math.floor(plain.mtimeMs)), BigInt(Math.floor(plain.mtimeMs))]);
+  for (let i = 0; i < 2; i++) {
+    const open = await fs.promises.open(f);
+    assert.equal((await open.stat()).mtimeMs, plain.mtimeMs);
+    await open.close();
+  }
   const hour = new Date(Date.now() - 3600e3);
   fs.utimesSync(f, hour, hour);
   assert.ok(Math.abs(fs.statSync(f).mtimeMs - hour) < 1000);

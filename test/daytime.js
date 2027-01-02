@@ -59,6 +59,12 @@ for (const n of ['stat', 'lstat', 'fstat']) {
     return real(...a, (e, s) => done(e, moved(s)));
   };
 }
+const { open } = fs.promises;
+fs.promises.open = async (...a) => { // what is opened this way is asked for its times by itself
+  const handle = await open(...a), kind = Object.getPrototypeOf(handle), { stat } = kind;
+  if (!stat.moved) kind.stat = Object.assign(async function (...b) { return moved(await stat.apply(this, b)); }, { moved: true });
+  return handle;
+};
 
 // A thread that is started with settings of its own would otherwise go by the real time, and find other times at the files.
 const { Worker } = threads;
