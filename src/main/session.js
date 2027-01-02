@@ -53,6 +53,7 @@ const { spelled } = require('./sense/refs');
 const { mendTerms } = require('./hearing-terms');
 const { shared, inOrder } = require('./talk/shared');
 const { pageTitle } = require('./guides');
+const { aboutFront } = require('./talk/in-front');
 const { Opener } = require('./talk/opener');
 const { trouble } = require('./talk/troubles');
 const { Wrong } = require('./talk/wrong');
@@ -2114,7 +2115,7 @@ class Session extends EventEmitter {
       const read = this.reading(text);
       if (read.parts || read.deep || read.text !== text || this.skillFor(text) || this.understand(text).steps.length) return '';
       if (smallTalk(text) || sums(text) || facts(text) || pardon(text) || (this.weather && weatherQuestion(text)) || refused(text)) return '';
-      if (this.chat && (!hasDeeds(text) || isTold(text)) && isQuestion(text, { after: this.chatted })) return 'ask';
+      if (this.chat && (!hasDeeds(text) || isTold(text)) && isQuestion(text, { after: this.chatted }) && !this.asksFront(text)) return 'ask';
       if ((!leans && LEANS.test(text)) || clicksOf(text).length || agent.routines.list.length && this.knownRoute(text) || doubtful(text, Date.now() - Math.max(this.lastTalk || 0, agent.repliedAt || 0), TALKING_MS)) return '';
       return 'desk';
     });
@@ -2187,9 +2188,15 @@ class Session extends EventEmitter {
       this.say(text, { answer: 'Okay, I won’t.' });
       return wait ? interrupted('No action was requested.') : true;
     }
-    if ((hasDeeds(text) && !isTold(text)) || !(chat || isQuestion(text, { after: wasChat })) || plan(text, this.env).steps.length) return false;
+    if ((hasDeeds(text) && !isTold(text)) || !(chat || isQuestion(text, { after: wasChat })) || plan(text, this.env).steps.length || this.asksFront(text)) return false;
     const pending = !wait && this.answers.beside() ? this.answers.ask(text, { turn }) : this.answer(text); // work behind the windows is something larger, too
     return wait ? Promise.resolve(pending).then((r) => r || true) : true;
+  }
+
+  /** A question whose answer stands in the window in front goes to the model that sees it. */
+  asksFront(text) {
+    const front = this.env?.front?.();
+    return !!front?.title && !isPrivate(front.title) && aboutFront(text, pageTitle(front.title) || front.title);
   }
 
   async sky(text, question, aside, wait) {

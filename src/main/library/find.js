@@ -27,6 +27,8 @@ const THAT_DOES = new RegExp(`^which (?:of my |of the )?((?:${PAPERS}) (?:ends?|
 const ALL = new RegExp(`^(?:list|show(?: me)?|find|what are|open a list of)(?: (?:all|every one))?(?: of)? (?:my|the|our) (${PAPERS})$|^how many (${PAPERS}) (?:do (?:i|we) have|have (?:i|we) got|are there)$`, 'iu');
 const SAYS = /\b(?:that|which) (?:(?:talks?|speaks?|mentions?|says?|said|contains?|covers?|deals?|has|had|is|was)(?: (?:something )?(?:about|with|on|of))?)(?= )/i;
 const WHICH = /^(?:open |show (?:me )?|take |i (?:mean|want) |yes,? )?(?:the |number |no\.? )?(first|second|third|fourth|last|new(?:er|est)|old(?:er|est)|latest|one|two|three|1|2|3|4)(?: one| file| document)?$/i;
+const OTHER = /^(?:(?:no|and|now|okay|ok)[\s,.]+)*(?:open |show (?:me )?|take |i (?:mean|want) )?the other(?: one| file| document)?(?: then| too| as well)?$/i;
+const TWO = /^(.{2,60}?)[\s,.;:]+(?:no,? |i mean )?(?:the )?(new(?:er|est)|latest|old(?:er|est))(?: (?:one|file))?(?:[\s,]+(?:i mean|i meant|please|of (?:them|the two|those)))?$/i;
 const PLACE = { first: 0, one: 0, 1: 0, second: 1, two: 1, 2: 1, third: 2, three: 2, 3: 2, fourth: 3, 4: 3 };
 
 /** @returns { act: 'open' | 'find' | 'holds' | 'list', what } or null */
@@ -155,8 +157,16 @@ async function worked(w, search, { now = Date.now(), fresh = async () => {} } = 
 }
 
 /** "The second one", "the newer one", "Halden": which of those that he named. */
-function pick(t, others) {
+function pick(t, others, last = null) {
   if (!others.length) return null;
+  // Of two it is the one that was not taken, and after "which one?" the one that he named second.
+  if (others.length === 2 && OTHER.test(t)) return (last && others.find((o) => o.path !== last.path)) || others[1];
+  // "The February one. The newer one, I mean."
+  const two = TWO.exec(t.replace(/^(open |show (?:me )?)?(?:the )?(new(?:er|est)|latest|old(?:er|est)) (?!one$|file$|document$)(.{2,40}?)(?: one| file| document)?$/i, '$1$3 $2')), words = two ? split(two[1].replace(/^(?:open|show(?: me)?|i (?:mean|want)|take)?\s*(?:the\b)?\s*/i, '').replace(/ (?:one|file|document)s?$/i, '')).map(stem) : [];
+  if (words.length) {
+    const fits = others.filter((o) => ((has) => words.every((w) => has.includes(w)))(split(`${title(o)} ${o.name.split('.').pop()}`.replace(/[_.-]+/g, ' ')).map(stem))).sort((a, b) => b.mtime - a.mtime);
+    return fits.length ? (/^(?:new|lat)/i.test(two[2]) ? fits[0] : fits.at(-1)) : null;
+  }
   const m = WHICH.exec(t), byAge = others.slice().sort((a, b) => b.mtime - a.mtime);
   if (m) {
     const w = m[1].toLowerCase();
@@ -164,9 +174,9 @@ function pick(t, others) {
     if (/^old/.test(w)) return byAge.at(-1);
     return w === 'last' ? others.at(-1) : others[PLACE[w]] || null;
   }
-  const bare = t.replace(/^(?:open |show (?:me )?|i (?:mean|want) )?(?:the )?(?:one )?(?:(?:called|named|about|for|from|with) )?/i, '').replace(/ (?:one|file|document)$/i, ''), words = split(bare).map(stem);
-  if (!words.length || words.length > 6) return null;
-  const fits = others.filter((o) => ((has) => words.every((w) => has.includes(w)))(split(`${title(o)} ${o.name.split('.').pop()}`.replace(/[_.-]+/g, ' ')).map(stem)));
+  const bare = t.replace(/^(?:open |show (?:me )?|i (?:mean|want) )?(?:the )?(?:one )?(?:(?:called|named|about|for|from|with) )?/i, '').replace(/ (?:one|file|document)$/i, ''), wanted = split(bare).map(stem);
+  if (!wanted.length || wanted.length > 6) return null;
+  const fits = others.filter((o) => ((has) => wanted.every((w) => has.includes(w)))(split(`${title(o)} ${o.name.split('.').pop()}`.replace(/[_.-]+/g, ' ')).map(stem)));
   return fits.length === 1 ? fits[0] : null;
 }
 

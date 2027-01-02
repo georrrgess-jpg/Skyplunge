@@ -278,7 +278,7 @@ function namedSkills({ library, source, tools, journal, talk, open, reveal }) {
       if (asked && request() - asked.at <= 1 && !info.practice) {
         const { wish, options } = asked, t = tidy(text), at = new RegExp(`^(?:the )?(?:one )?(?:that's |that is )?(?:on|in|from) ${OWN}(${FOLDERS})(?: folder)?$`, 'i').exec(t);
         const known = at && tools()?.errands.where.known()[folderSaid(at[1]).known], there = known ? options.filter((o) => path.dirname(o.file) === known) : [];
-        const one = there.length === 1 ? there[0] : pick(t, options);
+        const one = there.length === 1 ? there[0] : pick(t, options.map((o) => ({ ...o, path: o.file, mtime: o.time })));
         if (one) return { ...does(text, wish, one.file), run: () => ((asked = null), act(text, wish, one.file)) };
       }
       const wish = understand(text);

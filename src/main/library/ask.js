@@ -118,6 +118,7 @@ function filesSkill({ library, on, own = () => true, open, reveal, page, request
       return { answer: 'I couldn’t find that file. It may have moved. Please ask me to look for it again.' };
     }
     if (!current()) return null;
+    noted([p], 'open'); // from here on "it" is this one, and no longer the first of those listed
     if (folder) return { answer: `It’s in ${path.basename(path.dirname(p.path))}.` };
     return { answer: `Here is ${called === p.name ? p.name : `“${called}”`}.`, voice: 'Here you go.' };
   };
@@ -127,6 +128,8 @@ function filesSkill({ library, on, own = () => true, open, reveal, page, request
     about,
     /** The one that was last found, opened or named: { path, name, at: the number of that request }. */
     source: () => source,
+    /** What he has just named or listed, in that order. */
+    listed: () => (fresh() ? [...new Map(others.map((o) => [o.path, o])).values()] : []),
     /** Bob has answered: the document that he names is the one that he means. */
     heard(text) {
       const named = others.find((o) => text.toLowerCase().includes(o.name.replace(/\.\w+$/, '').toLowerCase()));
@@ -137,16 +140,23 @@ function filesSkill({ library, on, own = () => true, open, reveal, page, request
       const t = tidy(text), find = !DO_TOO.test(t) && FIND.exec(t);
       if (find) {
         const query = (find[1] || find[2] || find[3]).replace(/^(?:the word |anything (?:about|on) )/i, '').replace(/^["“](.*)["”]$/, '$1');
-        return does(async () => (page(query), { answer: 'Here is what I found in your files.', voice: 'Here you go.' }));
+        return does(async (current) => {
+          page(query);
+          // The same files as on the page, so that "open the second" and "the newer one" are understood.
+          const hits = await Promise.resolve(library.search?.(query, { most: 8 })).catch(() => []);
+          const names = [...new Map((hits || []).map((p) => [p.path, p])).values()];
+          if (current() && names.length) about(names), (choice = names.length > 1);
+          return { answer: 'Here is what I found in your files.', voice: 'Here you go.' };
+        });
       }
       // In the middle of a job only a question that has nothing to do with it is answered from here, as opening a document would take
       // the screen. For the job itself the model can look things up with `docs`.
       if (wasAsked || (running && !beside?.())) return null;
       const want = !running && wanted(t), said = fresh() && SHOW.exec(t);
       if (!running && said && (!want || GENERAL.test(t))) return does(() => bring(source));
-      if (!running && fresh() && (choice || /^(?:open|show)\b/i.test(t))) {
-        const one = pick(t, [...new Map(others.map((o) => [o.path, o])).values()]);
-        if (one) return does(() => ((source = { ...one, at: request() }), (choice = false), bring(one)));
+      if (!running && fresh() && (choice || /^(?:open|show)\b/i.test(t) || /\bthe other(?: one| file| document)?$/i.test(t))) {
+        const one = pick(t, [...new Map(others.map((o) => [o.path, o])).values()], source);
+        if (one) return { ...does(() => ((source = { ...one, at: request() }), (choice = false), bring(one))), whole: true }; // both halves of "the February one, the newer one I mean" are in it
       }
       if (!running && fresh() && WHERE.test(t)) return does(() => bring(source, source.name, true));
       if (want) {
