@@ -73,8 +73,9 @@ Object.assign(MOMENTS, {
 const games = () => scoreboard([event({ home: 'suns', away: 'bucks', at: -3600e3, state: 'live', score: [78, 71] })]);
 const OPTIONS = ['busy', 'moved', 'bare', 'approval'];
 
-/** @returns { who, all, said, asks, state, text }: who took it, everybody who did something, what he said, and what he waits for a yes to */
-async function ask(t, line, { wait = 5 } = {}) {
+/** @param direct 'spoken' when these are their very words, and nothing that was put together or heard wrong first
+ *  @returns { who, all, said, asks, state, text }: who took it, everybody who did something, what he said, and what he waits for a yes to */
+async function ask(t, line, { wait = 5, direct = null } = {}) {
   let text = line;
   const states = [];
   for (let m; (m = /^\[([^\]]+)\] /.exec(text)); text = text.slice(m[0].length)) states.push(m[1]);
@@ -91,7 +92,7 @@ async function ask(t, line, { wait = 5 } = {}) {
     else if (MOMENTS[s]) await MOMENTS[s](b);
     else if (!OPTIONS.includes(s)) throw new Error(`No such moment: ${s}`);
   }
-  const got = await b.route(text, { wait });
+  const got = await b.route(text, { wait, direct });
   b.talk.stopEverything();
   b.talk.end();
   b.quit();

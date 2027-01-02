@@ -13,6 +13,12 @@ const MADE = {
   blender: ['Fox', 'model a fox in Blender', 'png'], film: ['Holiday', 'make a film of my holiday clips', 'mp4'], program: ['Memory', 'make a memory game', 'html'], notebook: ['Penguins', 'analyse penguins.csv', 'ipynb'],
   latex: ['Pendulum', 'write a lab report in LaTeX about a pendulum', 'pdf'], shape: ['Stand', 'design a phone stand to 3D print', 'stl'], audio: ['Episode', 'clean up my recording', 'mp3'],
 };
+/** "{12 June}" with the weekday that it has the next time it comes. */
+const dated = (line) => line.replace(/\{(\d+) (\w+)\}/, (_, d, month) => {
+  const now = new Date(), at = new Date(`${d} ${month} ${now.getFullYear()} 23:59`);
+  if (at < now) at.setFullYear(now.getFullYear() + 1);
+  return `${at.toLocaleDateString('en-US', { weekday: 'long' })} ${d} ${month}`;
+});
 const MOMENT = /^\[(made|making):(\w+)\] /;
 
 /** @param root the folder of the Bob that is asked  @returns ask(t, line) -> 'who' or 'who+what is begun', such as 'crew+slides+think', and what he said */
@@ -42,10 +48,11 @@ function asker(root) {
     return b;
   };
   const { ask } = require(path.join(root, 'test/routes'));
-  return async (t, line) => {
+  return async (t, row) => {
+    const line = dated(row);
     const m = MOMENT.exec(line), list = [];
     [moment, begun] = [m && { how: m[1], tool: m[2] }, list];
-    const got = await ask(t, m ? line.slice(m[0].length) : line), last = got.all.at(-1);
+    const got = await ask(t, m ? line.slice(m[0].length) : line, { direct: 'spoken' }), last = got.all.at(-1);
     // The hand behind the windows is only the way there, see ./all-parts.js; what it was given says more.
     const who = [list.asked && got.who === 'craft' ? '' : got.who === 'web' && list.length && list[0] !== 'web' ? got.all.find((x) => x === 'crew') || '' : got.who, ...list, /^(?:agent|question)$/.test(last) ? last : ''];
     return { who: [...new Set(who.filter(Boolean))].join('+') || 'nobody', said: got.said, asks: got.asks };

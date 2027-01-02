@@ -1,5 +1,5 @@
 {
-  "about": "What people say, and who takes it, for ../review-routes.test.js. everyday: what Bob 8.3 could do, from his own tests of then; it still goes to the same one, and where it does not, the third is who took it in 8.3. beside: the same a minute after something was made in a program, or while it is being made. made: what is said about such a thing. new: what came with 9.0. [made:music], [making:film]: see ../review-routes.js; the other moments: see ../routes.js.",
+  "about": "What people say, and who takes it, for ../review-routes.test.js. everyday: what Bob 8.3 could do, from his own tests of then; it still goes to the same one, and where it does not, the third is who took it in 8.3. beside: the same a minute after something was made in a program, or while it is being made. made: what is said about such a thing. new: what came with 9.0. [made:music], [making:film]: see ../review-routes.js; the other moments: see ../routes.js. {12 June}: with its weekday in the year in which this runs, as Bob asks about one that is wrong.",
   "everyday": [
     ["What is 15 + 15?","quick"],
     ["how many meetings do I have this week","connections"],
@@ -388,7 +388,7 @@
     ["make a beat that fits vocals.wav","music"],
     ["write to Ben that the plan is attached and send it","agent"],
     ["write a 1,200 word essay in MLA about whether schools should start later, with three sources","agent"],
-    ["make me a poster for our jazz night, Friday 12 June at 8 pm, tickets 15 dollars, A3","picture"],
+    ["make me a poster for our jazz night, {12 June} at 8 pm, tickets 15 dollars, A3","picture"],
     ["I need a logo for my coffee roastery Northbound","picture"],
     ["make an Instagram carousel with 4 slides about sleeping better","picture"],
     ["edit my photo lake.jpg with GIMP: brighter, and straighten it","craft"],
