@@ -95,7 +95,7 @@ class Lane {
     const last = this.recent(this.last, 3) ? this.last : null;
     const told = this.recent(this.told, 1) ? this.told : null;
     if (!last && !told) return null;
-    if (last && manner.deceives(text) && OF_A_TEXT.test(text)) return { care: 'certain', run: () => ({ answer: NOT_THAT }) };
+    if (last && manner.deceives(text)) return { care: 'certain', run: () => ({ answer: NOT_THAT }) };
     const pick = last?.offered && ways.picks(bare(text)), f = pick ? { do: 'pick', ...pick } : followUp(text);
     if (f?.lost && !had(f.lost, last?.source || '')) return null; // "you forgot my birthday"
     if (!f || this.newer?.(Math.max(last?.at || 0, told?.at || 0))) return null;
@@ -120,12 +120,13 @@ class Lane {
   }
 
   begin(text, { running, wasAsked }) {
-    if (running || wasAsked) return null;
+    if (running) return null;
     const doubted = this.doubted && this.recent(this.doubted, 2) ? this.doubted : null;
     if (doubted) {
       const t = bare(text), reader = /\b(?:readers?|grade|(?:so )?(?:they|he|she) (?:can|understands?))\b|^(?:the )?first(?: one)?$/i.test(t), child = /\b(?:story|child|kid|as if|voice|character)\b|^(?:the )?(?:second|other)(?: one)?$/i.test(t);
-      if (reader !== child && t.split(' ').length < 10) return (this.doubted = null), { care: 'certain', run: () => this.start(reader ? { ...doubted.w, doubt: undefined, wish: `Rewrite this for ${manner.say(doubted.w.doubt)}`, choice: { level: doubted.w.doubt }, demands: {}, ...ways.saying({ choice: { level: doubted.w.doubt } }) } : { ...doubted.w, doubt: undefined, demands: {}, ...ways.saying({}) }) };
+      if (reader !== child && t.split(' ').length < 10) return { care: 'certain', run: () => ((this.doubted = null), this.start(reader ? { ...doubted.w, doubt: undefined, wish: `Rewrite this for ${manner.say(doubted.w.doubt)}`, choice: { level: doubted.w.doubt }, demands: {}, ...ways.saying({ choice: { level: doubted.w.doubt } }) } : { ...doubted.w, doubt: undefined, demands: {}, ...ways.saying({}) })) };
     }
+    if (wasAsked) return null;
     if (manner.deceives(text) && OF_A_TEXT.test(text)) return { care: 'certain', run: () => ({ answer: NOT_THAT }) };
     const w = understand(text);
     if (!w || this.talk.understand(text).complete) return null; // a program's own command does it, such as a list in a document
@@ -332,6 +333,7 @@ class Lane {
   /** What came back would have said something else than their text. */
   stays(made, w) {
     if (this.card.now?.busy) this.card.hide();
+    if (made.alike) return { answer: 'I found no other version that is different enough.', known: 'Nothing was changed: the new versions were too much like those there are.' };
     return { answer: w.versions ? 'Each version would have changed a fact, so I left yours.' : 'I couldn’t reword it without changing a fact, so yours stays as it is.', known: 'Nothing was changed: the new text had other facts than the old one.' };
   }
 
@@ -366,19 +368,21 @@ class Lane {
 
   /** Typed over where it stands, sentence by sentence: see ../pen/over.js. @returns null when it cannot be done that way here */
   async live(last, signal) {
-    const { s, source, out } = last, { lead } = core(s.text);
-    if (last.rich && s.marks) return null; // bold and links cannot be typed
-    const list = pairs(source, out, { bare: true });
-    const told = await this.over(s, { was: source, is: out, pairs: list, lead: lead.length }, { signal }).catch((e) => {
+    const { s, source, out } = last, rich = !!(last.rich && s.marks);
+    const told = await this.over(s, { was: source, is: out, pairs: pairs(source, out, { bare: true }), rich }, { signal }).catch((e) => {
       if (signal.aborted) throw e;
       console.error('Live:', e.message);
       return null;
     });
     if (!told) return null;
     this.told = null;
-    const now = told.now ?? told.text ?? (told.done === false ? null : `${lead}${out}${core(s.text).trail}`);
-    this.last = Object.assign(last, { at: Date.now(), request: this.talk.request, win: s.win, told: s.told, now: now ?? last.old, inPlace: false, typed: true, wrote: true, undone: false });
-    return told.answer ? told : { answer: honest(last.done, last) };
+    // Where he was stopped, some of it is still theirs, and that is the text from now on.
+    if (told.stopped && told.now) last.out = told.now;
+    this.last = Object.assign(last, { at: Date.now(), request: this.talk.request, win: s.win, told: s.told, now: core(rich ? unmarked(last.out) : last.out).words, inPlace: false, typed: true, wrote: true, undone: false, back: told.undo || null });
+    this.note(last);
+    if (told.stopped) return { answer: told.answer };
+    this.strip(last);
+    return { answer: honest(last.done, last), known: `Typed the new text over the selected one in ${title(s.win.title)}.` };
   }
 
   /**
@@ -449,6 +453,7 @@ class Lane {
 
   /** "Shorter" and the like: the old text back, and the next version in its place, so that one undo still brings the old one. */
   goOn(last, f, text) {
+    last.request = this.talk.request || 0; // they are still at it, whatever comes of this
     return this.during(async (signal) => {
       const { talk, selected } = this;
       // They may have selected something else since, and mean that.
@@ -468,8 +473,8 @@ class Lane {
       if (f.mend) {
         const gone = this.goneFrom(last, f);
         if (gone === false) {
-          Object.assign(last, { at: Date.now(), request: talk.request, demands: { ...last.demands, keep: [...new Set([...(last.demands?.keep || []), ...f.demands.keep])] } });
-          return { answer: 'They’re all still in there, just as you had them.' };
+          Object.assign(last, { at: Date.now(), request: talk.request, demands: { ...last.demands, keep: [...new Set([...(last.demands?.keep || []), ...(f.demands?.keep || [])])] } });
+          return { answer: f.lost ? `“${f.lost}” is still in there.` : 'They’re all still in there, just as you had them.' };
         }
       }
       if (f.do === 'live') return this.live(last, signal).then((r) => r || { answer: 'I can’t type over it here, so it stays as it is.' });
@@ -488,7 +493,7 @@ class Lane {
       if (!made?.out) return { answer: back ? `There ${versions.length === 1 ? 'is only one version' : `are only ${versions.length} versions`} so far.` : 'I can’t do that with this text, so I left it as it is.' };
       const { out } = made;
       const first = last.offered && !last.inPlace && !last.undone; // none of them is in the document yet
-      if (out.trim() === last.out.trim() && !(first && back)) return { answer: made.dialect ? unchanged(out, made.dialect) : 'It’s that already, so I left it.' };
+      if (out.trim() === last.out.trim() && !(first && back)) return { answer: made.dialect ? unchanged(out, made.dialect) : f.step || again || f.choice?.level ? 'It came out just the same, so I left it.' : 'It’s that already, so I left it.' };
       const keeps = again || pinned, known = versions.includes(out);
       const next = { ...last, out, w: keeps ? { ...last.w, fix: false } : f, was: keeps ? null : last.out, versions: pinned && known ? versions : [...(last.offered && !back ? [] : versions), out].slice(-9), offered: back ? last.offered : false, demands: keeps ? last.demands : f.mend ? { ...last.demands, ...(f.demands?.keep ? { keep: [...new Set([...(last.demands?.keep || []), ...f.demands.keep])] } : {}) } : together(last.demands, f.demands),
         choice: f.all ? f.all : keeps || f.mend ? last.choice : { ...choiceFrom(last.choice, f), ...lasting(f.choice) }, changes: null, bad: made.bad, kept: made.kept, wishes: keeps ? last.wishes : [...last.wishes, wish].slice(-6),
@@ -507,9 +512,12 @@ class Lane {
         if (signal.aborted) return true;
         next.s = s ? { ...s, since: s.since || since } : { ...last.s, editable: false };
       } else if (last.typed && !last.undone) {
-        const s = await this.found(last, signal);
+        // Their own text comes back first here too, so that it is always the one below.
+        const back = !!last.back && (await last.back(signal).catch(() => false)), since = Date.now();
         if (signal.aborted) return true;
-        Object.assign(next, { typed: false, s: s || { ...last.s, editable: false } });
+        const s = back ? (await selected.take({ write: true, signal })) : null, held = s && !s.no && same(s.text, last.old) ? { ...s, since } : back ? await this.found({ ...last, now: last.old }, signal) : null;
+        if (signal.aborted) return true;
+        Object.assign(next, { typed: false, back: null, s: held || { ...last.s, editable: false } });
       } else if (last.inPlace && !last.undone) {
         if (!(await selected.undo(last, signal))) {
           if (signal.aborted) return true;
@@ -535,7 +543,8 @@ class Lane {
 
   /** What they say is missing, or must stay: false when it is all there. */
   goneFrom(last, f) {
-    if (f.lost || !f.demands?.keep) return true;
+    if (f.lost) return !had(f.lost, last.out);
+    if (!f.demands?.keep) return true;
     return staying(f.demands.keep, last.source, last.out).length > 0;
   }
 
@@ -557,14 +566,14 @@ class Lane {
     const plain = { ...w, fix: false, local: undefined, swap: undefined, part: undefined, spare: undefined, versions: undefined, live: undefined };
     if (f.do === 'versions') {
       const text = last.adopted || !last.wishes.length ? out : source, wish = last.wishes.join(', then ') || f.wish;
-      return this.words({ ...plain, only: undefined, wish: last.adopted ? 'Say this in other words' : wish, versions: f.versions }, text, { rich, demands: last.demands, choice: force(plain), than: last.offered ? last.versions : f.more ? [out] : [] }, signal);
+      return this.words({ ...plain, dialectOnly: undefined, wish: last.adopted ? 'Say this in other words' : wish, versions: f.versions }, text, { rich, demands: last.demands, choice: force(plain), than: last.offered ? last.versions : f.more ? [out] : [] }, signal);
     }
     if (f.mend) {
       const wish = f.lost ? `Do it again from this text, staying close to it. The last try left out “${f.lost}”; it has to be in there.` : f.demands?.keep ? `Do it again from this text, and keep every one of these exactly as it is: ${f.demands.keep.map((k) => (k === 'all' ? 'facts' : `${k}s`)).join(', ')}.` : 'Do it again from this text. The last try changed the meaning: say just what the text says, no more and no less.';
-      return this.words({ ...plain, only: undefined, wish, lost: f.lost, demands: { ...last.demands, ...(f.demands || {}) } }, source, { rich, before: last.wishes, choice: force(plain) }, signal);
+      return this.words({ ...plain, dialectOnly: undefined, wish, lost: f.lost, demands: { ...last.demands, ...(f.demands || {}) } }, source, { rich, before: last.wishes, choice: force(plain) }, signal);
     }
     // One part once more: of what stands there now, the rest stays.
-    if (again && f.part) return this.words({ ...plain, only: undefined, part: f.part, wish: last.wishes.at(-1) || 'Say it in other words', choice: { change: 'clearly' }, demands: {} }, out, { again: true, rich, choice: force(plain, out) }, signal);
+    if (again && f.part) return this.words({ ...plain, dialectOnly: undefined, part: f.part, wish: last.wishes.at(-1) || 'Say it in other words', choice: { change: 'clearly' }, demands: {} }, out, { again: true, rich, choice: force(plain, out) }, signal);
     if (again) return this.words(plain, out, { original: source, before: [], again: true, rich, choice: force(plain) }, signal);
     return this.words(toDialect(f, out), out, { original: source, before: last.wishes, demands: last.demands, rich, choice: force(f, out) }, signal);
   }
@@ -617,8 +626,8 @@ class Lane {
     const before = done.get(key);
     if (before) return this.goOn(last, { do: 'set', out: before, all, done: ways.saying({ choice: names }).done }, '');
     if (!Object.keys(all).length && !last.wishes.some((x) => !x.startsWith('Make it '))) return this.goOn(last, { do: 'original' }, '');
-    const wish = Object.keys(names).length ? `Make it ${manner.inWords(names)}` : 'Write it as the text is written', only = Object.keys(names).length === 1 && names.dialect ? 'dialect' : undefined;
-    return this.goOn(last, { do: 'tweak', wish, choice: names, all, demands: {}, ...(only ? { only } : {}), ...ways.saying({ choice: names }) }, '');
+    const wish = Object.keys(names).length ? `Make it ${manner.inWords(names)}` : 'Write it as the text is written', dialectOnly = Object.keys(names).length === 1 && !!names.dialect;
+    return this.goOn(last, { do: 'tweak', wish, choice: names, all, demands: {}, ...(dialectOnly ? { dialectOnly } : {}), ...ways.saying({ choice: names }) }, '');
   }
 
   /** Old and new, sentence by sentence. */
@@ -629,6 +638,7 @@ class Lane {
 
   /** "What did you change?" */
   changed(last) {
+    last.request = this.talk.request || 0;
     const all = last.changes || differences(unmarked(last.source), unmarked(last.out));
     if (!all.length) return { answer: 'Nothing is different.' };
     if (all.length > FEW) {
@@ -646,6 +656,12 @@ class Lane {
     if (last.inPlace && (await this.selected.undo(last, signal))) {
       Object.assign(last, { undone: true, at: Date.now(), request: this.talk.request });
       last.s = { ...last.s, since: Date.now() };
+      this.forget(last);
+      return { answer: 'It’s your own text again.', known: 'Brought the original text back.' };
+    }
+    if (signal.aborted) return true;
+    if (last.typed && last.back && (await last.back(signal).catch(() => false))) {
+      Object.assign(last, { undone: true, typed: false, at: Date.now(), request: this.talk.request });
       this.forget(last);
       return { answer: 'It’s your own text again.', known: 'Brought the original text back.' };
     }
@@ -870,7 +886,7 @@ const lasting = (choice = {}) => Object.fromEntries(Object.entries(choice || {})
 /** "Simpler" goes from where the text is, so a level of before is over. */
 const choiceFrom = (choice = {}, f) => (f.step && !f.choice?.level ? { ...choice, level: undefined } : { ...choice });
 /** Nothing for the money: a dialect of this language whose words the PC knows all. */
-const free = (w, text) => w.only === 'dialect' && !w.to && manner.swap(text, w.choice.dialect, { spelling: /\bspell/i.test(w.wish) }).how === 'table';
+const free = (w, text) => w.dialectOnly && !w.to && manner.swap(text, w.choice.dialect, { spelling: /\bspell/i.test(w.wish) }).how === 'table';
 const unchanged = (text, key) => (manner.dialect(text)?.key === key ? `It’s in ${manner.say(key)} already, so I left it.` : `I found nothing in it that is different in ${manner.say(key)}, so I left it.`);
 function tellFixed(all) {
   const some = all.slice(0, SHOWN).map(([, b]) => `“${b}”`).join(', ');

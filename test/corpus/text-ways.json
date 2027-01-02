@@ -1,5 +1,5 @@
 {
- "about": "Sentences about a text, said to the whole Bob: node test/text-bench.js whole. `first` and `follow` are the analysts' 101; `fresh first` and `fresh follow` were written after the rules, `others` are for somebody else although a text is selected.",
+ "about": "Sentences about a text, said to the whole Bob: node test/text-bench.js whole. `first` and `follow` are the analysts' 101; `fresh first` and `fresh follow` were written after the rules, `others` are for somebody else although a text is selected. `says how` was typed into the text by the dictation before, `others, dictated` are words that are to be written down.",
  "first": [
   "Make this simpler",
   "Put this in simpler words",
@@ -190,5 +190,27 @@
   "Write this thanks for the lovely evening",
   "Write this we meet at the British school at nine",
   "Write this simple ideas win in the end"
+ ],
+ "says how": [
+  "Write this more politely",
+  "Write this at a grade 4 level",
+  "Write this so a fifth grader gets it",
+  "Write this in simpler words",
+  "Write this like a scientist",
+  "Write this without jargon"
+ ],
+ "others, dictated": [
+  "Write this thanks for your mail",
+  "Write this: more politely next time",
+  "Write this shorter days are coming",
+  "Write this friendly reminder that we close at five",
+  "Write this the first grade starts on Monday",
+  "Write this simple things matter",
+  "Write this like I said we meet at noon",
+  "Write this please bring more milk",
+  "Write this I will be late",
+  "Write this see you at the British museum",
+  "Write this clearly the plan works",
+  "Write this sounds good to me"
  ]
 }

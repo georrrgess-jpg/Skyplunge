@@ -135,7 +135,7 @@ class Craft {
     if (near !== undefined) return near === null ? null : { out: near, bad: [] };
     w = toDialect(w, how.original || text);
     if (w.part || w.spare) return this.partly(text, w, how);
-    if (w.only === 'dialect' && !w.versions) {
+    if (w.dialectOnly && !w.versions) {
       const made = await this.respelled(text, w, how);
       if (made || how.signal?.aborted) return made;
     }
@@ -278,17 +278,20 @@ class Craft {
     if (to || wants.free || !bad.some((x) => x.fact && x.hard !== false)) return { out, bad };
     const less = !!wants.loses, mended = own(source, out, { less });
     if (!mended) return { out: null, bad, kept: 'all' };
-    return { out: mended.text, bad: look(mended.text).filter((x) => x.what !== 'change'), kept: mended.kept };
+    const now = mended.text.trim();
+    return { out: now, bad: look(now).filter((x) => x.what !== 'change'), kept: mended.kept };
   }
 
   /** A few versions in one reply. One with a wrong fact falls out, and so does one that is too much like another. */
   async several(text, w, { wants, ...how }) {
     const { signal } = how, choice = how.choice || {}, all = { ...how, wants, choice }, source = how.original || text;
     const brief = w.to ? inTongue(choice) : manner.brief(choiceSaid(choice, wants), { text, step: w.step, sentences: w.sentences });
+    let wrong = false; // whether any fell out for a fact
     const good = [], others = (how.than || []).map(runs), seen = (list) => list.map((t) => this.righted(t, source, { ...w, wish: w.wish }, all)).filter((t) => t.trim() && t.trim() !== text.trim());
     const take = (list) => {
       for (const t of list) {
         const mine = runs(t), bad = this.judged(t, text, w, all);
+        if (bad.some((x) => x.fact)) wrong = true;
         if (good.length >= w.versions || bad.some((x) => x.fact || x.what === 'language') || [...others, ...good.map((g) => g.runs)].some((r) => shared(mine, r) > TOO_ALIKE && mine.size > 3)) continue;
         good.push({ text: t, runs: mine, bad });
       }
@@ -307,7 +310,7 @@ class Craft {
       mended = true;
       take(seen(second || []));
     }
-    if (!good.length) return { out: null, bad: [], kept: 'all' };
+    if (!good.length) return { out: null, bad: [], kept: 'all', alike: !wrong };
     return { out: good[0].text, list: good.map((g) => g.text), bad: [], ...(mended ? { mended } : {}) };
   }
 
@@ -410,7 +413,7 @@ function toDialect(w, text) {
   const { to, spoken, ...d } = w.demands || {};
   if (same) return { ...w, to: undefined, demands: d, ...(w.to && key ? { same: true } : {}) };
   const name = w.to || manner.dialectOf?.(key)?.name || manner.say(key);
-  return { ...w, only: undefined, to: name, demands: { ...d, to: name } };
+  return { ...w, dialectOnly: undefined, to: name, demands: { ...d, to: name } };
 }
 /** A few words are too few to tell a language by. Then the words of the dialect, or the small ones, have to say it. */
 function sameTongue(text, aim, key) {

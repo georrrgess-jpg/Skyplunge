@@ -17,7 +17,7 @@ const SAYING = '(?:to |of |how to )?(?:say|saying|put|putting|word|wording|phras
 const LIKE = '(?:(?:other|more|new|different|alternative|possible|clearly|very|really|quite|slightly|better|a bit|\\w+er|(?:more|less) \\w+|formal|informal|casual|friendly|polite|professional|simple|short|long|direct|academic|funny|creative)(?:,| and)? )*';
 /** "Three versions of this", "a few ways to say it": [which count]. Without "this" only what cannot be about anything else. */
 const SEVERAL = [
-  new RegExp(`^${ASK_FOR} (?:the )?(${COUNT}) ${LIKE}${ONE_OF}(?: (?:${SAYING}|of|for|to|on|how))? ${THIS}(?=$|[ ,;])(.*)$`, 'i'),
+  new RegExp(`^${ASK_FOR} (?:the )?(${COUNT}) ${LIKE}${ONE_OF}(?: (?:(?:of |for )?${SAYING}|of|for|to|on|how))? ${THIS}(?=$|[ ,;])(.*)$`, 'i'),
   new RegExp(`^${ASK_FOR} (?:the )?(${COUNT}) ${LIKE}(?:versions|rewrites|rewordings|rephrasings)()$`, 'i'),
   new RegExp(`^(?:say|write|re-?write|re-?word|re-?phrase|paraphrase|put|phrase|word|express|do) ${THIS} (?:in )?(${COUNT}) ${LIKE}(?:ways|versions|styles|times)(?=$|[ ,;])(.*)$`, 'i'),
   new RegExp(`^(${COUNT}) ${LIKE}(?:versions|ways|options|alternatives)(?: (?:${SAYING}|of|for))? ${THIS}()$`, 'i'),

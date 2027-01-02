@@ -149,16 +149,20 @@ function make(how) {
 function understand(text) {
   const t = tidy(text);
   if (!t || t.length > 320) return null;
+  // "Write this like a scientist" is for the rewriter, as ../parts/compose.js leaves it alone.
+  if (/^write this like an? /i.test(t) && saysHow(t)) return understand(t.replace(/^write this/i, 'make this sound'));
   const lines = lineWish(t);
   if (lines) return lines;
   const asked = manner.read(bare(t)); // "how hard is this to read" goes to no model
   if (asked && /^(?:level|dialect)$/.test(asked.asks) && objectOf(asked.left, t)) return { do: 'ask', about: asked.asks, wish: t };
   const unseen = ways.live(t), w = unseen && understand(unseen);
   if (w) return w.do === 'change' && !w.local && !w.swap ? { ...w, wish: t, live: true } : w;
+  // "As if a fifth grader had written it" may be for readers of that age, or a voice in a story. He asks which.
+  if (asked?.doubt && !asked.hold && objectOf(asked.left, t)) return { do: 'change', wish: t, doubt: asked.doubt, ...ways.saying({}) };
   return whole(t, text) || beyond(t, text);
 }
 function whole(t, text) {
-  const some = signed(bare(t)), several = ways.several(some.t) || (HOW_ELSE.test(some.t) && !/^how (?:can|could|should|would|might) (?:i|you|we|one) \w+ [^ ]+$/i.test(some.t) ? { count: ways.many(/\b(?:two|four|2|4)\b/i.exec(some.t)?.[0]) } : null);
+  const of = scopeIn(bare(t)), some = signed(of ? bare(t).replace(of.words, 'this') : bare(t)), several = ways.several(some.t) || (HOW_ELSE.test(some.t) && !/^how (?:can|could|should|would|might) (?:i|you|we|one) \w+ [^ ]+$/i.test(some.t) ? { count: ways.many(/\b(?:two|four|2|4)\b/i.exec(some.t)?.[0]) } : null);
   if (several) {
     const one = several.rest ? whole(`make this ${several.rest.replace(/^[ ,;]*(?:that (?:is|are|sounds?)|which are|but|and)?\s*/i, '')}`.trim(), text) : null, part = scopeIn(t);
     return finished({ ...(one?.do === 'change' ? { choice: one.choice, step: one.step, sentences: one.sentences } : {}), do: 'change', wish: t, versions: several.count, ...(part ? { part: part.part } : {}), ...saying('Writing a few versions', 'Here are the versions') }, t);
@@ -215,7 +219,6 @@ function beyond(t) {
       const part = on.part || scopeIn(u)?.part;
       return change({ ...(part ? { part } : {}) });
     }
-    if (r.doubt && on) return { do: 'change', wish: t, doubt: r.doubt, ...ways.saying({}) };
   }
   const s = signed(u);
   if (REBUILT.test(s.t)) return change({ sentences: [/^break/i.test(u) ? 'split' : 'order'] });
@@ -246,7 +249,7 @@ const finished = (w, t) => {
   if (d.size || d.than) delete how.choice?.length; // that is measured by ./demands.js
   // Nothing but a dialect: the words of it may well be enough, and those the PC knows.
   const only = how.choice?.dialect && Object.keys(how.choice).length === 1 && !how.step && !how.sentences && !Object.keys(d).some((k) => !/^(?:to|spoken|free|keep)$/.test(k)) && ((w.do === 'tweak' && !left) || objectOf(left, t));
-  if (only) Object.assign(w = { ...w }, { only: 'dialect' }, d.to || w.versions ? {} : ways.saying(how));
+  if (only) Object.assign(w = { ...w }, { dialectOnly: true }, d.to || w.versions ? {} : ways.saying(how));
   if (only || how.sentences) delete d.free; // "change this to British spelling" adds nothing
   const made = { ...how, ...w, ...(how.choice || w.choice ? { choice: { ...how.choice, ...w.choice } } : {}), ...(d.to ? { to: d.to } : {}), demands: d };
   for (const k of ['choice', 'step', 'sentences']) if (made[k] === undefined || (k === 'choice' && !Object.keys(made[k]).length)) delete made[k];
@@ -445,6 +448,8 @@ function followUp(text) {
   if ((p = part(SPARE)) || (p = /^but /i.test(core) && part(SPARE))) return { do: 'tweak', wish: t, spare: p, ...saying('Putting that back', 'That part is yours again') };
   if ((p = part(DROP))) return { do: 'tweak', wish: t, drop: p, ...saying('Taking that out', 'Took it out') };
   if (!core || ELSEWHERE.test(core.replace(/\b(?:read|send)\b.*$/i, (x) => (/^say |^mention /i.test(core) ? '' : x))) || NO_TEXT.test(core)) return null;
+  const only = manner.read(core); // "in British English" by itself is no translation
+  if (only?.choice?.dialect && !only.left && !only.hold && !only.off && !only.step && !only.sentences && Object.keys(only.choice).length === 1) return tweaked(t, core);
   const whole = understand(t);
   if (whole) return whole.do === 'change' && !(whole.swap && AWAY.test(whole.swap[0])) ? { ...whole, do: 'tweak' } : null;
   const swap = /^(?:change|replace|swap|make) (?!(?:it|this|that)\b)(.{1,50}?) (?:to|with|for|by|into) (.{1,50})$/i.exec(core);
