@@ -94,6 +94,12 @@ function understand(raw, c) {
     const c1 = new Date(c.now + first.ms), c2 = new Date(c.now + first.ms + next.ms), at = (d) => `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')} ${d.getHours() < 12 ? 'am' : 'pm'}`;
     if (c1.getDate() === c2.getDate()) text = `${text.slice(0, again.index)}at ${at(c1)} and again at ${at(c2)}${again[4] || ''}`;
   }
+  // "In 45 minutes, and again in 55 minutes": both count from now.
+  const both = /\bin ([^,]{2,24}?(?:minutes?|mins?|hours?))\b(.*?),? and (?:then )?again in ([^,]{2,24}?(?:minutes?|mins?|hours?))[.!]*$/i.exec(text), b1 = both && readSpan(both[1].toLowerCase()), b2 = both && readSpan(both[3].toLowerCase());
+  if (b1?.ms && b2?.ms > b1.ms && REMIND.test(text)) {
+    const one = understand(`${text.slice(0, both.index)}in ${both[1]}${both[2]}`, c);
+    if (one?.act === 'add' && !one.ask && one.tasks.length === 1) return { ...one, tasks: [one.tasks[0], { ...one.tasks[0], when: { type: 'at', at: c.now + b2.ms } }] };
+  }
   // "Set an alarm for 20 minutes" is in 20 minutes, not at 8 PM.
   const wait = /^((?:(?:set|put|make|give|start|create|add)(?: me)? )?(?:an?|another|my|the) (?:new |quick )?(?:alarm|wake-?up(?: call)?|reminder)) for (.+?)(?: from now)?$/i.exec(text.replace(/[.!]+$/, '')), span = wait && spanIn(wait[2]);
   if (span?.ms && span.said.trim().toLowerCase() === wait[2].toLowerCase()) text = `${wait[1]} in ${wait[2]}`;

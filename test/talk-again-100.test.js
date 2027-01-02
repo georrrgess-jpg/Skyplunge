@@ -163,3 +163,14 @@ test('“not you, I was talking to my brother” costs nothing', () => {
   for (const t of ['Bob, not you, I was talking to my brother.', 'That wasn’t for you, sorry.', 'I was talking to Anna.']) assert.equal(smallTalk(t)?.answer, 'Okay.', t);
   for (const t of ['I was talking to you', 'I’m speaking to the class tomorrow, make slides']) assert.equal(smallTalk(t), null, t);
 });
+
+test('“bit quieter” is quieter each time, and “I need to …, remind me” is not something to open', async (t) => {
+  const b = await day(t), { list } = b.ctx.parts.tasks.inside;
+  for (const s of ['quieter', 'Bit quieter.', 'bit quieter']) assert.deepEqual((await b.tell(s)).said, ['Volume down'], s);
+  assert.deepEqual((await b.tell('a bit less')).said, ['Volume up'], 'less of what was just done');
+  assert.match((await b.tell('I need to take my tablets at 8 every day, remind me')).said.join(' '), /^I’ll remind you every day at 8 AM to take your tablets\.$/);
+  await b.tell('remind me in 45 minutes to take the bread out and again in 55 minutes');
+  const bread = list.open().filter((x) => x.title === 'Take the bread out').map((x) => x.when.at).sort();
+  assert.equal(Math.round((bread[1] - bread[0]) / 60e3), 10);
+  assert.equal(b.asked.length, 0);
+});
