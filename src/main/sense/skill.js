@@ -491,11 +491,14 @@ class SenseSkill {
     // This sentence never came by match(), so "the last request" is the last one that did.
     const was = this.was;
     this.was = this.last;
-    const w = this.current();
+    const w = this.current(), touched = this.tasks()?.skill.touched, last = this.last;
     this.was = was;
-    if (!w) return null;
-    const task = w.data.task && this.tasks()?.list.get(w.data.task), stop = /^stop/.test(t);
+    // A timer is theirs to stop also when it has no card: closed, switched off or not drawn yet.
+    const bare = !w && touched?.ids?.length === 1 && this.now() - touched.at < FRESH_MS && touched.at >= last - 50 && touched.ids[0];
+    if (!w && !bare) return null;
+    const task = (bare || w.data.task) && this.tasks()?.list.get(bare || w.data.task), stop = /^stop/.test(t);
     if (task?.when?.type === 'timer') return stop ? (task.on ? this.tasks().skill.act({ act: 'turn', ids: [task.id], on: false }) : null) : this.tasks().skill.act({ act: 'remove', ids: [task.id] });
+    if (!w) return null;
     if (w.kind === 'stopwatch' && w.data.from) return { answer: this.widgets.do_watch({ how: 'stop' }) };
     if (w.kind === 'focus' && (w.data.ends || w.data.left)) return { answer: this.setups.focused(stop ? 'pause' : 'end', w.id) };
     return null;
