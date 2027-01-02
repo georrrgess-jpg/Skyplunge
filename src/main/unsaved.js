@@ -170,7 +170,9 @@ class Unsaved {
     const owns = OPEN.test(says) && !onlyPays; // of a form it says enough; of three books it may be about just one
     this.still = ''; // told before, and it is so yet: a box with a “Cancel” does not take anything by itself as a page may, so that goes to the user with his “done”
     if ((owns && pressed.length < 2) || this.told.size > 2 || !(fields.length || picks.length || pressed.length > 1 || this.led === id)) return '';
-    const list = await Promise.resolve(bob.uia.outline?.(bob.input.foreground(), { patience: 500 })).catch(() => null), items = list?.items || [];
+    // After a mere press there is seldom anything to find, and a page with thousands of things must not hold up the "done" for it.
+    const patience = fields.length || picks.length || pressed.length > 1 ? 500 : 180;
+    const list = await Promise.resolve(bob.uia.outline?.(bob.input.foreground(), { patience })).catch(() => null), items = list?.items || [];
     const lies = items.some((r) => r.front), top = items.filter((r) => !lies || r.front), program = PROGRAMS.has(appOf(bob.front()));
     const there = (n) => top.some((r) => plain(r.name) === plain(n));
     const inBox = () => lies && top.some((r) => r.type === BUTTON && OFF.test(r.name));
