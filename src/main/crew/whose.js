@@ -65,6 +65,10 @@ const SHOULD = re(`${THE} (?:should|must|has to|have to|needs?(?: to)?|can(?:'t|
 const LIMIT = re(`(?:only|just|no|without|not more than|no more than|at most|at least|not|nothing|with|more|less|fewer|mostly|preferably|ideally) .{2,100}`), INSTEAD = /\b(?:instead of|rather than|and not) (?:(?:an?|the|my) )?([\w' -]{3,40})$/i;
 /** "Write it for a fifth grader", "make it rhyme": only for the one job that such a word fits. */
 const IT_CHANGE = re(`(?:make|write|keep|give|do|let|have|get|change|turn|put|translate|shorten|limit|cut) (?:it|that|this) (?!(?:in|into|on|onto|to) (?:the|my|a|an)\\b|(?:up|down|on|off)\\b)(.{2,100})`), OF_TEXT = /\b(?:rhymes?|words?|sentences?|paragraphs?|pages?|grader?s?|kids|children|beginners|adults|english|spanish|french|german|formal|casual|funny|funnier|serious|simple|simpler|shorter|longer|scarier|sadder|happier|friendlier|quotes?|chapters?|title|headings?|bullet points?|first person|third person|past tense|present tense|tone|style of)\b/i;
+/** How words read. "Put this in British English" can only be said of a job in which something is written. */
+const OF_READING = /\b(?:(?:british|american|canadian|australian|irish|scottish|indian|plain|simple|simpler|standard) english|(?:brazilian|european) portuguese|(?:mexican|latin american|european) spanish|(?:swiss|austrian) german|canadian french|(?:us|uk|american|british) spelling|grade \d{1,2}|\w+ grade(?:rs?)?|(?:better|shorter|longer|other) (?:words|wording|sentences)|active voice)\b/i;
+const WRITTEN = /\b(?:writ\w*|wrote|letter|e-?mail|mail|message|essay|text|article|report|summar\w*|story|poem|speech|script|notes?|blog|post|document|cv|resume|cover letter|translat\w*|rewrite|paragraphs?|caption|description|word)\b/i;
+const writes = (j) => /^(?:think|craft:)/.test(j.kind || '') || WRITTEN.test(`${j.title || ''} ${j.text || ''}`);
 /** These begin a wish of their own, whatever is named in it. */
 const ANEW = /\b(?:another|a (?:second|third|new|different|separate)|one more|also find|two more|email|e-mail|mail|text|send|print|post|upload|remind|copy|save|share|open|buy|order|book|call|when .* (?:is|are) (?:done|ready|finished))\b/i;
 const ELSEWHERE = /\b(?:volume|brightness|window|tab|browser|timer|alarm|widget|screen|calendar|reminder|clipboard|desktop|folder|downloads|playlist|to-?do|shopping list|bluetooth|wi-?fi)\b/i;
@@ -136,6 +140,7 @@ function whose(text, { live = [], lately = [], focus = null, busy = null } = {})
   if (it && !busy) {
     const texts = live.filter((j) => j.kind === 'think');
     if (OF_TEXT.test(it[1]) && texts.length === 1) return change(texts);
+    if (OF_READING.test(it[1]) && !live.some(writes)) return null; // what is in front or selected is meant, and not the search behind it
     if (live.length === 1) return change(live);
     // "Make it bigger" may be any of them, and no model knows better: whoever asks which one asks at once.
     return words(it[1]).filter((w) => !/^(?:size|color|colour|text|bit|little|more|less|\w+er)$/.test(w)).length > 1 || /\d/.test(it[1]) ? { act: 'unclear', items: live, text: t } : null;
