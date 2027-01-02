@@ -45,7 +45,7 @@ module.exports = async ({ app, input, uia, socket, agent, talk, wake, parts, bro
   const watchdog = setTimeout(() => {
     console.log('FAIL  timed out');
     app.exit(1);
-  }, 200000);
+  }, 260000);
   const replies = [], captions = [], spoken = [], asked = [], started = [];
   let big = 0; // calls of the model that sees the screen
   socket.ready = async () => {};
@@ -284,6 +284,36 @@ module.exports = async ({ app, input, uia, socket, agent, talk, wake, parts, bro
       said = await say('Undo everything you just did');
       text = await all();
       check('...also through his own history', /send teh numbers now/.test(text), `${said} ${JSON.stringify(text.slice(0, 200))}`);
+    }
+    if (isWin) {
+      // A dialect that the PC knows by itself, versions to choose from, and one undo for whatever was chosen.
+      const TOWN = 'The color of the town center is gray. We meet 14 people there on Friday.', FIRST = 'On Friday we meet 14 people there. Gray is the color of the town center.', SECOND = 'We have 14 people to meet there on Friday. The town center has a gray color.';
+      await theirs('ctrl', 'a');
+      await input.type(TOWN);
+      await sleep(600);
+      await theirs('ctrl', 'a');
+      const calls = asked.length;
+      said = await say('Put this in British English');
+      text = await all();
+      check('another dialect is put in without the model', /The colour of the town centre is grey\. We meet 14 people/.test(text) && asked.length === calls, `${said} ${JSON.stringify(text.slice(0, 200))}`);
+      said = await say('Go back to the original');
+      text = await all();
+      check('...and back', text.includes(TOWN), `${said} ${JSON.stringify(text.slice(0, 200))}`);
+      await theirs('ctrl', 'a');
+      said = await say('Give me two versions of this', `=== 1\n${FIRST}\n=== 2\n${SECOND}`);
+      text = await all();
+      check('two versions stand on the card, and the document is as it was', card.shown && card.now.versions?.length === 2 && text.includes(TOWN), `${said} ${JSON.stringify(text.slice(0, 200))}`);
+      await picture('text-versions');
+      said = await say('The second one');
+      text = await all();
+      check('the second one is in', text.includes(SECOND) && !text.includes(TOWN), `${said} ${JSON.stringify(text.slice(0, 200))}`);
+      said = await say('The first one');
+      text = await all();
+      check('...and the first one instead of it', text.includes(FIRST) && !text.includes(SECOND), `${said} ${JSON.stringify(text.slice(0, 200))}`);
+      await theirs('ctrl', 'z');
+      await sleep(400);
+      text = await all();
+      check('one ctrl+z brings their own text back', text.includes(TOWN), JSON.stringify(text.slice(0, 200)));
     }
     await picture('text-notepad');
   } catch (e) {

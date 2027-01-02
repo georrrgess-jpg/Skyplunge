@@ -297,6 +297,29 @@ test('a follow-up after live goes from their own text below it', async (t) => {
   assert.equal(b.e.text, TEXT);
 });
 
+test('live with the real typing over: only what differs is typed, and one wish later their own text is still one step away', async (t) => {
+  const { Over } = require('../src/main/pen/over');
+  const NEW = `${TEXT.slice(0, TEXT.indexOf('Dr. Okafor'))}Dr. Okafor thanked the 312 volunteers who helped. Until then the old building stays open.`;
+  const b = await open(t, (body) => (/formal/i.test(wanted(body)) ? V[1] : NEW)), typed = [];
+  const put = (x) => { typed.push(x); b.e.put(x); };
+  b.e.put ||= (x) => { const [i, j] = b.e.range; b.e.text = b.e.text.slice(0, i) + x + b.e.text.slice(j); b.e.range = [i + x.length, i + x.length]; };
+  b.e.range ||= [0, TEXT.length];
+  const pick = (words) => { const i = b.e.text.indexOf(words); if (i < 0 || b.e.text.indexOf(words, i + 1) >= 0) return false; b.e.range = [i, i + words.length]; return true; };
+  const over = new Over({
+    pen: { onBob: () => false, write: async (x) => put(x) }, agent: { insert: async ({ text }) => put(text) },
+    input: { foreground: () => 7, focusWindow: () => true, on() {}, off() {}, type: async (x) => put(x), combo: async () => {} },
+    uia: { again: async (words) => pick(words), selection: async () => ({ known: true, text: b.e.text.slice(...b.e.range) }) },
+  });
+  b.lane.over = (s, o, more) => over.write({ ...s, win: { ...s.win, id: 7 } }, o, more);
+  await b.ask('Rewrite this live');
+  assert.equal(b.e.text, NEW);
+  assert.doesNotMatch(typed.join(''), /2\.4 million/, 'what stays the same is not typed');
+  assert.equal(b.pasted.length, 0);
+  await b.ask('Back to my text');
+  assert.equal(b.e.text, TEXT);
+  assert.equal(last(b), 'It’s your own text again.');
+});
+
 test('for the live typing: sentences come as soon as they are checked, and a wrong fact stays theirs', async () => {
   const pieces = [], text = V[0].replace('312', '321');
   const writer = { change: async (_, __, { onText }) => { for (let i = 0; i < text.length; i += 7) onText(text.slice(0, i + 7)); onText(text); return text; }, senses: async () => '' };
