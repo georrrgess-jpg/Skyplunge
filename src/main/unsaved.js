@@ -214,7 +214,8 @@ class Unsaved {
     const outline = () => Promise.resolve(bob.uia.outline?.(bob.input.foreground(), { patience })).catch(() => null), names = (l) => (l?.items || []).map((r) => r.name).join('\n');
     let list = await outline();
     // “Continue” has only just been pressed: the page after it is the one that counts, and that takes a moment to come.
-    const p = bob.pressed, was = this.onward === id && p && GOES_ON.test(p.hit?.name || '') ? names(p.list) : '';
+    // A lone “Next” belongs to a slide show as often as to a form, and there nobody should wait for a page that is there already.
+    const p = bob.pressed, form = fields.length || picks.length || pressed.length > 1, was = form && this.onward === id && p && GOES_ON.test(p.hit?.name || '') ? names(p.list) : '';
     while (was && list && names(list) === was && Date.now() - p.at < ARRIVES_MS) {
       await sleep(150);
       list = await outline();
