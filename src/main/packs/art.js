@@ -37,7 +37,7 @@ function wish(rest) {
 module.exports = {
   order: 45,
   brief: `
-picture WISH           a picture without words (drawing, photo, scene) on the board, from all they said: picture a fox in the snow, watercolour. +screen lays it on their screen, +copied starts from the one they copied (+free: by hand)
+picture WISH           a drawing or photo without words on the board, from all they said: picture a fox in the snow, watercolour. +screen lays it on their screen, +copied starts from the one they copied (+free: by hand)
 canvas WISH  draws it by mouse in Paint; elsewhere canvas X1 Y1 X2 Y2 WISH
 repaint CHANGE         changes the last picture: repaint make the sky darker`,
   ops: {
