@@ -72,8 +72,8 @@ export function placeOn(scale, measured) {
   return i < 0 ? scale.length - 1 : i - 1 + (grade - mid[i - 1]) / (mid[i] - mid[i - 1]);
 }
 
-/** The level: six steps, each higher than the one before, and the school grades below. */
-function level(pick) {
+/** The level: six steps, each higher than the one before, and the school grades below. @param look (key or null) => this one is being looked at */
+function level(pick, look = () => {}) {
   const asIs = make('button', { className: 'mp-chip mp-asis', type: 'button', attrs: { role: 'radio', 'data-v': '' } }, make('span', { textContent: ASIS }));
   const steps = make('div', { className: 'mp-steps' }), dot = make('i', { className: 'mp-dot', hidden: true, attrs: { 'aria-hidden': 'true' } });
   const box = make('div', { className: 'mp-scale', attrs: { role: 'radiogroup', 'aria-label': 'Level' } }, asIs, steps);
@@ -88,7 +88,7 @@ function level(pick) {
   };
   for (const [what, back] of [['pointerover', false], ['focusin', false], ['pointerleave', true], ['focusout', true]]) el.addEventListener(what, (e) => {
     const b = back ? null : e.target.closest?.('[data-v]');
-    if (back || b) tell(back ? value : b.dataset.v);
+    if (back || b) tell(back ? value : b.dataset.v), look(back ? value : b.dataset.v || null);
   });
   el.addEventListener('click', (e) => {
     const b = e.target.closest('[data-v]');
@@ -161,11 +161,12 @@ function style(pick, { only = ['change', 'length', 'tone'] } = {}) {
 
 /**
  * The groups open, one below the other: for a page.
+ * @param o.look (level or null) => the pointer or the keyboard is on this one
  * @param o.only which of 'level', 'style'  @param o.style what of the style
  * @returns { el, set({ offers, choice, measured }) }
  */
-export function mannerOpen({ pick, only = ['level', 'style'], styles }) {
-  const part = { level: level((v) => pick({ level: v })), style: style(pick, { only: styles }) };
+export function mannerOpen({ pick, look, only = ['level', 'style'], styles }) {
+  const part = { level: level((v) => pick({ level: v }), look), style: style(pick, { only: styles }) };
   return { el: make('div', { className: 'mp mp-open' }, ...only.map((k) => part[k].el)), set({ offers, choice = {}, measured }) {
     if (only.includes('level')) part.level.set({ levels: offers.levels, value: choice.level, measured });
     if (only.includes('style')) part.style.set({ tones: offers.tones, choice });

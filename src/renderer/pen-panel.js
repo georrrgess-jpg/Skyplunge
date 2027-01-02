@@ -157,9 +157,11 @@ function manner() {
   const on = !!state.typing, choice = on ? state.manner?.choice || {} : wished;
   ahead.set(choice, on ? 'For what is still to come. What stands there already stays.' : '');
   fresh.set(wished, costs(wished));
+  $('held').hidden = !on || !state.manner?.held;
   $('overIt').hidden = on || !!state.left || !state.manner?.offers;
   $('over').disabled = !!state.starting;
 }
+$('held').addEventListener('click', () => act('held', true));
 $('over').addEventListener('click', () => act('over', { choice: wished }));
 
 // --- the rhythm ----------------------------------------------------------------------------------------------------

@@ -43,6 +43,7 @@ export const ABILITIES = [
   { group: 'Do', icon: 'writing', text: 'Write an essay or a report', fill: 'Write an essay about ', words: 'essay paper report article homework word google docs', example: 'Write an essay about whales', job: true },
   { group: 'Do', icon: 'writing', text: 'Write a resume', fill: 'Write my resume for ', words: 'resume cv job application cover letter', example: 'Write my resume for a teaching job', job: true },
   { group: 'Do', icon: 'proof', text: 'Correct the text I selected', say: 'Fix the grammar of the selected text', review: true, words: 'grammar spelling correct improve rewrite', example: 'Fix the grammar of the selected text', job: true },
+  { group: 'Do', icon: 'writing', text: 'Rewrite the text I selected', fill: 'Rewrite this in ', words: 'paraphrase reword level simple professional academic grade dialect british american english versions sentences', example: 'Rewrite this in simple British English', job: true },
   { group: 'Do', icon: 'translation', text: 'Translate the text I selected', fill: 'Translate this to ', words: 'translate language spanish french german english', example: 'Translate this to Spanish', job: true },
   // making and learning
   { group: 'Do', icon: 'page', text: 'Make a presentation', fill: 'Make a presentation about ', words: 'slides powerpoint google slides canva deck talk', example: 'Make a presentation about volcanoes', job: true },

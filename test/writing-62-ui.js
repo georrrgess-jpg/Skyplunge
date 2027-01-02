@@ -83,7 +83,7 @@ for (const [width, look] of [[1190, 'dark'], [520, 'light']]) test('Writing · o
   assert.equal(await p.evaluate(() => [...document.querySelectorAll('.row')].find((r) => r.textContent.startsWith('Use my documents')).checkVisibility()), false);
 
   const write = (n, words, event) => p.evaluate(([i, w, e]) => {
-    const box = document.querySelectorAll('.writing-page :is(textarea, input)')[i];
+    const box = document.querySelectorAll('.writing-page :is(textarea, input):not(.wm-own *)')[i];
     box.value = w;
     box.dispatchEvent(new Event('input', { bubbles: true }));
     if (e) box.dispatchEvent(new Event('change', { bubbles: true }));
@@ -133,7 +133,7 @@ test('Writing · what stands in the way is said, with the way out of it', async 
 test('Writing · words that were still being written are kept when the page is left', async (t) => {
   const p = await opened(t);
   await p.evaluate(() => {
-    const box = document.querySelectorAll('.writing-page textarea')[1];
+    const box = document.querySelectorAll('.writing-page textarea:not(.wm-own *)')[1];
     box.value = 'Kind regards from the workshop';
     box.dispatchEvent(new Event('input', { bubbles: true }));
   });
