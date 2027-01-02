@@ -2431,7 +2431,7 @@ class Session extends EventEmitter {
     };
     checkAccess();
     this.review?.checkTarget?.();
-    this.loudness?.(step); // how loud it was before, see parts/around.js
+    this.hearsBefore?.(step); // how loud it was before, see parts/around.js
     this.seen = null;
     // A stop counts from here on, whatever this is waiting for.
     const { epoch, stopped: { signal } } = this;

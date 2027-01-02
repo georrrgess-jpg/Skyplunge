@@ -73,7 +73,7 @@ module.exports = (ctx) => {
 
   let turned = null; // { at, from }: how loud it was before he turned it, over several steps in a row
   const SOUND = (step) => step.kind === 'volume' || /^volume(?:up|down|mute)$/.test(step.combo || '');
-  talk.loudness = (step) => {
+  talk.hearsBefore = (step) => {
     if (!SOUND(step)) return;
     const is = pc.getVolume?.();
     turned = is ? { at: Date.now(), from: turned && Date.now() - turned.at < LATELY_MS ? turned.from : is } : null;
