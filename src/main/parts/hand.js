@@ -99,7 +99,7 @@ module.exports = (ctx) => {
   const skill = new HandSkill({
     justNow: (e, real) => !(e.at < (asked.at(real ? -2 : -1) || 0)),
     hand, own, ask: (q) => pick.ask(q),
-    dropped: (id) => off.filter((x) => x.id === id && Date.now() - x.at < 10 * 60e3).map((x) => x.text).reverse(),
+    dropped: (id, once = false) => off.filter((x) => x.id === id && Date.now() - x.at < 10 * 60e3 && (!once || off.at(-1).at - x.at < 500)).map((x) => x.text).reverse(), // once: only what went together, last
     named: (words) => talk.named?.(words),
     told: () => {
       const list = tasks()?.skill.toldOf;

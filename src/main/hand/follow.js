@@ -193,7 +193,7 @@ function follow(text, c) {
     // "Undo that. No, only the last one", of several that were put there in one breath
     if (c.now() - now.at < 3 * 60e3 && hand.latest()?.id === now.id) {
       if (/^(?:(?:undo|take back|reverse) (?:that|it|this)|take (?:it|that) back)[\s.,;!-]+(?:(?:no|wait|actually|sorry|i mean|well|or rather)[\s,.]+)*(?:only|just) the last (?:one|thing|item)$/i.test(t) && now.items.length) return { first: true, whole: true, run: () => now.can.drop(now.items.at(-1)) };
-      const gone = /^(?:only|just) the last (?:one|thing|item)$/i.test(s) && !c.running && (c.dropped?.(now.id) || []).filter((i) => !now.items.includes(i));
+      const gone = /^(?:only|just) the last (?:one|thing|item)$/i.test(s) && !c.running && (c.dropped?.(now.id, true) || []).filter((i) => !now.items.includes(i));
       if (gone?.length > 1) return { first: true, run: () => now.can.more(gone.slice(1).reverse()) };
     }
     if (c.missing && /^(?:(?:yes|yeah|ok(?:ay)?|sure|please|then)[, ]+)*(?:add|put) (?:it|that|them)(?: (?:on|there|on there|on it|then))*$/i.test(s)) return { run: () => c.missing.entry.can.more([cap(c.missing.add)]) };

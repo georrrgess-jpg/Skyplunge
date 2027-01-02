@@ -378,6 +378,8 @@ module.exports = (ctx) => {
     };
     const request = command(text, { near, of, listed: ['list', 'free', 'follow', 'conflicts'].includes(context?.kind) ? context.when || '' : '', title: one?.title || '', day: one && context.kind === 'lookup' ? dayKey(new Date(context.rows[0].start)) : '', connected, recent: context?.rows.length === 1 || context?.kind === 'list' || context?.kind === 'free', several: context?.choice, known }), seen = generation, before = revision;
     if (!request) return;
+    const many = /^(?:please )?(?:cancel|delete|remove|clear|drop|scrap) (?:all|both|every|each)(?: of)?(?: (?:the|my))? (.+?)[.!]*$/i.exec(text);
+    if (many && named(upcoming(read().items, Date.now()), read().items, many[1]).length > 1) return; // several at once: the model has them, and asks
     // The exam of a subject that they learn with him is for the study plan. And what is only told is taken from themselves alone.
     const looks = ['list', 'next', 'free', 'lookup', 'until', 'conflicts', 'follow', 'show'].includes(request.kind);
     // What was not said to him in these words is for the model, which has the calendar and asks. It was refused here with “Ask me directly”.
