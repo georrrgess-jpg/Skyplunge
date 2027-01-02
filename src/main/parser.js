@@ -115,7 +115,8 @@ function parseLine(raw) {
     case 'move': {
       const { mods, text } = pointing.pullKeys(rest), held = mods.length ? { mods } : {};
       const m = NUMBERED.exec(text);
-      if (m) return op === 'move' ? { op, id: Number(m[1]), names: [m[0].trim()] } : { op: 'press', id: Number(m[1]), names: [m[0].trim()], how: op, ...held };
+      const called = m && text.trim().length > m[0].trim().length ? { called: text.trim() } : {};
+      if (m) return op === 'move' ? { op, id: Number(m[1]), names: [m[0].trim()] } : { op: 'press', id: Number(m[1]), names: [m[0].trim()], how: op, ...called, ...held };
       const placed = barePlace(text);
       // "click Save": what is written on it will do. So will "7 Tage" and "+ Add file", which are no place.
       if ((/^\s*["'“]?\p{L}/u.test(placed) || (/\p{L}/u.test(placed) && !/^\s*-?[\d.]+[\s,]+-?[\d.]+(?=\s|$)/.test(placed))) && !/^\s*[xy]\s*[=:]?\s*\d/i.test(placed) && !NOWHERE.test(placed)) {
@@ -200,7 +201,8 @@ function parseLine(raw) {
       if (!names.length) throw new Error('press needs the name of a button');
       // "press enter" means the key.
       const m = names.length === 1 && /^(#?)(\d{1,3})$/.exec(NUMBERED.exec(rest)?.[0].trim() || names[0]);
-      if (m) return { op, id: Number(m[2]), names: [m[0]], bare: !m[1] };
+      const rest1 = m?.[1] ? rest.trim().slice(m[0].length).trim() : ''; // "#51 Taxi 23.40" may be what stands on it
+      if (m) return { op, id: Number(m[2]), names: [m[0]], bare: !m[1], ...(rest1 && { called: rest.trim() }) };
       if (names.length === 1 && KEY_NAME.test(names[0])) return { op: 'key', combos: combosOf(names[0]) };
       return { op, names: names.slice(0, 8) };
     }

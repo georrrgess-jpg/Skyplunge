@@ -12,7 +12,7 @@ const { safeUrl } = require('../connect/net');
 const mailPack = require('../packs/connections');
 const { TaskSkill, CLOCK24, MONTH_FIRST } = require('../tasks/skill');
 const { plan } = require('../local');
-const { whenText, readWhen, readSpan, spanIn, spanText, repeats, clockText } = require('../tasks/when');
+const { nextAfter, whenText, readWhen, readSpan, spanIn, spanText, repeats, clockText } = require('../tasks/when');
 
 const AWAY_MS = 60000; // nobody has touched anything for this long
 const START_MS = 3500; // Bob's own start comes first
@@ -385,10 +385,20 @@ module.exports = (ctx) => {
   require('../packs/tasks').tasks = {
     own: () => talk.jobs?.current?.said !== false,
     named(title) {
-      const found = list.open().filter((t) => t.title.toLowerCase() === String(title).toLowerCase());
+      const called = (name) => list.open().filter((t) => t.title.toLowerCase() === name.trim().toLowerCase());
+      let found = called(String(title));
+      // Two alarms have one name: then the time says which, as in "Alarm at 7:00" or “Alarm (tomorrow at 7 AM)”.
+      if (found.length !== 1) {
+        const m = /^(.+?)[\s,(]+(?:(?:on |at )?(\D*?)\s*(?:at )?)?(\d{1,2})(?:[:.](\d\d))?\s*([ap])?\.?(?:m\b\.?)?(.*?)\)?$/i.exec(String(title).trim()), all = m ? called(m[1]) : [];
+        if (all.length) {
+          const hour = (Number(m[3]) % 12) + (/p/i.test(m[5] || '') || (!m[5] && Number(m[3]) > 12) ? 12 : 0), at = (t) => { const d = new Date(nextAfter(t.when, Date.now()) || t.next || 0); return { h: d.getHours(), m: d.getMinutes(), day: d.toLocaleDateString('en-US', { weekday: 'long' }).toLowerCase() }; };
+          const fits = all.filter((t) => t.when && at(t).m === Number(m[4] || 0) && (m[5] ? at(t).h === hour : at(t).h % 12 === hour % 12)), day = /(?:sun|mon|tues|wednes|thurs|fri|satur)day/i.exec(`${m[2] || ''} ${m[6] || ''}`)?.[0].toLowerCase();
+          found = fits.length > 1 && day ? fits.filter((t) => at(t).day === day) : fits;
+        }
+      }
       if (found.length > 1) {
         panel.show(found.map((t) => t.id));
-        throw new Error(`Several tasks are called "${title}". Ask the user to choose one in the task list.`);
+        throw new Error(`Several tasks are called "${title}": ${found.slice(0, 6).map((t) => (t.when ? whenText(t.when, { now: Date.now() }) : 'no time')).join('; ')}. If they have said which, write its time with the title, such as ${found[0].title} at 7:00. Otherwise ask the user which one.`);
       }
       return found[0] || null;
     },

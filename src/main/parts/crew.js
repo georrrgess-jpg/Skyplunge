@@ -15,6 +15,7 @@ const { whose, by: namedBy } = require('../crew/whose');
 const { andAnew, plainOrder, forTheirs, toldApart } = require('../crew/order');
 const { wishes: apartIn, apart, akin, marked, needsWork, onlyNamed, LEANS, FRONT } = require('../crew/wishes');
 const { about } = require('../crew/about');
+const { stands, bestOf } = require('../crew/stand');
 const { namesOf, made: madeIn, isCraft } = require('../crew/made');
 const { aware, takesBack, names, goesOn: toldToGoOn, kept, picked, who, WHAT_OF } = require('../crew/aware');
 const { num } = require('../crew/telling');
@@ -211,6 +212,7 @@ module.exports = (ctx) => {
       },
     }));
     if (job.effects) hand.ledger.effects = job.effects;
+    job.found = () => hand.found();
     changed();
     const go = () => hand.run(job.text, signal, jobs.givenTo(job));
     let out = null;
@@ -375,7 +377,8 @@ module.exports = (ctx) => {
     const more = dispatch(list, text, own, first, group, text);
     made.push(...more);
     // Its turn at the mouse is no new wish: it would be taken apart again and again, each time for money.
-    if (whole && more.length) more.at(-1).one = true;
+    // So is a plan that names a single job.
+    if ((whole || list.length === 1) && more.length) more.at(-1).one = true;
     changed();
     return over();
   }
@@ -427,7 +430,7 @@ module.exports = (ctx) => {
   }
 
   // --- what is said about things that are made -------------------------------------------------------
-  const LATELY_MS = 2 * 24 * 3600e3, SPOKEN_MS = 2 * 60e3, TEXT_MS = 2 * 3600e3, WHICH_MS = 60e3, FRESH_MS = 10 * 60e3;
+  const LATELY_MS = 2 * 24 * 3600e3, SPOKEN_MS = 2 * 60e3, TEXT_MS = 2 * 3600e3, WHICH_MS = 60e3, FRESH_MS = 10 * 60e3, WORKS_MS = 15e3; // the last: so long after his word about it, they have gone on with something else
   let focus = null, asked = null; // the one they spoke of last; a question of which one, that is still open
   /** What is going on and what was made lately, as ../crew/aware.js looks at it. */
   /** What they have in front themselves, if it has a title, a font or slides of its own and is none of what he made. */
@@ -449,15 +452,33 @@ module.exports = (ctx) => {
     // What was written for them can be worked over as well. The newest of the same name counts, and it stands where it belongs in time.
     const texts = past.filter((p, i) => p.state === 'done' && p.kind === 'think' && p.result && Date.now() - p.over < TEXT_MS && /\b(?:write|draft|compose|rewrite|translate)\b/i.test(p.ask || '') && past.findIndex((x) => x.title === p.title && x.state === 'done') === i).map((p) => ({ n: `past:${p.id}`, kind: 'think', text: p.ask, title: p.title, past: p, wish: p.wishAt || '' }));
     made.push(...texts);
+    // Files of the other jobs: a table that was saved, a letter typed in Word.
+    made.push(...past.filter((p, i) => p.state === 'done' && !p.made && p.show?.files?.length && Date.now() - p.over < TEXT_MS && !texts.some((x) => x.past === p) && past.findIndex((x) => x.title === p.title) === i).map((p) => ({ n: `past:${p.id}`, kind: p.kind, text: p.ask || '', title: p.title, past: p, wish: p.wishAt || '', filed: true })));
     made.sort((a, b) => (a.entry?.at || a.past?.over || 0) - (b.entry?.at || b.past?.over || 0));
     const near = focus && Date.now() - focus.at < SPOKEN_MS ? [...live, ...made].find((x) => x.n === focus.n) : null;
     const others = (jobs.results || []).filter((j) => j.ended === 'done' && !j.own && j.kind !== 'craft').map(of);
-    return { live, made, others, theirs: ofTheirs(made), writing: writes(made), focus: near, fresh: past.some((p) => p.made && p.state === 'done' && Date.now() - p.over < FRESH_MS), stray: agent.running, programs: craft ? [...craft.craft.tools.values()].map(({ key, name }) => ({ key, name })) : [] };
+    return { live, made: made.filter((x) => !x.filed), filed: made, told: justReady(made), others, theirs: ofTheirs(made), writing: writes(made), focus: near, fresh: past.some((p) => p.made && p.state === 'done' && Date.now() - p.over < FRESH_MS), stray: agent.running, programs: craft ? [...craft.craft.tools.values()].map(({ key, name }) => ({ key, name })) : [] };
   }
   /** "Delete the last paragraph", with a document of their own in front: that one, unless they name a job, or spoke of it, asked for it or got it just now. */
   function meansTheirs(text, now = around()) {
     const { live, made, writing, focus: last } = now;
     return !!writing && !last && !live.some((x) => Date.now() - (x.job.at || x.job.since || 0) < 20e3) && !made.some((x) => Date.now() - (x.entry?.at || x.past?.over || 0) < FRESH_MS) && (!/\bslides?\b/i.test(text) || writing === 'slides') && forTheirs(text, [...live, ...made]);
+  }
+  const filesOf = (x) => (x.entry ? x.entry.files || [] : x.past?.show?.files || []).map((f) => f.path || f).filter((f) => typeof f === 'string');
+  /** What he has just told of as ready: "print it" is that, unless they have gone on with a document of their own since. */
+  function justReady(made) {
+    const p = past.find((x) => x.state === 'done'), one = p && Date.now() - p.over < FRESH_MS && made.find((x) => x.past === p || (x.entry && x.entry.id === p.made));
+    if (!one || !filesOf(one).length || !toldLast(p)) return null;
+    const w = agent.front?.(), own = w && (PAPERS.has(appOf(w)) || SHEETS.has(appOf(w)) || /^(?:powerpoint|gslides|pdf|notepad)$/.test(appOf(w) || '')) && !String(w.title || '').toLowerCase().includes(one.title.toLowerCase().slice(0, 40));
+    return own && (input.lastUserAt || 0) - p.over > WORKS_MS ? null : one;
+  }
+  async function onPaper(one) {
+    const { printable, print } = require('../pc/printer');
+    if (one.job && !one.job.ended) return `${quoted(one)} isn’t ready yet: ${jobs.standing(one.job)}. Ask me again when it is.`;
+    const file = printable(filesOf(one));
+    if (!file) return `${quoted(one)} has no file that I can print.`;
+    const run = ctx.printing, got = await print(file, quoted(one), run ? { run } : {});
+    return got.answer;
   }
   const quoted = (x) => `“${short(x.title, 40)}”`, both = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a.at(-1)}` : a[0] || '');
   const cost = (usd) => (usd < 0.0005 ? 'nothing yet' : usd < 0.01 ? 'less than a cent' : usd < 1 ? `${Math.round(usd * 100)} cent${Math.round(usd * 100) === 1 ? '' : 's'}` : `$${usd.toFixed(2)}`);
@@ -497,6 +518,7 @@ module.exports = (ctx) => {
       const each = all.filter((j) => (j.spent?.usd || 0) >= 0.005).sort((a, b) => b.spent.usd - a.spent.usd).slice(0, 3);
       return `${all.length > 1 ? 'All of it so far' : `${quoted(all[0])} so far`}: ${cost(sum)}.${all.length > 1 && each.length > 1 ? ` ${both(each.map((j) => `${quoted(j)} ${cost(j.spent.usd)}`))}.` : ''}`;
     }
+    if (act === 'print') return (await Promise.all(items.map(onPaper))).join(' ');
     if (act === 'open') {
       if (!entry) return openPage(), `${quoted(one)} isn’t ready yet: ${jobs.standing(job)}.`;
       try { return await craft.open(entry.id), `Here is ${quoted(one)}.`; } catch (e) { return e.message; }
@@ -526,7 +548,7 @@ module.exports = (ctx) => {
   }
   async function heeding(found) {
     asked = null;
-    const list = found.act === 'several' ? found.list : [found], open = list.find((x) => x.items.length > 1 && !['cost', 'list', 'where'].includes(x.act)), said = [];
+    const list = found.act === 'several' ? found.list : [found], open = list.find((x) => x.items.length > 1 && !x.all && !['cost', 'list', 'where'].includes(x.act)), said = [];
     for (const x of list) if (x !== open) said.push(await heed(x));
     if (found.act === 'several') focus = null; // of two, "it" is neither
     if (open) {
@@ -566,7 +588,7 @@ module.exports = (ctx) => {
     return one && (entry.versions?.length || entry.version || 1) > 1 && toldLast(p) ? { act: 'version', items: [one], which: 'before' } : null;
   }
   /** Whether it is about something that a tool makes, and not only about a search or a text. */
-  const aboutMade = (list, now) => list.some((x) => x.act === 'cost' || x.act === 'list' || x.act === 'where' || x.act === 'later' || x.act === 'place' || x.over || x.both || (x.act === 'change' && (now.live.some((l) => isCraft(l.kind)) || x.items.some((i) => i.past))) || x.items.some((i) => isCraft(i.kind)));
+  const aboutMade = (list, now) => list.some((x) => x.act === 'print' || x.act === 'cost' || x.act === 'list' || x.act === 'where' || x.act === 'later' || x.act === 'place' || x.over || x.both || (x.act === 'change' && (now.live.some((l) => isCraft(l.kind)) || x.items.some((i) => i.past))) || x.items.some((i) => isCraft(i.kind)));
   const minding = {
     order: 5.95, heeds: 'all', yields: true,
     brief: true,
@@ -1396,6 +1418,43 @@ module.exports = (ctx) => {
   // --- by voice --------------------------------------------------------------------------------------------
   const mine = () => [...jobs.asides, ...jobs.queue];
   const done = (answer) => ({ answer, voice: answer, other: true });
+  const OVER_MS = 30 * 60e3;
+  /** What has ended lately, in two short lists: what is done, and what did not work out and why. */
+  function ended(since = OVER_MS) {
+    const some = past.filter((p) => Date.now() - p.over < since && p.state !== 'stopped').slice(0, 4), names = (a) => a.map((p) => `“${short(p.title, 44)}”`), both = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a.at(-1)}` : a[0]);
+    const good = some.filter((p) => p.state === 'done'), bad = some.filter((p) => p.state === 'failed');
+    return [good.length && `Done: ${both(names(good))}.`, ...bad.map((p) => `“${short(p.title, 44)}” did not work out: ${short(p.line, 90).replace(/[.\s]+$/, '')}.`)].filter(Boolean).join(' ');
+  }
+  /** "Everything okay over there?", "are you still on that biology thing?", "what have you found so far?", "you can stop there". */
+  function standsNow(text) {
+    const s = stands(text), live = mine().filter((j) => !j.own && !j.ended), now = jobs.current;
+    if (!s) return null;
+    const say = (fn) => ({ care: 'now', run: async () => done(fn()) });
+    if (s.kind === 'all') {
+      if (live.length || now) return say(() => [jobs.status(), ended()].filter(Boolean).join(' '));
+      const over = ended(OVER_MS / 2);
+      return over ? say(() => `Nothing is under way right now. ${over}`) : null;
+    }
+    if (s.kind === 'still') {
+      const job = meant(s.name, live) || (now && meant(s.name, [now])), over = !job && meant(s.name, past.filter((p) => Date.now() - p.over < 24 * 60 * 60e3));
+      if (job) return say(() => (job.state === 'waiting' ? `Not yet: “${job.title}” is ${jobs.standing(job)}.` : job === now ? jobs.status() : `Yes. “${job.title}”: ${jobs.standing(job)}.`));
+      return over ? say(() => (over.state === 'done' ? `That is done. ${short(over.line, 260)}` : over.state === 'failed' ? `No, “${over.title}” did not work out: ${short(over.line, 200)}` : `No, “${over.title}” was stopped.`)) : null;
+    }
+    const looking = live.filter((j) => j.found && j.state === 'background');
+    if (s.kind === 'found') {
+      if (!looking.length) return null;
+      return say(() => looking.slice(0, 3).map((j) => `${looking.length > 1 ? `“${short(j.title, 44)}”: ` : ''}${bestOf(j.found(), (t) => short(aloudly(t), 220)) || `Nothing to show yet, ${jobs.standing(j)}.`}`).join(' '));
+    }
+    if (now || looking.length !== 1 || !looking[0].satisfy || ctx.speaker?.playing?.()) return null;
+    const [job] = looking, has = bestOf(job.found(), (t) => short(aloudly(t), 220));
+    return { care: 'soon', run: async () => (has ? (job.satisfy(), done(`Okay, I stop there. ${has}`)) : (jobs.drop(job.id), done(`Okay, I’ve stopped “${job.title}”. There was nothing to show yet.`))) };
+  }
+  const aloudly = (t) => String(t).replace(/https?:\/\/\S+/g, '').replace(/\[\d+\]/g, '').replace(/[*_`#]/g, '').replace(/\s+/g, ' ').trim();
+  talk.use({
+    order: -5.5, // before the morning's overview, which has nothing to say about jobs
+    match: (text, { wasAsked = false } = {}) => (wasAsked || agent.approval || talk.asked ? null : standsNow(text)),
+  });
+
   /** What is said about the jobs beside the one in front, see crew/about.js. */
   function control(text) {
     const here = about(text, { sides: [...jobs.queue, ...jobs.asides.filter((j) => j.kind)], listed: jobs.listed, past, running: agent.running });

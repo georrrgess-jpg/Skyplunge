@@ -2,6 +2,7 @@
 // What Bob does in Excel, through its object model. Runs in ./worker.js. Excel forgets its own list of things
 // to undo whenever a program changes something, so every change tells here what was there before.
 const { ComError } = require('./com-error');
+const { missed } = require('./missed');
 const { neat, adds, hasHead, isTotal, titleOf } = require('./neat');
 
 const MOST_KEPT = 5000; // cells whose old content is kept; for more he asks first
@@ -337,6 +338,12 @@ function drawn(sheet, kind, spot) {
   }
 }
 
+/** What a total of the sheet in front leaves out, before it is handed on. */
+function leftOut(sheet) {
+  const r = used(sheet), [h, w] = size(r), part = r.get('Resize', Math.min(h, 2000), Math.min(w, 60));
+  return missed(grid(part.get('Value')), formulas(part), { top: part.get('Row'), left: part.get('Column'), letters });
+}
+
 const JOBS = {
   state,
 
@@ -632,8 +639,9 @@ const JOBS = {
   },
 
   pdf({ doc }, { file }) {
-    doc.get('ActiveSheet').get('ExportAsFixedFormat', PDF, file);
-    return { file };
+    const sheet = doc.get('ActiveSheet');
+    sheet.get('ExportAsFixedFormat', PDF, file);
+    return { file, missed: quietly(() => leftOut(sheet)) || [] };
   },
 
   create({ app }) {

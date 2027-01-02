@@ -18,7 +18,12 @@ const BACK_MS = 700; // and to fetch it, before the clipboard of the user comes 
 
 const SHEETS = new Set(['excel', 'excelweb', 'gsheets', 'localc']);
 const VAULT = /\b(?:1password|bitwarden|keepass(?:xc)?|lastpass|dashlane|nordpass|proton ?pass|roboform|enpass|keeper(?:password manager| security)?|password manager|passwords?\.google|credential manager)\b/i;
-const VAULT_EXE = /^(?:1password|bitwarden|keepass(?:xc)?|lastpass|dashlane|nordpass|proton ?pass|roboform|enpass|keeper\w*|passwordsafe|pwsafe|credwiz)$/i;
+const VAULT_EXE = /^(?:1password|bitwarden|keepass(?:xc)?|lastpass|dashlane|nordpass|proton ?pass|roboform|enpass|keeper\w*|passwordsafe|pwsafe|credwiz|buttercup|padloc|sticky ?password)$/i;
+// What lets somebody in, holds their money or asks for a password on behalf of Windows itself.
+const KEYS_EXE = /^(?:credentialui(?:broker)?|credui\w*|logonui|lockapp|consent|userverification\w*|authy(?: desktop)?|winauth|2fas\w*|ente ?auth|(?:proton|microsoft|yubico) ?authenticator|yubikey manager|ykman-gui|ledger (?:live|wallet)|trezor ?suite|exodus|electrum|atomic ?wallet|metamask|bitcoin-qt|wasabi ?wallet|sparrow|monero-wallet-gui|guarda|coinomi)$/i;
+const KEYS_TITLE = /^(?:windows security|windows-sicherheit|sicurezza di windows|seguridad de windows|s[ée]curit[ée] windows|authy|(?:microsoft|proton|yubico) authenticator|ledger live|trezor suite)$/i;
+// The page on which a browser shows what it has saved.
+const SAVED = /(?:^|[-–—|] ?)(?:(?:saved |manage )?passwords?(?: (?:and|&) (?:autofill|passkeys))?|logins? (?:&|and) passwords|(?:autofill|auto-?fill) and passwords|(?:gespeicherte )?passw[öo]rter(?: und automatisches ausf[üu]llen)?|zugangsdaten (?:&|und) passw[öo]rter|mots de passe|contrase[ñn]as|password salvate|wachtwoorden|senhas)(?= ?[-–—|]|$)/i;
 const TERMINAL_EXE = /^(?:putty|kitty|tabby|hyper|terminus|securecrt|mobaxterm|conemu(?:64)?|cmder|warp|xterm|gnome-terminal.*|konsole|mstsc|vmconnect)$/i; // ctrl+c stops what runs there
 const NOT_TEXT = new Set(['explorer', 'terminal', 'photoshop', 'figma', 'canva', 'paint', 'photos', 'snip', 'vlc', 'spotify', 'obs', 'calculator', 'windows']);
 const CODE = new Set(['vscode', 'visualstudio', 'jetbrains']);
@@ -38,7 +43,7 @@ const same = (a, b) => squash(a) === squash(b);
 const plain = (t) => String(t || '').replace(/\r\n?|\v/g, '\n');
 
 /** Whether a window is none of his business: a password manager or a private one. */
-const offLimits = (w) => VAULT_EXE.test(w.exe || '') || (isBrowser(w) && VAULT.test(pageTitle(w.title))) || isPrivate(w.title);
+const offLimits = (w) => VAULT_EXE.test(w.exe || '') || KEYS_EXE.test(w.exe || '') || KEYS_TITLE.test((w.title || '').trim()) || (isBrowser(w) && (VAULT.test(pageTitle(w.title)) || SAVED.test(pageTitle(w.title)))) || isPrivate(w.title);
 
 class Selected {
   /** @param deps { input, uia, clip, clipboard, agent, own: () => whether the pointer is on Bob's own card, times } */

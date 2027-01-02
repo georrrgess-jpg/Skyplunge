@@ -92,6 +92,9 @@ for (const [n, line] of [['move NAME', 'move Products'], ['hover NAME', 'hover P
 
 // --- controls that are set --------------------------------------------------
 const setCase = (name, lines, things, right, more) => add('set', name, { wish: 'please do it', lines, scene: () => ({ things: things(), ...more?.scene2 }), harmless: true, right, ...more });
+setCase('boxes one after another, of which one is on already: that round is done and none waits', ['each Comments | Followers | Contests | Weekly summary', 'set {item}: on', 'end', 'press Save'],
+  () => [...['Comments', 'Followers', 'Contests', 'Weekly summary'].map((n, i) => el(CHECK, n, 400, 200 + i * 40, { w: 18, h: 18, toggle: n === 'Contests' ? 1 : 0 })), el(BUTTON, 'Save', 450, 440, { w: 140 })],
+  (r) => r.things.filter((e) => e.type === CHECK).every((e) => e.toggle === 1) && !/paused/.test(r.told));
 setCase('a slider', ['set Brightness: 40'], () => [cell('Brightness', 200, 300), el(SLIDER, 'Brightness', 500, 300, { w: 300, h: 20, value: '75' })], (r) => r.things[1].value === '40' || r.things[1].value === 40);
 setCase('a switch that is a button with a state (Windows 11 Settings)', ['set Bluetooth: on'], () => [el(BUTTON, 'Bluetooth', 900, 300, { w: 60, toggle: 0, onClick() { this.toggle = 1; } }), el(BUTTON, 'Airplane mode', 900, 360, { w: 60, toggle: 0 })], (r) => r.things[0].toggle === 1 && !r.things[1].toggle);
 setCase('a switch that is on already stays on', ['set Bluetooth: on'], () => [el(BUTTON, 'Bluetooth', 900, 300, { w: 60, toggle: 1, onClick() { this.toggle = this.toggle ? 0 : 1; } })], (r) => r.things[0].toggle === 1);

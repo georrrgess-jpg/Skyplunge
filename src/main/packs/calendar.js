@@ -6,8 +6,10 @@ const { content, cut } = require('../connect/mail');
 const { readWhen, readGuests, range, lines } = require('../connect/calendar');
 const { KIND } = require('../calendar/voice');
 const shared = require('./connections');
+const { said } = require('../calendar/leave');
+const put = new WeakMap(); // agent -> { wish, names }
 
-const ABOUT = /\b(?:dentist|haircut|(?:dinner|lunch|breakfast|brunch|coffee|drinks) with|calendars?|schedule|agenda|diary|meetings?|appointments?|events?|invit\w+|reschedule|free (?:time|slot)|(?:am|are|is) (?:i|we) (?:free|busy|available)|when (?:am|are) (?:i|we)|what'?s on|book (?:a |an )?(?:slot|time|hour|call)|(?:i|we) have time|my (?:day|week|month|weekend) look|(?:put|add|block|move|cancel|shift) .{2,50} (?:(?:on|to|for|at|until|from) (?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|\d{1,2}(?::\d\d)?(?: ?[ap]m)?$)|tomorrow|o['’ ]?clock))\b/i;
+const ABOUT = /\b(?:(?:job )?interviews?|(?:put|write|add|enter|note) (?:that|it|this|them|those) (?:in|down|on)(?= (?:my|the|there|for)\b|\s*[,.!?]|$)|(?:move|shift|push|cancel|call off|postpone) (?:the |my |our |that )?(?:\w+ ){0,3}(?:thing|one|appointment|lesson|class|party|trip)|dentist|haircut|(?:dinner|lunch|breakfast|brunch|coffee|drinks) with|calendars?|schedule|agenda|diary|meetings?|appointments?|events?|invit\w+|reschedule|free (?:time|slot)|(?:am|are|is) (?:i|we) (?:free|busy|available)|when (?:am|are) (?:i|we)|what'?s on|book (?:a |an )?(?:slot|time|hour|call)|(?:i|we) have time|my (?:day|week|month|weekend) look|(?:put|add|block|move|cancel|shift) .{2,50} (?:(?:on|to|for|at|until|from) (?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|\d{1,2}(?::\d\d)?(?: ?[ap]m)?$)|tomorrow|o['’ ]?clock))\b/i;
 
 // A day or an hour together with what people do then: “parents’ evening is Thursday at six, put it in”, “she comes later on Tuesday”.
 const DAY = /\b(?:today|tonight|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|next (?:week|month|weekend)|this weekend|the \d{1,2}(?:st|nd|rd|th)|\d{1,2}(?:st|nd|rd|th)? (?:of )?(?:january|february|march|april|may|june|july|august|september|october|november|december)|(?:january|february|march|april|may|june|july|august|september|october|november|december) \d{1,2}|at (?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon)|o['’]?clock|half past|quarter (?:past|to)|same time)\b/i;
@@ -42,13 +44,13 @@ module.exports = {
   order: 69,
   when: { test: (text) => (shared.link?.has('calendar') || ownBook()) && (ABOUT.test(text) || sometime(text) || !!shared.link?.entries?.(text)) },
   noScreen: /\b(?:calendar|schedule|agenda|diary|appointments?)\b/i,
-  get section() { return `${shared.link?.has('calendar') ? 'Their calendar is connected' : 'You keep their calendar on this PC'}. Use these lines instead of the screen, and end the call to see what they give:
+  get section() { return `${shared.link?.has('calendar') ? 'Their calendar is connected' : 'You keep their calendar on this PC'}. Use these lines instead of the screen; end the call to see the result:
 calendar list DAYS    numbered. DAYS: today, this week, 2026-12-24, or 2026-12-24 to 2026-12-27
 calendar free DAYS 60    free hours
 calendar add WHEN | TITLE | PLACE | GUESTS | NOTES    WHEN: 2026-12-24 15:00 for 45, or 2026-12-24; on this PC also with ", every 2 weeks until 2027-03-01" or every day, weekday, month, year. PLACE, GUESTS (addresses) and NOTES optional
 calendar change N | when WHEN | title TITLE | place PLACE | invite ADDRESS    only changes
-calendar delete N    of a series only this one date
-After list, free or add put in:ACCOUNT to choose an account. Ask which if unclear. Changes ask for approval automatically and have Undo.`; },
+calendar delete N    of a series only this date
+After list, free or add put in:ACCOUNT to choose an account; if unclear, ask. Changes ask for approval automatically and have Undo.`; },
   ops: {
     calendar: {
       quiet: true,
@@ -94,8 +96,11 @@ After list, free or add put in:ACCOUNT to choose an account. Ask which if unclea
       describe: (cmd) => ({ list: 'Looking at your calendar', free: 'Looking for free time', add: `Adding ${named(cmd.event?.title)}`, change: 'Changing the event', delete: 'Deleting the event' })[cmd.act],
       async run(agent, cmd, { batch, signal }) {
         const calendars = shared.link?.whole || shared.link?.calendars, { until } = shared;
-        // What only stands on this PC is put in and moved without a question: nobody is told, and it can be taken back.
-        const agree = (question, account) => (account?.local && !/^Delete/.test(question) ? true : shared.agreed(agent, batch, signal, question, { calendar: true }));
+        // What only stands on this PC is put in without a question, and changed when they said so: nobody is told, and it can be
+        // taken back. Who wants to be asked before every step is asked.
+        const wish = agent.goal?.words?.() || agent.wish || '', free = agent.settings?.get?.('approval') !== 'always';
+        const agree = (question, account, leave) => (account?.local && leave && free ? true : shared.agreed(agent, batch, signal, question, { calendar: true }));
+        const own = put.get(agent)?.wish === wish ? put.get(agent).names : new Set(); // what he has put in himself for this
         const options = { account: cmd.account, interactive: true, separate: cmd.act === 'list' };
         if (!shared.link?.has('calendar') && !ownBook()) throw new Error('no calendar is connected, so use their calendar on the screen');
         const say = (text) => batch.notes.push(text);
@@ -113,9 +118,10 @@ After list, free or add put in:ACCOUNT to choose an account. Ask which if unclea
           const e = cmd.event;
           const account = calendars.target(e, cmd.account);
           if (e.repeat && !account.local) throw new Error('only the calendar on this PC takes a series from here; put in:here, or make it in their calendar on the screen');
-          if (!(await agree(`Put ${named(e.title)}, ${range(e)}, in ${label(account)}${e.guests.length ? ` and invite ${e.guests.join(', ')}` : ''}?`, account))) return;
+          if (!(await agree(`Put ${named(e.title)}, ${range(e)}, in ${label(account)}${e.guests.length ? ` and invite ${e.guests.join(', ')}` : ''}?`, account, true))) return;
           const clash = await until(signal, calendars.clashes(e));
           await calendars.add(e, account);
+          put.set(agent, { wish, names: own.add(`${e.title} ${+e.start}`) });
           return void say(`Added ${named(e.title)}, ${range(e)}${e.repeat ? `, ${e.repeat}${e.every ? `, every ${e.every}` : ''}` : ''}${e.guests.length ? `, and invited ${e.guests.length}` : ''}.${clash.length ? ` It overlaps with ${clash.slice(0, 3).map((c) => `${named(c.title)} (${range(c)})`).join(' and ')}: tell the user.` : ''}`);
         }
         const old = calendars.get(cmd.n);
@@ -130,7 +136,7 @@ After list, free or add put in:ACCOUNT to choose an account. Ask which if unclea
         const { when, title, place, notes, invite } = cmd.what, lasts = old.allDay ? 60 : Math.max(5, Math.round((old.end - old.start) / 60e3));
         const time = when ? readWhen(when, lasts) : {}, guests = invite ? readGuests(invite) : [];
         const what = [when && `to ${range(time)}`, title && `called ${named(title)}`, place && `at ${named(place)}`, notes && 'with new notes', guests.length && `inviting ${guests.join(', ')}`].filter(Boolean).join(', ');
-        if (!(await agree(`Change ${named(old.title)} in ${label(old.account)}, ${range(old)}, ${what}${others ? `, and let ${others} know` : ''}?${once}`, old.account))) return;
+        if (!(await agree(`Change ${named(old.title)} in ${label(old.account)}, ${range(old)}, ${what}${others ? `, and let ${others} know` : ''}?${once}`, old.account, own.has(`${old.title} ${+old.start}`) || said(wish, old, cmd.what)))) return;
         const clash = when ? await until(signal, calendars.clashes(time, old.n)) : [];
         await calendars.change(old, { ...time, ...(title && { title }), ...(place && { place }), ...(notes && { text: notes }), ...(guests.length && { guests }) });
         say(`Changed ${named(old.title)} ${what}.${once}${clash.length ? ` It now overlaps with ${named(clash[0].title)} (${range(clash[0])}): tell the user.` : ''}`);

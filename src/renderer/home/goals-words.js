@@ -57,7 +57,7 @@ export function touches(did, title = () => '', before = [], { room = Infinity, m
   if (did.refused?.length) return refusal(did);
   const names = (ids) => ids.map(title).filter(Boolean), moved = names(did.moved || []), again = names(did.stale || []), look = names(did.look || []), late = names([...(did.lay?.late || [])].filter((id) => !before.includes(id)));
   const parts = [moved.length && `I ${made ? 'have moved' : 'move'} ${named(moved)}.`, again.length && (did.asks
-    ? `${upper(named(again))} ${made ? (again.length === 1 ? 'is' : 'are') : 'would be'} out of date. Doing ${again.length === 1 ? 'that' : 'them'} again costs about ${cents(did.usd)}${did.usd > room ? ', more than the limit has left' : ''}; I ${made ? 'wait for your word' : 'ask first'}.`
+    ? `${again.length === 1 ? `The result of ${named(again)}` : upper(named(again))} ${made ? (again.length === 1 ? 'is' : 'are') : 'would be'} out of date. Doing ${again.length === 1 ? 'that' : 'them'} again costs about ${cents(did.usd)}${did.usd > room ? ', more than the limit has left' : ''}; I ${made ? 'wait for your word' : 'ask first'}.`
     : `I do ${named(again)} again, for about ${cents(did.usd)}.`), look.length && `Please look at ${named(look)} again.`].filter(Boolean);
   const first = parts.length ? parts.join(' ') : 'Nothing else changes.';
   return late.length ? `${first} Then ${named(late)} ${late.length === 1 ? 'is' : 'are'} late.` : first;

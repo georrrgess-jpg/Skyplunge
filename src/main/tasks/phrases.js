@@ -1032,7 +1032,7 @@ function answering(text, c) {
 const SPEAKS_OF = new RegExp(`\\b(?:(?:my|your)(?: [\\w':-]+){0,3}|(?:the|that)(?: [\\w':-]+){1,3}) (?:tasks?|to-?dos?|to-?do list|task list|reminders?|timers?|alarms?)\\b ?(.*)$`, 'i');
 /** It is about the task list, though not in words that are understood here. */
 const mentions = (text) => {
-  const m = SPEAKS_OF.exec(text);
+  const m = SPEAKS_OF.exec(text.replace(/[‘’]/g, "'")); // "the seven o’clock alarm"
   return !!m && !NOT_A_TASK.test(m[1]) && !TRACKER.test(text);
 };
 

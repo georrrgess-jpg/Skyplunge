@@ -3,8 +3,8 @@
 // only where it was aimed, a menu opens under the pointer by its name, the wheel turns over the list that was named, and
 // several files are marked in one go. Where an end of a drag turns out to be something else, nothing is dragged.
 const { Aborted, sleep } = require('./input');
-const { missing, locate, byNumber, stillThere, onTop, hitIt, workIn, fresh, uncover } = require('./aim');
-const { hold, named, beside, windowFor } = require('./marksman');
+const { MARKABLE, marking, missing, locate, byNumber, stillThere, onTop, hitIt, workIn, fresh, uncover } = require('./aim');
+const { ANY, aim, hold, named, beside, windowFor } = require('./marksman');
 const { stands, telling, bare, near } = require('./agree');
 const { tidyName, plain, short, holds } = require('./outline');
 const { labelRisk } = require('./risk');
@@ -176,12 +176,51 @@ async function took(bob, hwnd, it, signal) {
 /** The thing that a pointer without a click is for. */
 const wanted = (bob, cmd, signal) => (cmd.id ? byNumber(bob, cmd.id, signal) : locate(bob, cmd.names, signal));
 
+/** What the pointer is to rest on by its name. That may be a message or a card, which nobody would call a button. */
+async function found(bob, cmd, signal, again) {
+  if (cmd.id) return byNumber(bob, cmd.id, signal, { again });
+  const some = async (exact) => {
+    const it = await bob.uia.find?.(workIn(bob), cmd.names, { exact, types: ANY });
+    return it && !it.many && !it.away ? it : null;
+  };
+  // A name that a button here has is that button. Otherwise it is the words themselves, before something that is only called a little like it.
+  try {
+    return await locate(bob, cmd.names, signal, { again, exact: true, patience: 0 });
+  } catch (e) {
+    if (e instanceof Aborted || !e.missing) throw e;
+  }
+  return (await some(true)) || (telling(cmd.names[0]).length > 1 && (await some(false))) || locate(bob, cmd.names, signal, { again });
+}
+
 /** Rests the pointer on something, for menus and hints that come up under it. */
 async function hover(bob, cmd, { signal }) {
-  const hit = await wanted(bob, cmd, signal), over = await onTop(bob, hit);
+  let hit, over;
+  for (let i = 0; i < 3; i++) {
+    hit = await found(bob, cmd, signal, i > 0);
+    over = await onTop(bob, hit);
+    if (!over) break;
+    bob.uia.seen = null; // it may have moved on since that list was made, and not be covered at all
+    await sleep(60);
+  }
   if (over) throw missing(`${quoted(hit.name)} is covered by ${quoted(over)}; deal with that first`, { waited: true });
-  await uncover(bob, hit);
-  await bob.input.glide(hit.x, hit.y, signal);
+  await rest(bob, hit, signal);
+}
+
+/** The same for a place on the picture: held against its name as a click is, since the page may have moved on by now. */
+async function hoverAt(bob, cmd, p, { signal }) {
+  if (!telling(cmd.label || '').length) return bob.input.glide(p.x, p.y, signal);
+  let to;
+  try {
+    to = await aim(bob, { ...cmd, op: 'click', mods: [] }, p);
+  } catch (e) {
+    throw e.missing ? Object.assign(e, { message: e.message.replace('so nothing was clicked', 'so the pointer stayed where it was').replace('the same click again', 'the same move again') }) : e;
+  }
+  await rest(bob, to, signal);
+}
+
+async function rest(bob, { x, y }, signal) {
+  await uncover(bob, { x, y });
+  await bob.input.glide(x, y, signal);
   bob.input.mark?.(); // what comes up now is not in the last list
   bob.uia.seen = null;
   await sleep(OPENS_MS);
@@ -196,20 +235,39 @@ async function over(bob, cmd, { signal }) {
   return { x: hit.x, y: a ? Math.min(y, a.y + a.h - 10) : y };
 }
 
-/** `click A | B | C +ctrl` marks each of them. One that is marked already would lose its mark, so it is left alone. */
+/** What is marked in the window right now, as far as the program tells. */
+async function marked(bob) {
+  bob.uia.seen = null;
+  const list = await Promise.resolve(bob.uia.outline?.(workIn(bob), { patience: 600 })).catch(() => null);
+  return (list?.items || []).filter((r) => MARKABLE.has(r.type) && r.on === true && r.name);
+}
+// "And the blue one too": what is marked stays. "All from March, and the hotel too" only lists what is to be marked.
+const ADDS = /^\W*(?:and|now|also|add|plus|keep)\b|\b(?:add|keep)\b.*\b(?:selection|selected|marked)\b/i;
+
+/**
+ * `click A | B | C +ctrl` marks each of them. One that is marked already would lose its mark, so it is left alone.
+ * What was marked before he came would go the same way as these, so it is let go of first, unless he marked it himself or
+ * they want these as well.
+ */
 async function markAll(bob, cmd, batch) {
-  const done = [];
+  const done = [], list = fresh(bob) || (await bob.uia.outline?.(workIn(bob), { patience: 600 })), hwnd = String(workIn(bob));
+  const mine = marking(bob, hwnd), own = (r) => cmd.names.some((n) => plainly(n) === plainly(r.name) || named(n, r.name) === 2) || mine.includes(r.name);
+  const before = (list?.items || []).filter((r) => MARKABLE.has(r.type) && r.on === true && r.name && !own(r)), anew = before.length > 0 && !mine.length && !ADDS.test(bob.wish || bob.request || '');
   for (const name of cmd.names) {
     if (batch.signal?.aborted) throw new Aborted();
     try {
-      await hitIt(bob, (again) => locate(bob, [name], batch.signal, { again }), 'click', batch, { mods: cmd.mods, unless: (hit) => !!hit.on });
+      // A plain click on one of a list marks this one and nothing else.
+      const first = anew && !done.length;
+      const hit = await hitIt(bob, (again) => locate(bob, [name], batch.signal, { again }), 'click', batch, { mods: first ? cmd.mods.filter((m) => m !== 'ctrl') : cmd.mods, unless: (it) => !first && !!it.on });
+      done.push(hit?.name || name);
     } catch (e) {
       if (!e.missing || !done.length) throw e;
       throw Object.assign(new Error(`${done.map((n) => quoted(n, 30)).join(', ')} ${done.length > 1 ? 'are' : 'is'} marked, but ${e.message}`), { missing: false, waited: true });
     }
-    done.push(name);
   }
-  batch.notes.push(`Marked: ${done.map((n) => quoted(n, 30)).join(', ')}.`);
+  const now = await marked(bob), names = (some) => some.slice(0, 6).map((n) => quoted(n, 30)).join(', ') + (some.length > 6 ? ` and ${some.length - 6} more` : '');
+  const over = now.filter((r) => !done.includes(r.name) && !mine.includes(r.name)).map((r) => r.name), lost = now.length ? done.filter((n) => !now.some((r) => r.name === n) && list?.items.some((r) => r.name === n && MARKABLE.has(r.type))) : [];
+  batch.notes.push(`Marked: ${done.map((n) => quoted(n, 30)).join(', ')}.${over.length ? ` Also marked, from before: ${names(over)}. Whatever you do now goes for ${over.length > 1 ? 'those' : 'that'} too; ctrl+click takes a mark away.` : ''}${lost.length ? ` Not marked by now: ${names(lost)}.` : ''}`);
 }
 
-module.exports = { drag, hover, over, markAll, BIN };
+module.exports = { drag, hover, hoverAt, over, markAll, BIN };

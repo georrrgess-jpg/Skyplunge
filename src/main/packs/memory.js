@@ -37,7 +37,13 @@ function namesOf(fact) {
   return (fact.match(/\S*(?:[\d@]|\w\.\w)\S*|(?<=\S\s+)\p{Lu}[\p{L}'’-]*/gu) || []).flatMap(split).filter((w) => !EMPTY.has(w));
 }
 /** Whether every name, number and address in it was said by the user: a page may have put in others. */
-const namesTheirs = (text, said) => { const has = new Set(split(said).map(stem)); return namesOf(text).every((w) => has.has(stem(w))); };
+const ONES = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' '), TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+/** "twenty five minutes" is 25 as well. */
+const figuresOf = (said) => (String(said).toLowerCase().match(/[a-z]+/g) || []).flatMap((w, i, all) => {
+  const t = TENS.indexOf(w), o = ONES.indexOf(w), next = ONES.indexOf(all[i + 1]);
+  return o >= 0 ? [o] : t > 1 ? [t * 10, ...(next > 0 && next < 10 ? [t * 10 + next] : [])] : w === 'half' ? [30, 50] : w === 'quarter' ? [15, 25] : [];
+}).map(String);
+const namesTheirs = (text, said) => { const has = new Set([...split(said).map(stem), ...figuresOf(said)]); return namesOf(text).every((w) => has.has(stem(w))); };
 
 // The word that shows a lasting fact, so that the lines cost nothing otherwise.
 const FITS = /\bi (?:always|never|usually|prefer|hate|can'?t stand|only (?:ever|use|eat|drink|fly))\b|\b(?:my|our) (?:new )?(?:manager|boss|wife|husband|partner|landlord|assistant|doctor|name|address|birthday|favou?rite\b.{1,30}|usual\b.{1,30}) (?:is|are)\b|(?<!^|\b(?:what|who|where|when|how|why|and|or) )is my (?:new )?\w+|\bcall me \w+ (?:from|instead|not)|\bfrom now on\b|\b(?:remember|keep in mind|in the future|you know (?:my|me|how i))\b|\b(?:my|the) usual\b|\bmemor(?:y|ies|i[sz]e|i[sz]ed)\b(?! (?:card|stick|usage|leak|foam|test|game|slot))|\b(?:learn|note|store|save) that\b|\bmake a (?:mental )?note\b|\bdid i (?:tell|mention)\b/i;

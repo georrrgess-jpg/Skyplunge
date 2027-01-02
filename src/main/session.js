@@ -5,13 +5,15 @@ const EventEmitter = require('events');
 const { AsyncLocalStorage } = require('node:async_hooks');
 const { plan, planEarly, rehearse, careFor, isStop, isUnfinished, waitsFor, clean } = require('./local');
 const { hums } = require('./breath');
+const shown = require('./pictured');
 const { findWindow, isBrowser, pickTab, shortNames } = require('./apps');
 const { classifyAnswer } = require('./risk');
+const { echoes, spared } = require('./agreed');
 const { activeLauncher, launcherInFront, editorField } = require('./active-field');
 const { clicksOf } = require('./pace');
 const { menuRoute } = require('./menus/spoken');
 const { open: openOffer, asQuestion } = require('./packs/offer');
-const { answered: toOffer } = require('./crew/offers');
+const { answered: toOffer, which } = require('./crew/offers');
 const { Listener, LISTEN_PER_MINUTE, join, meant, GOES_ON } = require('./listen');
 const { aloud } = require('./spoken');
 const { judge, missing } = require('./over');
@@ -1774,7 +1776,7 @@ class Session extends EventEmitter {
     const game = this.sidekick?.match(text, { direct: whole ? null : source, turn }); // what covers the screen wants the whole sentence
     if (game) return game.run();
     if (this.agent.approval) {
-      const a = classifyAnswer(text);
+      const plainly = classifyAnswer(text), a = plainly === 'other' && echoes(text, this.agent.approval.question) ? 'yes' : plainly;
       if (reviewed || (!by && a === 'other' && this.review?.match(text))) {
         this.emit('caption', { kind: 'ask', text: 'Please answer the open question first. Then ask me to preview the request again.', voice: '' });
         return;
@@ -1786,8 +1788,12 @@ class Session extends EventEmitter {
       if (open.unsure) return void this.emit('caption', { kind: 'ask', text: 'Is that a yes?', voice: 'Do you want me to?' });
       // A "yeah" that began before the question appeared was meant for something else, spoken or typed.
       // What is typed as an answer comes with the number of its question instead (island:answer).
-      if ((!spoken || during === this.agent.approval) && this.agent.approval.each?.(text)) return; // several on one card, see crew/asking.js
+      const card = (!spoken || during === this.agent.approval) && this.agent.approval.each?.(text); // several on one card, see crew/asking.js
+      if (card?.rest) return void (await Promise.all(card.rest.map((part) => this.submit(part, { spoken, during, turn, direct: source }))));
+      if (card) return;
       if (a === 'yes' && during !== this.agent.approval) return;
+      const but = open === this.agent.approval && during === open && spared(text); // "yes, but keep the train ticket"
+      if (but && !open.local && !open.budget) return this.agent.remember('user', text), this.agent.answer(false, text, null, null, but);
       if (!sure && (a === 'yes' || THANKS.test(text.trim())) && this.doubt(text, spoken && this.heard?.began)) return;
       if (a === 'yes') return this.agent.answer(true);
       // "No, to Anna" is more than a no.
@@ -1852,8 +1858,8 @@ class Session extends EventEmitter {
         const { epoch } = this, told = await offer.run().catch((e) => ({ answer: `That didn’t work: ${String(e.message).replace(/[.\s]+$/, '')}.` }));
         return epoch === this.epoch && this.active ? this.say(text, told) : interrupted();
       }
-      const one = offer.among?.map((x) => ({ x, s: alike(text.replace(/^(?:the |i (?:mean|meant|said) |no,? )+/i, ''), x.to) })).sort((p, q) => q.s - p.s)[0]; // "Word or WordPad?" "Word."
-      if (one?.s > 0.75) text = one.x.text;
+      const one = offer.among && which(text, offer.among, alike); // "Word or WordPad?" "Word."
+      if (one) text = one.text;
       else if (a === 'yes') (text = offer.request), (agreed = offer), (this.agent.declined = 0);
     }
     text = rightAtTheStart(text);
@@ -2071,7 +2077,7 @@ class Session extends EventEmitter {
       if (epoch !== this.epoch || request !== this.request || !this.active || lost()) return interrupted();
       if (lines) return this.together(lines, { spoken });
     }
-    if (done.length) this.agent.note(`Bob has already done the first part of this request: ${done.map((s) => s.note).join('; ')}. Do not repeat it, carry on from there; a new window may still be loading${done.some((s) => s.kind === 'screenshot') ? '. The screenshot is on the clipboard, ready to paste with ctrl+v' : ''}`);
+    if (done.length) this.agent.note(`Bob has already done the first part of this request: ${done.map((s) => s.note).join('; ')}. Do not repeat it, carry on from there; a new window may still be loading${done.some((s) => s.kind === 'screenshot') ? `. The screenshot is on the clipboard, ready to paste with ctrl+v.${shown.note(done.findLast((s) => s.kind === 'screenshot').shows || { all: [] })}` : ''}`);
     else if (hint) this.agent.note(`Bob’s own first guess, which may be wrong: ${hint}`);
     if (ran.error) this.agent.note(`A shortcut for the next part did not work: ${ran.error}. Do it the normal way`);
     this.work(text, { fresh: !done.length && !ran.error, reply: wasAsked, menu, begun: (!ran.error && openings(done)) || undefined, had: done.map((s) => s.note).join('\n') });
@@ -2440,9 +2446,10 @@ class Session extends EventEmitter {
     throw new Error(`${name} is taking long to open`);
   }
 
-  leftOpen(step, name) {
+  /** @param asks what its question says, and `id` the window: whether to save goes on to them as a question of his own, see parts/unsaved.js */
+  leftOpen(step, name, asks = '', id = 0) {
     step.leftOpen = true;
-    step.note = step.answer = `${name || 'It'} is still open, because it wants to know something first. Have a look.`;
+    step.note = step.answer = this.asksToSave?.(name, asks, id) || `${name || 'It'} is still open, because it wants to know something first. Have a look.`;
   }
 
   /** How loud it is before he changes it, so that it can go back to that. Undefined when Windows does not say so at once. */
@@ -2458,6 +2465,7 @@ class Session extends EventEmitter {
     };
     checkAccess();
     this.review?.checkTarget?.();
+    this.hearsBefore?.(step); // how loud it was before, see parts/around.js
     this.seen = null;
     // A stop counts from here on, whatever this is waiting for.
     const { epoch, stopped: { signal } } = this;
@@ -2566,7 +2574,7 @@ class Session extends EventEmitter {
         // The keys go to whatever has the keyboard, which need not be this window, and nothing tells whether it went.
         await this.agent.vet({ op: 'key', combos: [['alt', 'f4']] });
         const r = await this.agent.shut(w, signal);
-        if (r.asks) this.leftOpen(step, r.name);
+        if (r.asks) this.leftOpen(step, r.name, r.asks, w.id);
         else step.shut = r.name;
         return;
       }
@@ -2644,11 +2652,11 @@ class Session extends EventEmitter {
       const all = await Promise.all(windows.map((w) => this.agent.shut(w, signal)));
       still();
       const asks = all.find((r) => r.asks);
-      if (asks) this.leftOpen(step, asks.name || step.name);
+      if (asks) this.leftOpen(step, asks.name || step.name, asks.asks, windows[all.indexOf(asks)]?.id);
     } else if (step.kind === 'dismiss') {
       this.agent.granted = this.settings.get('approval') === 'always'; // they have just said yes to it
       const r = await this.agent.dismiss(signal, step.own).finally(() => (this.agent.granted = false));
-      if (r?.asks) this.leftOpen(step, r.what);
+      if (r?.asks) this.leftOpen(step, r.what, r.asks, r.id);
       else if (r?.what && r.what !== 'it') step.note = `Closed ${r.what}`;
     }
     else if (step.kind === 'scroll') await input.scroll(null, null, step.amount, false, signal);
@@ -2671,7 +2679,11 @@ class Session extends EventEmitter {
       this.emit('prefer', { town: step.name });
       step.note = step.answer = `Got it, I’ll use ${step.name} for the weather.`;
     }
-    else if (step.kind === 'screenshot') step.file = await this.saveScreenshot();
+    else if (step.kind === 'screenshot') {
+      step.shows = shown.pictured(this.input.listWindows()); // as it was when the picture was taken
+      step.file = await this.saveScreenshot();
+      step.note = `Took a screenshot${shown.said(step.shows)}`;
+    }
     else if (step.kind === 'file') await this.agent.files.open(step.file);
     else if (step.kind === 'time') step.note = step.answer = `It’s ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`;
     else if (step.kind === 'date') step.note = step.answer = `It’s ${new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}.`;

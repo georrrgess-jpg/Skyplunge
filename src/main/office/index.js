@@ -154,8 +154,8 @@ class Office {
   async pdf(key, { name = '', signal, agreed }) {
     const now = await this.ask(key, 'state', {}, { signal }), file = this.fileFor(key, now, name, '.pdf');
     if (fs.existsSync(file) && !(await agreed(`Replace the file “${win.basename(file)}”?`))) return { denied: true };
-    await this.ask(key, 'pdf', { file }, { signal, doc: now.full });
-    return { file };
+    const got = await this.ask(key, 'pdf', { file }, { signal, doc: now.full });
+    return { ...got, file };
   }
 }
 

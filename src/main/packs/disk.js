@@ -6,7 +6,7 @@ const { parse, DOING } = require('../undo/disk');
 const pack = (module.exports = {
   disk: null, // { plan(cmd), done(), always() }, from ../parts/undo
   order: 64,
-  when: /\b(?:files?|folders?|directory|downloads|desktop|recycle bin|rename|renaming|zip|(?:my|the|these|those|all|in) (?:documents|photos|pictures|pics|images|videos|music|screenshots|pdfs)|(?:sort|rename|move|organi[sz]e|tidy|zip|collect|put|back up) (?:\S+ ){0,3}(?:invoices|receipts|scans)|(?:my|the|these|those) scans|back up|tidy|(?:duplicate|double) (?:photos|pictures|documents|downloads|songs)|installers?)\b/i,
+  when: /\b(?:files?|folders?|directory|downloads|desktop|recycle bin|rename|renaming|zip|(?:my|the|these|those|all|in) (?:documents|photos|pictures|pics|images|videos|music|screenshots|pdfs)|(?:sort|rename|move|organi[sz]e|tidy|zip|collect|put|back up) (?:\S+ ){0,3}(?:invoices|receipts|scans)|(?:my|the|these|those) scans|back up|tidy|(?:duplicate|double) (?:photos|pictures|documents|downloads|songs)|installers?|(?:throw|chuck|toss) (?:\S+ ){0,5}?(?:away|out)|get rid of (?:the|my|those|these|that|all|every|any)(?! (?:stain|smell|spam|pop-?ups?|ads?|toolbar|border|line|watermark|headache|cold|cough|mould|mold)s?\b)|bin (?:the|my|those|these|that)|(?:the|my) (?:old|older|first|second|wrong) (?:\w+ )?(?:version|copy|copies|cv|resume|draft|letter|report))\b/i,
   noScreen: { test: (text) => !!pack.disk && /^(?:tidy|clean|sort|organi[sz]e|rename|move|copy|zip|back up|delete|throw)\b.*\b(?:folders?|downloads|desktop|documents|pictures|photos)\b/i.test(text) },
   section: `# Files
 \`disk\` does many files in one line, better than File Explorer, and asks the user itself.
@@ -36,9 +36,10 @@ FILES: Downloads\\*.pdf | a.png, \`here\\*\` in front, +older:30d, +bigger:100mb
         if (signal.aborted) return;
         const mode = agent.settings.get('approval');
         const question = mode === 'never' ? '' : plan.question || (mode === 'always' ? plan.short : '');
-        if (question) {
-          const { yes, why } = await disk.ask(question, batch.going);
+        if (question && !(mode === 'risky' && agent.namedYes?.files(agent, plan.bins))) {
+          const { yes, why, but } = await disk.ask(question, batch.going);
           if (signal.aborted) return;
+          if (but) return void batch.halt(`${agent.allBut(question, but)}.`);
           if (!yes) return void batch.deny(question, why);
         }
         agent.tried++;
