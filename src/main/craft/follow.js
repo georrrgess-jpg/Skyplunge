@@ -5,11 +5,13 @@ const { about, basis, beside, saves, question, answer } = require('./after');
 const fs = require('fs');
 const path = require('path');
 const { LUNA } = require('../thrift');
-const { unpraised } = require('../crew/made');
+const { praises, unpraised } = require('../crew/made');
 
 const ASK_MS = 6000; // the one small question; after that the sentence goes where it went before
 const TITLE = 60; // as much of a name as a folder keeps, see ./shelf.js
 const SHOW = /^(?:(?:oh|ooh|ah|wow|great|lovely|nice|good|cool|perfect|super|brilliant|thanks|thank you|ok(?:ay)?|and|now|so|yes|please|bob|well)[\s,.!]+)*(?:(?:can|could|may) (?:i|you|we) )?(?:please )?(?:(?:open|show)(?: me)? (?:it|that|them|what you(?:'ve| have)? made|the result)|(?:let me |let's )?(?:see|have a look at|take a look at|look at|hear|listen to) (?:it|that|them|what you(?:'ve| have)? made|the result)|let me (?:have|take) a look)(?: (?:to me|up|now|then|again|on (?:the|my) screen))*(?:,? (?:please|then|bob))*[\s.!?]*$/i;
+/** Thanks and the like: nothing else is spoken of with that. */
+const CIVIL = /^(?:(?:oh|ooh|ah|wow|great|lovely|nice|good|cool|perfect|super|brilliant|awesome|amazing|thanks|thank you|cheers|ok(?:ay)?|alright|yes|yeah|bob|so much|a lot|very much|one|job|work)\b[\s,.!]*)+$/i;
 const YOURS = /\b(?:the|that|this|my) ([^,.;:!?]{2,50}?) (?:(?:that|which) )?you(?:'ve| have)? (?:just )?(?:made|built|did|created|wrote|designed|composed|drew)\b/i;
 /** Programs in which a sentence such as "make the title bigger" would be just as well at home. A letter in Word has no tempo. */
 const TEXTS = 'winword|powerpnt|excel|wordpad|notepad.*|soffice.*|acrord32|acrobat|onenote.*|outlook|olk|code|devenv|photoshop|gimp.*|illustrator|canva|figma|krita|inkscape';
@@ -43,6 +45,13 @@ module.exports = (ctx, it) => {
   }
   /** Whether nothing else has been done since: an essay that came later, or a wish on the screen, is what "shorter" means then. */
   const newest = (p) => p.job || !((agent.actedAt || 0) > it.since(p) + 1500 || (jobs.results || []).some((j) => j.kind !== 'craft' && (j.endedAt || 0) > it.since(p)));
+  /** Whether "open it" can only mean this: it was told of last, or nobody has spoken of anything else since. "The result" names it by itself. */
+  function lately(p, said) {
+    const all = agent.history || [], line = it.told(p.id), tells = (h) => h.role === 'bob' && (h.text.includes(p.title) || (!!line && h.text.includes(line))), at = all.findLastIndex(tells);
+    if (at >= 0 && !all.slice(at + 1).some((h) => h.role === 'bob')) return true;
+    const since = at >= 0 ? all.slice(at + 1) : all.filter((h) => (h.at || 0) > it.since(p));
+    return newest(p) && (/\b(?:what you|the result)\b/i.test(said) || !since.some((h) => h.role === 'user' && !CIVIL.test(h.text.trim()) && !praises(h.text)));
+  }
   const front = () => { try { return agent.input?.front?.() || null; } catch { return null; } };
   /** Whether the window in front shows the thing: by the name of its file, or a word of its title. */
   const isIt = (w, p) => (p.files || []).some((f) => String(w.title || '').includes(path.parse(f.path).name)) || (p.title.toLowerCase().match(/[\p{L}\d]{4,}/gu) || []).some((x) => String(w.title || '').toLowerCase().includes(x));
@@ -126,8 +135,7 @@ module.exports = (ctx, it) => {
       if (!p) return null;
       const said = plain(text);
       if (SHOW.test(said)) {
-        const told = (agent.history || []).filter((h) => h.role === 'bob').at(-1)?.text || '';
-        return (told && (told.includes(p.title) || (it.told(p.id) && told.includes(it.told(p.id))))) || newest(p) ? { care: 'certain', run: async () => ({ answer: (await it.open(p.id)) || 'Here it is.' }) } : null;
+        return lately(p, said) ? { care: 'certain', run: async () => ({ answer: (await it.open(p.id)) || 'Here it is.' }) } : null;
       }
       const which = p.version > 1 && saves(said, [...shelf.before(p.id).filter((v) => v.version), p].map(({ version, request }) => ({ version, request })));
       return which && newest(p) ? { care: 'certain', run: () => keep(p, which) } : null;
