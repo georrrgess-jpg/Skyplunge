@@ -35,6 +35,7 @@ function fixture(t, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'calendar-'))) {
 }
 
 test('direct speech opens Calendar and saves the Tuesday appointment without model history or connected writes', async (t) => {
+  require('./daytime').at('2026-09-17T10:00-04:00'); // on a Tuesday he would name the date as well, as today might be meant
   const { everyone } = require('./all-parts');
   const pages = new Map(), b = await everyone(t, { pages, real: true });
   assert.ok(pages.has('calendar'));
