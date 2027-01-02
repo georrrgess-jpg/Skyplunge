@@ -23,13 +23,15 @@ const saysOpen = (words) => /\b(?:is|are|have|has|'s|'ve|i)(?: been)?(?: now| al
 const lines = (list) => [...(list?.notes || []), ...(list?.headings || [])].map((n) => (n.name || '').trim()).filter(Boolean);
 const outline = (bob) => Promise.resolve(bob.uia.outline?.(bob.input.foreground(), { patience: 500 })).catch(() => null);
 
-/** The line that says it is still at work on the last press, or ''. Waits for it to go, as long as it may take. */
+/** The line that says it is still at work on the last press, or ''. Waits for it to go, as long as it may take. What went without a word is kept for believed.js. */
 async function atWork(bob, signal, ms) {
   const p = bob.pressed;
   if (!p?.hit?.name || Date.now() - p.at > FRESH_MS) return '';
   const old = new Set(lines(p.list));
-  for (const end = Date.now() + ms; ; await sleep(150)) {
-    const line = lines(await outline(bob)).find((l) => AT_WORK.test(l) && !old.has(l)) || '';
+  for (let end = Date.now() + ms, was = ''; ; await sleep(150)) {
+    const list = await outline(bob), line = lines(list).find((l) => AT_WORK.test(l) && !old.has(l)) || '';
+    if (line) was = line;
+    if (!line && was && !signal.aborted) await bob.believed?.gone(bob, was, list);
     if (!line || signal.aborted || Date.now() > end) return line;
   }
 }

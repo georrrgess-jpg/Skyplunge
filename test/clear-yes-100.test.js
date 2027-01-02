@@ -71,3 +71,74 @@ test('the questions of the whole Bob say what a yes is for', async () => {
   const r = await scene(form, ['set What is broken: lamp in the hall\nset Flat number: Z9\npress Send\ndone It is sent.', 'done It is sent.']);
   assert.match(r.asked[0], /^Click “Send”\? For “Flat number” I put “Z9”, which you did not tell me\. Also filled in: What is broken “lamp in the hall”\.$/);
 });
+
+// --- "done", and the PC knows better ------------------------------------------------------------------
+const page = (title, text, items) => ({ title: `${title} - Google Chrome`, exe: 'chrome', id: 7, url: `https://shop.example/${title}`, text, items });
+const shop = (word) => ({ ask: 'put the blue mug up to 21.50', start: 'e', state: {}, screens: {
+  e: (d) => page('Mugs', `Blue mug${d.s.saving ? '\nSaving...' : ''}${d.s.done ? `\n${word}` : ''}`, [field('Price'), button('Save', (x) => {
+    x.s.saving = true;
+    setTimeout(() => { x.s.saving = false; x.s.done = !!word; x.version++; }, 700);
+  })]),
+} });
+
+test('“Saving…” goes away without a word: he is sent back to look once, and then they hear that nobody knows', async () => {
+  const save = 'set Price: 21.50\npress Save\ndone The price is saved.';
+  const r = await scene(shop(''), [save, 'done The price is saved.']);
+  assert.match(r.told.join('\n'), /“Saving\.\.\.” has gone after “Save”, and nothing says that it was taken/);
+  assert.match(r.captions.at(-1), /But the page never said that it was saved, so please check\.$/);
+  const fine = await scene(shop('Saved ✓'), [save, 'done The price is saved.']);
+  assert.doesNotMatch(fine.told.join('\n'), /nothing says/);
+  assert.equal(fine.captions.at(-1), 'The price is saved.');
+  const looked = await scene(shop(''), [save, 'look', 'done The price is saved.']);
+  assert.equal(looked.captions.at(-1), 'The price is saved.', 'he has looked, and that is for him to judge');
+});
+
+test('the page asks to sign in after the press: it was not saved, and what was filled in goes in again', async () => {
+  const hours = { ask: 'fill in eight hours for Monday and save it as a draft, I will hand it in myself', start: 'w', state: {}, screens: {
+    w: (d) => page('WorkLog', `This week${d.s.draft ? '\nDraft saved' : ''}`, [field('Mon hours'), button('Save draft', (x) => { if (!x.s.in) return void (delete x.values['w/Mon hours'], x.go('s')); x.s.draft = { ...x.values }; })]),
+    s: () => page('Please sign in', 'Please sign in\nYour session has ended', [field('Name'), field('Password'), button('Sign in', (x) => { x.s.in = true; x.go('w'); })]),
+  } };
+  const r = await scene(hours, ['set Mon hours: 8\npress Save draft\ndone Your draft is saved.', 'press Sign in\nexpect This week\ndone Your draft is saved.', 'press Save draft\ndone Your draft is saved.']);
+  assert.match(r.told.join('\n'), /after “Save draft” the page asks to sign in/);
+  assert.match(r.told.join('\n'), /“Save draft” came to nothing, as the page had signed them out/);
+  assert.equal(r.d.s.draft?.['w/Mon hours'], '8');
+});
+
+test('a number in a box of a program that nothing has taken, and the same with Enter', async () => {
+  const notes = () => ({ ask: 'set the tempo to 108', start: 'p', state: {}, screens: { p: () => ({ title: 'Autumn waltz - NoteBench', exe: 'notebench', id: 5, text: 'Autumn waltz', items: [field('Tempo'), button('Play')] }) } });
+  const r = await scene(notes(), ['set Tempo: 108\ndone It is at 108.', 'done It is at 108.']);
+  assert.match(r.told.join('\n'), /without Enter, and the cursor has not left that box/);
+  assert.match(r.captions.at(-1), /never pressed Enter/);
+  const fine = await scene(notes(), ['set Tempo: 108\\n\ndone It is at 108.']);
+  assert.equal(fine.captions.at(-1), 'It is at 108.');
+});
+
+const { Believed, TOOK } = require('../src/main/steps/believed');
+const sheet = (over) => ({ front: () => ({ exe: 'excel', title: 'Invoices.xlsx - Excel' }), input: { foreground: () => 1, foregroundTitle: () => 'Invoices.xlsx - Excel' }, uia: { outline: async () => ({ items: [] }), text: async () => '' }, pressed: null, unsaved: { fields: [], told: new Set() }, history: [], trail: { acts: 1 }, ...over });
+
+test('the sheet says something else than what was typed into the cells', async () => {
+  const reads = (now) => sheet({ cells: async (at) => (assert.equal(at, 'E2:E4'), new Map(Object.entries(now))) }), put = (bob) => {
+    const b = new Believed();
+    for (const cmd of [{ op: 'cell', range: 'E2' }, { op: 'type', text: 'paid\n' }, { op: 'cell', range: 'E4' }, { op: 'type', text: 'paid\n' }]) b.did(bob, cmd);
+    return b.against(bob, 'Both are marked as paid.');
+  };
+  assert.deepEqual(await put(reads({ E2: 'paid', E4: 'Paid' })), []);
+  const [x] = await put(reads({ E2: 'paid', E4: 'open' }));
+  assert.match(x.tell, /^E4 reads “open” and not “paid”/);
+  assert.match(x.says, /^But E4 reads “open”/);
+  assert.deepEqual(await put(sheet({ cells: async () => null })), [], 'where the sheet cannot be read nothing is made up');
+  const b = new Believed(), bob = sheet({ cells: async () => new Map([['B2', 'Ann'], ['C2', '01/03/2027'], ['B3', 'Ben'], ['C3', '4']]) });
+  b.did(bob, { op: 'cell', range: 'B2' });
+  b.did(bob, { op: 'type', text: 'Ann\t3 Jan\nBen\t4\n' });
+  assert.deepEqual(b.cells.map((c) => c.cell), ['B2', 'C2', 'B3', 'C3']);
+  assert.deepEqual(await b.against(bob, 'It is filled in.'), [], 'a day comes back in another writing');
+});
+
+test('“Did it take it?” is never answered from memory', async () => {
+  for (const q of ['Did it take it?', 'did that go through?', 'So is it saved now?', 'did it work?', 'has it changed?', 'are you sure?']) assert.match(q, TOOK, q);
+  for (const q of ['Did it rain yesterday?', 'Is it far?', 'Save it.', 'did they win?', 'is it Tuesday?']) assert.doesNotMatch(q, TOOK, q);
+  const bob = sheet({ pressed: { at: 1, hit: { name: 'Save' } }, trail: { acts: 0 } }), b = new Believed();
+  assert.match((await b.against(bob, 'Yes, it took it.', { asked: 'Did it take it?' }))[0].tell, /you have not looked since/);
+  b.did(bob, { op: 'look' });
+  assert.deepEqual(await b.against(bob, 'Yes, it took it.', { asked: 'Did it take it?' }), []);
+});

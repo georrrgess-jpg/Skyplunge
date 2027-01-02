@@ -119,12 +119,18 @@ class Unsaved {
     if (m) this.pressed = [...this.pressed.slice(-30), { verb: m[1], rest: m[2], window }];
     this.used.add(plain(name));
     if (TAKEN.test(name) || OFF.test(name)) {
-      if (this.fields.length && !OFF.test(name)) this.takers.add(plain(name));
+      if (this.fields.length && !OFF.test(name)) this.takers.add(plain(name)), (this.sent = this.fields);
       if (GOES_ON.test(name.trim())) this.led = this.onward = window; // and the page after it may end in a “Confirm change” of its own
       return this.clear();
     }
     this.led = window;
     if (name && CHOICES.has(hit?.type)) this.picks = [...this.picks.slice(-20), { name, window }];
+  }
+
+  /** The last press has come to nothing, as the page had signed them out: what was in the boxes is open again, and so goes in again before the next one. */
+  untaken() {
+    if (this.sent && !this.fields.length) this.fields = this.sent.map((f) => ({ ...f, at: Date.now(), lost: true }));
+    this.sent = null;
   }
 
   /**
@@ -133,13 +139,14 @@ class Unsaved {
    */
   async changed(bob) {
     const id = String(bob.input.foreground()), hands = Date.now() - (bob.input.userIdleFor?.() ?? Infinity);
-    const mine = this.fields.filter((f) => f.window === id && !(hands > f.at));
+    const mine = this.fields.filter((f) => f.window === id && (f.lost || !(hands > f.at))); // to sign in they have typed something themselves
     if (!mine.length) return [];
     const list = await Promise.resolve(bob.uia.outline?.(bob.input.foreground(), { patience: 500 })).catch(() => null), out = [];
     for (const f of mine) {
       const same = (list?.items || []).filter((r) => BOXES.has(r.type) && !r.password && plain(r.name) === plain(f.name));
       if (same.length !== 1) continue; // gone with its page, or nobody knows which of them it was
-      const [r] = same, ticks = r.type === CHECK || r.type === RADIO, now = ticks ? r.on : r.value;
+      const [r] = same, ticks = r.type === CHECK || r.type === RADIO, now = ticks ? r.on : r.value ?? (f.lost && !r.more ? '' : undefined);
+      if (f.lost && !ticks && now && hands > f.at) continue; // it is not empty, so that is theirs
       if (now === undefined || now === null) continue;
       // Of a long text only this much is certain: whether the box has cut it short.
       const first = ticks ? 0 : kept(now, f.text, r.more);
