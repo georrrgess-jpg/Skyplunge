@@ -42,10 +42,10 @@ test('a correction is no yes, and the question stays open', async (t) => {
   const was = b.agent.approval.id;
   b.said();
   for (const [say, box, now, answer] of [
-    ['yes, but the date is the fifth', 'Date', '05.03.2026', /^Date is 05.03.2026 now\. Shall I put them in\?$/],
+    ['yes, but the date is the fifth', 'Date', '05.03.2026', /^Date is changed\. Shall I put them in\?$/],
     ['no, category is office', 'Category', 'Office', /^Category is Office now\. Shall/],
     ['leave out the VAT', 'VAT', '', /^“VAT” stays empty\. Shall I put them in\?$/],
-    ['the total should be 230', 'Total', '230.00 EUR', /^Total is 230.00 EUR now\. Shall/],
+    ['the total should be 230', 'Total', '230.00 EUR', /^Total is changed\. Shall/],
   ]) {
     await b.tell(say);
     assert.equal(b.w.rows.length, 4, say);

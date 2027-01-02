@@ -2517,6 +2517,7 @@ class Agent extends EventEmitter {
           break;
         }
         await this.lookFirst(cmd.text || '', signal);
+        await this.drafts.look(cmd.text || '', () => this.letterInFront());
         this.drafts.before(cmd.text || '');
         const { yes, why, did, but } = this.settings.get('approval') === 'never' ? { yes: true } : await this.consent(this.drafts.warn(this.qualms.ask(cmd.text || 'Go ahead?', this.doneSoFar)), batch.going, { next: true });
         if (signal.aborted) throw new Aborted();
@@ -3111,7 +3112,14 @@ class Agent extends EventEmitter {
       }
       if (!question && mode === 'always') question = `${describe(cmd)}?`;
     }
+    if (question) await this.drafts.look(question, () => this.letterInFront());
     return question && this.drafts.warn(question);
+  }
+
+  /** What stands in the window in front, for a look at a mail before it goes. */
+  async letterInFront() {
+    const w = this.input.foreground(), [text, list] = await Promise.all([this.uia.text?.(w, { page: isBrowser(this.front() || {}) }), this.uia.outline?.(w, { patience: 800, max: 200 })].map((p) => Promise.resolve(p).catch(() => null)));
+    return { title: this.input.foregroundTitle?.() || '', text: String(text || ''), items: list?.items || [] };
   }
 
   /**

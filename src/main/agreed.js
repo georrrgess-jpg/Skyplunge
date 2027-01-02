@@ -131,6 +131,7 @@ class Agreed {
    * @param files [{ name, at }]
    */
   files(bob, files) {
+    if (files?.some((f) => f.fresh)) return false; // what was worked on lately in a folder that “can go” they have to hear of first
     const { now } = this;
     if (!now || now.kind !== KINDS[0] || !files?.length || Date.now() - now.at > LIVES_MS || (bob.goal?.said.length || 0) !== now.said) return false;
     const own = files.map((f) => now.items.findIndex((i) => [plain(f.name), fileName(f.name)].includes(i.join(' '))));
