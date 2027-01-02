@@ -14,7 +14,7 @@ const { asOrder, last } = require('./last');
 const { opening } = require('./opening');
 const { checked } = require('./at-hand');
 const { deed, meant } = require('./on-paper');
-const { starts, usedFor, MEANS, PROVIDED, OWN_IT, REWORKED, PAPER: FILES, begins, ASKED, JOINT, POLITE, LEAD, COUNTED, place, theirs, LEANS, FRONT, NAMED_FILE, PLAIN_TIME } = require('./wishes');
+const { starts, usedFor, goesOn, MEANS, PROVIDED, OWN_IT, REWORKED, PAPER: FILES, begins, ASKED, JOINT, POLITE, LEAD, COUNTED, place, theirs, LEANS, FRONT, NAMED_FILE, PLAIN_TIME } = require('./wishes');
 
 const straight = (t) => String(t).trim().replace(/[‘’]/g, "'").replace(/[ \t]+/g, ' ').replace(/[.!?\s]+$/, '').replace(/(?<!\b(?:say|says|saying|read|reads|write|with|a|an|big|add|the words?)),? (?:please|thanks|thank you)$/i, '');
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -474,6 +474,7 @@ function made(text, { known = () => false, others = [], changes = null } = {}) {
     if (hold && !after.includes(hold.n)) after.push(hold.n);
     if (next && parts.length && !after.includes(parts.at(-1).n)) after.push(parts.at(-1).n);
     if (film && here().some((x) => after.includes(x.n) && SHOWN.test(x.kind))) kind = 'craft:film';
+    if (!parts.length && goesOn(plain)) kind = ''; // "send it to Dana" alone: what they look at may be meant
     if (kind === 'hands' && !after.length && parts.some((x) => isCraft(x.kind)) && /\b(?:the|its|their) /i.test(plain)) (sure = false), (dim = true); // "make a chess game and draw the pieces"
     if (!kind || (kind === 'front' || (!own && FRONT.test(plain) && !after.length))) (sure = false), (dim = true);
     parts.push({ n: parts.length + 1, kind: kind === 'front' && after.length ? 'pc' : kind, text: capital(p), ...(named && { leans: true }), ...(isCraft(kind) || (kind === 'think' && WRITE.test(p)) ? { title: called(itself) } : {}), ...(bare !== raw && { more: true }), ...(!kind && theirs(p) && { theirs: true }), ...(dim && { [DOUBT]: true }), after });

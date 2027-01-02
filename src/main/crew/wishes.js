@@ -205,6 +205,7 @@ const ONLY_IF = /^(?:give me a (?:shout|call|sign)|let me know|tell me|say somet
 /** "Write it on a note", "email it to the shop": for who can reach the note and the mail. It is no text to be thought up, and the shop is no search. */
 const ON_A_NOTE = /^(?:put|write|stick|note|jot|pin|copy|save|keep|paste) (?:it|this|that|them|these|those|both|all of (?:it|them)) (?:down )?(?:on|in|onto|into|as|to) (?:an?|my|the|another|one of my) (?:(?:new|little|small|yellow|sticky|desktop|quick) )*(?:notes?|post-?its?|memo|widget)\b(?! (?:to|for) \S)/i;
 const MAILED = /^(?:e-?mail|mail|send|forward|text) (?:it|this|that|them|these|those|both|all of (?:it|them)) (?:over |straight |directly |off )?to (?!(?:the|my|our) (?:printer|scanner|recycle bin|trash|bin|back|front|other|left|right|second|first)\b)/i;
+const goesOn = (p) => ON_A_NOTE.test(p) || MAILED.test(p);
 const LIST = /^(?:add|put|note|write) .+ (?:to|on|onto|in|into) (?:my|the|our) (?:[\w-]+ )?list$/i; // which is one of his own
 const LOOKUP = /^(?:find(?: out)?|look (?:up|for|into)|search|check|compare|research|get me|see (?:if|what|when|how)|investigate|what|who|when|where|which|how)\b/i;
 /** With nothing before it "the best e-readers" speak for themselves. */
@@ -241,7 +242,7 @@ function place(p) {
   if (HANDS.test(p) || /^(?:please )?play \S/i.test(p)) return 'hands';
   if (pointsAt(p) || stepThere(p) || (MAKES_IT.test(p) && planner.maker?.atHand?.(p))) return 'front';
   if (FRONT.test(p.replace(PLAIN_TIME, 'a').replace(TO_WRITE, 'write a '))) return 'front';
-  if (ON_A_NOTE.test(p) || MAILED.test(p)) return 'hands';
+  if (goesOn(p)) return 'hands';
   if (COUNTS.test(p) && !HERE.test(p)) return 'think';
   // Written about something that he would have to read first. Where that is may be said: "the report in my documents folder".
   if (theirs(p)) return /\b(?:in|from|on) (?:my|the) (?:[\w-]+ )?(?:documents|downloads|desktop|pictures)\b(?: folder)?/i.test(p) ? 'pc' : '';
@@ -399,6 +400,7 @@ function wishes(text, { known = () => false, several = false } = {}) {
     const file = NAMED_FILE.exec(p)?.[0].toLowerCase(), hold = file && looked.findLast((x) => x.kind === 'pc' && x.text.toLowerCase().includes(file));
     if (hold && !after.includes(hold.n)) after.push(hold.n);
     if (kind && kind !== 'think' && (LETTER.test(instruction) || (after.length && /^(?:write|draft|compose|translate)\b/i.test(instruction))) && !PROGRAM.test(instruction) && !uses && !ON_A_NOTE.test(instruction)) kind = 'think';
+    if ((!after.length || !parts.length) && goesOn(p)) kind = ''; // alone, "it" is what they look at or spoke of last, and no job here knows that
     // A letter "with the best option" goes on from what was found, and need not wait for the sheet that is made of the same.
     if (['web', 'think'].includes(kind) && !next && !FILE_ITSELF.test(instruction)) after = [...new Set(after.flatMap((n) => origins(parts, n)))];
     // A search for "each of them" is about what was found, not about what is written of it.
@@ -479,4 +481,4 @@ function onlyNamed(command, said) {
   return from > 0 && LEANS.test(was) && lost < 2 && is.length > 0 && is.length <= NAME && !/[“”";!?\n]|:(?!\d)|(?<!\b\p{Lu}\p{L}{0,2})\.(?=\s|$)/u.test(is.join(' ')) && cut(said).length === cut(command).length && !is.some((w, i) => /^(?:and|then|or|&)$|[.,]$/i.test(w) && begins(is.slice(i + 1).join(' ')));
 }
 
-module.exports = { starts, usedFor, pointsBack, MEANS, PROVIDED, OWN_IT, REWORKED, PAPER, begins, ASKED, JOINT, POLITE, LEAD, COUNTED, marked, cut, wishes, apart, akin, thing, place, theirs, NAMED_FILE, PLAIN_TIME, needsWork, onlyNamed, LEANS, FRONT };
+module.exports = { starts, usedFor, goesOn, pointsBack, MEANS, PROVIDED, OWN_IT, REWORKED, PAPER, begins, ASKED, JOINT, POLITE, LEAD, COUNTED, marked, cut, wishes, apart, akin, thing, place, theirs, NAMED_FILE, PLAIN_TIME, needsWork, onlyNamed, LEANS, FRONT };
