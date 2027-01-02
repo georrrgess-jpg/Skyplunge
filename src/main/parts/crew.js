@@ -10,6 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const { read, meant } = require('../crew/phrases');
 const planner = require('../crew/plan');
+const ownNotes = require('../crew/own-notes');
 const { deal, missing, unsure, twin } = require('../crew/deal');
 const { last, switchesOff } = require('../crew/order');
 const { remarks, TELLS } = require('../crew/remarks');
@@ -253,6 +254,12 @@ module.exports = (ctx) => {
     changed();
     return how;
   }
+
+  const noted = () => ownNotes.written(ctx.parts.widgets?.inside?.store?.items || []);
+  planner.notes = (text) => ownNotes.meant(text, noted()).length > 0;
+  const knew = jobs.knows;
+  /** What they have written down on their desktop, for the one who makes something of it. Nothing of it goes to a website. */
+  jobs.knows = (job) => [knew?.(job), !['web', 'hands'].includes(job.kind) && ownNotes.told(`${job.text || ''} ${job.context || ''}`, noted())].filter(Boolean).join('\n');
 
   /** What a search did not bring may still stand on the sites themselves. */
   jobs.otherWay = (job) => {
