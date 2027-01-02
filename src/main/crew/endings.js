@@ -25,6 +25,7 @@ function worthAWord(job, { how = 'answers', finished, waited = false }) {
   if (kind === 'bad' && job.partial && job.retryBlocked) return true; // a step may be half done, and only they can look
   if (how === 'none') return false;
   if (job.answers || job.wanted) return true;
+  if (kind === 'bad' && job.left?.some((j) => j.local)) return true; // they count on it that the computer is off, or the window closed, by now
   if (waited || asksToBeTold(job.text) || asksToBeTold(job.wish)) return true;
   return (kind === 'done' || kind === 'part') && ANSWERS.has(job.kind) && !job.data?.tool && !job.data?.files?.length;
 }

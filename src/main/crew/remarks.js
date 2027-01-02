@@ -9,6 +9,7 @@
 const { clauses } = require('./clauses');
 const { by, bare, headWord } = require('./whose');
 const { begins } = require('./wishes');
+const { switchesOff } = require('./order');
 
 const straight = (t) => String(t).trim().replace(/[‘’]/g, "'").replace(/…/g, '...').replace(/\s+/g, ' ');
 const HEY = /^(?:(?:ah|oh|ooh|no|nah|nope|hey|ok(?:ay)?|well|so|and|but|please|bob|sorry|actually|hm+|u[hm]+|also|then|just|right|yeah|yes|thanks|alright|all right|in that case|on second thoughts?|i mean|(?:can|could|would|will) you(?: please)?|you (?:can|may|could)|go ahead and|let's|maybe)(?:\s*[,.!–—-]+\s*|\s+|$))+/i;
@@ -31,6 +32,10 @@ const DEEDS = [
 ];
 /** "When X is ready, …", and what is to come of it. */
 const ONCE = /^(?:when(?:ever)?|once|as soon as|after) (?:you(?:'re| are| have|'ve) (?:done with|finished(?: with)?|got) )?(.+?)(?:(?: (?:is|are|has|have)|'s|'ve)(?: (?:been|all|finally))?)? (?:ready|done|finished|there|over|in|complete|made|written)(?:,? (.+))?$/i, GOT = /^(?:when|once|as soon as) you(?:'ve| have)(?: got)? (.+?)(?: (?:ready|done|finished|there))?(?:, (.+))?$/i;
+/** The same the other way round: "shut the computer down when the film is done", "read me the short version once the research is ready". */
+const BACK = /^(.{3,160}?),? (?:when|once|as soon as|after) ((?:you(?:'re| are| have|'ve) (?:all )?(?:done|finished|ready)(?: with (.+))?)|(.+?)(?: (?:is|are|has|have)|'s|'re|'ve)(?: (?:been|all|finally))? (?:ready|done|finished|there|over|in|complete|made|written|through))$/i;
+/** All that is under way. */
+const WHOLE = /^(?:everything(?: else)?|all(?: of)?(?: (?:it|this|that|them|these|those))?|it all|(?:all )?(?:the|your|these|my) (?:jobs?|work|tasks?|rest)|they|both|(?:all|both) of them)$/i;
 const TELLS = /^(?:tell|read|show|give|let|summari[sz]e|notify|ping|call|say|speak|inform|remind)\b(?!.*\b(?:to|for) (?!me\b|us\b)\p{Lu})/u;
 /** Why it is so, or what they do themselves meanwhile. Nothing in it is for him to do. */
 const REASON = /^(?:(?:because|since|as|'?cause|anyway|otherwise|so that|so)\s+)*(?:i(?:'m|'ll|'ve|'d)?|we(?:'re|'ll|'ve|'d)?|he(?:'s|'ll)?|she(?:'s|'ll)?|they(?:'re|'ll|'ve)?|you(?:'re|'ve)|my|our|his|her|their|it(?:'s|'ll)?|that(?:'s|'ll)?|this|there(?:'s| is| are)|nobody|someone|somebody|everybody|thanks?|thank you|sorry|never ?mind|please|no (?:hurry|rush|need|worries))\b/i;
@@ -86,6 +91,7 @@ function remarks(text, { live = [], at = null, last = null, busy = false } = {})
     if (STATE.test(c)) { add('state', { many: live }); continue; }
     if (SO_FAR.test(c)) { const f = find('it', see()); add('sofar', f || { many: live }); continue; }
     const once = ONCE.exec(c) || GOT.exec(c), of = once && find(once[1], see());
+    if (once && WHOLE.test(once[1]) && live.length > 1 && (once[2] || pieces[i + 2])) { const d = add('once', { many: live }, { then: once[2] || '', all: true }); if (!once[2]) began = d; continue; }
     if (once && of?.one && (once[2] || pieces[i + 2])) { const d = add('once', of, { then: once[2] || '' }); if (!once[2]) began = d; continue; }
     // "The song? No, sorry, the other one": the deed before it was meant for that one.
     const only = find(c, see());
@@ -100,6 +106,12 @@ function remarks(text, { live = [], at = null, last = null, busy = false } = {})
     // "Put the prices on the back of the poster when you've got them": that is between two of them.
     const join = JOINS.exec(c), piece = join && find(join[1], { live, at: null }), into = join && find(join[2], see());
     if (piece?.one && into?.one && piece.one !== into.one) { add('join', into, { piece: piece.one, text: c }); continue; }
+    // What is to be done comes first there, so the whole of it has to be something to do, or to be told.
+    const back = BACK.exec(c), name = back && (back[3] || back[4]);
+    if (back && (begins(back[1]) || TELLS.test(back[1]) || switchesOff(back[1]))) {
+      const all = name ? WHOLE.test(name) : true, f = all ? (live.length > 1 ? { many: live } : { one: live[0] }) : find(name, see());
+      if (f?.one || (f && all)) { add('once', f, { then: back[1], ...(f.many && { all: true }) }); continue; }
+    }
     let hit = null;
     for (const [act, re, plain] of DEEDS) {
       const m = re.exec(c);

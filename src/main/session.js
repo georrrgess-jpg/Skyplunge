@@ -1766,7 +1766,7 @@ class Session extends EventEmitter {
     if (lost() || !this.active) return interrupted();
     if (ofJobs?.stop) return this.stopEverything();
     if (ofJobs) {
-      this.say(text, ofJobs.told, { aside: this.agent.running });
+      if (ofJobs.told) this.say(text, ofJobs.told, { aside: this.agent.running });
       return ofJobs.rest ? this.submit(ofJobs.rest, { spoken, direct: source }) : undefined;
     }
     if (stopping) return this.answers.letGo(text) ? undefined : this.stopEverything(text);

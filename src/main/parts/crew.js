@@ -685,12 +685,16 @@ module.exports = (ctx) => {
   }
   jobs.whenOver.push((job) => { for (const x of [...jobs.asides, ...jobs.queue]) if (x.madeRoom === job) { x.madeRoom = null; if (x.paused) jobs.pause(x.id, false); } });
   /** "And once it is there, mail it to Anna": a job of its own, that waits. What they only want to hear is told when it is there. */
-  function onceDone(one, then) {
-    const { job } = one, t = then.replace(/^(?:then|please|and|also)[, ]+/i, '');
-    if (TELLS.test(t)) return (job.wanted = t), /\bshort\b|\bsummar/i.test(t) ? `I’ll read you the short version of ${quoted(one)} as soon as it’s there.` : `I’ll tell you as soon as ${quoted(one)} is there.`;
+  const OF_RESULT = /^\S+(?: me| us)?(?: know)?$|\b(?:it|them|that|those|versions?|results?|summar\w+|outcome|found|findings|highlights|gist|answer|winner|best|cheapest|which|what|how|word|shout|sign|done|ready)\b/i;
+  function onceDone(list, then) {
+    const [one] = list, { job } = one, names = both(list.map(quoted)), is = list.length > 1 ? 'are' : 'is', t = then.replace(/^(?:then|please|and|also)[, ]+/i, '');
+    if (ctx.parts.pc?.powerAfter?.(t, list.map((x) => x.job))) return ''; // asked now, while they are there
+    const told = TELLS.test(t) && OF_RESULT.test(t); // "tell me a joke then" is a thing of its own
+    if (told && list.length > 1) { for (const x of list) x.job.wanted = t; return `I’ll tell you as soon as each of them is there.`; }
+    if (told) return (job.wanted = t), /\bshort\b|\bsummar/i.test(t) ? `I’ll read you the short version of ${quoted(one)} as soon as it’s there.` : `I’ll tell you as soon as ${quoted(one)} is there.`;
     const [p] = partsOf(t).parts, local = switchesOff(t) || atOnce(t), kind = local || !p || ['', 'now', 'front'].includes(p.kind) ? 'hands' : p.kind;
-    start({ kind, title: '', text: t.charAt(0).toUpperCase() + t.slice(1) }, { after: [job], group: job.group || 0, ...(local && { local: true }) });
-    return `When ${quoted(one)} is there: “${short(t, 60)}”.`;
+    start({ kind, title: '', text: t.charAt(0).toUpperCase() + t.slice(1) }, { after: list.map((x) => x.job), group: job.group || 0, ...(local && { local: true }) });
+    return `When ${names} ${is} there: “${short(t, 60)}”.`;
   }
   /** "Put the prices on the back of the poster": whoever makes the one gets the other, as soon as both are there. */
   function joins(into, piece, said) {
@@ -718,7 +722,7 @@ module.exports = (ctx) => {
     }
     if (act === 'sofar' && d.items.length === 1) { const got = soFar(one.job); return got ? `${quoted(one)} so far: ${got.replace(/[.\s]+$/, '')}. It isn’t finished.` : `${quoted(one)}: ${jobs.standing(one.job)}. There is nothing of it yet that you could use.`; }
     if (act === 'sofar') return jobs.status();
-    if (act === 'once') return onceDone(one, d.then);
+    if (act === 'once') return onceDone(d.items, d.then);
     if (act === 'join') return joins(one, d.piece, said);
     if (act === 'first') return goesFirst(one);
     if (act === 'enough') {
@@ -786,7 +790,8 @@ module.exports = (ctx) => {
       }
       for (const x of held) if (deeds.every((y) => y.act !== 'change' || y.items.length === 1)) jobs.pause(x.job.id, false);
       changed();
-      return { told: { ...done(lines.filter(Boolean).join(' ')), ...(asked && { ask: true }) }, rest: rest.join('. ') };
+      const line = lines.filter(Boolean).join(' ');
+      return { told: line ? { ...done(line), ...(asked && { ask: true }) } : null, rest: rest.join('. ') };
     })();
   };
 
