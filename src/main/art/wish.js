@@ -102,13 +102,13 @@ function several(t) {
   return by && `${by} ${what} in ${/^some$/i.test(many) ? 'a few' : many.replace(/ of$/i, '')} versions`;
 }
 
-/** Is it a wish for a new picture that can be granted as it stands? @returns { wish, screen, place, hand } or null */
-function newPicture(text) {
+/** Is it a wish for a new picture that can be granted as it stands? @param desk also one that the design desk makes  @returns { wish, screen, place, hand } or null */
+function newPicture(text, { desk = false } = {}) {
   const said = clean(text), plain = core(text), many = several(plain), t = many ?? plain;
   if (!t || t.length > 600 || /^(?:how|what|why|when|where|who|which|is|are|do|does|did|should|shall|have|has|was|were|if)\b/i.test(t) || /\?$/.test(said) && !/^(?:(?:hey |ok(?:ay)? )?bob,? )?(?:please )?(?:can|could|would|will) you\b/i.test(said)) return null;
   // What carries a date, a name or figures, and every invitation, flyer and logo, is set by the design desk: whoever paints writes no words.
   // Several to choose from are what the easel is for, as long as nothing has to stand on them.
-  if (designed(said) && (!many || facts(said)) && !/^(?:draw|paint|sketch|doodle|illustrate)\b/i.test(t)) return null;
+  if (!desk && designed(said) && (!many || facts(said)) && !/^(?:draw|paint|sketch|doodle|illustrate)\b/i.test(t)) return null;
   const screen = ON_SCREEN.test(t), place = placeOf(t), s = t.replace(ON_SCREEN, '').replace(/\s+/g, ' ').trim();
   const [, verb, thing] = VERB.exec(s) || [];
   let what = thing;

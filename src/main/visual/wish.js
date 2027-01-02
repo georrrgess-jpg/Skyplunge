@@ -348,8 +348,8 @@ function visualWish(text, before = {}) {
     }
   }
   const loose = loosely(t, now);
-  if (loose && !(loose.subject && (newPicture(raw) || newPicture(t)))) return loose;
-  const p = newPicture(raw) || newPicture(t);
+  const p = newPicture(raw, { desk: true }) || newPicture(t, { desk: true }); // a logo is a picture too, though the design desk makes it and not the painter
+  if (loose && !(loose.subject && p)) return loose;
   if (p) return yes(/\b(?:doodle|sketch|scribble|by hand|yourself|pencil)\b/i.test(t) ? 'sketch' : 'picture', p.wish.replace(/^(?:draw|paint|sketch|doodle|illustrate|make|create|generate|design|produce) (?:me |us )?/i, '').replace(/^(?:an? |some )?(?:quick |concept |nice )*(?:picture|image|painting|drawing|sketch|illustration|photo)s? of /i, '').replace(/ (?:yourself|by hand|in pencil)$/i, ''), { own: true });
   return null;
 }
