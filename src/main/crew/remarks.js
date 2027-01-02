@@ -136,7 +136,7 @@ function remarks(text, { live = [], done = [], programs = [], at = null, last = 
     if (STATE.test(c)) { if (/^how far\b/i.test(c) && /^\W*(?:(?:so|and|hey|ok|okay|bob)\W+)*how far are you\W*$/i.test(text)) return null; add('state', { many: live }); continue; }
     if (SO_FAR.test(c)) { const f = find('it', see()); add('sofar', f || { many: live }); continue; }
     const gotOn = SO_FAR_ON.exec(c), ofOne = gotOn && find(gotOn[1] || gotOn[2], see());
-    if (ofOne) { add('sofar', ofOne); continue; }
+    if (ofOne) { add('sofar', ofOne, { named: true }); continue; }
     const once = ONCE.exec(c) || GOT.exec(c), of = once && find(once[1], see());
     if (once && WHOLE.test(once[1]) && live.length > 1 && (once[2] || pieces[i + 2])) { const d = add('once', { many: live }, { then: once[2] || '', all: true }); if (!once[2]) began = d; continue; }
     if (once && of?.one && (once[2] || pieces[i + 2])) { const d = add('once', of, { then: once[2] || '' }); if (!once[2]) began = d; continue; }

@@ -118,8 +118,8 @@ function withoutWhy(text, c) {
   if (found?.act !== 'add' || !found.tasks.every((t) => t.when) || loud) return found?.act === 'add' ? found : null;
   return { ...found, tasks: found.tasks.map((t) => ({ ...t, title: `${t.title}, ${got.why}`.slice(0, 140) })) };
 }
-const ONCE_MORE = /^(.+?),? and (?:then )?(?:(?:remind|wake|tell|nudge|ping) me )?again (.{3,30}?) (?:later|after(?:wards?| that| it)?)(?:,? (?:(?:just )?in case|if|so|because|as|since|when)\b.*)?$/i;
-/** "Remind me at six to take the bread out, and again ten minutes after that in case I ignore the first one": both of them. */
+const ONCE_MORE = /^(.+?),? and (?:then )?(?:(?:(?:remind|wake|tell|nudge|ping) me )?again|(?:another|a second|one more)(?: one| alarm| reminder)?) (.{3,30}?) (?:later|after(?:wards?| that| it)?)(?:,? (?:(?:just )?in case|if|so|because|as|since|when)\b.*)?$/i;
+/** "Remind me at six to take the bread out, and again ten minutes after that in case I ignore the first one", "an alarm for 5:45 and another one ten minutes later": both of them. */
 function andAgain(text, c) {
   const m = RINGS.test(text) && ONCE_MORE.exec(text), by = m && readSpan(m[2].toLowerCase().replace(/^(?:another|a further) /, 'one '))?.ms;
   const one = by && understand(m[1], c), t = one?.act === 'add' && !one.ask && one.tasks.length === 1 && one.tasks[0], at = t && t.when && !repeats(t.when) && nextAfter(t.when, c.now);

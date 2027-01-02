@@ -14,7 +14,7 @@ const { clock, dayName } = require('../connect/days');
 const { blocks } = require('../calendar/fills');
 const { command, entry } = require('../calendar/voice');
 const { period } = require('../calendar/dates');
-const { respond } = require('../calendar/requests');
+const { respond, find } = require('../calendar/requests');
 const { wish } = require('../sense/wish');
 const { told } = require('../hand/told');
 
@@ -329,7 +329,7 @@ module.exports = (ctx) => {
   }
   function act(request, context) {
     const current = read(), first = current.prefs.first < 0 ? weekStart : current.prefs.first;
-    return respond(request, { current, first, recent: context, now: Date.now(), open, save: byWord, cancel, more: { beside, undo, skip, part, ...(parts.hand?.ask && { ask: (q) => parts.hand.ask(q) }), on: linked(), reminders: (from, to) => parts.tasks?.inside?.skill?.during?.(from, to), born: (...a) => parts.memory?.born?.(...a) },
+    return respond(request, { current, first, recent: context, now: Date.now(), open, save: byWord, cancel, more: { beside, undo, skip, part, ahead: (e, r) => parts.tasks?.inside?.skill?.do_byEvent?.({ found: e, after: false, spans: [r.span], title: r.value && r.value.charAt(0).toUpperCase() + r.value.slice(1) }), ...(parts.hand?.ask && { ask: (q) => parts.hand.ask(q) }), on: linked(), reminders: (from, to) => parts.tasks?.inside?.skill?.during?.(from, to), born: (...a) => parts.memory?.born?.(...a) },
       remember(value) {
         recent = value && { ...value, told: 0, at: Date.now(), turn: talk.request || 0, expires: Date.now() + AFTER_MS };
         if (value?.rows.length === 1) onHand(value.rows[0]);
@@ -346,13 +346,18 @@ module.exports = (ctx) => {
   }
 
   // A sentence that names something in the book is about it, whatever other words it has: “can we push physio back half an hour”.
+  const HOURLY = /^(?:(?:my|the) )((?:half |quarter )?(?:(?:past|to) )?(?:\d{1,2}(?::\d\d)?|noon|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?: ?[ap]\.?m\.?| o['’]?clock)?)(?: (?:appointment|meeting|call|one))?((?: on)? (?:today|tomorrow|\w+day))?$/i;
+  const HOURS = /\b(?:my|the) ((?:(?:half|quarter) (?:past |to )?)?(?:\d{1,2}(?::\d\d)?|noon|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?: ?[ap]\.?m\.?| o['’]?clock)(?: on \w+day| today| tomorrow)?)\b/i;
   const COMMON = /^(?:with|from|call|calls|meeting|meetings|appointment|event|that|this|time|week|year|home|work|first|second|next|last|team|the|and|for|day|new|visit|check|review|session|class)$/;
   const tell = (t) => String(t).toLowerCase().replace(/['’]s\b/g, '').match(/[\p{L}\p{N}]{3,}/gu) || [], stem = (w) => w.replace(/(?:es|s|ing)$/, '');
   /** What stands in the book of this PC under a name that the sentence has, with the numbers that the commands for it take; '' for nothing. */
   function entries(text) {
-    const said = new Set(tell(text).map(stem));
+    const said = new Set(tell(text).map(stem)), turns = recent && recent.expires > Date.now() ? (talk.request || 0) - recent.turn : Infinity;
+    // “Move my ten o'clock on Thursday”: the one at that hour. “But not next week”: still the one of a moment ago.
+    const hour = HOURS.exec(text), atHour = hour ? (() => { try { return find(mine.items(), hour[1], null, Date.now()).map((r) => r.id); } catch { return []; } })() : [];
+    const goesOn = turns <= 1 && recent.rows.length < 7 && text.length < 60 && /^(?:and|but|no|oh|hm+|actually|only|just|every|each|not|except|until|from|also|for)\b/i.test(text.trim());
     // “Do I need a present for it?” right after he has told of one: that one, and nothing else of the book.
-    const now0 = recent && recent.expires > Date.now() && (talk.request || 0) - recent.turn <= 2 && recent.rows.length < 7 && /\b(?:it|that|there|then|this|they|them|she|he|her|him|(?:first|second|third|last|next|other) one|before|after|between)\b/i.test(text) ? recent.rows.map((r) => r.id) : [];
+    const now0 = recent && recent.expires > Date.now() && turns <= 4 && recent.rows.length < 7 && /\b(?:it|that|there|then|this|they|them|she|he|her|him|(?:first|second|third|last|next|other) one|before|after|between)\b/i.test(text) || goesOn ? [...recent.rows.map((r) => r.id), ...atHour] : atHour;
     if (!said.size && !now0.length) return '';
     let hits = [];
     try {
@@ -370,7 +375,7 @@ module.exports = (ctx) => {
   voice(talk, 'calendar', { order: 7.11, briefly: true, match(text, info = {}) {
     if (info.practice || info.wasAsked || parts.hand?.pick?.awaits?.(text)) return; // an answer to his own question comes first
     const connected = linked(), context = fresh();
-    const known = (name) => { try { return named(upcoming(read().items, Date.now()), read().items, name.replace(/ (?:on|at|from) .*$/i, '')).length > 0; } catch { return false; } };
+    const known = (name) => { try { return named(upcoming(read().items, Date.now()), read().items, name.replace(/ (?:on|at|from) .*$/i, '')).length > 0 || (HOURLY.test(name) && find(read().items, name.replace(HOURLY, '$1$2'), null, Date.now()).length > 0); } catch { return false; } };
     const one = context?.rows.length === 1 && read().items.find((x) => x.id === context.rows[0].id), near = !!context && (talk.request || 0) - context.turn <= 1 && context.told <= 1;
     const of = (name) => {
       const row = /^(?:it|that|that one)$/i.test(name) ? context?.rows.length === 1 && context.rows[0] : (() => { const hits = named(upcoming(read().items, Date.now()), read().items, name); return hits.length === 1 && hits[0]; })(), item = row && read().items.find((x) => x.id === row.id);
@@ -391,6 +396,7 @@ module.exports = (ctx) => {
     if (!looks && (request.kind || request.words) && 'direct' in info && info.direct === null && !info.agreed) return { care: 'soon', passes: true, run: () => null };
     if (request.kind === 'undo' && (parts.last || !(back && back.revision === revision && Date.now() - back.at < AFTER_MS))) return;
     if (request.words && POINTS.test(request.words) && !entry(request.words, Date.now())) return; // “put that in my calendar too”: what was made or said just now, which the model has before it
+    if (request.words && !request.told && /\bevery\b.* (?:until|till) /i.test(request.words) && !sound(request.words)) return; // “until the summer holidays”: when those are can be asked or looked up, and a blank form knows neither
     if (info.agreed && request.words && !entry(request.words, Date.now())) return; // a yes to "add the flight?": the day stands in the talk before it, which the model has
     // The reminder that ends the sentence is read as well, and is no second thing to do.
     const alone = text.replace(/,?(?: and)? remind me (?:an?|\w+|\d+) (?:minutes?|hours?|days?) (?:before|earlier|ahead)(?: it| that)?[.!\s]*$/i, '');

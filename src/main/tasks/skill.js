@@ -122,7 +122,10 @@ class TaskSkill {
   }
 
   touch(ids, extra = {}) {
-    this.touched = { ids: [].concat(ids), at: this.now(), request: this.request(), ...extra };
+    const was = this.touched, all = [].concat(ids);
+    // One that was made a moment ago and then put an hour earlier is still the one of just now, for "oh, forget it".
+    const made = was?.made?.length === 1 && all.length === 1 && was.made[0] === all[0] && this.now() - was.at < 60e3 && this.request() - was.request <= 1 ? { made: was.made } : {};
+    this.touched = { ids: all, at: this.now(), request: this.request(), ...made, ...extra };
   }
 
   /** Does something to the list and remembers how it was before. @returns what `change` gives */
@@ -245,12 +248,13 @@ class TaskSkill {
     if (r.ask) return this.ask(r.ask === 'past' ? 'That time has already passed. When should I remind you?' : saved(t, { ask: true }), { ask: 'time', ids });
     if (r.guessed) this.ask('', { ask: 'time', soft: true, ids }); // "at 8" is enough to change it
     if (r.offer) this.offer(t.id);
-    return { answer: [saved(t, { now: this.now(), h12: !this.h24, guessed: r.guessed }), catchIn(t.when, !this.h24)].filter(Boolean).join(' ') };
+    const told = saved(t, { now: this.now(), h12: !this.h24, guessed: r.guessed }), more = catchIn(t.when, !this.h24);
+    return { answer: [/shorter months/.test(more) ? told.replace(/ In shorter months it’s on the last day\./, '') : told, more].filter(Boolean).join(' ') }; // said once
   }
 
   /** "Ten minutes before the dentist" */
-  async do_byEvent({ words, after, spans, title, otherwise }) {
-    const e = await Promise.race([Promise.resolve(this.event(words)).catch(() => null), new Promise((r) => setTimeout(r, 6000, null).unref?.())]);
+  async do_byEvent({ words, after, spans, title, otherwise, found }) {
+    const e = found || await Promise.race([Promise.resolve(this.event(words)).catch(() => null), new Promise((r) => setTimeout(r, 6000, null).unref?.())]);
     if (!e) return otherwise ? this.act(otherwise) : null;
     const now = this.now(), say = (t) => this.at({ type: 'at', at: t }), name = aloud(e.title, 50), from = after ? e.end : e.start;
     /** Days by the clock on the wall, so that an hour lost in spring moves nothing. Before something that lasts all day it is nine in the morning. */
@@ -449,7 +453,10 @@ class TaskSkill {
   do_remove({ ids, sure }) {
     if (ids.length > 2 && !sure) {
       this.panel?.show(ids);
-      return this.ask(`Delete all ${ids.length}?`, { ask: 'sure', intent: { act: 'remove', ids } });
+      // "All of them apart from the rent": what goes and what stays is heard before the yes.
+      const stay = this.list.open().filter((t) => !ids.includes(t.id)), name = (t) => `“${aloud(t.title, 44)}”`;
+      const q = stay.length && stay.length < 3 && ids.length < 5 ? `Delete ${listed(ids.map((id) => name(this.list.get(id))))}? ${cap(listed(stay.map(name)))} ${stay.length > 1 ? 'stay' : 'stays'}.` : `Delete all ${ids.length}?`;
+      return this.ask(q, { ask: 'sure', intent: { act: 'remove', ids } });
     }
     const names = this.names(ids), bare = ids.length === 1 && this.list.get(ids[0]).when?.type === 'timer' && this.list.get(ids[0]).title === 'Timer';
     // With a second timer still going, say which one went.

@@ -13,8 +13,24 @@ const duration = (words) => {
 };
 const numeral = '(?:\\d{1,2}(?::\\d\\d)?(?: ?[ap]\\.?m\\.?)?|noon)';
 const clockRange = new RegExp('\\b(?:between|from) (' + numeral + ') (?:and|to|until|till) (' + numeral + ')(?=\\s|,|$)', 'i');
+// "From half ten till eleven", "quarter past five till quarter to seven": the hour in words.
+const SPOKEN = '(?:\\d{1,2}(?::\\d\\d)?|(?:half|quarter|five|ten|twenty)(?: past| to)? (?:\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|midday)';
+const spokenRange = new RegExp('(?:\\b(?:between|from) (' + SPOKEN + ') (?:and|to|until|till)|\\b(' + SPOKEN + ') (?:until|till)) (' + SPOKEN + ')(?=\\s|,|$)', 'i');
+/** One hour in words, as minutes after midnight; what may be both is in the daytime, as with minutes(). */
+function inWords(said) {
+  const { spec, rest, found } = pull('at ' + said.replace(/midday/i, 'noon'), { now: 0, terse: true }), c = found && !rest && spec.clock?.length === 1 && spec.clock[0];
+  return c ? (c.h < 7 && c.h > 0 ? c.h + 12 : c.h) * 60 + c.m : null;
+}
 function hours(words) {
   const m = clockRange.exec(words);
+  const s = !m && spokenRange.exec(words);
+  if (s) {
+    const from = inWords(s[1] || s[2]);
+    let to = inWords(s[3]);
+    if (from === null || to === null) return;
+    if (to <= from && to < 720) to += 720;
+    return to > from ? { from, to, match: s[0] } : undefined;
+  }
   if (!m) return;
   let from = minutes(m[1]), to = minutes(m[2]);
   if (from === null || to === null) return;

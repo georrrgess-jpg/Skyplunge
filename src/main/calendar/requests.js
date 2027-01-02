@@ -44,8 +44,11 @@ function find(items, text, recent, now) {
   if (!day && (spec.date || spec.md || spec.rel || spec.dom)) return [];
   const rows = day ? intervals(items, range(dayKey(day), 'day')) : upcoming(items, now);
   const matches = rows.filter((row) => matchesTime(spec, row.start, day));
-  if (day && /^(?:event)?$/i.test(rest) && spec.clock) return matches;
-  return named(matches, items, rest);
+  if (/^(?:event)?$/i.test(rest) && spec.clock) return day ? matches : matches.filter((row) => dayKey(new Date(row.start)) === dayKey(new Date(matches[0].start))); // “my three o'clock”: the next one at that hour
+  const found = named(matches, items, rest);
+  // “My dentist appointment” stands there as “Dentist”.
+  const bare = rest.replace(/ (?:appointment|meeting|event|entry|date)s?$/i, '');
+  return found.length || bare === rest ? found : named(matches, items, bare);
 }
 
 const minutesOf = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
@@ -269,6 +272,7 @@ function respond(request, { current, first: monday, recent, now, open, save, can
       days === 1 ? 'One day. ' : (request.unit === 'weeks' && days > 13 ? some(Math.floor(days / 7), 'week') + (days % 7 ? ' and ' + some(days % 7, 'day') : '') : days + ' days') + '. ';
     return result(far + name + ' is ' + when + '.');
   }
+  if (request.kind === 'ahead') { show(day, rows); return more.ahead?.({ title: item.title, start: row.start, end: row.start + item.minutes * MINUTE }, request) || result('I couldn’t work out that change. ' + name + ' is still ' + when + '.'); }
   const many = item.repeat !== 'once' && !['alert', 'repeat', 'rename', 'place', 'color'].includes(request.kind);
   if (request.kind === 'edit') {
     show(day, rows, { editId: item.id });
@@ -319,4 +323,4 @@ function respond(request, { current, first: monday, recent, now, open, save, can
   return beside?.then ? beside.then(answer) : answer(beside || []);
 }
 
-module.exports = { respond };
+module.exports = { respond, find };
