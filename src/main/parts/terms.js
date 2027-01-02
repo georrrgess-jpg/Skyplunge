@@ -67,7 +67,7 @@ module.exports = (ctx) => {
   const speaks = () => { try { return talk.languages?.() || []; } catch { return []; } };
 
   talk.use?.({
-    heeds: 'all', order: 0.54, // "tomorrow", said at twenty past midnight, before the task list takes it for itself
+    heeds: 'all', order: 0.543, // "tomorrow", said at twenty past midnight, before the task list takes it for itself
     match(text, { running, wasAsked } = {}) {
       const both = !running && !wasAsked && twoDays(text);
       return both ? { care: 'certain', run: async () => (talk.askWhich(text, both), true) } : null;

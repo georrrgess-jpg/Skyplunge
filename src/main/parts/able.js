@@ -22,7 +22,7 @@ module.exports = (ctx) => {
   }
 
   talk.use({
-    order: 7.1, heeds: 'words',
+    order: 7.103, heeds: 'words',
     match(text, { wasAsked = false, practice } = {}) {
       if (wasAsked || practice || agent.approval) return null;
       const asked = asksAbout(text);

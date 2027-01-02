@@ -50,7 +50,7 @@ module.exports = (ctx) => {
   }
 
   voice(talk, 'called-off', {
-    order: 6.9, brief: 'take out what was planned, with the reminders and things for it',
+    order: 6.913, brief: 'take out what was planned, with the reminders and things for it',
     match(text, info = {}) {
       if (info.wasAsked || info.practice || info.running || agent.running || agent.approval) return null;
       const found = find(text);

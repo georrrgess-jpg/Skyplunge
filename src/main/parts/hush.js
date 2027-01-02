@@ -81,7 +81,7 @@ module.exports = (ctx, { times = {} } = {}) => {
   ctx.onQuit?.(() => clearTimeout(timer));
 
   voice(talk, 'hush', {
-    order: 0.52, brief: 'be quiet until an hour and keep the pop-ups of Windows away',
+    order: 0.523, brief: 'be quiet until an hour and keep the pop-ups of Windows away',
     match(text, info = {}) {
       if (info.wasAsked || agent.approval) return null;
       const w = wanted(text, { h24: !!ctx.parts?.tasks?.inside?.skill?.h24, on: !!state().until });

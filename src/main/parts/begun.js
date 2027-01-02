@@ -22,7 +22,7 @@ module.exports = (ctx) => {
   let started = 0; // the answer whose time runs already
 
   voice(talk, 'begun', {
-    order: 0.5, brief: 'start the time that he has just named',
+    order: 0.513, brief: 'start the time that he has just named',
     match(text, info = {}) {
       if (info.running || info.wasAsked || agent.running || agent.approval) return null;
       const short = bare(text);
