@@ -22,6 +22,7 @@ const LIMITS = {
   user: 10 * 60e3, // how long it waits for the user to sign in and the like
 };
 const WRAP_UP = 4; // replies before the last one, when it is told to finish
+const ENOUGH = 'You said that this is enough, so here is what I had by then.';
 const PAGE_AT = 14000; // tokens; from there on it goes on with a clean page and its notes
 // Helpers ask for a picture 768 or 900 pixels across. Count the approximate area
 // instead of treating every previous screenshot in a long conversation as free.
@@ -127,6 +128,7 @@ class Helper {
       if (said.length) news += `\n[The user adds: ${said.join(' ')}]`, (this.job += `\n${said.join('\n')}`);
       const left = this.limits.steps - this.steps, late = this.now() - this.began - this.waited > this.limits.ms, dear = this.spent() >= this.limits.usd;
       if (left <= 0 || (this.wrapping && (late || dear))) return this.enough();
+      if (this.satisfied) return this.enough(ENOUGH);
       if (!this.wrapping && (left <= WRAP_UP || late || dear)) {
         this.wrapping = true;
         news += '\n[This has taken long enough. Finish now with `done` and what you have, and say what is missing.]';
@@ -139,6 +141,7 @@ class Helper {
         if (this.signal?.aborted || !(this.rows.rows.length || this.notes.length)) throw e;
         return this.enough('I was cut off before the end, so this is only what I had by then.');
       }
+      if (this.satisfied) return this.enough(ENOUGH);
       const cmds = this.parse(text);
       this.steps++;
       const out = await this.follow(cmds);
@@ -269,6 +272,12 @@ class Helper {
     const all = new Map();
     for (const [url, { title, date }] of this.sources) if (!all.has(siteOf(url) + title)) all.set(siteOf(url) + title, { url, title, ...(date ? { date } : {}) });
     return [...all.values()].slice(-6);
+  }
+
+  /** What it has gathered by now, for whoever asks in between. */
+  found() {
+    const { head, rows } = this.rows.rows.length ? this.rows.made() : { head: [], rows: [] };
+    return { head, rows: rows.map((r) => r.cells), notes: this.notes };
   }
 
   /** The limits are reached and it still has not finished. */

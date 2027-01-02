@@ -5,6 +5,7 @@
 // only is in NOTES and goes along once, when it applies.
 const { PACKS, OPS } = require('./ops');
 const { meant, rightNotes } = require('./sense/kind');
+const { outlineOf } = require('./sense/outline');
 
 const extra = (key, end) => PACKS.filter((p) => key !== 'section' || !p.when).map((p) => p[key]).filter(Boolean).map((t) => t.trim() + end).join('');
 
@@ -147,8 +148,10 @@ Sound like a thoughtful person and not like a brochure: say what is concrete and
 
 /** The notes that apply now and that the model doesn't have yet. */
 function notesFor({ text = '', app = '', title = '', stuck = false, interrupted = false }, has = new Set()) {
+  // Several wishes in one breath: what each of them needs is looked up for itself, as some ways are only known by how a sentence ends.
+  const said = text ? [text, ...(text.length > 50 ? outlineOf(text).parts.map((p) => p.text) : [])] : [];
   const right = text ? rightNotes(meant(text), text) : null; // one maker for one thing: the others would only tempt it
-  return NOTES.filter((n) => !has.has(n.key) && !right?.drops(n.key) && (right?.wants === n.key || (stuck && n.stuck) || (interrupted && n.interrupted) || (app && n.apps?.includes(app)) || (text && n.asked?.test(text)) || (title && n.title?.test(title))));
+  return NOTES.filter((n) => !has.has(n.key) && !right?.drops(n.key) && (right?.wants === n.key || (stuck && n.stuck) || (interrupted && n.interrupted) || (app && n.apps?.includes(app)) || said.some((s) => n.asked?.test(s)) || (title && n.title?.test(title))));
 }
 
 module.exports = { INSTRUCTIONS, TOOL, NOTES, notesFor };

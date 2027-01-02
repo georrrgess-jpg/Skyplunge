@@ -8,7 +8,7 @@ const { Aborted } = require('../input');
 
 const ABOUT = /\b(?:e-?mails?|mails?|inbox|gmail|outlook|unread|repl(?:y|ies)|newsletters?|write (?:back )?to|(?<!\b(?:skip|go|fast|jump|move|step|look|looking) )forward|(?:wrote|written) (?:to )?(?:me|us)|confirmation|drop \w+ a line)\b/i;
 // "Tell Ben", "let my boss know", "send Dana the numbers": only with somebody named, which takes the capital.
-const SOMEBODY = /\b(?:[Tt]ell|[Aa]nswer|[Mm]essage|[Ss]end|[Aa]sk|[Ll]et) (?:my \w+|(?!Bob\b|I\b)\p{Lu}[\p{L}'’-]+)(?= (?:that|know|the|a|an|my|if|whether|about|I|we|when)\b)/u;
+const SOMEBODY = /\b(?:[Tt]ell|[Aa]nswer|[Mm]essage|[Ss]end|[Aa]sk|[Ll]et) (?:my \w+|(?!Bob\b|I\b)\p{Lu}[\p{L}'’-]+)(?= (?:(?:from|at|in) (?:the |my )?[\p{L}]+ )?(?:that|know|the|a|an|my|if|whether|about|I|we|when)\b)/u;
 
 /** Waits for it, but no longer than until the user stops or says something else. */
 function until(signal, promise) {

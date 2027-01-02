@@ -27,8 +27,8 @@ async function ready(t) {
   };
   const timers = () => b.list.items.filter((x) => x.when?.type === 'timer');
   const say = async (...all) => {
-    let r;
-    for (const text of all) (r = await b.route(text)), await sleep(2);
+    let r; // in their own words, as it is in life: an appointment that was not said like that goes to the model
+    for (const text of all) (r = await b.route(text, { direct: 'spoken' })), await sleep(2);
     return r;
   };
   // The timers get their cards a moment after the start.

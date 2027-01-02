@@ -70,7 +70,7 @@ const pack = (module.exports = {
         if (got.unsure) throw new Error(got.unsure === 'past' ? `${when} has already passed` : `"${when}" is not a time I know. ${FORMS}`);
         const prompt = visible(unescapeText(what.join(' | '))).trim();
         if (prompt.length > FITS) throw new Error(`WHAT TO DO must fit in ${FITS} letters, because the user has to say yes to all of it`);
-        return { when: got.when, title: title.slice(0, 140), prompt };
+        return { when: got.when, said: when, title: title.slice(0, 140), prompt };
       },
       describe: (cmd) => (cmd.change ? 'Changing your tasks' : 'Saving a task'),
       async run(agent, cmd, { batch }) {
@@ -102,7 +102,9 @@ const pack = (module.exports = {
           if (cmd.change === 'remind' && !same.on) return void batch.notes.push(`It is only a reminder now. ${off(same)}`);
           return void batch.notes.push(`"${same.title}" is ${{ delete: 'deleted', done: 'ticked off', off: 'switched off', on: 'switched on', remind: 'only a reminder now' }[cmd.change]}.`);
         }
-        const when = cmd.when || same?.when || null;
+        // "6:30" for what stood at seven in the morning is half past six in the morning.
+        const near = cmd.said && same?.when?.times && !/[ap]\.?m\b/i.test(cmd.said) ? readWhen(cmd.said, { now: Date.now(), old: same.when }).when : null;
+        const when = near || cmd.when || same?.when || null;
         const like = !!same && sameSchedule(same.when, when);
         const name = quote(same?.title || cmd.title);
         // Without WHAT another time changes nothing about what Bob does, unless they want to do it themselves from now on.
