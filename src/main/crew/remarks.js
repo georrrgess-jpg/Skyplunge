@@ -8,6 +8,7 @@
 // job. Every piece has to be understood, or be a wish of its own (`rest`): half a sentence that is obeyed is worse than a question.
 const { clauses } = require('./clauses');
 const { by, bare, headWord } = require('./whose');
+const { who } = require('./aware');
 const { begins } = require('./wishes');
 const { switchesOff } = require('./order');
 
@@ -58,10 +59,15 @@ const ALIKE = [
   [new RegExp(`^(?:use|take|copy|put|add|get) the (?:same )?${TRAIT} (?:of|from|off) (.+?) (?:for|in|into|on|onto|to) (.+)$`, 'i'), 2, 1],
 ];
 
-/** @param done those that are over  @returns { into, from } when one is to look like another, or null */
-function alike(c, { live, at = null }, done = []) {
+/** @param done those that are over  @param programs as ./aware.js has them: "the model" is what Blender makes  @returns { into, from } when one is to look like another, or null */
+function alike(c, { live, at = null, programs = [] }, done = []) {
+  const one = (name, list, near = null) => {
+    if (IT.test(name.trim())) return near;
+    const some = find(name, { live: list, at: null }), kind = some ? [] : who(`the ${name.trim().replace(/^(?:the|my|our|that|this) /i, '').toLowerCase()}`, list, programs);
+    return some?.one || (kind.length === 1 ? kind[0] : null);
+  };
   for (const [re, to, from] of ALIKE) {
-    const m = re.exec(c), into = m && find(m[to], { live, at })?.one, like = into && (find(m[from], { live, at: null })?.one || find(m[from], { live: done, at: null })?.one);
+    const m = re.exec(c), into = m && one(m[to], live, at), like = into && (one(m[from], live) || one(m[from], done));
     if (like && like !== into) return { into, from: like };
   }
   return null;
@@ -92,7 +98,7 @@ function find(name, { live, at }) {
  * @returns { deeds: [{ act: 'drop' | 'enough' | 'pause' | 'resume' | 'first' | 'change' | 'once' | 'state' | 'sofar' | 'fact', items, text, then, until }],
  *   rest: [what is a wish of its own], halt: whether it began with "stop" } or null when it is not, or not wholly, about these
  */
-function remarks(text, { live = [], done = [], at = null, last = null, busy = false } = {}) {
+function remarks(text, { live = [], done = [], programs = [], at = null, last = null, busy = false } = {}) {
   const t = straight(text);
   if (!live.length || t.length < 6 || t.length > 400) return null;
   const halting = HALT.exec(t), halt = !!halting && /\b(?:stop|wait|halt|whoa|hold)\b/i.test(halting[0]) && halting[0].length < t.length;
@@ -127,7 +133,7 @@ function remarks(text, { live = [], done = [], at = null, last = null, busy = fa
     }
     if (turned && OTHER.test(c) && (deeds.length || last)) { const were = deeds.pop() || last, was = were.items?.[0] || were.item, others = live.filter((j) => j !== was); add(were.act, others.length === 1 ? { one: others[0] } : { many: others }, were === last ? { instead: was } : {}); continue; }
     // What looks like another one needs that one, be it still in the making or done a while ago.
-    const like = alike(c, see(), done);
+    const like = alike(c, { ...see(), programs }, done);
     if (like) { add('join', { one: like.into }, { piece: like.from, text: c }); continue; }
     // "Put the prices on the back of the poster when you've got them": that is between two of them.
     const join = JOINS.exec(c), piece = join && find(join[1], { live, at: null }), into = join && find(join[2], see());

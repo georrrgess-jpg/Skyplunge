@@ -591,6 +591,11 @@ class Jobs {
     return Date.now() - from;
   }
 
+  /** Whether the one waits for the other, be it through a third: two that wait for each other would never begin. */
+  leadsTo(job, other) {
+    return !!job?.after?.some((x) => x === other || this.leadsTo(x, other));
+  }
+
   /** Something the user says about one job. It hears of it before its next step. */
   steer(id, text) {
     const job = this.find(id), said = text.trim();

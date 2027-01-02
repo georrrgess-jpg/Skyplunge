@@ -557,7 +557,10 @@ module.exports = (ctx) => {
   }
   async function heeding(found) {
     asked = null;
-    const list = found.act === 'several' ? found.list : [found], open = list.find((x) => x.items.length > 1 && !['cost', 'list', 'where'].includes(x.act)), said = [];
+    // A later round of the same thing waits for the one before. Nobody can tell them apart by their name, so the last of them is meant, and the
+    // first when it is to end, which ends those that wait for it.
+    const rounds = (x) => { const items = x.items.filter((a) => !x.items.some((b) => b !== a && b.job && a.job && b.title === a.title && (x.act === 'drop' ? jobs.leadsTo(a.job, b.job) : jobs.leadsTo(b.job, a.job)))); return items.length === x.items.length ? x : { ...x, items }; };
+    const list = (found.act === 'several' ? found.list : [found]).map(rounds), open = list.find((x) => x.items.length > 1 && !['cost', 'list', 'where'].includes(x.act)), said = [];
     for (const x of list) if (x !== open) said.push(await heed(x));
     if (found.act === 'several') focus = null; // of two, "it" is neither
     if (open) {
@@ -662,7 +665,7 @@ module.exports = (ctx) => {
       // "Put the poster in the slides": the slides wait for it, as long as nobody has begun with them.
       const goes = /^(?:put|add|use|include|insert|place) (.+?) (?:in|into|to|on|onto|for) /i.exec(found.text), piece = goes && namedBy(goes[1], now.live.filter((x) => x !== one)), job = one.job;
       if (piece?.length === 1) {
-        if (job.state === 'background' || !job.after || jobs.leadsTo?.(piece[0].job, job)) return null;
+        if (job.state === 'background' || !job.after || jobs.leadsTo(piece[0].job, job)) return null;
         return { care: 'certain', run: async () => {
           if (!job.after.includes(piece[0].job)) job.after = [...job.after, piece[0].job];
           jobs.steer(job.id, found.text.charAt(0).toUpperCase() + found.text.slice(1));
@@ -686,7 +689,7 @@ module.exports = (ctx) => {
     order: 4.965, heeds: 'all', brief: true,
     match(text, { practice, wasAsked } = {}) {
       if (practice || wasAsked || !jobs.room || placed() || within || talk.passing || agent.running || !/\b(?:same|match\w*|like|go with|fits?|style|colou?rs?|look|fonts?)\b/i.test(text)) return null;
-      const now = around(), two = alike(String(text).trim().replace(/[‘’]/g, "'").replace(/^(?:(?:and|oh|please|bob|hey|also|can you|could you)[, ]+)+/i, '').replace(/[.!?\s]+$/, ''), { live: [...now.live.filter((x) => isCraft(x.kind)), ...now.made] });
+      const now = around(), two = alike(String(text).trim().replace(/[‘’]/g, "'").replace(/^(?:(?:and|oh|please|bob|hey|also|can you|could you)[, ]+)+/i, '').replace(/[.!?\s]+$/, ''), { live: [...now.live.filter((x) => isCraft(x.kind) || x.kind === 'think'), ...now.made], at: now.focus, programs: now.programs });
       return two ? { care: 'certain', run: async () => done(joins(two.into, two.from, text)) } : null;
     },
   };
@@ -695,7 +698,8 @@ module.exports = (ctx) => {
   const MIND_MS = 5 * 60e3;
   /** What is being made behind the windows or, when nothing is, what was made last and a moment ago. */
   function inMaking() {
-    const { live, made } = around(), on = live.filter((x) => isCraft(x.kind) && x.job.state !== 'done');
+    const { live, made, focus: near } = around(), on = live.filter((x) => isCraft(x.kind) && x.job.state !== 'done');
+    if (near && (isCraft(near.kind) || near.kind === 'think')) return [near]; // "make the essay shorter", "and make it funnier"
     if (on.length || live.some((x) => x.kind === 'hands')) return on;
     const p = past[0], one = p?.state === 'done' && p.made && Date.now() - p.over < MIND_MS && made.find((x) => x.entry?.id === p.made);
     return one ? [one] : [];
@@ -705,7 +709,7 @@ module.exports = (ctx) => {
     match(text, { practice, wasAsked } = {}) {
       if (practice || wasAsked || !ctx.parts.craft || placed() || within || talk.passing || agent.approval || (agent.running && !agent.by)) return null;
       const items = inMaking(), now = items.length ? afterthought(text, items) : null;
-      if (!now || atOnce(text) || talk.understand(text).complete || ofTheirs(items)) return null;
+      if (!now || atOnce(text) || talk.understand(text).complete || (ofTheirs(items) && !(focus?.n === items[0].n && Date.now() - focus.at < 60e3))) return null; // what is in front may be meant, unless they spoke of this one a moment ago
       return { care: 'certain', run: () => (now.act === 'perhaps' ? sorting(now) : heeding({ ...now, act: 'change' })) };
     },
   });
@@ -760,7 +764,7 @@ module.exports = (ctx) => {
     const had = piece.job || ctx.parts.craft.asJob(piece.entry);
     if (!into.job) return start({ kind: into.kind, title: into.title, text: said }, { after: [had], group: had.ended ? 0 : had.group || 0, now: true, project: into.entry }), `I’ll change ${quoted(into)}, with ${quoted(piece)} before me${had.ended ? '' : ', as soon as that is there'}.`;
     piece = { ...piece, job: had };
-    const { job } = into, waits = job.state !== 'background' && !job.ended && !jobs.leadsTo?.(piece.job, job);
+    const { job } = into, waits = job.state !== 'background' && !job.ended && !jobs.leadsTo(piece.job, job);
     if (waits) {
       job.after = [...new Set([...(job.after || []), piece.job])];
       jobs.steer(job.id, said);
@@ -810,7 +814,7 @@ module.exports = (ctx) => {
     if (!live.length || placed() || within || talk.passing || agent.approval || (asked && Date.now() - asked.at < WHICH_MS && picked(text, asked.items))) return null;
     const near = whoseNow().focus, prior = lastDeed && Date.now() - lastDeed.at < DEED_MS ? lastDeed : null;
     const known = prior && !live.some((x) => x.job === prior.item.job) ? null : near;
-    const read = remarks(text, { live, done: around().made, at: known, last: prior, busy: agent.running });
+    const now = around(), read = remarks(text, { live, done: now.made, programs: now.programs, at: known, last: prior, busy: agent.running });
     if (!read) return null;
     const { deeds, rest, halt } = read, alone = deeds.length === 1 && !rest.length, [d] = deeds;
     if (stopping && (!alone || d.act !== 'drop' || live.length < 2 || talk.speaking || !/\b(?:cancel|drop|scrap|forget|skip|never ?mind|abort)\b/i.test(text))) return null;

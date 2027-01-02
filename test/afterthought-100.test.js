@@ -71,3 +71,35 @@ test('the one that is to look like another gets the files of that one', async (t
     assert.match(seen, /poster\.png: picture[^"]*from “flyer for the flower shop/, 'the other one lies beside it, and is named');
   } finally { await w.end(); }
 });
+
+test('two rounds of one thing are one name: nobody is asked which of them, and “drop it” ends both', async (t) => {
+  const { bob, until } = require('./crew-rig'), b = await bob(t), { jobs } = b.talk, { create } = b.agent.socket;
+  const forever = (signal) => new Promise((_, no) => signal?.addEventListener('abort', () => no(Object.assign(new Error('aborted'), { code: 'aborted' })), { once: true }));
+  b.agent.socket.create = (body, how) => (how.aside ? forever(how.signal) : create(body, how)); // they are at it for as long as this takes
+  await b.talk.submit('Write an essay about foxes and write a report about harbour towns');
+  await until(() => jobs.asides.length > 1);
+  await b.talk.submit('The essay should have the same structure as the report');
+  const rounds = () => jobs.asides.filter((j) => /essay/i.test(`${j.title} ${j.text}`) && !j.ended);
+  assert.equal(rounds().length, 2);
+  assert.equal(rounds()[1].after.length, 2, 'it waits for both');
+  const steered = [], { steer } = jobs;
+  jobs.steer = (id, text) => (steered.push(id), steer.call(jobs, id, text));
+  await b.talk.submit('Make the essay shorter');
+  assert.equal(steered.length, 1, 'without a question which of the two');
+  assert.ok(steered.every((id) => rounds().some((j) => j.id === id)));
+  const [first, second] = rounds();
+  assert.equal(jobs.leadsTo(second, first), true);
+  assert.equal(jobs.leadsTo(first, second), false);
+  await b.talk.submit('Drop the essay');
+  await until(() => !rounds().length);
+});
+
+test('“and make it funnier” is about the essay they spoke of a moment ago, and what is for the PC stays there', async (t) => {
+  const { everyone } = require('./all-parts'), b = await everyone(t), { jobs } = b.talk;
+  const job = (id, kind, title, text, more) => ({ id, kind, title, text, state: 'background', at: Date.now() - 30e3, spent: { usd: 0.01 }, after: [], steps: [], detail: 'Thinking', ...more });
+  const say = async (s) => { jobs.asides.splice(0, 9, job('j1', 'craft', 'Low-poly fox', 'Build a low-poly fox in Blender', { tool: 'blender' }), job('j2', 'think', 'Essay about foxes', 'Write an essay about foxes')); return b.route(s); };
+  await say('make the essay shorter');
+  for (const s of ['make it funnier', 'and make it a bit friendlier', 'it should be in British English', 'no jokes in it', 'put the same header on the essay as on the fox']) { const r = await say(s); assert.match(String(r.said), /“Essay about foxes”/, s); }
+  for (const s of ['what time is it', 'turn it up', 'write a poem about rain', 'open it', 'send it to Dana']) assert.ok(!(await say(s)).all.includes('crew'), s);
+  jobs.asides.length = 0;
+});

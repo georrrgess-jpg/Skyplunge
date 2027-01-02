@@ -18,7 +18,7 @@ const WISHES = /^(?:(?:can|could|should|may|must) (?:the|it|they|there|we|you|i)
 /** Not about a thing: said of themselves, to him, or a question. */
 const TALK = /^(?:i|i'm|i'll|i've|i'd|we|we're|you|you're|he|she|who|what|where|when|why|how|which|is|are|do|does|did|was|were|will|would|has|have|if|thanks?|thank|good|great|nice|well done|cool|perfect|hello|hi|bye|yes|no|yeah|okay|ok|never ?mind|stop|wait|hmm?|let's|let me|tell|show|open|close|play|call|ring|find|search|look|google|send|write|draft|remind|set|start|go|read|book|order|buy|type|click|press|scroll|turn|next|back|again)\b/i;
 /** Another place is named: there it belongs, and not into what is made. */
-const ELSEWHERE = /\b(?:(?:my|the|our) (?:[\w-]+ )?(?:lists?|calendar|notes?|inbox|clipboard|diary|cart|basket|playlist|reminders?|to-?dos?|fridge|phone)|window|tab|browser|volume|brightness|screen|wi-?fi|bluetooth|alarm|timer)\b/i;
+const ELSEWHERE = /\b(?:(?:my|the|our) (?:[\w-]+ )?(?:lists?|calendar|notes?|inbox|clipboard|diary|cart|basket|playlist|reminders?|to-?dos?|fridge|phone)|window|tab|browser|volume|brightness|screen|monitor|display|desktop|taskbar|mouse|keyboard|microphone|mic|speakers?|headphones|headset|camera|webcam|printer|folder|music|wi-?fi|bluetooth|alarm|timer)\b/i;
 
 /**
  * @param items what is being made, or was made last: [{ kind, text, title }]
