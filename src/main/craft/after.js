@@ -127,7 +127,7 @@ const AROUND = [LEAD, ASKED, /^(?:the )?same (?!thing|one)[\w-]+ (?:but )?/i, /\
 function beside(text, made, same = () => false) {
   const t = clean(text), said = bare(t);
   if (!made || t.length > 240 || /^(?:how|why|what|where|which|is|are|do (?:you|i|we|they)|does|did|was|use|take|open|show me the|go back|bring back|i (?:like|prefer))\b/i.test(said) || basis(t, 9, made.tool) && !COMPARE.test(t)) return null;
-  const again = /^(?:(?:can|could|would) you )?(?:do|make|give me|create|try|design|build|render|compose|i(?:'d| would)? (?:want|like|need)) (?:me |us )?(?:another|a second|a different|one more) ((?:[\w-]+ ?){1,3}?)(?= (?:in|with|but|as|that|only|without)\b|[,.!]|$)/i.exec(said);
+  const again = /^(?:(?:can|could|would) you )?(?:do|make|give me|create|try|design|build|render|compose|i(?:'d| would)? (?:want|like|need)) (?:me |us )?(?:another|a second|a different|one more) ((?:[\w-]+ ?){1,3}?)(?= (?:in|but|as|only|without)\b|[,.!]|$)/i.exec(said); // "another box with a lid, 60 by 60" is told from the start, so it is a new one
   const whole = /^(?:(?:can|could|would) you )?(?:please )?(?:do|make|give me) the ((?:[\w-]+ ){1,2}?)(?:in|as|for) [^,.]{2,40}? (?:too|as well)[\s.!?]*$/i.exec(said); // "the poster in landscape too" is a second poster, "the title in red too" is a change
   const names = whole ? same(`make a ${whole[1].trim()}`) && !new RegExp(`^(?:${PIECES[made.tool] || COMMON}|${COMMON})$`, 'i').test(whole[1].trim()) : again && !/\b(?:version|variant|variation|take|option)s?\b/i.test(again[1]) ? same(`make a ${again[1]}`) && !/\b(?:for|about|of|on) (?:my|our|the|a|an|his|her|their|\p{Lu})/u.test(said.slice(again[0].length + again.index)) : false;
   // Only a piece of it: "a second verse", "another version of the title" stay in the one that is there.
@@ -139,7 +139,7 @@ function beside(text, made, same = () => false) {
   return { what: what.length <= 48 ? what : `${what.slice(0, 46).replace(/\s+\S*$/, '')}…` };
 }
 
-const SAVES = /^(?:save|keep|export|give|store|put|get|i (?:want|need|'d like)|let me have)\b(?: me| us| to (?:have|keep))?[^.!?]*?\b(both|all(?: of (?:them|the)| three| four|(?= (?:the )?versions?\b))?|the (?:last |first )?(?:two|three)|versions? (\d|one|two|three|four) and (\d|two|three|four|five)|the (first|second|third) and (?:the )?(second|third|fourth|last)(?: one| version)?)\b([^.!?]*)/i;
+const SAVES = /^(?:save|keep|export|give|store|get|i (?:want|need|'d like)|let me have)\b(?: me| us| to (?:have|keep))?[^.!?]*?\b(both|all(?: of (?:them|the)| three| four|(?= (?:the )?versions?\b))?|the (?:last |first )?(?:two|three)|versions? (\d|one|two|three|four) and (\d|two|three|four|five)|the (first|second|third) and (?:the )?(second|third|fourth|last)(?: one| version)?)\b([^.!?]*)/i;
 /** "Save me both of the slow ones". @param versions [{ version, request }], the oldest first @returns their numbers, or null when it is about something else */
 function saves(text, versions) {
   const t = bare(text), m = SAVES.exec(t);
@@ -152,6 +152,7 @@ function saves(text, versions) {
   const how = wordsOf(m[6]).filter((w) => !/^(?:of|the|them|those|these|versions?|ones?|please|and|as|files?|for|me|to|so|i|can)$/.test(w)).map(stem), some = how.length ? versions.filter((v) => wordsOf(v.request).map(stem).some((w) => how.includes(w))) : [];
   const few = /three/i.test(m[1]) ? 3 : 2;
   if (!how.length && !/\b(?:versions?|ones?|them|both)\b/i.test(t)) return null;
+  if (how.length && !some.length && !/\b(?:ones|versions?)\b/i.test(t)) return null; // "both for Tinkercad" is an errand
   if (some.length === 1) return null; // "both of the slow ones", and only one is
   return (some.length ? some : versions).slice(-few).map((v) => v.version);
 }
