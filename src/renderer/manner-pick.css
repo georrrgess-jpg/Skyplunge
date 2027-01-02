@@ -46,7 +46,7 @@
 .mp-pill[aria-expanded='true'] svg { rotate: 180deg; }
 
 /* Where there is room, each step has its name below it. */
-@container mp (width >= 43em) {
+@container mp (width >= 40em) {
   .mp-steps { padding-bottom: 34px; }
   .mp-steps::after { bottom: 29px; }
   .mp-dot { bottom: 25.5px; }
