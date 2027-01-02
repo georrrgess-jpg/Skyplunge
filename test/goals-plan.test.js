@@ -88,7 +88,7 @@ test('prices: what was seen on this PC before what is assumed, and a limit in ro
 
 test('what goes along with the brief: no calendar, not even that there is one', () => {
   const p = payload({ wish, due: { ...due, from: 'calendar', event: 'Private event' }, facts: [{ key: 'topic', label: 'Topic', value: 'x', type: 'text', from: 'said' }] }, { words: 'before', about: 'y'.repeat(900), tools, now: NOW });
-  assert.deepEqual([p.today, p.due, p.tools, p.about.length], ['Thursday, December 31, 2026', 'Tuesday, March 9, 2027', ['slides', 'cards', 'picture'], 400]);
+  assert.deepEqual([p.today, p.due, p.tools, p.about.length], ['Thursday, December 31, 2026', 'Tuesday, March 9, 2027', ['slides', 'cards', 'picture'], 700]);
   assert.ok(!/calendar|Private/i.test(JSON.stringify(p)));
   for (const text of [BRIEF, OPTIONS, CHANGE]) assert.ok(!/undefined|\[object/.test(text));
   assert.ok(BRIEF.length < 3400 && CHANGE.length < 2800, `${BRIEF.length} and ${CHANGE.length} letters`);

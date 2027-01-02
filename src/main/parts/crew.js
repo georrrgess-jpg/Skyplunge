@@ -887,7 +887,10 @@ module.exports = (ctx) => {
     // One plain command has readers of its own, who know more forms of it.
     if (!stopping && alone && read.pieces === 1 && !halt && !['once', 'fact', 'sofar', 'join', 'state'].includes(d.act) && !d.instead && !d.until && !d.plain) return null;
     // Whoever reads such a sentence as a whole already knows the things behind it better than one who has cut it.
-    if (!stopping && !(alone && d.act === 'drop' && d.items.length === 1) && !(d.act === 'join' && /\b(?:when|once|as soon as|after)\b|\bof (?:the|my)\b/i.test(text)) && [...readers].some((r) => r.match(text, {}))) return null;
+    // For two of them in one breath it is the other way round: a reader of one command gives all of it to the first. Who reads pairs knows them both.
+    const pair = aware(text, now), paired = new Set((pair?.act === 'several' ? pair.list : []).flatMap((x) => x.items.map((i) => i.title)));
+    const apart = deeds.length > 1 && !deeds.some((x) => ['once', 'join', 'fact'].includes(x.act)) && deeds.every((x) => x.items.length === 1) && new Set(deeds.map((x) => x.items[0])).size > 1 && !deeds.every((x) => paired.has(x.items[0].title));
+    if (!stopping && !apart && !(alone && d.act === 'drop' && d.items.length === 1) && !(d.act === 'join' && /\b(?:when|once|as soon as|after)\b|\bof (?:the|my)\b/i.test(text)) && [...readers].some((r) => r.match(text, {}))) return null;
     if (talk.asked && deeds.some((x) => ['fact', 'change', 'sofar'].includes(x.act))) return null;
     // A fact is for what was wished for just now; another time it is news and no order.
     if (deeds[0].all && agent.running) return stopping || alone && read.pieces === 1 ? null : Promise.resolve({ stop: true });
@@ -922,7 +925,7 @@ module.exports = (ctx) => {
       }
       for (const x of held) if (deeds.every((y) => y.act !== 'change' || y.items.length === 1)) jobs.pause(x.job.id, false);
       changed();
-      const line = lines.filter(Boolean).join(' ');
+      const line = lines.filter(Boolean).map((l, i) => (i ? l.replace(/^Okay, (.)/, (_, c) => c.toUpperCase()) : l)).join(' ');
       return { told: line ? { ...done(line), ...(asked && { ask: true }) } : null, rest: rest.join('. ') };
     })();
   };
@@ -962,6 +965,7 @@ module.exports = (ctx) => {
   /** The same said plainly, when it is about his jobs: without the reason, and as an order where it was put as a question. See ../crew/order.js. */
   talk.jobOrder = (text) => {
     if (placed() || within || !mine().some((j) => !j.own)) return '';
+    if (aware(text, around())?.act === 'several') return ''; // "and the beat can wait" is a second order, and no reason for the first
     const two = !agent.running && andAnew(text);
     if (two && /^(?:drop|pause)$/.test(whose(two[0], whoseNow())?.act || aware(two[0], around())?.act || '')) return two;
     const plain = plainOrder(text), about = () => { const a = aware(plain, around()) || whose(plain, whoseNow()) || control(plain); return !!a; };
@@ -1731,7 +1735,7 @@ module.exports = (ctx) => {
   }
   /** "Everything okay over there?", "are you still on that biology thing?", "what have you found so far?", "you can stop there". */
   function standsNow(text) {
-    const s = stands(text), live = mine().filter((j) => !j.own && !j.ended), now = jobs.current;
+    const s = stands(text), live = mine().filter((j) => !j.own && !j.ended), now = agent.running ? jobs.current : null; // the last one is kept after its end as well
     if (!s) return null;
     const say = (fn) => ({ care: 'now', run: async () => done(fn()) });
     if (s.kind === 'all') {
@@ -1742,6 +1746,8 @@ module.exports = (ctx) => {
     if (s.kind === 'still') {
       const job = meant(s.name, live) || (now && meant(s.name, [now])), over = !job && meant(s.name, past.filter((p) => Date.now() - p.over < 24 * 60 * 60e3));
       if (job) return say(() => (job.state === 'waiting' ? `Not yet: “${job.title}” is ${jobs.standing(job)}.` : job === now ? jobs.status() : `${s.finished ? 'Not yet' : 'Yes'}. “${job.title}”: ${jobs.standing(job)}.`));
+      // How far it got, and that it can go on, is known in the history. That it is over is all that there is to say here.
+      if (over && over.state !== 'done' && ctx.parts.recall?.inside?.skill?.match(text, {})) return null;
       return over ? say(() => (over.state === 'done' ? `That is done. ${short(over.line, 260)}` : over.state === 'failed' ? `No, “${over.title}” did not work out: ${short(over.line, 200)}` : `No, “${over.title}” was stopped.`)) : null;
     }
     const looking = live.filter((j) => j.found && j.state === 'background');

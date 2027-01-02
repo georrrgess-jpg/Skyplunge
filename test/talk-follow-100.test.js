@@ -26,6 +26,9 @@ test('one more timer with a bare number, and all of them but one', async (t) => 
   assert.deepEqual(names(b), ['Rice timer']);
   quiet(await b.tell('Give it three more minutes.'));
   assert.equal(Math.round((open(b).find((x) => x.when?.type === 'timer').when.ends - Date.now()) / 60e3), 43);
+  quiet(await all(b, 'set a timer for 50 minutes for the cake', 'give them both five more minutes'));
+  assert.deepEqual(open(b).filter((x) => x.when?.type === 'timer').map((x) => Math.round((x.when.ends - Date.now()) / 60e3)).sort(), [48, 55]);
+  await b.tell('cancel the cake timer');
   await b.tell('cancel all my timers except the lasagna');
   assert.deepEqual(names(b), ['Rice timer'], 'when the one to stay is not there, nothing goes');
 });
@@ -51,6 +54,9 @@ test('only the last one: of what was put on the list, before and after the undo'
   assert.deepEqual(on(), ['milk', 'eggs', 'candles']);
   quiet(await b.tell('No, only the last one.'));
   assert.deepEqual(on(), ['milk', 'eggs', 'candles', 'bread']);
+  const other = await day(t);
+  await all(other, 'put cheese, ham and bread on the shopping list', 'undo that, no, just the last one');
+  assert.deepEqual(other.ctx.parts.widgets.inside.skill.store.items.find((w) => w.kind === 'list').data.items.map((i) => i.text.toLowerCase()), ['cheese', 'ham'], 'the list itself stays');
 });
 
 test('a sum goes on with what it was about', () => {
@@ -69,6 +75,9 @@ test('half a question is about the day he has just told, and a thing is moved ri
   const r = at('anything after four?', { listed: 'tomorrow' });
   assert.equal(r.kind, 'follow'), assert.equal(r.on, 'tomorrow'), assert.match(r.when, /after four|from/);
   assert.notEqual(at('anything after four?', {})?.on, 'tomorrow', 'without a day that was told there is none to ask about');
+  assert.equal(at('and the day after?', { listed: 'tomorrow' }).when, '2027-03-12');
+  assert.equal(at('and the day after?', {})?.when, undefined);
+  assert.equal(at('and the day after that', { listed: 'tomorrow', title: 'Standup', of: () => ({ day: '2027-03-11', ends: '10:00' }) }).when, '2027-03-12', 'that is the day, and not the one event on it');
   const of = (name) => (/^it$/.test(name) ? { day: '2027-03-12', ends: '11:30' } : null), moved = at('And the project review to Friday as well, right after it.', { title: 'Retro', of, known: () => true });
   assert.equal(moved.kind, 'move'), assert.match(moved.value, /11:30/);
 });

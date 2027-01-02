@@ -49,7 +49,7 @@ const { numbered } = require('./sense/items');
 const { loses } = require('./sense/kept');
 const { halves, alarms } = require('./talk/halves');
 const { wishes, asking, some, skips, kindOf, theirWords, holds, inTurn } = require('./talk/wishes');
-const { unpraised } = require('./crew/made');
+const unpraised = (t) => require('./crew/made').unpraised(t); // it brings all the workshops along, which a start can do without
 const { heard: heardAll, all: allOf, here: partsHere, does: hasDeeds } = require('./sense/covers');
 const { spelled } = require('./sense/refs');
 const { mendTerms } = require('./hearing-terms');

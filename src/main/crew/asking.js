@@ -234,6 +234,7 @@ class Asking {
    * @param list those that the card is about  @returns false when it is for somebody else to understand, true when that was it, or { rest } with what else they want
    */
   parted(text, list) {
+    // “Yes, please” and “yes, go ahead” are a yes and nothing more, so `more` leaves them alone.
     const open = this.open.filter((q) => !q.answered && (list.includes(q) || q.shown)), all = this.open.filter((q) => !q.answered);
     if (open.length < 2 && ['yes', 'no'].includes(classifyAnswer(text))) return false;
     const said = each(text, open, this.past.filter((q) => Date.now() - q.over < this.times.plain)), more = !said && all.length > 1 && classifyAnswer(text) !== 'yes' && AND_MORE.exec(String(text).trim());

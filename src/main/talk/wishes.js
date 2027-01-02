@@ -22,7 +22,7 @@ const TAIL = new RegExp(`(?:[\\s,]+(?:please|pls|thanks|thank you|cheers|real qu
 
 const ORDER = /^(?:(?:at|in|on|every|tomorrow|tonight|after|by)\b.{0,30} (?:remind|wake) me|open|close|start|launch|stop|quit|shut|exit|play|pause|resume|skip|mute|unmute|turn|switch|set|put|add|stick|chuck|pop|throw|remind|remember|note|make|take|create|write|jot|give|get|show|read|tell|find|search|google|look|check|go|pull|bring|cancel|clear|delete|remove|tick|cross|wake|lock|minimi[sz]e|maximi[sz]e|hide|move|snap|copy|paste|save|print|scroll|zoom|press|hit|type|say|send|reply|translate|convert|calculate|re-?format|format|tidy|sort out|summari[sz]e|compare|research|re-?name|draw|design|explain|install|update|fix|finish|edit|rewrite|proofread|work out|flip|roll|toss|run|begin|raise|lower|increase|decrease|dim|enable|disable|connect|disconnect|log|empty|undo|redo|refresh|reload|louder|quieter|next|previous|volume|brightness|dark mode|light mode|night light|wi-?fi|bluetooth|don'?t|an? |(?:[\w'-]+ ){1,2}(?:timer|alarm)s? (?:for |at |of )?(?:\d|an? |half |quarter |(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty)\b))\b|^\d+ (?:second|minute|hour)/i;
 // "Do my weekly invoice" and "have a look" are orders, "do I need a coat" and "have they won" are questions.
-const QUESTION = /^(?:(?:what|how|who|when|where|which|why|is|are|am|does|did|any|has|will)(?:'s|'re)?|(?:do|have)(?= (?:i|you|we|they|any(?:one|body)?|people|these|those)\b))\b/i;
+const QUESTION = /^(?:(?:what|how|who|when|where|which|why|is|are|am|does|did|any|has|will)(?:'s|'re)?|(?:do|have)(?= (?:i|you|we|they|any(?:one|body|thing)?|people|these|those)\b))\b/i;
 /** A question is a wish of its own, whoever answers it. */
 const asking = (t) => QUESTION.test(t.replace(/^(?:and|so) /i, ''));
 
@@ -230,13 +230,15 @@ function some(text, { known }) {
   return [...pieces.filter((x) => x.does).map((x) => x.does), left];
 }
 
+// “I like the jingle. Now make a flyer with it”: to like something is no order, whoever would take a note of it.
+const LIKES = /^(?:i|we) (?:really |do |quite |just )*(?:like|love|liked|loved|enjoy(?:ed)?|prefer(?:red)?) |^(?:that|this|it|the [\w' -]{2,30}?)(?:'s| is| was| looks| sounds| turned out) (?:\w+ ){0,2}(?:good|great|nice|lovely|perfect|beautiful|fine|cool|brilliant|wonderful)$/i;
 /** What a reading has left out, when that was an order as well: "volume to twenty, what time is it" is not only the question. */
 function skips(text, reading, knows) {
   const flat = (s) => straight(String(s)).toLowerCase().replace(/[.!?…\s]+$/, '').replace(/\s+/g, ' ').trim(), t = flat(text), r = flat(reading), i = t.lastIndexOf(r);
   if (i < 0 || !r) return false;
   const left = [t.slice(0, i), t.slice(i + r.length)].map((s) => s.replace(/^[\s,.;:!?–-]+|[\s,.;:!?–-]+$/g, '').replace(/^(?:and|then|oh|also)[\s,]+|[\s,]+(?:and|then|oh|also)$/gi, '').trim());
   if (!/[,.;!?]|\band\b/.test(t)) return false;
-  return left.some((s) => s && (s.includes(' ') && knows(s) || s.split(/\s*[,.;!?]+\s+|\s+and\s+/).some((x) => x.includes(' ') && x !== s && knows(x.replace(/^(?:and|then|oh|also)[\s,]+/, '')))));
+  return left.some((s) => s && !LIKES.test(s) && (s.includes(' ') && knows(s) || s.split(/\s*[,.;!?]+\s+|\s+and\s+/).some((x) => x.includes(' ') && x !== s && knows(x.replace(/^(?:and|then|oh|also)[\s,]+/, '')))));
 }
 
 const WHETHER = /\b(?:when|if|unless|once|until|till|as soon as|after (?!that\b)|before|except|but not|only)\b(?! (?:possible|you can)\b)/i;

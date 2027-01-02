@@ -44,7 +44,7 @@ test('“just write the mail” is no yes to sending it: then he asks which one 
 });
 
 test('a plain yes, “do it” and “yes to both” are still for both', async (t) => {
-  for (const said of ['yes', 'yes, please', 'yes, go ahead', 'do it', 'go ahead', 'yes to both', 'yes, all of them']) assert.deepEqual((await card(t, said)).log, ['Hotel in Rome: true', 'Mail to Dana: true'], said);
+  for (const said of ['yes', 'yes, please', 'yes, go ahead', 'sure, thanks', 'do it', 'go ahead', 'yes to both', 'yes, all of them']) assert.deepEqual((await card(t, said)).log, ['Hotel in Rome: true', 'Mail to Dana: true'], said);
   for (const said of ['no', 'no, neither', 'stop', 'never mind']) assert.deepEqual((await card(t, said)).log, ['Hotel in Rome: false', 'Mail to Dana: false'], said);
 });
 

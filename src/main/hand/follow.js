@@ -75,6 +75,10 @@ function follow(text, c) {
     // "Give the pasta five more minutes", "add 2 minutes to the pasta timer", "the pasta needs three more"
     m = /^(?:give|allow|grant) (.+)$/i.exec(s);
     if (m && /\b(?:more|extra|another|longer)\b/i.test(m[1])) for (const [who, what] of splits(m[1])) if ((ms = more(what)) && (f = which(who, CLOCKED))) return on(f, does('add', ms));
+    // "Give them both five more minutes", with two or more that run
+    m = /^(?:give|allow) (?:them(?: both| all)?|both(?: of them| timers)?|all(?: of them| the timers)?|all my timers) (.+)$/i.exec(s);
+    const these = m && /\b(?:more|extra|another|longer)\b/i.test(m[1]) && (ms = more(m[1])) ? hand.all('timer') : [];
+    if (these.length > 1 && (these.length === 2 || !/\bboth\b/i.test(s))) return { first: true, run: async () => { for (const e of these) await e.can.add(ms); return `${these.map((e) => `${cap(e.name)}: ${e.state()}`).join('. ')}.`; } };
     m = /^(?:add|put|tack(?: on)?|stick) (.+?) (?:more |extra )?(?:to|on|onto) (.+?)$/i.exec(s);
     if (m && (ms = more(m[1])) && (f = which(m[2], CLOCKED))) return on(f, does('add', ms), { first: true });
     m = /^(?:take|knock|cut|shave|subtract|remove) (.+?) (?:off|from|off of) (.+?)$/i.exec(s);

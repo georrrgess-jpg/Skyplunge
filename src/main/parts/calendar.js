@@ -394,7 +394,7 @@ module.exports = (ctx) => {
     if (info.agreed && request.words && !entry(request.words, Date.now())) return; // a yes to "add the flight?": the day stands in the talk before it, which the model has
     // The reminder that ends the sentence is read as well, and is no second thing to do.
     const alone = text.replace(/,?(?: and)? remind me (?:an?|\w+|\d+) (?:minutes?|hours?|days?) (?:before|earlier|ahead)(?: it| that)?[.!\s]*$/i, '');
-    return { care: 'soon', brief: !!request.words && !/\b(?:it|this|that|them|these|those) (?:all )?(?:in|into|to|on)\b|\b(?:once|when|if|after|until|unless) (?:i|we|you|it)\b/i.test(text), all: (alone !== text && wish(alone).parts.length < 2) || !!(request.words && / (?:except|but not|apart from|other than) /i.test(text) && sound(request.words)?.but), run() {
+    return { care: 'soon', brief: !!request.words && !/\b(?:it|this|that|them|these|those) (?:all )?(?:in|into|to|on)\b|\b(?:once|when|if|after|until|unless) (?:i|we|you|it)\b/i.test(text), ...(request.whole && { whole: true }), all: (alone !== text && wish(alone).parts.length < 2) || !!(request.words && / (?:except|but not|apart from|other than) /i.test(text) && sound(request.words)?.but), run() {
       // “What’s next?” is read here as “what do I have today”: looking changes nothing.
       if (ctx.agent?.approval) return { answer: 'First the question that is open: yes or no?', voice: '' };
       if (!looks && !['typed', 'spoken'].includes(info.direct) || seen !== generation || stopped || owner !== account() ||

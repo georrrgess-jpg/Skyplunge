@@ -92,3 +92,9 @@ test('known parts are done on the spot and only the unknown one goes to the mode
   assert.equal(b.list.items.filter((x) => x.when?.type === 'timer').length, 1, said(r));
   assert.ok(cards(b).some((w) => w.kind === 'list' && w.data.items.some((i) => /milk/i.test(i.text))), said(r));
 });
+
+test('praise before a wish is nothing that a reading leaves out', () => {
+  const { skips } = require('../src/main/talk/wishes'), all = () => true;
+  for (const praise of ['I like the jingle', 'we really love it', 'that looks great']) assert.equal(skips(`${praise}. Now make a flyer with it`, 'Now make a flyer with it', all), false, praise);
+  assert.equal(skips('volume to twenty, what time is it', 'what time is it', all), true);
+});
