@@ -21,6 +21,8 @@ const GOOD = /\s+(?:for good|forever|for ever)\b/gi; // that says what it means,
 const BIN = /\s+(?:to (?:the )?(?:trash|recycle bin|bin)|from (?:the |my |your )?[\w ]{2,30}|in (?:the |my |your )?[\w ]{2,30})$/i;
 // What a box may add that nobody has agreed to: “This deletes the folder and everything in it”.
 const BIGGER = /\b(?:all|every\w*|entire|whole|linked|shared|contains?|including|permanently|(?:\d{2,}|[2-9]) (?:\w+ )?(?:items|files|notes|messages|photos|people|members|events))\b/i;
+const SURELY = /^(?:(?:yes|confirm)\b(?: please)? (?:unsubscribe|unsubscription)(?: me)?|confirm unsubscribing)(?: now)?$/;
+const COSTLY = /\b(?:accounts?|delet\w+|permanently|member(?:ship)?|plans?|paid|premium|subscription (?:ends|fee)|refunds?|fees?|charges?|contract|orders?)\b|[€$£]\s?\d/i;
 const LIVES_MS = 10 * 60e3, FOLLOWS_MS = 60e3, CHECK = 50002, ROW = 50007, KEEP = 40;
 
 const one = (w) => w.replace(/(?<=\p{L}{3})s$/u, '');
@@ -158,6 +160,8 @@ class Agreed {
     if (p?.hit?.name !== step.name || p.at < step.at || (bob.input.lastUserAt || 0) > p.at) return false; // something else was pressed since
     const boxed = list?.items?.some((r) => r.front && r.name === hit.name), text = (list?.notes || []).filter((n) => !boxed || n.front).map((n) => n.name).join('\n');
     const kind = KINDS.find((k) => k.press.test(was)) ;
+    // “Unsubscribe from all”, and on the next page “Yes, unsubscribe”: the same once more. Not when it takes an account or a paid plan with it.
+    if (kind === KINDS[1] && !boxed && SURELY.test(label) && question.replace(/^[^?]*\?\s*/, '') === '' && !COSTLY.test(`${label}\n${text}`) && (list?.notes || list?.items)) return true;
     if (kind) return boxed && !p.hit.front && (kind.press.test(label) || /^(?:yes|ok)$/.test(label)) && !/\b(?:all|everything|account)\b/.test(label) && !BIGGER.test(text);
     // "Register", and on the next page "Confirm registration", with nothing new in it.
     return /^(?:register|sign (?:me )?up|enroll?)\b/.test(was) && /^(?:confirm|complete|finish)\b.*\b(?:registration|sign ?up|enrol\w*)\b/.test(label) && question.replace(/^[^?]*\?\s*/, '') === '';
