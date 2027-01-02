@@ -116,13 +116,13 @@ const DONE = /(?:\s*[,.;]\s*(?:and,? )?|,? and,? )(?:when|once|as soon as|after)
 const MEANTIME = /(?:\s*,\s*(?:and,? )?|,? and,? )(?:while you(?:'re| are)? do(?:ing)? (?:that|this|it)|in the meantime|meanwhile), (?=\w)/gi;
 /** "A poster for a garage sale, text Saturday 10 to 4": what stands on it, and no message to Saturday. */
 const WRITTEN_ON = /(\b(?:make|create|design|draw|build)(?: me| us)? (?:an?|the|my|our) [^,.;]*?\b(?:poster|flyer|leaflet|sign|banner|card|label|logo|invitation|sticker|ticket|menu)\b[^,.;]*), (?:the )?text:? (?=(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d|\d|['"“])/i;
-const joints = (t) => t.replace(/[’]/g, "'").replace(WRITTEN_ON, '$1 with the text ').replace(DONE, ', then ').replace(MEANTIME, ', and ').replace(/[,.;]\s*(?:(?:oh|ah|um+|uh+|ooh)[, ]+(?:and (?:also )?|also )|(?:(?:oh|and|but)[, ]+)*by the way,? )(?=\S)/gi, '; ');
+const joints = (t, mark = '; ') => t.replace(/[’]/g, "'").replace(WRITTEN_ON, '$1 with the text ').replace(DONE, ', then ').replace(MEANTIME, ', and ').replace(/[,.;]\s*(?:(?:oh|ah|um+|uh+|ooh)[, ]+(?:and (?:also )?|also )|(?:(?:oh|and|but)[, ]+)*by the way,? )(?=\S)/gi, mark);
 /** Only what makes two sentences of it: for who reads a wish before the crew does. What is in quotes stays as it was said. */
 const QUOTED = /((?<=^|\s)['‘"“][^'‘"“”]+['’"”](?=[\s,.;!?]|$))/;
 /** "Delete 'buy stamps' from my list": typed in quotes, and called so without them. */
 const ENTRY = /^((?:please )?(?:delete|remove|take off|tick off|check off|cross off|take) )['‘"“]([^'‘"“”]{2,60})['’"”]((?: (?:from|off|on) (?:my|the) (?:[\w-]+ )?list)[.!\s]*)$/i;
 const inFull = (text) => {
-  const said = String(text), full = said.replace(ENTRY, '$1$2$3').split(QUOTED).map((p, i) => (i % 2 ? p : timers(joints(p)))).join('');
+  const said = String(text), full = said.replace(ENTRY, '$1$2$3').split(QUOTED).map((p, i) => (i % 2 ? p : timers(joints(p, (m) => (/by the way/i.test(m) ? '; ' : '; also '))))).join(''); // the "also" stays: by it talk/wishes.js knows that this is no part of what is to be remembered
   return full === said.replace(/’/g, "'") ? said : full;
 };
 /** @returns the sentence with every part said in full, or as it was */
