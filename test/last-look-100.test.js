@@ -14,6 +14,7 @@ const { madeUp } = require('../src/main/steps/made-up');
 const { unread } = require('../src/main/steps/pages');
 const { tooMany } = require('../src/main/steps/copies');
 const { marks } = require('../src/main/crew/at-hand');
+const { written } = require('../src/main/steps/date-form');
 
 const site = (text, items, more = {}) => ({ title: 'Form - Site', url: 'site.example/f', text, items, ...more });
 const all = (r) => r.told.join('\n'), value = (d, name) => d.values[Object.keys(d.values).find((k) => k.endsWith(`/${name}`))];
@@ -86,6 +87,17 @@ test('3.5 that has become 35 is not the same amount', () => {
   for (const [now, text, same] of [['35', '3.5', false], ['1250', '12.50', false], ['3,50', '3.5', true], ['3,50', '3,5', true], ['€ 21.50', '21.50', true], ['1,200.00', '1200', true], ['1.200', '1200', true], ['12', '12.0', true], ['13:30', '1:30 PM', true], ['120', '12', false]]) assert.equal(holds(now, text), same, `${text} -> ${now}`);
 });
 
+test('a day written with a word goes in the way the box wants it', async () => {
+  const at = { name: 'Start date', x: 500, y: 300, w: 240, h: 30 }, grey = (name, x, y) => [{ name, x, y, w: 100, h: 24 }];
+  assert.equal(written(at, '4 March 2027', grey('MM/DD/YYYY', 720, 300)), '03/04/2027');
+  assert.equal(written(at, '4 March 2027', grey('DD.MM.YYYY', 430, 330)), '04.03.2027');
+  assert.equal(written({ ...at, name: 'Geburtstag (TT.MM.JJJJ)' }, '4. März 2027'), '04.03.2027');
+  // The hint of another box, figures that may be meant as they are, and a sentence with a day in it.
+  for (const [text, around] of [['4 March 2027', grey('MM/DD/YYYY', 720, 500)], ['03/04/2027', grey('MM/DD/YYYY', 720, 300)], ['Meet on 4 March 2027', grey('MM/DD/YYYY', 720, 300)], ['4 March 2027', []]]) assert.equal(written(at, text, around), '', text);
+  const r = await scene({ ask: 'the start is on 4 March 2027', start: 'p', state: {}, screens: { p: () => site('Form', [field('Start date (MM/DD/YYYY)')]) } }, ['set Start date: 4 March 2027\ndone It is in.', 'done It is in.']);
+  assert.deepEqual([Object.values(r.d.values), r.captions.at(-1)], [['03/04/2027'], 'It is in.']);
+});
+
 test('the one that is to stay is not pressed', async () => {
   const ask = 'archive the mails from Tom, but not the one with the tickets';
   const inbox = (d) => site('Inbox', d.s.in.flatMap((n, i) => [row(n, { y: 200 + i * 60 }), beside('Archive', (x) => ((x.s.in = x.s.in.filter((m) => m !== n)), x.version++), { y: 200 + i * 60 })]));
@@ -104,6 +116,16 @@ test('one page of three is no answer about all of them', async () => {
   for (const [wish, words, read] of [[q, 'Six.', `${page}\nPage 2 of 3\nPage 3 of 3`], [q, 'Two on the first page.', page], ['how many are unpaid on this page?', 'Two.', page], ['print all of it', 'It is printing.', page], [q, 'Two.', 'Orders'], [q, 'Two.', 'Page 1 of 400']]) assert.equal(unread(wish, words, read), '', wish + words);
   const r = await scene({ ask: q, start: 'p', state: {}, screens: { p: () => site('Orders\nPage 1 of 3\nOrder 101 unpaid\nOrder 102 paid\nOrder 103 unpaid', [button('Next page', () => {})]) } }, ['read', 'done Two of them are unpaid.', 'done Two of them are unpaid.']);
   assert.match(r.captions.at(-1), /But I have read only 1 of 3 pages/);
+});
+
+test('what a page shows while it is still loading is not taken for all of it', async () => {
+  const page = (d) => site(d.s.came ? 'Tomorrow\nThe Paper Lighthouse 17:15' : 'Tomorrow\nNo showings', [button('Tomorrow', () => {})]), world = { ask: 'what is on tomorrow on this page?', start: 'p', state: {}, screens: { p: page } };
+  const r = await scene(world, ['read', 'until 17:15\nread', 'done The Paper Lighthouse at 17:15.'], { at: { 0: (d) => (d.loading = { name: 'p' }), 6000: (d) => ((d.s.came = true), (d.loading = null), d.version++) } });
+  assert.match(r.told[1], /still loading, so this may not be all of it/);
+  assert.doesNotMatch(r.told[2], /still loading/);
+  assert.match(r.told[2], /17:15/);
+  const calm = await scene(world, ['read', 'done Nothing.']);
+  assert.doesNotMatch(calm.told[1], /still loading/);
 });
 
 test('two copies from the last time are noticed before they are printed', async () => {
