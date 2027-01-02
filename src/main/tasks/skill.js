@@ -2,7 +2,7 @@
 // Does what was understood, and says so in one short sentence.
 const { isDeepStrictEqual } = require('node:util');
 const { understand, mentions, perhaps, putOff, cut, FRESH_MS } = require('./phrases');
-const { pull, settle, shift, whenText, clockText, inline, spanText, repeats, valid, list: listed, cap, MINUTE } = require('./when');
+const { catchIn, pull, settle, shift, whenText, clockText, inline, spanText, repeats, valid, list: listed, cap, MINUTE } = require('./when');
 const { saved, savedAll, yours, lower, short, aloud, titleOf, isAlarm, money } = require('./words');
 const { kindOf } = require('./list');
 const { span } = require('../connect/days');
@@ -245,7 +245,7 @@ class TaskSkill {
     if (r.ask) return this.ask(r.ask === 'past' ? 'That time has already passed. When should I remind you?' : saved(t, { ask: true }), { ask: 'time', ids });
     if (r.guessed) this.ask('', { ask: 'time', soft: true, ids }); // "at 8" is enough to change it
     if (r.offer) this.offer(t.id);
-    return { answer: saved(t, { now: this.now(), h12: !this.h24, guessed: r.guessed }) };
+    return { answer: [saved(t, { now: this.now(), h12: !this.h24, guessed: r.guessed }), catchIn(t.when, !this.h24)].filter(Boolean).join(' ') };
   }
 
   /** "Ten minutes before the dentist" */

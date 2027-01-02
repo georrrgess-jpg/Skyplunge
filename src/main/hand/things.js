@@ -14,7 +14,7 @@ const small = (s) => (/^(?:\p{Lu}{2}|I\b)/u.test(s) ? s : s.charAt(0).toLowerCas
 const listed = (all) => (all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`);
 /** "14 minutes", "about 5 minutes": seconds only count when it is nearly over. */
 function about(ms) {
-  if (ms < 2 * MINUTE) return spanText(Math.max(1000, Math.round(ms / 1000) * 1000));
+  if (ms < 5 * MINUTE) return spanText(Math.max(1000, Math.round(ms / 1000) * 1000));
   const whole = Math.round(ms / MINUTE) * MINUTE;
   return spanText(whole);
 }
