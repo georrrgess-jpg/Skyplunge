@@ -77,6 +77,7 @@ test('half a question is about the day he has just told, and a thing is moved ri
   assert.notEqual(at('anything after four?', {})?.on, 'tomorrow', 'without a day that was told there is none to ask about');
   assert.equal(at('and the day after?', { listed: 'tomorrow' }).when, '2027-03-12');
   assert.equal(at('and the day after?', {})?.when, undefined);
+  assert.equal(at('and the day after that', { listed: 'tomorrow', title: 'Standup', of: () => ({ day: '2027-03-11', ends: '10:00' }) }).when, '2027-03-12', 'that is the day, and not the one event on it');
   const of = (name) => (/^it$/.test(name) ? { day: '2027-03-12', ends: '11:30' } : null), moved = at('And the project review to Friday as well, right after it.', { title: 'Retro', of, known: () => true });
   assert.equal(moved.kind, 'move'), assert.match(moved.value, /11:30/);
 });
