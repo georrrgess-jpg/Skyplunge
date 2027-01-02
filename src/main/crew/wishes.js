@@ -8,6 +8,7 @@ const { clauses, unquoted } = require('./clauses');
 const planner = require('./plan');
 const { kindOf, HERE, ONLINE, KNOWN, MOST } = planner;
 const { unfold } = require('./unfold');
+const { VERB: ANY_VERB } = require('../sense/verbs');
 const { opening, placed } = require('./opening');
 const { checked, pointsAt, stepThere, readsThere } = require('./at-hand');
 const { deed, meant } = require('./on-paper');
@@ -176,7 +177,8 @@ const usedFor = (p, before, after = '') => USED_FOR_IT.test(p) && MAKES_ONE.test
 const ROW = /^(?:please )?(?:make|create|write|start|begin|set up|give|put together|draw up|do)(?: me| us)?(?: up| down)? (?:an?|my|the|another|our) (?:(?!(?:and|with|for|of|in|on)\b)[\w'-]+ ){0,3}(?:check ?-?)?list(?: (?:for|called|named) (?:(?!(?:and|then|with)\b)[\w'-]+ ?){1,5})?(?:,? (?:with|containing|including|that says)|:|,? and (?:put|write) on it:?)(?: on it:?)? (?!(?:everything|anything|whatever|all|what|ideas?|the (?:best|top|most)|\d+|ten|five)\b)\S/i;
 /** What is done with the list, or to somebody, and no line of it. */
 const NO_LINE = /\b(?:it|them|this|that|me|the list)\b|^(?:then|also|open|print|show|read|play|mute|minimi[sz]e|close|start|set (?:a|an|the|my) (?:timer|alarm|volume)|turn (?:up|down|the (?:volume|music|sound|brightness))|make (?:a|an|another)|look up|search|google|find out|check (?:if|whether|what|when)|tell|what|how|when|who|is|are|do|does)\b/i;
-const onRow = (p, before, next) => !next && ROW.test(before || '') && !NO_LINE.test(p);
+/** Only behind a first line that is something to do: "with Anna, Ben and Cleo, and write the invitation" is a list and an invitation. */
+const onRow = (p, before, next) => { const row = !next && !NO_LINE.test(p) && ROW.exec(before || ''), first = row ? before.slice(row[0].length - 1) : ''; return !!first && (begins(first) || /^[\p{L}-]+ (?:the|my|our|an?) \p{L}/u.test(first) || new RegExp(`^(?:${ANY_VERB})\\b(?! (?:and|,))`, 'i').test(first)) && !/^(?:the|a|an|my|our)\b/i.test(first); };
 
 /** "Make a table", and not a word of what belongs into it. */
 const EMPTY_ONE = /^(?:make|create|start|write|give me|set up)(?: me| us)? (?:an? )?(?:[\w-]+ ){0,2}?(?:table|(?:check-?)?list|note|flash ?cards|quiz|chart)s?$/i;

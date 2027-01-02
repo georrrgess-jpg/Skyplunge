@@ -120,7 +120,7 @@ test('two days in front of two things are two reminders, and a day inside a thin
 test('what stands on a list is nothing that he does, and buying least of all', () => {
   for (const s of ['Make a to-do list with call the bank, fix the bike and buy stamps', 'make a checklist: pack the tent, charge the lamp and order gas']) assert.equal(wishes(s).parts.length, 1, s);
   assert.deepEqual(wishes('make a to-do list with call the bank and buy stamps and print it').parts.map((p) => p.text), ['Make a to-do list with call the bank and buy stamps', 'Print it']);
-  assert.equal(wishes('make a list of the best tents and write a story about a robot').parts.length, 2);
+  for (const s of ['make a guest list with Anna, Ben and Cleo, and write the invitation', 'make a list of the best tents and write a story about a robot', 'make a shopping list with milk and eggs and find a recipe']) assert.equal(wishes(s).parts.length, 2, s);
   assert.equal(wishes('make a packing list for Norway and find a cheap flight').parts.length, 2);
 });
 
@@ -153,4 +153,10 @@ test('“when the speech is finished read it to me” is no question, and about 
   const { onceOver } = require('../src/main/language'), { isQuestion } = require('../src/main/quick'), video = require('../src/main/video/phrases');
   for (const s of ['when the speech is finished read it to me slowly', 'once the lecture is over, turn off the lights']) { assert.ok(onceOver(s), s); assert.ok(!isQuestion(s), s); assert.equal(video.read(s), null, s); }
   for (const s of ['when is the speech over?', 'when the speech is over', 'when the film is over at ten?', 'what do I do when the cake is done?']) assert.ok(!onceOver(s), s);
+});
+
+test('why they ask which job is first is no part of the question', () => {
+  const { asksThem } = require('../src/main/crew/asks-them'), jobs = [{ title: 'Kettles', text: 'Compare kettles' }, { title: 'Flyer', text: 'Make a flyer' }];
+  assert.equal(asksThem('which one is done first? I have to leave in ten minutes', { jobs }), 'first');
+  assert.notEqual(asksThem('which one is done first? I want you to print that one', { jobs }), 'first', 'that is a wish');
 });
