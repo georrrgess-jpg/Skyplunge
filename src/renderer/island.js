@@ -517,6 +517,7 @@ function renderActs(all) {
       });
       return b;
     }));
+    if (!acts.length && !tools.length) remember($('acts')); // they leave with what they showed
     $('acts').replaceChildren(...acts.map((a, i) => {
       const b = Object.assign(document.createElement('button'), { type: 'button', textContent: a.label, className: a.quiet ? 'quiet' : i ? '' : 'main' });
       if (a.icon) b.insertAdjacentHTML('afterbegin', svg(a.icon));
@@ -671,9 +672,11 @@ const onBar = flows($('bar'), {
   rows: () => [$('neck'), $('lane'), $('lids'), $('face'), $('status'), $('over'), line, $('controls'), ...$('extras').children, $('stop')],
   hangs: (el) => (el === $('lids') || el === $('neck') ? 0.5 : $('controls').contains(el) ? 1 : 0), typed: false,
 });
+const atEdge = (el) => el.matches('em, .icon-btn'); // in the list of jobs: how one stands, and its x. When the list begins to scroll, they give way to its bar
 const inDrawer = flows($('drawer'), {
-  rows: () => [$('drawer'), ...$('drawerIn').children, ...['plan', 'jobList', 'notes', 'acts', 'foot'].flatMap((id) => [...$(id).children]), ...$('jobTrack').children],
-  frame: (el) => el === $('drawer') || el === $('foot'), key: (el) => (el.parentElement === $('acts') ? `${el.className} ${el.textContent}` : el), typed: false, loose: [$('drawer'), $('drawerIn')],
+  rows: () => [$('drawer'), ...$('drawerIn').children, ...['plan', 'jobList', 'notes', 'acts', 'foot'].flatMap((id) => [...$(id).children]), ...$('jobTrack').children, ...$('tools').children, ...[...$('jobList').children].flatMap((li) => [...li.children].filter(atEdge))],
+  frame: (el) => el === $('drawer') || el === $('foot') || atEdge(el), hangs: (el) => (el.parentElement === $('tools') ? 0.5 : 0),
+  key: (el) => (el.parentElement === $('acts') ? `${el.className} ${el.textContent}` : atEdge(el) ? `${el.localName} ${el.parentElement.children[1].dataset.job}` : el), typed: false, loose: [$('drawer'), $('drawerIn')], many: 30, // three jobs and the whole foot can go at once, and none of it just vanishes
 });
 inDrawer.forget();
 const planMark = marker($('plan'), () => [...$('plan').children].find((li) => li.how === 'now'), { pseudo: '::after' });

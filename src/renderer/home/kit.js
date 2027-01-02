@@ -199,7 +199,19 @@ export function list(box, items, key, draw, none) {
     bare(box);
   };
   if (first) put();
-  else glide(box, put, new Map([...next].map(([id, r]) => [r.el, was.get(id)?.el])));
+  else {
+    // A row that says something else is the same row: what is in it still stays and moves up, a line that is new comes in.
+    const same = new Map(), drawn = new Set(), inside = (el) => [...el.querySelectorAll(':scope > .grow > *, :scope > .acts > *')], what = (x) => `${x.className} ${x.textContent}`;
+    for (const [id, { el }] of next) {
+      const old = was.get(id)?.el;
+      same.set(el, old);
+      if (!old || old === el) continue;
+      drawn.add(el).add(old);
+      const had = inside(old);
+      for (const x of inside(el)) { const o = had.find((o) => what(o) === what(x)); if (o) had.splice(had.indexOf(o), 1), same.set(x, o); }
+    }
+    flow(box, put, { same, rows: () => [...box.children].flatMap((el) => (drawn.has(el) ? [el, ...inside(el)] : [el])) });
+  }
   rows(box);
   for (const r of next.values()) if (r.fresh) r.el.classList.add('fresh-row'), (r.fresh = false);
   kept.set(box, next);
@@ -324,6 +336,10 @@ export function menu(at, items) {
   return away;
 }
 
+/** Every window over the page comes up, and goes, in this one way, and the dark behind it with it. @param gone closes it and takes it away */
+export const rise = (box) => (box.showModal(), arrive(box, { y: 10, scale: 0.98, time: 220 }));
+export const shut = (box, gone) => (box.classList.add('going'), leave(box, gone, { scale: 0.985 }));
+
 /** Something over all else, with a question or more to see. Escape and a click beside it close it, and the keyboard goes back.
  *  @param body elements  @param acts (close) => acts({ … })  @param first the safe initial control or 'heading' for long reading material */
 export function dialog({ title, text, body = [], acts: foot, first, wide = false, immediate = false, onclose }) {
@@ -341,7 +357,7 @@ export function dialog({ title, text, body = [], acts: foot, first, wide = false
     going = true;
     const finish = () => { box.close(); box.remove(); back?.isConnected && back.focus(); onclose?.(value); };
     if (immediate) finish(); // Sensitive previews must be gone before the page releases screen protection.
-    else leave(box, finish, { scale: 0.985 });
+    else shut(box, finish);
   };
   const row = foot?.(close);
   if (row) box.append(row);
@@ -356,8 +372,7 @@ export function dialog({ title, text, body = [], acts: foot, first, wide = false
   box.addEventListener('click', (e) => { if (backdrop && outside(e)) close(); });
   hush();
   document.body.append(box);
-  box.showModal();
-  arrive(box, { y: 10, scale: 0.98, time: 220 });
+  rise(box);
   (first || box.querySelector('.acts button, input') || box).focus?.();
   return close;
 }

@@ -10,6 +10,7 @@ test('what is asked is told apart from what only sounds like it', () => {
   for (const s of ['What did you find so far?', 'What’s the cheapest so far?', 'Anything good yet?', 'show me what you have so far']) assert.equal(kind(s), 'found', s);
   for (const s of ['You can stop there.', 'That’s plenty, you can stop looking.', 'No need to look any further', 'stop searching']) assert.equal(kind(s), 'enough', s);
   assert.deepEqual(stands('Are you still working on that biology thing?'), { kind: 'still', name: 'biology' });
+  assert.deepEqual(stands('Did you finish the biology slides?'), { kind: 'still', finished: true, name: 'biology slides' }, 'here a yes would mean that it is done');
   for (const s of ['everything okay', 'All good.', 'How are you?', 'what is going on in France', 'how’s it going', 'give me an update on the election', 'stop there and turn left', 'stop the music', 'what have you found in my mail', 'how do things stand in the league', 'list all my tasks', 'the best film so far']) assert.equal(kind(s), undefined, s);
 });
 

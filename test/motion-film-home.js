@@ -5,9 +5,10 @@
 const path = require('node:path'), fs = require('node:fs');
 const { easeOf } = require('../src/main/ease'), { DEFAULTS } = require('../src/main/settings');
 const { filmed, shoot } = require('./motion-film');
+const example = require('./goals-example'), { stand } = require('./goals-home'), { cards } = require('./carry-over/cards');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function preload({ settings, ease }) {
+function preload({ settings, ease, empty, more }) {
   const heard = {}, now = Date.now();
   window.tell = (n, d) => (heard[n] || []).forEach((f) => f(d));
   window.job = (id, title, state, extras = {}) => ({ id, title, state, kind: 'think', steps: [], after: [], usd: 0, can: { pause: true, tell: true }, ...extras });
@@ -16,14 +17,15 @@ function preload({ settings, ease }) {
   window.over = (id, title, line = 'Eleven pages, two traps.', more = {}) => job(id, title, 'done', { over: now, ms: 9000, line, ...more });
   window.update = (...a) => tell('home:event', { page: 'crew', data: snapshot(...a) });
   const task = (id, title, more) => ({ id, title, kind: 'todo', on: true, when: '', next: null, done: null, repeats: '', ...more });
-  const view = { pages: ['start', 'tasks', 'crew', 'studio', 'history', 'review', 'web', 'paper', 'finish', 'camera', 'settings', 'privacy', 'coach', 'memory', 'news', 'guard', 'dinner', 'play', 'rules', 'skills', 'spaces', 'connections'], state: 'ready', now: null, hints: [], needs: [], events: [],
+  const view = { pages: ['start', 'tasks', 'crew', 'studio', 'history', 'review', 'web', 'paper', 'finish', 'camera', 'settings', 'privacy', 'coach', 'memory', 'news', 'guard', 'dinner', 'play', 'rules', 'skills', 'spaces', 'connections', ...more], state: 'ready', now: null, hints: [], needs: [], events: [],
     tasks: [task('a', 'Print the blueprints', { next: now + 60000, when: 'In a minute' }), task('b', 'Water the plants'), task('d', 'Call the bank')], jobs: [{ id: 5, text: 'Prepare a reading list', said: 'Three books', at: now - 600000 }],
     ideas: [{ icon: 'clock', text: 'Set a timer for ten minutes' }], spent: { session: 0.03, month: 0.4 }, week: [] };
   const news = { interests: [], sources: [], prices: {}, step: 0, aloud: false, key: true };
   const project = (id, title, kind) => ({ id, title, kind, tool: kind, toolName: 'Program', version: 2, versions: 2, pictured: false, at: now - 3e6, made: now - 3e6, bytes: 1000, score: 8.2, files: [], state: 'done', line: 'Ready.', older: [], request: title, brief: title, findings: [], notes: [] });
   const tool = (key, name) => ({ key, name, kind: 'model', makes: 'things with a shape', says: ['Make a lamp for the desk'], starts: ['Make a lamp for the desk'], here: true, needs: true, asks: true, allowed: true, file: '', missing: '' });
-  const res = { 'start.view': view, 'start.due': 3, 'review.view': { current: null, waiting: 0 }, 'history.list': { days: 30, bytes: 2e6, left: [], jobs: [1, 2, 3].map((id) => ({ id, text: ['Rename the photos', 'Prepare a reading list', 'Sort the invoices'][id - 1], said: 'Done.', did: ['Opened the folder'], at: now - id * 7e6 })) }, 'finish.view': {}, 'finish.clear': {}, 'camera.here': 1, 'paper.view': news, 'coach.view': { options: [], days: [], categories: { week: [] } },
+  const res = { 'start.view': view, 'start.due': 3, 'review.view': { current: null, waiting: 0 }, 'history.list': { days: 30, bytes: 2e6, left: [], jobs: [1, 2, 3].map((id) => ({ id, text: ['Rename the photos', 'Prepare a reading list', 'Sort the invoices'][id - 1], said: 'Done.', did: ['Opened the folder'], at: now - id * 7e6 - (id > 2 ? 864e5 : 0) })) }, 'finish.view': {}, 'finish.clear': {}, 'camera.here': 1, 'paper.view': news, 'coach.view': { options: [], days: [], categories: { week: [] } },
     'start.find': [{ name: 'Your files', items: [{ icon: 'page', text: 'Settlement with the insurance', note: 'Documents', go: 'files', find: 'x' }] }], 'studio.view': { made: [project('p1', 'A lamp for the desk', 'model'), project('p2', 'Poster for the fair', 'picture'), project('p3', 'A beat', 'code')], making: [], tools: [tool('blender', 'Blender'), tool('music', 'Music')], failed: null, hasKey: true }, 'studio.one': { ...project('p1', 'A lamp for the desk', 'model'), rounds: [], points: [{ name: 'Shape', score: 8, why: 'Clear' }], findings: [], facts: [['size', 'Forty centimetres']], older: [], pages: 0, usd: 0.1, folder: 'Studio', brief: 'A lamp', request: 'A lamp' }, 'studio.old': { projects: [project('p1', 'A lamp for the desk', 'model'), project('p2', 'Poster for the fair', 'picture')], tools: [], jobs: [], ideas: [], kinds: [] }, 'studio.state': { projects: [project('p1', 'A lamp for the desk', 'model')], tools: [], jobs: [] } };
+  res['carry-over.view'] = empty;
   window.res = res; // a case may say what the parts will answer next
   window.bobApi = { ease, send() {}, on: (n, f) => (heard[n] ||= []).push(f),
     async invoke(ch, r) {
@@ -45,6 +47,19 @@ const FOLD = "const v = document.querySelector('#view').firstChild; const f = ui
 const type = (words) => sync(`const i = document.querySelector('#finder input'); i.value = '${words}'; i.dispatchEvent(new Event('input', { bubbles: true }));`);
 const chapter = (n) => sync(`[...document.querySelectorAll('#jump a')].filter((e) => !e.hasAttribute('aria-current') && e.checkVisibility())[${n}].click();`);
 const fresh = (code) => sync(`${code} tell('home:event', { page: 'start', data: {} })`);
+// --- Goals and Carry over: what the real parts say of made-up goals and papers, before and after something has happened ---
+const json = JSON.stringify, NOW = Date.now(), { going, draft } = example, click = (q) => sync(`document.querySelector(${json(q)}).click()`);
+const goals = (list, how = (s) => s) => { const { api } = how(stand(list, () => {})); return `res['goals.view'] = ${json(api.view())}; res['goals.get'] = ${json(api.get(list[0].id))};`; };
+const goal = (g) => [sync(`${goals([g])} tell('home:go', 'goals')`), (next) => sync(`${goals([next])} tell('home:event', { page: 'goals', data: { id: ${json(g.id)} } });`)];
+const [seeGoal, goalIs] = goal(going), [seeDraft, draftIs] = goal(draft), ticked = structuredClone(going), step_ = ticked.steps.find((s) => s.title === 'Check your passport');
+Object.assign(step_, { state: 'done', at: NOW });
+const carry = (stage, more = {}) => ({ stage, trouble: '', names: null, card: null, batch: null, ways: [], waiting: [], kept: true, choose: null, sent: 0, fresh: false, asking: false, paused: false, ...more }), tellC = (v) => sync(`res['carry-over.view'] = ${json(v)}; tell('home:event', { page: 'carry-over', data: ${json(v)} })`);
+const { sure: paper, doubt } = cards(), put_ = structuredClone(paper);
+Object.assign(put_, { stage: 'done', place: 'row 13' }).rows[0].at = 13;
+const papers = (n) => Array.from({ length: 5 }, (_, i) => ({ id: `f${n - 5 + i}`, name: `Invoice ${1043 + n - 5 + i}.pdf`, state: 'in', at: n + i + 3 }));
+const batch = (n, more) => carry('batch', { batch: { id: 'b1', undo: true, out: 0, name: 'March', to: 'Expenses', total: 23, more: 0, done: n, running: true, in: n, there: 0, wait: 0, left: 23 - n, ready: 0, stopped: false, why: '', code: '', last: papers(n), waiting: [], failed: [], ...more } });
+const READS = carry('reading', { names: { from: 'Harbour Print 1043.pdf', to: 'Expenses' }, step: 'Reading page 3 of 8' }), READY = carry('ready', { card: paper }), WRITES = carry('writing', { card: { ...paper, stage: 'writing' } }), DONE = carry('done', { fresh: true, card: put_ }), EMPTY = carry('empty');
+const REPLY = "tell('home:event', { page: 'start', data: { answer: { asked: 'How far is the moon?', text: 'About 384,000 kilometres, a little more than one light second away.' } } });";
 const PAST = "[over('p1', 'Read the lease')]";
 
 /** name: [page, before, change, { again, frames }] */
@@ -102,25 +117,75 @@ const CASES = {
   'start-job': ['start', '', sync("tell('home:event', { page: 'home', data: { now: { title: 'Compare two phones', since: Date.now(), plan: { at: 2, steps: ['Look for tests', 'Read the prices', 'Write the table'] }, others: [] } } })")],
   'start-needs': ['start', '', fresh("res['start.view'].needs = [{ id: 'n1', icon: 'rules', title: 'A rule waits for you', sub: 'It has not run yet', acts: [{ label: 'Allow', call: ['rules', 'allow'], main: true }, { label: 'Not now', call: ['rules', 'later'] }] }];")],
   'start-task': ['start', '', fresh("res['start.view'].tasks.splice(1, 0, { id: 'n', title: 'Buy bread', kind: 'todo', on: true, when: 'Today at five', next: Date.now() + 36e5 });")],
+  'names-close': ['settings', click('#names'), click('#names')],
+  'names-outside': ['settings', click('#names'), sync("document.querySelector('#page').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))")],
+  'names-crew': ['settings', click('#names'), nav('crew')],
+  'settings-and-back': ['start', '', nav('settings'), { again: [4, nav('start')] }],
+  'settings-and-back-late': ['start', '', nav('settings'), { again: [8, nav('start')] }],
+  personalize: ['start', '', click('.shortcuts.customize')],
+  'personalize-close': ['start', click('.shortcuts.customize'), sync("[...document.querySelectorAll('.personalize footer button')].find((b) => b.textContent === 'Cancel').click()")],
+  keys: ['start', '', click('.shortcuts.keys')],
+  around: ['start', '', click('.shortcuts.around')],
+  'around-next': ['start', click('.shortcuts.around'), click('.way-card [data-act=next]')],
+  'around-end': ['start', click('.shortcuts.around'), sync("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))")],
+  'history-search': ['history', '', sync("const i = document.querySelector('#view input[type=search]'); i.value = 'lease'; i.dispatchEvent(new Event('input', { bubbles: true }))")],
+  'job-two': ['crew', '', sync("update(2, [first[0], job('d', 'Find a dentist', 'working', { step: 'Searching' }), first[2]], null, [over('b', 'Read the lease')])")],
+  'start-answer-away': ['start', '', sync(`${REPLY} tell('home:go', 'history')`)],
+  'goals-open': ['start', sync(`${goals([going, draft])} tell('home:go', 'goals')`), sync("[...document.querySelectorAll('#view .gl-card')].find((b) => /Lisbon/.test(b.textContent)).click()")],
+  'goals-back': ['start', sync(`${goals([going, draft])} tell('home:go', 'goals'); setTimeout(() => [...document.querySelectorAll('#view .gl-card')].find((b) => /Lisbon/.test(b.textContent)).click(), 500)`), click('[data-k="back"]')],
+  'goals-tick': ['start', seeGoal, goalIs(ticked)],
+  'goals-steps': ['start', seeGoal, click('[data-k="fold/steps"]')],
+  'goals-pause': ['start', seeGoal, goalIs({ ...structuredClone(going), state: 'paused' })],
+  'goals-begin': ['start', seeDraft, draftIs({ ...structuredClone(draft), state: 'on', begun: NOW })],
+  'carry-in': ['start', '', sync(`res['carry-over.view'] = ${json(EMPTY)}; tell('home:go', 'carry-over')`)],
+  'carry-reads': ['carry-over', '', tellC(READS)],
+  'carry-ready': ['carry-over', tellC(READS), tellC(READY)],
+  'carry-doubt': ['carry-over', tellC(READS), tellC(carry('ready', { card: doubt }))],
+  'carry-writes': ['carry-over', tellC(READY), tellC(WRITES)],
+  'carry-done': ['carry-over', tellC(WRITES), tellC(DONE)],
+  'carry-undone': ['carry-over', tellC(DONE), tellC({ ...DONE, fresh: false })],
+  'carry-batch': ['carry-over', tellC(batch(7)), tellC(batch(8))],
+  'carry-stopped': ['carry-over', tellC(batch(8)), tellC(batch(8, { running: false, stopped: true }))],
+  'carry-trouble': ['carry-over', tellC(READS), tellC(carry('trouble', { trouble: 'I can’t open that file.' }))],
+  'carry-away': ['carry-over', tellC(READY), tellC(EMPTY)],
+  // Turned round on the way, a second time, and from one thing to another that is not its neighbour
+  'settings-to-history': ['settings', '', nav('history')],
+  'names-turned': ['settings', '', click('#names'), { again: [5, click('#names')] }],
+  'names-closing-turned': ['settings', click('#names'), click('#names'), { again: [5, click('#names')] }],
+  'two-pages': ['start', '', nav('crew'), { again: [6, nav('history')] }],
+  'finder-clears': ['start', `() => { document.querySelector('#seek').click(); (${type('sett')})(); }`, type('')],
+  'finder-math': ['start', click('#seek'), type('= 4*12')],
+  'personalize-tab': ['start', click('.shortcuts.customize'), sync("[...document.querySelectorAll('.personalize .style-nav button')][1].click()")],
+  'keys-close': ['start', click('.shortcuts.keys'), sync("document.querySelector('dialog[open]').dispatchEvent(new Event('cancel', { cancelable: true }))")],
+  'carry-other': ['carry-over', tellC(carry('ready', { card: doubt })), tellC(READY)], // a table takes the place of another: its rows keep their columns while they go
+  'carry-again': ['carry-over', tellC(DONE), tellC(READS)],
   'start-lately': ['start', '', fresh("res['start.view'].jobs.unshift({ id: 9, text: 'Rename the photos', said: 'Forty photos', at: Date.now() });")],
 };
 
+/** Until nothing moves and nothing is still being fetched, however busy the computer is. */
+async function settled(p, least = 400) {
+  await wait(least);
+  for (let calm = 0, i = 0; calm < 3 && i < 80; i++, await wait(60)) {
+    const busy = await p.evaluate(() => !!document.querySelector('.parting, .bones') || document.getAnimations().some((a) => { const t = a.effect.getComputedTiming(); return a.playState === 'running' && t.iterations < 99 && t.endTime < 1500; }));
+    calm = busy ? 0 : calm + 1;
+  }
+}
 /** Bob's window on one of its pages. */
-async function home(browser, t, at = 'start', { motion = 'auto', look = 'dark', width = 1160, height = 780 } = {}) {
+async function home(browser, t, at = 'start', { motion = 'auto', look = 'dark', width = 1160, height = 780, more = [] } = {}) {
   const settings = { ...DEFAULTS, hasKey: true, onboarded: true, motion, accent: '#FFB020', look };
-  const p = await filmed(browser, t, 'home', width, height, preload, { settings, ease: easeOf({ motion }, {}, { zoomed: true }) });
+  const p = await filmed(browser, t, 'home', width, height, preload, { settings, ease: easeOf({ motion }, {}, { zoomed: true }), empty: EMPTY, more });
   await p.evaluate(() => { window.film.grounds = true; return document.fonts.ready.then(() => 1); });
-  await wait(500);
+  await settled(p);
   if (at !== 'start') {
     await p.evaluate(tell(at));
     for (let i = 0; i < 60 && !await p.evaluate((n) => document.body.dataset.page === n, at); i++) await wait(100);
-    await wait(700);
+    await settled(p, 500);
   }
   return p;
 }
 async function film(browser, t, what, o = {}) {
-  const [at, before, change, more = {}] = Array.isArray(what) ? what : CASES[what], p = await home(browser, t, at, o);
-  if (before) await p.evaluate(before), await wait(900);
+  const [at, before, change, more = {}] = Array.isArray(what) ? what : CASES[what], p = await home(browser, t, at, { ...o, more: ['goals', 'carry-over'].filter((x) => `${at} ${before} ${change}`.includes(x)) });
+  if (before) await p.evaluate(before), await settled(p, 800);
   return { ...await shoot(p, change, { ignore: 'main#page, .wash, .rays, .orbit, .stars svg, canvas', clip: { x: 0, y: 0, width: o.width || 1160, height: o.height || 780, scale: 0.5 }, ...more, ...o }), errors: p.errors };
 }
 module.exports = { CASES, film, home, wait, sync, async_ };

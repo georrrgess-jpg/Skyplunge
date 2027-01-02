@@ -263,7 +263,7 @@ test('Each featured page opens without running a command, enabling protection or
     assert.equal(await p.evaluate(() => document.querySelector('#nav [aria-current]')?.dataset.page), name === 'sidekick' ? 'play' : name); // help in a game is a part of the page Play
     assert.equal(await p.evaluate(() => document.querySelector('.trouble')?.innerText), undefined);
     await p.evaluate(() => document.querySelector('#strip button').click());
-    await p.waitFor(() => document.querySelector('.capabilities') !== null);
+    await p.waitFor(() => document.body.dataset.page === 'start' && document.querySelector('#view .capabilities') !== null && !document.querySelector('.parting')); // the page itself, and not what is still seen of it while it goes
   }
   const calls = await p.evaluate(() => sent.map(([k]) => k).filter((k) => /^(paperwork|translation|guard|sidekick|play)\.|^start\.run$/.test(k) && !k.endsWith('.leave')));
   assert.deepEqual(calls, ['paperwork.enter', 'translation.enter', 'translation.choices', 'guard.enter', 'sidekick.list', 'play.view', 'sidekick.list', 'play.view']);

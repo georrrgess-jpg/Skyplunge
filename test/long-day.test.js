@@ -12,6 +12,7 @@ test('hours of sentences, jobs and reminders leave no timers, listeners, open fi
   assert.ok(last.timers <= first.timers + 3, `timers: ${all}`);
   assert.ok(last.listeners <= first.listeners + 3, `listeners: ${all}`);
   assert.ok(last.files <= first.files + 3, `open files: ${all}`);
-  assert.ok(last.heapMB <= first.heapMB + 5, `memory: ${all}`);
+  assert.ok(last.heapMB <= first.heapMB + 3, `memory: ${all}`);
+  assert.ok(last.codeMB <= first.codeMB + 10, `compiled: ${all}`);
   assert.ok(last.disk.bytes < 2e6, `on the disk: ${all}`);
 });
