@@ -16,6 +16,7 @@ const { isBrowser } = require('../apps');
 const { appOf } = require('../guides');
 const { toRich } = require('../markup');
 const { tongueOf } = require('../text/tongue');
+const { understand } = require('../text/wishes');
 const { outOfBar } = require('../typing');
 const manner = require('../manner');
 const pack = require('../packs/live-typing');
@@ -258,13 +259,17 @@ module.exports = (ctx) => {
     },
     /** What they have selected, rewritten where it stands. */
     over: async (v) => {
-      const to = document(), { rewrite, live } = lane() || {};
-      const go = live || rewrite;
-      if (!go || pen.now) return say('Select the text first, then press this again.', 'no');
+      const to = document(), l = lane(), choice = manner.clean(v?.choice), only = Object.keys(choice).join() === 'dialect';
+      if (!l?.start || pen.now || starting) return null;
       panel.type(false);
       if (to && String(input.foreground()) !== String(to.id)) input.focusWindow?.(to.id);
-      const r = await go.call(lane(), { choice: manner.clean(v?.choice) });
-      return say(r?.answer || '', r?.failed ? 'no' : '');
+      // The same as the spoken wish, so that everything said of it afterwards is understood too.
+      const w = understand(`rewrite this live${only ? ' in ' : Object.keys(choice).length ? ', ' : ''}${manner.inWords(choice)}`) || understand('rewrite this live');
+      starting = true;
+      panel.tell();
+      const r = await l.start({ ...w, choice, live: true });
+      starting = false;
+      return r ? say(r.answer || '') : say('Select the text in your document first, then press this again.', 'no');
     },
     start: (v) => typeof v?.text === 'string' && v.text.length <= 200000 && begin(v.text, { choice: manner.clean(v.choice), window: v.window === 'click' ? 'click' : theirs().find((w) => String(w.id) === String(v.window))?.id || 0 }),
     left: () => pen.left && begin('', { rest: true }),
