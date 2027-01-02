@@ -45,6 +45,8 @@ const { serious } = require('./sense/care');
 const { readings, pieces, onward, switched, refused, pardon } = require('./plainer');
 const dialect = require('./dialect');
 const { mended, takenBack } = require('./talk/changed');
+const { unhurried } = require('./crew/whose');
+const { mended: putRight } = require('./mended');
 const { quieting } = require('./talk/quiet');
 const { numbered } = require('./sense/items');
 const { loses } = require('./sense/kept');
@@ -487,7 +489,9 @@ class Session extends EventEmitter {
     // A complete local plan is known even when a skill will take priority.
     // The actual handoff below still asks those skills first.
     if (!brief && !this.agent.running && this.understand(text).complete) return true;
-    const skill = this.skillFor(text, brief ? { brief } : {});
+    let skill = this.skillFor(text, brief ? { brief } : {});
+    // One that only has a word for the model ("list", with a widget on the screen) does not stand in the way of who does it, as in submit().
+    if (skill?.weak) for (const s of this.skillsFor(text, brief ? { brief } : {})) if (!s.weak) { skill = s; break; }
     if (brief && !skill && this.skillFor(text)) return false;
     return !!((skill && !skill.weak) || smallTalk(text) || sums(text) || facts(text) || (this.weather && weatherQuestion(text)) || (!this.agent.running && this.understand(text).complete));
   }
@@ -534,8 +538,13 @@ class Session extends EventEmitter {
     if (this.agent.studio?.paintAsSaid?.(text) || this.scribe?.begins?.(text)) return as; // a letter, which is written down as it is said
     const counted = !this.agent.running && this.counted(text);
     if (counted) return { text, parts: counted };
-    const meant = mended(text).find((t) => this.knows(t) && !loses(text, t));
-    if (meant) return { text: meant };
+    // A day for a day and a thing for a thing before anything wilder, and with what they want besides: "… at nine, sorry, ten, and mute the sound".
+    const right = putRight(text);
+    for (const t of new Set([...(right === text ? [] : [right]), ...mended(text)])) {
+      const two = !this.agent.running && t === right && this.halves(t);
+      if (two?.parts) return { ...two, text };
+      if (this.knows(t) && !loses(text, t)) return { text: t };
+    }
     // "A timer for twelve minutes for the eggs and another one for forty for the bread", "…, oh and how long is it until Easter?"
     const full = !this.agent.running && inFull(text), two = full && full !== text && this.readAs(full);
     if (two) return two.parts ? { text, parts: two.parts } : two;
@@ -547,6 +556,9 @@ class Session extends EventEmitter {
     // "With eggs and, uh, bread", "can you like merge these". What is to be written down as it stands is known already.
     const quiet = noNoise(text).replace(/\b((?:can|could|would) you|and|to) like,? (?=\w)/gi, '$1 ');
     if (quiet !== text && !this.knows(text) && this.knows(quiet) && !loses(text, quiet)) return { text: quiet };
+    // "That invitation ... it should say ... oh what's it called ... the Swan": whoever looks for a word asks nobody for it.
+    const sure = unhurried(text);
+    if (sure !== text && !this.knows(text) && this.knows(sure)) return { text: sure };
     // "Unmute it", right after the microphone was muted, is not about the sound.
     const it = this.said && Date.now() - this.said.at < ONWARD_MS && switched(text, this.said.text);
     if (it && this.knows(it)) return { text: it };
@@ -624,7 +636,7 @@ class Session extends EventEmitter {
     const both = (p) => { const at = alarms(p); return at?.every((x) => this.knows(x)) ? at : null; }; // "set an alarm for 6:45 and one for 7"
     const own = wishes(text, { known: (p) => this.inBrief(p) || (both(p) ? p : asks(p)) }), takes = own?.parts?.slice(0, -1).some((p) => kindOf(p));
     if (own?.ask && !own.parts) return { text: own.whole, ask: own.ask };
-    if (own && (takes || (!this.understand(text).complete && !['all', 'sees'].some((k) => this.skillFor(text)?.[k])))) return { text, parts: own.parts.flatMap((p) => both(p) || [p]), ...(own.ask && { ask: own.ask }) };
+    if (own && (takes || (!this.understand(text).complete && !['all', 'sees'].some((k) => this.skillFor(text)?.[k] && !this.skillFor(text).weak)))) return { text, parts: own.parts.flatMap((p) => both(p) || [p]), ...(own.ask && { ask: own.ask }) };
     const ways = pieces(text).filter((w) => holds(text, w));
     if (ways.length && this.skillFor(text)?.all) return null; // "move it to the left and make it bigger" is one wish, and is taken back as one
     if (!ways.length || this.understand(text).complete) return null;

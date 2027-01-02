@@ -44,6 +44,7 @@ function brief() {
 const ALIKE = { write: 'think', writing: 'think', research: 'think', text: 'think', search: 'web', browser: 'web', internet: 'web', file: 'pc', files: 'pc', office: 'pc', word: 'pc', excel: 'pc', mouse: 'hands', screen: 'hands' };
 const kindIn = (said, text) => (KINDS.has(said) || makes(said) ? said : makes(`craft:${said}`) ? `craft:${said}` : ALIKE[said] || kindOf(text));
 const titleFrom = (text) => text.split(/\s+/).slice(0, 5).join(' ').slice(0, 60);
+const SEEN = new Set(['blender', 'picture', 'photo', 'shape', 'slides', 'document', 'cards', 'circuit'].map((k) => `craft:${k}`)), SUNG = /\b(?:lyrics?|words|sung|sings?|text|poem|read out|as long as|length of)\b/i;
 /**
  * A slip in one line is mended or costs that line its order, never the job itself: a part that vanishes from a plan is a part
  * of the wish that nobody does, and nobody would say so.
@@ -69,6 +70,8 @@ function parse(reply, begun = [], same = null) {
     const mine = new Set(out.map((j) => j.n));
     for (const j of out) j.after = [...new Set(j.after.map((n) => (mine.has(n) ? n : renamed.get(n) ?? n)))].filter((n) => n !== j.n);
   }
+  // "And write me a waltz to go with it": nothing of a picture or a model goes into the sound, so the music begins at once. Words that are sung do.
+  for (const j of out) if (j.kind === 'craft:music' && !SUNG.test(j.text)) j.after = j.after.filter((n) => !SEEN.has(out.find((x) => x.n === n)?.kind));
   const known = new Set(begun), sorted = [];
   if (out.length > MOST) return []; // no truncated job or missing prerequisite
   let left = out;

@@ -74,6 +74,14 @@ const CALLED = /^(?:make|write|create|draw|design|build|do|produce|find)(?: me| 
 const GOES_ON = new RegExp(` (?:and|but|then) (?:then |also |please |instead )*${VERB} (?:an?|the|my|it|me|some|\\w+ an?)\\b`, 'i');
 
 /**
+ * Somebody who looks for the word: "that invitation ... it should say ... oh what's it called ... the Swan". The pauses and the
+ * looking say nothing, and "it" is what stands right before it. All the rest stays, for whoever makes the thing.
+ */
+const unhurried = (text) => (!/(?:\.{2,}|…)\s/.test(text) ? text : text.replace(/\s*(?:\.{2,}|…)\s*/g, ' ')
+  .replace(/(?:^|\s)(?:(?:oh|um+|uh+|er+m?|ah)[,\s]+)*(?:what(?:'s|’s| is) (?:it|that|the (?:word|name)) (?:called|again)(?: again)?|what(?:'s|’s| is) the (?:word|name)|what do (?:you|they|we) call (?:it|that)|how do (?:you|i) say(?: it| that)?|you know)[,.?]?(?=\s)/gi, ' ').replace(/(?<=^|\s)(?:um+|uh+|er+m?|hm+)[,.]?\s/gi, '')
+  .replace(/^((?:bob[,\s]+)?(?:the|that|this|my) [\p{L}' -]{3,40}?),? it (?=(?:should|must|has to|needs|ought|says?)\b)/iu, '$1 ').replace(/\s+/g, ' ').trim());
+
+/**
  * @param live [{ kind, text, title, also: words that also mean it, … }] what is under way or waits  @param lately the same of what was over a moment ago
  * @param focus the one they spoke of last  @param busy the job at the mouse, as { text }, or null
  * @returns { act: 'drop' | 'pause' | 'resume' | 'first' | 'how' | 'change' | 'over' | 'more', items: [one], text }, { act: 'again', like, text } for one more of a kind,
@@ -81,6 +89,7 @@ const GOES_ON = new RegExp(` (?:and|but|then) (?:then |also |please |instead )*$
  */
 function whose(text, { live = [], lately = [], focus = null, busy = null } = {}) {
   if (!live.length && !lately.length) return null;
+  text = unhurried(String(text));
   const t = bare(text);
   if (t.length < 5 || t.length > 260 || /["“]/.test(t)) return null;
   const turned = turns(text), theirs = (name) => !!busy && by(name, [busy]).length > 0;
@@ -137,4 +146,4 @@ function whose(text, { live = [], lately = [], focus = null, busy = null } = {})
   return turned && live.length && LIMIT.test(t) ? { act: 'unclear', items: live, text: t } : null;
 }
 
-module.exports = { whose, bare, turns, by, headWord, content: words };
+module.exports = { unhurried, whose, bare, turns, by, headWord, content: words };

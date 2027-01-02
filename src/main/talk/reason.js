@@ -17,7 +17,9 @@ const THANKS = /[\s,.;!–-]+(?:(?:please|thanks|thank you|cheers|ta|bob|now)(?:
 const HALTS = /^(?:(?:please|bob|ok(?:ay)?|no|just)[\s,]+)*(?:stop|drop|forget|cancel|pause|hold|abort|scrap|quit|be quiet|quiet|shh?|hush)\b/i, NEEDS = /^(?:i|we) (?:really |just )?(?:need (?:the|my|some|this|that|quiet|silence|peace|to)|want to)\b/i;
 /** "Good, off it goes to them", "fine, it can go out": that has the form of a reason and is the order. */
 const GOES_OUT = /^(?:(?:off|out|away|over) (?:it|they|that|this|those) goes?\b|(?:it|they|that|this|those) (?:can|may|should|must|could) (?:now )?(?:go (?:out|off|to)\b|be (?:sent|printed|posted|mailed|ordered|booked)\b))/i;
-const isWhy = (s, halts = false) => CLAUSE.test(s) && !GOES_OUT.test(s) && !/^(?:what|who|where|when|how|which|why|let|whenever|wherever|if|unless|until|till|once)\b/i.test(s) && (!WISHES.test(s) || (halts && NEEDS.test(s)));
+/** "…, then take it off again" is the next thing to do. "Then I can hear her" is why. */
+const ONWARD = /^(?:then|next|after that|afterwards?),? (?!(?:i|we|he|she|it|they|you|there)\b)/i;
+const isWhy = (s, halts = false) => CLAUSE.test(s) && !ONWARD.test(s) && !GOES_OUT.test(s) && !/^(?:what|who|where|when|how|which|why|let|whenever|wherever|if|unless|until|till|once)\b/i.test(s) && (!WISHES.test(s) || (halts && NEEDS.test(s)));
 const FITS = /\b(?:short|simpl|eas|long|clear|plain|nic|kind|friendl|polite|formal|funn|slow|big|small|colou?rful)(?:e?r|ier|ly|e|y)?\b/i;
 const FOR_WHOM = /^(?:it|this|that|they)(?:'s| is|'re| are) for (?!me\b)|^(?:he|she|they|my \S+)(?:'s| is|'re| are) (?:only |just )?(?:\d+|(?:three|four|five|six|seven|eight|nine|ten)$|an?|\w+ years?)\b/i;
 const end = (s) => s.replace(/[\s,.;:!…–-]+$/, '').trim();
