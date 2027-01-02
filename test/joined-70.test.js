@@ -39,7 +39,7 @@ test('“just write the mail” is no yes to sending it: then he asks which one 
   for (const said of ['just write the mail', 'ok find a hotel in Rome', 'yes, delete it', 'yes, that one']) {
     const r = await card(t, said);
     assert.deepEqual([r.log, r.open], [[], true], said);
-    assert.match(r.said, /room or the mail\?.*both\?/i, said); // he names them, which says more than “the first or the second”
+    assert.match(r.said, /^The room or the mail\? Or both\?$/, said); // he names them, and does not count them
   }
 });
 

@@ -153,7 +153,7 @@ function meant(on, t) {
   m = /^what(?:'s| is) (?:my|the|our) (.+?) (?:about|for)$/.exec(t);
   if (m && KIND.test(m[1])) return () => on.one(m[1], 'about');
   m = /^(?:how long|how much time|how many (?:minutes|hours|days))(?: do i have| have i got| is it| is there| left)*(?: left)? (?:until|till|before|to) (?:my |the |our )?(.+?)(?: (?:starts?|begins?))?$/.exec(t);
-  if (m && KIND.test(m[1])) return () => on.one(m[1], 'until');
+  if (m && KIND.test(m[1])) return () => on.one(m[1], /^how many days\b/.test(t) ? 'days' : 'until');
   m = /^what(?:'s| is| do i have| have i got)(?: on)? (?:right )?(after|before) (?:(that|it|this)|(?:my |the )?(.+))$/.exec(t);
   if (m && (m[2] || KIND.test(m[3]) || minutes(m[3]) !== null || m[3] === 'lunch')) return m[2] && !on.recentEvent() ? null : () => on.beside(m[1], m[2] ? null : m[3]);
   return change(on, t);
@@ -529,8 +529,12 @@ const answers = {
       who: () => (e.others?.length ? `${name}, ${when}: ${and(e.others.slice(0, 5).map(person))}${e.others.length > 5 ? ` and ${count(e.others.length - 5)} more` : ''}.` : `Nobody else is on the invitation for ${name}, ${when}.`),
       about: () => (e.text?.trim() ? `${name}, ${when}: ${e.text.replace(/https?:\/\/\S+/g, '(a link)').replace(/\s+/g, ' ').trim().slice(0, 280)}` : `The calendar only says ${name}, ${when}.`),
       ends: () => (e.allDay ? `${name} takes all day.` : `${name} ends at ${clock(e.end)}${dayName(e.end, now) === 'today' ? '' : ` ${onDay(e.end, now)}`}.`),
-      until: () => (e.start <= now ? `${name} is on already, until ${clock(e.end)}.` : `${cap(e.start - now < 20 * 3600e3 ? length(e.start - now) : daysBetween(now, e.start) < 2 ? 'one day' : `${daysBetween(now, e.start)} days`)}, then ${name}${daysBetween(now, e.start) < 1 ? ` at ${clock(e.start)}` : ` ${when}`}.`),
+      until: () => {
+        const days = daysBetween(now, e.start), hours = e.start - now < 20 * 3600e3 && !(ask === 'days' && days); // who asks for days on the evening before hears “one day”, and not the hours
+        return e.start <= now ? `${name} is on already, until ${clock(e.end)}.` : `${cap(hours ? length(e.start - now) : days < 2 ? 'one day' : `${days} days`)}, then ${name}${hours && !days ? ` at ${clock(e.start)}` : ` ${when}`}.`;
+      },
     };
+    lines.days = lines.until;
     return { answer: lines[ask]() + this.but(got), known };
   },
 
