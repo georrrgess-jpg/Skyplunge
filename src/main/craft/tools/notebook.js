@@ -268,7 +268,7 @@ async function make({ source, title, options = {}, dir, ready = {}, run, step = 
 }
 
 module.exports = {
-  key: 'notebook', name: 'Notebooks', makes: 'Jupyter notebooks, data analysis with statistics, R and MATLAB scripts',
+  key: 'notebook', finds: true, reads: true, name: 'Notebooks', makes: 'Jupyter notebooks, data analysis with statistics, R and MATLAB scripts',
   asks: 'May I run notebooks in the Python on this PC, out of sight? The code gets no internet and only a copy of the file you name.',
   wants, follows, brief, more, prepare, check, make, critic: 'notebook', words: true,
   open: (p) => (p.files.find((f) => /\.html$/i.test(f.path)) || p.files[0])?.path,

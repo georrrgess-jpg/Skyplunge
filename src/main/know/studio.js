@@ -62,7 +62,9 @@ function inEditor(text, project, input) {
   if (!project || !['music','blender'].includes(project.tool)) return false;
   if (/\b(?:you (?:made|created)|your (?:beat|model)|bob[’']s)\b/i.test(text)) return false;
   if (project.title?.length > 3 && text.toLowerCase().includes(project.title.toLowerCase())) return false;
-  const key = active(input?.front?.());
+  const front = input?.front?.(), key = active(front);
+  // What is open there is the thing itself: then it goes on in its source, and not by the mouse in a file that is made anew.
+  if (front && (project.files || []).some((f) => String(front.title || '').includes(String(f.path).split(/[\\/]/).pop()))) return false;
   return !!key && (key === 'blender') === (project.tool === 'blender');
 }
 module.exports = { active, directions, inEditor };

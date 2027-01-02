@@ -2,7 +2,9 @@
 // Which sentences ask for a picture, or for a change to the one just made.
 // Only what is plain and complete is taken here; anything that needs the
 // screen, the conversation or a plan is left to the model.
+const { late } = require('../late');
 const { findStyle } = require('./styles');
+const { designed, facts } = late(() => require('../craft/wish'));
 
 const LEAD = /^(?:(?:(?:hey|hi|ok(?:ay)?)[ ,]+)?bob(?! ross\b)[ ,.!]+)?(?:(?:please|now|so|then|ok(?:ay)?|well|um+|uh+|hey|actually|hmm|oh|great|nice|cool|perfect|thanks|thank you)[ ,.!]+)*(?:(?:can|could|would|will) you (?:please |maybe |quickly |just |kindly )*|i(?:'d| would) (?:like|love) you to |i want you to |i need you to |let'?s (?:see you )?|go ahead and |try to |you can )?/i;
 const TAIL = /(?:[ ,]+(?:please|for me|thanks|thank you|bob|now|if you can|if you could|if possible))+[.!?]*$/i;
@@ -104,6 +106,9 @@ function several(t) {
 function newPicture(text) {
   const said = clean(text), plain = core(text), many = several(plain), t = many ?? plain;
   if (!t || t.length > 600 || /^(?:how|what|why|when|where|who|which|is|are|do|does|did|should|shall|have|has|was|were|if)\b/i.test(t) || /\?$/.test(said) && !/^(?:(?:hey |ok(?:ay)? )?bob,? )?(?:please )?(?:can|could|would|will) you\b/i.test(said)) return null;
+  // What carries a date, a name or figures, and every invitation, flyer and logo, is set by the design desk: whoever paints writes no words.
+  // Several to choose from are what the easel is for, as long as nothing has to stand on them.
+  if (designed(said) && (!many || facts(said)) && !/^(?:draw|paint|sketch|doodle|illustrate)\b/i.test(t)) return null;
   const screen = ON_SCREEN.test(t), place = placeOf(t), s = t.replace(ON_SCREEN, '').replace(/\s+/g, ' ').trim();
   const [, verb, thing] = VERB.exec(s) || [];
   let what = thing;

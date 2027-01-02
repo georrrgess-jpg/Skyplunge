@@ -58,8 +58,8 @@ test('signs for bold are not written into a text', async () => {
 });
 
 test('the model hears of both orders when a wish is about words in a text, and not otherwise', () => {
-  for (const s of ['It says Tuesday, that is wrong, it’s Wednesday', 'it says Tuesday but it’s Wednesday', 'that should be Friday, not Thursday', 'the picnic is on Wednesday, not Tuesday.', 'mark from However until in the end, and make this fat', 'make the heading bold', 'change Tuesday to Friday']) assert.ok(pack.when.test(s), s);
-  for (const s of ['what should I cook, not pasta', 'open the door', 'play some music', 'this page says I should restart', 'remind me tomorrow at 9, not 10', 'is it raining']) assert.ok(!pack.when.test(s), s);
+  for (const s of ['It says Tuesday, that is wrong, it’s Wednesday', 'it says Tuesday but it’s Wednesday', 'that should be Friday, not Thursday', 'the picnic is on Wednesday, not Tuesday.', 'mark from However until in the end, and make this fat', 'make the heading bold', 'the price is wrong, it is 12 not 21', 'It should read Dear Ms Lopez', 'Her name is spelled with an e, Anne not Ann', 'underline from Once until the end of the paragraph', 'change Tuesday to Friday']) assert.ok(pack.when.test(s), s);
+  for (const s of ['what should I cook, not pasta', 'open the door', 'play some music', 'this page says I should restart', 'remind me tomorrow at 9, not 10', 'is it raining', 'it is not working', 'is that right or not?', 'turn the lights to red, not blue']) assert.ok(!pack.when.test(s), s);
   assert.deepEqual(pack.ops.mark.parse('However ... in the end', String), { first: 'However', last: 'in the end' });
   assert.deepEqual(pack.ops.mark.parse('“the lake”', String), { first: 'the lake', last: '' });
 });

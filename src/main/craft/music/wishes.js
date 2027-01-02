@@ -111,11 +111,16 @@ function asks(s) {
 /** What comes before the wish itself: "I'm filming my cat, make a funny tune for it". */
 const BEFORE = /^(?:i|i'm|i'll|i've|i am|we|we're|my|our|it's|it is|he|she|there's|the|this|for|as|because|since|ok|if|today|tomorrow|tonight)\b/i;
 
+/** What opens a podcast or a radio show is heard and not seen: music, to which somebody then speaks. */
+const ON_AIR = /^(?:make|create|produce|compose|design|build|generate|i need|i want|i would like|i'd like)(?: me| us)? (?:an?|some|the) (?:[\w'-]+ ){0,4}?(?:(?:podcast|radio(?: show)?) (?:intros?|outros?|openers?|openings?|stings?)|(?:intros?|outros?|openers?|openings?|stings?) (?:for|to|of) (?:(?:my|our|the|a|his|her|their) )?(?:[\w'-]+ ){0,3}?(?:podcasts?|radio(?: show)?))\b(?!.*\b(?:text|script|words|video|film|animat\w+|visual|moving|gif|clip|logo)\b)/i;
+const onAir = (text) => ON_AIR.test(String(text || '').replace(/^(?:(?:hey |ok(?:ay)? )?bob[, ]+|please |(?:can|could|would|will) you (?:please )?)+/i, '').replace(/[’]/g, "'")) && !/\bvideo podcast\b/i.test(text);
+
 /** @returns whether a sentence plainly asks for music to be made, or for a file of music to be looked into */
 function wants(text) {
   const said = String(text || '');
   if (said.length < 6 || said.length > 900) return false;
   const s = plain(said);
+  if (onAir(said) && !ELSEWHERE.test(s) && !ALSO.test(s)) return true;
   if (ELSEWHERE.test(s) || ALSO.test(s)) return false;
   // "Can you make beats?" asks what he can do, and its politeness may be gone before it gets here. "Make some beats" is a wish.
   if (PLURAL.test(s)) return false;
@@ -180,4 +185,4 @@ function follows(text, made) {
   return false;
 }
 
-module.exports = { wants, follows, plain };
+module.exports = { wants, follows, plain, onAir };

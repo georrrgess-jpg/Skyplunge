@@ -95,7 +95,7 @@ class Shelf {
   }
 
   /** @param fresh a folder of its own, as a file in the old one is held by another program  @param back steps to take it back are added here */
-  async lay({ tool, title, request, source, options, files, pictures = [], facts, score, findings, inputs = [], versions = [] }, { project = null, whole = false, fresh = false, signal = null }, back) {
+  async lay({ tool, title, brief = '', request, source, options, files, pictures = [], facts, score, findings, inputs = [], versions = [] }, { project = null, whole = false, fresh = false, signal = null }, back) {
     const now = project && this.get(project.id), going = () => { if (signal?.aborted) throw new Error('stopped'); };
     if (now && now.version > project.version) project = now; // another job has changed it meanwhile: that version is kept as well
     const known = (x) => project.theirs?.[x.path] ?? x.stamp; // as it was when the source was last read
@@ -153,7 +153,7 @@ class Shelf {
     })) || '';
     const passing = !!project?.passing || this.unsaid();
     if (project) own(() => this.keepBefore(project, passing));
-    const entry = { id, tool, title: project?.title || title, brief: project?.brief || request, request, source, options, folder, files: out, picture, facts, score: score ?? null, findings: findings || [], at: this.now(), version, ...(passing ? { passing } : {}) };
+    const entry = { id, tool, title: project?.title || title, brief: project?.brief || brief || request, request, source, options, folder, files: out, picture, facts, score: score ?? null, findings: findings || [], at: this.now(), version, ...(passing ? { passing } : {}) };
     const lay = own(() => this.keepInputs(id, inputs)) || [];
     if (lay.length) entry.inputs = lay;
     // Of a first version the drafts are what can still be chosen between.

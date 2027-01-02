@@ -385,6 +385,8 @@ module.exports = (ctx) => {
     // The exam of a subject that they learn with him is for the study plan. And what is only told is taken from themselves alone.
     const looks = ['list', 'next', 'free', 'lookup', 'until', 'conflicts', 'follow', 'show'].includes(request.kind);
     if (request.told && (info.direct === null || ctx.parts.study?.skill?.match(text, info))) return;
+    // “Math on Monday at 9”, right after “make a weekly schedule”: that goes on the week that has just come up, as he has asked for it there.
+    if (request.words && !/\b(?:calendar|diary|agenda|appointment|event)\b/i.test(text) && ctx.parts.sense?.inside?.skill?.find(text)?.more) return;
     // What was not said to him in these words is for the model, which has the calendar and asks. It was refused here with “Ask me directly”.
     if (!looks && (request.kind || request.words) && 'direct' in info && info.direct === null && !info.agreed) return { care: 'soon', passes: true, run: () => null };
     if (request.kind === 'undo' && (parts.last || !(back && back.revision === revision && Date.now() - back.at < AFTER_MS))) return;

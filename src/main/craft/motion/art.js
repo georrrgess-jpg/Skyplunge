@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { SHAPES } = require('../picture/kit');
 const { photo } = require('../picture/page');
-const { allowed } = require('../picture/files');
+const { allowed, OWN } = require('../picture/files');
 const icons = require('./icons');
 const scene = () => require('../../art/scene'); // large, and most films need none of it
 
@@ -18,7 +18,7 @@ const own = (svg) => { const p = `m${++count}-`; return svg.replace(/\bid="([^"]
 function fileOf(word, { inputs = [], known = '' }) {
   const mine = inputs.find((i) => i.name.toLowerCase() === word.toLowerCase());
   if (mine) return mine.path;
-  return path.isAbsolute(word) || /^[a-z]:[\\/]/i.test(word) ? (allowed(word, { known }) && fs.existsSync(word) ? word : '') : '';
+  return path.isAbsolute(word) || /^[a-z]:[\\/]/i.test(word) ? (allowed(word, { known, dirs: OWN }) && fs.existsSync(word) ? word : '') : '';
 }
 
 /**

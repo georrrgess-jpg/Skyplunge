@@ -822,12 +822,16 @@ module.exports = (ctx) => {
       const line = await heed({ act, items: [one], text: '' });
       return `${line} ${quoted(was)} ${again ? 'begins again' : 'goes on'}.`;
     }
+    // A search knows best what it has gathered, see ../crew/stand.js.
+    const has = one?.job.found && one.job.state === 'background' ? bestOf(one.job.found(), (t) => short(aloudly(t), 220)) : '';
+    if (act === 'sofar' && d.items.length === 1 && has) return `${quoted(one)}: ${has} It isn’t finished.`;
     if (act === 'sofar' && d.items.length === 1) { const got = soFar(one.job); return got ? `${quoted(one)} so far: ${got.replace(/[.\s]+$/, '')}. It isn’t finished.` : `${quoted(one)}: ${jobs.standing(one.job)}. There is nothing of it yet that you could use.`; }
     if (act === 'sofar') return jobs.status();
     if (act === 'once') return onceDone(d.items, d.then);
     if (act === 'join') return joins(one, d.piece, said);
     if (act === 'first') return goesFirst(one);
     if (act === 'enough') {
+      if (has && one.job.satisfy && !d.text) return one.job.satisfy(), `Okay, I stop there. ${has}`;
       if (!one.job.work && jobs.ripe(one.job)) return (one.job.enough = true), one.job.ctl?.abort(), `Okay, I finish ${quoted(one)} with what I have.`;
       if (!one.job.work && !d.text) return heed({ act: 'drop', items: [one], text: '' });
       jobs.steer(one.job.id, `That is enough: stop looking and answer now, only with what you have found so far. Say that it is what you had by then.${d.text ? ` They want: ${d.text}.` : ''}`);

@@ -16,6 +16,7 @@ const { plan } = late(() => require('../refs/words'));
 const { seemly } = late(() => require('../refs/find'));
 const { sizeOf } = late(() => require('../office/figures'));
 const stage = late(() => require('./picture/stage'));
+const { allowed: mayRead } = require('./picture/files');
 
 /** Fills their place, but nobody wants them by themselves. */
 const NOT_ALONE = new Set(['panes', 'mirrorglass', 'pendant', 'counter', 'basin', 'branch', 'roof', 'fence', 'picture', 'stonebridge', 'oak', 'fir', 'ship', 'daisy']);
@@ -131,10 +132,12 @@ function meant(line) {
 /**
  * Pictures for a list of places. Each place gets one, or a reason why not.
  * @param places [{ line, w, h: the size of its place, any unit; alone: a drawing without surroundings will do }]
- * @param o { ctx, ask, signal, step, inputs, dir, paper, spot: colours for a drawing that stands on nothing }
+ * @param o { ctx, ask, signal, step, inputs, dir, known: what they have said themselves, paper, spot: colours for a drawing that stands on nothing }
+ *   A whole path counts only when it stands in `known`: the line is written by a model that may have read a page, and a scan of a
+ *   passport is nobody's picture for a report. One on another computer is not even looked for, as that alone tells who is asking.
  * @returns { got: [{ data: Buffer, ext, svg, w, h, credit, drawn, name } or null], tells: ['…'] }
  */
-async function gather(places, { ctx, ask, signal, step = () => {}, inputs = [], dir = '', paper = '', spot = '' } = {}) {
+async function gather(places, { ctx, ask, signal, step = () => {}, inputs = [], dir = '', known = '', paper = '', spot = '' } = {}) {
   const got = [], tells = [], taken = new Set();
   let may = null, failed = 0, without = 0;
   const allowed = async () => (may ??= ctx?.parts?.refs?.inside && ctx.settings?.get?.('offline') !== true ? (ask ? !!(await ask(QUESTION, { key: 'photos' })) : false) : false);
@@ -142,9 +145,9 @@ async function gather(places, { ctx, ask, signal, step = () => {}, inputs = [], 
     const { how, what } = meant(p.line), size = { w: p.w || 16, h: p.h || 9, paper, spot };
     let one = null;
     if (how === 'file') {
-      const i = inputs.find((x) => [x.name, x.path, x.was].some((n) => n && n.toLowerCase() === what.toLowerCase())), file = i?.path || (path.isAbsolute(what) ? what : path.join(dir, path.basename(what)));
-      if (fs.existsSync(file)) { const data = fs.readFileSync(file), s = sizeOf(data); if (s) one = { data, ext: path.extname(file).slice(1).toLowerCase().replace('jpeg', 'jpg'), w: s.w, h: s.h, name: path.basename(file) }; }
-      if (!one) tells.push(`I couldn’t find ${path.basename(what)}, so I drew something for its place.`);
+      const i = inputs.find((x) => [x.name, x.path, x.was].some((n) => n && n.toLowerCase() === what.toLowerCase())), whole = /^(?:[\\/]|[a-z]+:)/i.test(what), not = !i && whole && !mayRead(what, { known, dirs: dir ? [dir] : [] }), file = i?.path || (whole ? what : path.join(dir, path.basename(what)));
+      if (!not && fs.existsSync(file)) { const data = fs.readFileSync(file), s = sizeOf(data); if (s) one = { data, ext: path.extname(file).slice(1).toLowerCase().replace('jpeg', 'jpg'), w: s.w, h: s.h, name: path.basename(file) }; }
+      if (!one) tells.push(`${not ? `You haven’t given me ${path.win32.basename(what)}` : `I couldn’t find ${path.basename(what)}`}, so I drew something for its place.`);
     } else if (how === 'draw') one = drawn(what) || instead(what, size);
     else if (how === 'scene') one = scene(what, size) || instead(what, size);
     else if (await allowed()) { step(`Looking for a photo: ${what}`); one = await photo(what, { ctx, signal, wide: size.w >= size.h, taken }); if (!one) failed++; } else without++;
