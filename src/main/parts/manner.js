@@ -94,8 +94,8 @@ module.exports = (ctx) => {
     ended = null;
   }
   const view = () => ({ ...kept(), levels: manner.LEVELS, dialects: manner.DIALECTS, tones: manner.TONES });
-  /** A text that Bob wrote himself: the sure words of the dialect that holds are put right. */
-  function finish(text, { app, said = {} } = {}) {
+  /** A text that Bob wrote himself: the sure words of the dialect that holds are put right, or of the one named in the wish that he is at. */
+  function finish(text, { app, said = agent?.running ? pack.wished(agent.goal?.text) : {} } = {}) {
     if (!text || (!said.dialect && !held())) return text;
     const { dialect } = inForce({ app, said, tongue: said.dialect ? '' : tongueOf(text) || '' }).choice;
     return dialect ? manner.swap(text, dialect).text : text;

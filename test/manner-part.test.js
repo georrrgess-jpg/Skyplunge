@@ -49,6 +49,11 @@ test('one dialect for each language, and a program of its own', async (t) => {
   assert.equal(b.manner.inForce({ tongue: 'de' }).choice.dialect, undefined);
   assert.equal(b.manner.finish('We will meet at the center of the town on Monday.'), 'We will meet at the centre of the town on Monday.');
   assert.equal(b.manner.finish('Wir treffen uns am Montag in der Straße.'), 'Wir treffen uns am Montag in der Straße.');
+  const { goal } = b.agent, running = Object.getOwnPropertyDescriptor(b.agent, 'running');
+  Object.assign(b.agent, { running: true, goal: { text: 'Type a letter live in American English' } });
+  assert.equal(b.manner.finish('We will meet at the centre of the town on Monday.'), 'We will meet at the center of the town on Monday.', 'what was said for this one text goes first');
+  Object.assign(b.agent, { goal });
+  running ? Object.defineProperty(b.agent, 'running', running) : delete b.agent.running;
   await b.say('Stop writing in Canadian French');
   assert.deepEqual(b.own.manner.always, { dialect: 'en-CA' });
 });
