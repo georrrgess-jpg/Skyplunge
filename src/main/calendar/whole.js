@@ -20,7 +20,7 @@ function between(items, from, to) {
   const byId = new Map(items.map((x) => [x.id, x]));
   return intervals(items, { from, to }).map(({ id, start, end }) => {
     const x = byId.get(id), day = dayKey(new Date(start));
-    return { id, uid: id, title: x.title, start, end, allDay: !x.time, ...(!x.time && { day, lastDay: day }), place: x.place || '', text: x.notes || '', busy: true, others: [], recurring: x.repeat !== 'once', local: true };
+    return { id, uid: id, title: x.title, start, end, allDay: !x.time, ...(!x.time && { day, lastDay: day }), place: x.place || '', text: x.notes || '', busy: true, others: [], recurring: x.repeat !== 'once', ...(x.repeat !== 'once' && { series: dayKey(new Date(start)) }), local: true };
   });
 }
 
@@ -94,27 +94,32 @@ class Whole extends Calendars {
   changeable(e) {
     if (!e.account?.local) return this.remote()?.changeable(e);
     if (!this.book.items().some((x) => x.id === e.id)) throw new Trouble('That event is no longer in your calendar.', 'gone');
-    if (e.recurring) throw new Trouble(`“${cut(e.title, 60)}” repeats. Change the whole series on my Calendar page.`, 'readonly');
     return e.account;
   }
 
   async add(e, account = this.target(e)) {
     if (!account.local) return this.remote().add(e, account);
     if (e.guests?.length) throw new Trouble('Inviting somebody needs a connected calendar. On this PC I can only keep it for you.', 'refused');
-    return this.saved(this.book.save(patched({ title: e.title }, e)), e.start);
+    return this.saved(this.book.save({ ...patched({ title: e.title }, e), ...(e.repeat && { repeat: e.repeat, every: e.every || 1, ...(e.until && { until: e.until }) }) }), e.start);
   }
 
   async change(old, e) {
     if (!old.account?.local) return this.remote().change(old, e);
     this.changeable(old);
     if (e.guests?.length) throw new Trouble('Inviting somebody needs a connected calendar.', 'refused');
+    // One date of a series becomes an event of its own, and the others stay as they are.
+    if (old.series) {
+      const { id, every, but, until, ...base } = this.book.items().find((x) => x.id === old.id);
+      return this.saved(this.book.part(this.book.items().find((x) => x.id === id), old.series, patched({ ...base, day: old.series, repeat: 'once', until: '' }, e)), e.start ?? old.start);
+    }
     return this.saved(this.book.save(patched(this.book.items().find((x) => x.id === old.id), e)), e.start ?? old.start);
   }
 
   async remove(old) {
     if (!old.account?.local) return this.remote().remove(old);
     this.changeable(old);
-    this.book.drop(old.id);
+    if (old.series) this.book.part(this.book.items().find((x) => x.id === old.id), old.series, null);
+    else this.book.drop(old.id);
     this.all.delete(old.n);
   }
 

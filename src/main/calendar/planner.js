@@ -1,9 +1,9 @@
 'use strict';
 // A calendar day may have 23 or 25 hours. Split availability at local midnights
 // and count actual minutes for timed events, including a start on the previous day.
-const { MINUTE, nextAfter } = require('../tasks/when');
+const { MINUTE } = require('../tasks/when');
 const { dayOf } = require('../connect/days');
-const { date, occurrences, schedule } = require('./events');
+const { date, occurrences, following } = require('./events');
 
 const endOf = (item, start) => item.time ? start + item.minutes * MINUTE : +dayOf(start, 1);
 function intervals(items, { from, to }) {
@@ -19,10 +19,9 @@ function intervals(items, { from, to }) {
 function upcoming(items, now, includeCurrent = true) {
   const rows = [];
   for (const item of items) {
-    const rule = schedule(item);
     const floor = includeCurrent ? Math.min(+dayOf(now), now - 1440 * MINUTE) - 1 : now - 1;
-    let start = nextAfter(rule, Math.max(floor, +date(item.day) - 1));
-    if (start !== null && endOf(item, start) <= now) start = nextAfter(rule, start);
+    let start = following(item, Math.max(floor, +date(item.day) - 1));
+    if (start !== null && endOf(item, start) <= now) start = following(item, start);
     if (start !== null) rows.push({ id: item.id, start, end: endOf(item, start) });
   }
   return rows.sort((a, b) => a.start - b.start);

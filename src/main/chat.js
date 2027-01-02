@@ -125,7 +125,7 @@ class Chat {
     if (DOUBTS.test(text)) this.kept.clear();
     const key = !given && !past && this.keyOf(text), old = key && this.kept.get(key);
     if (old && old.until > this.now()) return { ...this.again(old.text, { onSentence, onText }), ...(old.sources ? { sources: old.sources } : {}) };
-    const day = (!given && aboutDay(text) && (await this.day?.(text).catch(() => ''))) || ''; // what is on for them, see crew/day.js
+    const day = (!given && aboutDay(text) && (await this.day?.(text).catch(() => ''))) || (!given && this.entries?.(text)) || ''; // what is on for them, see crew/day.js
     signal?.throwIfAborted?.();
     const answer = await this.find(text, { signal, onSentence, onText, onCost, given, past, receipt, authorize, beforeSend, offers, day });
     signal?.throwIfAborted?.();

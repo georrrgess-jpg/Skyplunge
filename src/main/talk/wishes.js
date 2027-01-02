@@ -260,7 +260,22 @@ function holds(text, parts) {
 /** Whether these are their very words, only without what was wrapped around them. What was put together out of something else is not said to him directly. */
 const theirWords = (text, original) => {
   const flat = (s) => ` ${straight(String(s)).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
-  return text === original || (flat(text).trim() !== '' && flat(original).includes(flat(text)));
+  if (text === original || (flat(text).trim() !== '' && flat(original).includes(flat(text)))) return true;
+  // "No, on Friday" that is read as "make it Friday", and "calender tomorow" with its spelling put right: every word that says something is theirs.
+  const had = flat(original).trim().split(' '), want = flat(text).trim().split(' ');
+  return want.some((w) => !LITTLE.test(w)) && want.every((w) => LITTLE.test(w) || had.some((h) => h === w || (w.length > 4 && h.length > 3 && h[0] === w[0] && off(h, w) < 3 && off(h, w) * 3 < w.length)));
 };
+/** What a sentence is only held together with. Nothing here sends, buys or deletes anything. */
+const LITTLE = /^(?:add|and|also|at|a|an|the|to|on|it|that|make|set|put|move|change|in|for|of|my|is|with|instead)$/;
+/** How many letters are wrong. */
+function off(a, b) {
+  let row = [...Array(b.length + 1).keys()];
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let k = 1; k <= b.length; k++) next[k] = Math.min(row[k] + 1, next[k - 1] + 1, row[k - 1] + (a[i - 1] === b[k - 1] ? 0 : 1));
+    row = next;
+  }
+  return row[b.length];
+}
 
 module.exports = { holds, some, skips, uncounted, theirWords, wishes, joints, kindOf, sortOf, verdict };

@@ -291,6 +291,7 @@ function follow(text, c) {
     const e = hand.latest();
     if (!e) return null;
     const fresh = c.now() - e.at < 3 * 60e3;
+    if (/^what time is it(?: again| now)*$/i.test(s)) return null; // the clock, always
     if (/^(?:when|what time) (?:was|is|were) (?:that|it)(?: again| for| set for)*$|^(?:when|what time) (?:did i say|did you say|again|did (?:you|i) (?:put|set|make|have) (?:that|it) (?:for|at|to)|(?:is|was) (?:that|it) (?:set|down) for)$|^how long (?:until|till|before) (?:that|it|then)(?: goes off| rings)?$/i.test(s) && e.can.ask && [...CLOCKED, 'event', 'countdown'].includes(e.kind)) return { run: () => e.can.ask() };
     if (/^(?:i (?:don't|do not) (?:need|want) (?:that|it|this)(?: (?:any ?more|after all|now|one))?|(?:you can )?(?:forget|drop|scrap|cancel|delete|remove|lose) (?:about )?(?:that|it|this)(?: (?:again|one|then))*|don't(?: do (?:that|it))?|please don't|(?:no,? )?on second thought,? (?:no|don't|leave it))$/i.test(s) && fresh && (!c.justNow || c.justNow(e)) && e.can.remove && e.made) return { run: () => e.can.remove() };
     // "Hmm, better 6:15", "let's say Monday", "quarter past would be nicer"
