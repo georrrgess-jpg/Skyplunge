@@ -206,3 +206,16 @@ test('a countdown to a feast works on the feast itself too: it is to the next on
   assert.equal(title('make a countdown to Christmas', new Date(2026, 11, 24, 23, 20).getTime()), 'Christmas Fri Dec 25 2026');
   assert.equal(title('how many days until Christmas on my screen', new Date(2026, 11, 25, 12).getTime()), 'Christmas Sat Dec 25 2027');
 });
+
+test('the word "table" or "note" alone is no order for a widget', () => {
+  const line = (t) => lineFor(sense(t), t);
+  // Part of another word, or they want to learn it: then nothing is said, rather than something that contradicts them.
+  for (const t of ['make a pivot table of these sales', 'show me how to make a table, I want to do it myself', 'can you show me how to do a pivot table', 'make a table for four in the kitchen']) assert.equal(line(t), '', t);
+  // For somebody else, or for a door: a file that is shown first.
+  for (const t of ['make me a note like that that I can put through his door', 'I need a note for the teacher that Milo was ill', 'make a checklist for the babysitter', 'make a table of the prices, to print']) {
+    assert.match(line(t), /craft document/, t);
+    assert.match(line(t), /print only after a yes/, t);
+  }
+  for (const t of ['a poster for the fair', 'make an infographic of water use']) assert.match(line(t), /craft picture/, t);
+  for (const [t, what] of [['make a table of the planets', /widget table/], ['make me a list of things to pack', /widget list/], ['make a picture of a fox', /`picture WISH`/]]) assert.match(line(t), what, t);
+});

@@ -35,6 +35,7 @@ ${judge === 'other' ? 'An examiner who does not know you looks at each version a
 
 `;
 
+const cut200 = (s) => (s.length > 200 ? `${s.slice(0, 199)}…` : s);
 const said = (text) => ({ type: 'input_text', text });
 const brief = (s) => (s.length > FEED ? `${s.slice(0, FEED / 4)}\n…\n${s.slice(-FEED * 3 / 4)}` : s);
 const facts = (made) => (Object.keys(made.facts || {}).length ? ` Measured: ${Object.entries(made.facts).map(([k, x]) => `${k} ${x}`).join(', ')}.` : '');
@@ -46,18 +47,19 @@ const within = (file, dir) => { try { return fs.realpathSync(file).startsWith(fs
  * @param o { tool, request, given: what other jobs brought, ready: what tool.prepare found (without it the tool is asked here), project: { source, title } to go on with, dir: an empty folder of its own,
  *   plan: how far the critic goes, see critic.plan(), and rounds: how often he may send it back at most,
  *   think(input, { stuck, first }) => reply, examine(input, { judge }) => reply of the judge, when it goes another way, critic: see ../critic, craft, program, signal, step(text),
+ *   day: today's date and such, which alone does not make a wish a special one,
  *   ask(question, { key }) => whether they said yes, for the tool, files: the finder of ../toolkit/found.js, hear(wav) => what is said in it,
  *   spent: () => dollars so far, hurry: () => they want it now, taste: what they have said of such things }
  * @returns { title, source, options, files, pictures, facts, notes, score, points, findings, rounds, said, why, looks: [{ n, score, points, picture }] }
  */
-async function make({ tool, request, given = '', ready = null, project = null, dir, rounds, plan = null, think, examine = think, critic, craft, program = null, signal, step = () => {}, ask = async () => false, files = null, hear = null, spent, hurry, taste = '', now }) {
+async function make({ tool, request, day = '', given = '', ready = null, project = null, dir, rounds, plan = null, think, examine = think, critic, craft, program = null, signal, step = () => {}, ask = async () => false, files = null, hear = null, spent, hurry, taste = '', now }) {
   ready ||= (await tool.prepare?.({ request, project, given, after: [], inputs: [], dir, program, signal, step, ask, files, hear, run: (file, args, how) => craft.run(file, args, { cwd: dir, signal, ...how }) })) || {};
   const course = new critic.Course(plan ? { ...plan, rounds: Math.min(plan.rounds, rounds ?? plan.rounds) } : { rounds: rounds ?? 1 }, { spent, hurry, now }), { own, glance } = course.plan, kind = tool.critic;
   // Whoever judges itself knows from the start by what, and aims at it. There it is read from the cache; with each picture it would cost its full price.
   const self = !own && course.plan.rounds > 0;
   const head = [
     { role: 'developer', content: [said(`${COMMON(tool, own ? 'other' : self ? 'self' : '')}${tool.brief.trim()}${self ? `\n\nWhat it will be judged by, first of all by you:\n${critic.scaleOf(kind)}` : ''}`)] },
-    { role: 'user', content: [said([project ? `Go on with “${project.title}”. Its source is below. Change only what is asked for.` : '', `Asked for: ${request}`, (given || ready.given) && `Known already:\n${[given, bare(ready.given || '', request)].filter(Boolean).join('\n\n')}`, project?.brief && `At the start it was asked for as: ${project.brief}`, taste && `What they have said of such things before, so do it right away:\n${taste}`].filter(Boolean).join('\n\n')), ...(ready.pictures || []).slice(0, SHOWN).map((f) => critic.picture(f))] },
+    { role: 'user', content: [said([project ? `Go on with “${project.title}”. Its source is below. Change only what is asked for.` : '', `Asked for: ${request}`, (day || given || ready.given) && `Known already:\n${[day, given, bare(ready.given || '', request)].filter(Boolean).join('\n\n')}`, project?.brief && `At the start it was asked for as: ${project.brief}`, project?.since?.length && `Then they said, one after the other:\n${project.since.slice(-8).map((s, i) => `${i + 1}. ${cut200(s)}`).join('\n')}`, taste && `What they have said of such things before, so do it right away:\n${taste}`].filter(Boolean).join('\n\n')), ...(ready.pictures || []).slice(0, SHOWN).map((f) => critic.picture(f))] },
   ];
   let source = project?.source || '', title = project?.title || '', options = { ...project?.options, ...ready.options }, last = null, mends = 0, news = null, fault = '', told = '', pushed = false, usual = false;
   const { versions } = course;
@@ -160,7 +162,7 @@ async function make({ tool, request, given = '', ready = null, project = null, d
       if (!made.files?.length || made.files.some((f) => !fs.existsSync(f.path) || !fs.statSync(f.path).size)) throw Object.assign(new Error('It ran, but the file it should have written is not there or empty.'), { mend: true });
       if ([...made.files.map((f) => f.path), ...(made.pictures || [])].some((f) => !within(f, dir))) throw Object.assign(new Error('A file is outside the folder in which the source may write.'), { mend: true });
       fault = '';
-      const than = course.top, v = course.add({ ...made, source, options: { ...options }, local: await critic.measure({ kind, request, known: [project?.brief, project?.said].filter(Boolean).join('\n'), made, source, ready }), score: null, findings: [] });
+      const than = course.top, v = course.add({ ...made, source, options: { ...options }, local: await critic.measure({ kind, request, known: [project?.brief, project?.said].filter(Boolean).join('\n'), given, made, source, ready }), score: null, findings: [] });
       last = v;
       told = '';
       const nothing = !shown(v).length && !words(v); // nothing that a second look could tell

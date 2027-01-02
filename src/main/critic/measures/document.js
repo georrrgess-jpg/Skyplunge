@@ -8,10 +8,10 @@ const cut = (s, n = 60) => (s.length > n ? `${s.slice(0, n)}…` : s);
 const letters = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '');
 const VAGUE = /^(?:introduction|overview|results?|background|conclusions?|discussion|summary|main part|general)$/i, SAMPLE = /\b(?:example|sample|made[- ]up|fictional|invented|dummy|template|placeholder)\b/i;
 
-function measure({ request = '', made, source = '', ready = {} }) {
+function measure({ request = '', known: before = '', given = '', made, source = '', ready = {} }) {
   const { doc: d, laid, want = {} } = made || {}, out = [], add = (what, fix = '', grave = false, at = '') => out.push({ what, fix, grave, ...(at && { at }) });
   if (!d?.blocks) return out;
-  const { type, blocks } = d, known = `${request}\n${ready.given || ''}`, all = letters(known), body = blocks.map((b) => [b.text, ...(b.paras || []), ...(b.items || []).flatMap((i) => [i.parts.join(' '), ...i.under.map((u) => u.parts.join(' '))])].filter(Boolean).join('\n')).join('\n'), words = (plain(body).match(/\p{L}{2,}/gu) || []).length;
+  const { type, blocks } = d, known = [request, before, given, ready.given].filter(Boolean).join('\n'), all = letters(known), body = blocks.map((b) => [b.text, ...(b.paras || []), ...(b.items || []).flatMap((i) => [i.parts.join(' '), ...i.under.map((u) => u.parts.join(' '))])].filter(Boolean).join('\n')).join('\n'), words = (plain(body).match(/\p{L}{2,}/gu) || []).length;
   // --- length ---
   if (laid) {
     const { pages, last } = laid, most = want.pages || { letter: 1, cv: 2, programme: 2 }[type] || 0;

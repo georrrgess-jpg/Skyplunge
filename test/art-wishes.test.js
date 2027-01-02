@@ -9,15 +9,20 @@ const PICTURES = [
   'Draw me a cat.', 'draw a cat', 'Bob, draw a cat wearing a hat', 'Hey Bob, can you draw a horse for me please?', 'Could you please draw a dragon breathing fire', 'draw a picture of a dog on the beach',
   'Paint a sunset over the sea', 'paint me a watercolour of a fox in the snow', 'Sketch an old tree', 'sketch a bridge in the fog', 'doodle a happy robot', 'illustrate a bedtime story scene with a bear', 'draw two penguins dancing',
   'Draw a castle on a hill at night', 'draw some flowers in a vase', 'draw the sun', 'draw the Eiffel Tower at sunrise', 'draw the solar system', 'draw mountains', 'paint flowers', 'Draw Santa Claus riding a bicycle', 'draw a cat on my screen',
-  'Make a logo for my bakery called Sunny Buns', 'design a logo for a coffee shop', 'Design a poster for our summer fair that says "Summer Fair 2027"', 'design a poster that says keep calm and carry on', 'create an image of a lighthouse in a storm',
+  'design a poster that says keep calm and carry on', 'create an image of a lighthouse in a storm',
   'Generate a picture of an astronaut riding a horse', 'make a picture of a cosy cabin in winter', 'make me a sticker of an avocado', 'create a colouring page of a unicorn', 'make a coloring page with dinosaurs', 'Make a desktop wallpaper with mountains at dawn',
-  'create a birthday card for my mum with tulips', 'I want a painting of a stormy sea', 'I need a logo for a dog walking business', "I'd like a drawing of a sailing boat", 'give me an illustration of a busy market', 'a watercolour painting of a village in spring',
+  'create a birthday card for my mum with tulips', 'I want a painting of a stormy sea', "I'd like a drawing of a sailing boat", 'give me an illustration of a busy market', 'a watercolour painting of a village in spring',
   'make an app icon for a weather app', 'create a seamless pattern with lemons', 'make a comic panel of a superhero cat', 'draw a line dancer in a red dress', 'draw a circle of friends holding hands', 'make a photo of a red bicycle against a blue wall',
   'draw a cat sitting on a windowsill watching the rain with a cup of tea next to it', 'draw a dog, keep it free', 'draw me something nice', 'paint something', 'create a picture of a dragon reading a book for my slides', 'draw a card with a robin on it', 'draw the Golden Gate Bridge', 'please paint a bowl of fruit in the style of Cézanne', 'draw a table with a birthday cake on it',
-  'draw a treasure map', 'draw five cats and a dog under a rainbow', 'draw a heart', 'draw a comic about a dog who learns to fly', 'draw an old water mill', 'I want a wallpaper of the ocean', 'create a flyer for a yard sale on Saturday', 'draw something on my screen',
+  'draw a treasure map', 'draw five cats and a dog under a rainbow', 'draw a heart', 'draw a comic about a dog who learns to fly', 'draw an old water mill', 'I want a wallpaper of the ocean', 'draw something on my screen',
   'draw a cat in the corner of the screen', 'draw a fox in the bottom left corner of my screen', 'draw a dog on the right side of the screen', 'draw something spooky', 'draw something funny', 'paint something blue', 'draw me something with cats', 'draw whatever you like',
   // a word that also names a diagram, said of a thing
   'draw a pyramid in the desert', 'draw a funnel cake', 'draw a bear on a motorcycle', 'draw a spider web', 'draw a treasure chest with a chain',
+];
+// Whoever paints writes no names, dates or numbers: these are set by the design desk, see src/main/craft/wish.js.
+const FOR_THE_DESK = [
+  'Make a logo for my bakery called Sunny Buns', 'design a logo for a coffee shop', 'Design a poster for our summer fair that says "Summer Fair 2027"', 'I need a logo for a dog walking business', 'create a flyer for a yard sale on Saturday',
+  'make an invitation for Milo’s birthday on Saturday at two', 'make a picture that shows where our water goes, shower 46 litres, toilet 34, washing 20', 'create a banner for the sale, 20% off', 'make a card that says "Get well soon, Ida"', 'design a poster for the gig on Friday, doors at eight',
 ];
 const NOT_HERE = [
   // diagrams and charts
@@ -49,11 +54,20 @@ test(`takes ${PICTURES.length} plain wishes for a picture`, () => {
   assert.deepEqual([left.wish, left.place], ['draw a fox', { across: -1, down: 1 }]);
   assert.equal(newPicture('draw a cat on my screen').place, null, 'where it is calm');
   assert.equal(newPicture('draw a cat').hand, true, 'one can watch him draw');
-  assert.equal(newPicture('make a logo for a coffee shop').hand, false);
+  assert.equal(newPicture('make a sticker of an avocado').hand, false);
 });
 
 test(`leaves ${NOT_HERE.length} others alone`, () => {
   for (const s of NOT_HERE) assert.equal(newPicture(s), null, `${s} -> ${JSON.stringify(newPicture(s))}`);
+});
+
+test('what has to carry words or figures is for the design desk, which hears of it, and not for the painter', () => {
+  const { Craft } = require('../src/main/craft'), craft = new Craft();
+  for (const s of FOR_THE_DESK) {
+    assert.equal(newPicture(s), null, s);
+    assert.ok(craft.wanted(s)?.key === 'picture' || craft.hinted(s).includes('picture'), s);
+  }
+  for (const s of ['make a poster of a tiger', 'make a picture of the moon at midnight', 'draw a card with a robin on it', 'make a picture of three dogs']) assert.ok(newPicture(s), s);
 });
 
 test('“something” with a word about it is drawn after that word, not at random', () => {

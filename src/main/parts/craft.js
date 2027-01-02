@@ -18,8 +18,11 @@ const { make } = require('../craft/maker');
 const { Shelf } = require('../craft/shelf');
 const traces = require('../craft/traces');
 const critic = require('../critic');
+const facts = require('../critic/facts');
 const { levelOf } = require('../cost-level');
 const { laid } = require('../craft/ask');
+const named_ = require('../craft/named');
+const { silent } = require('../craft/voices');
 const { collect, place, tell: listed, located } = require('../craft/inputs');
 const { openMade } = require('../craft/opened');
 const { isSmall } = require('../craft/small');
@@ -141,8 +144,20 @@ module.exports = (ctx) => {
     throw Object.assign(new Error(why), { code: e.code });
   });
 
+  const country = () => { try { return app.getLocaleCountryCode?.() || ''; } catch { return ''; } };
+  /** What they named for it. Those that look for recordings, tables or notes of theirs do so by themselves, and better. */
+  const theirFiles = async (tool, text, had = []) => (tool.finds ? { files: [], missing: [] } : await named_.find({ ctx, request: text, before: had.map((i) => i?.was || i?.path || '').concat(had.map((i) => i?.name || '')).filter(Boolean) })
+    .then((r) => ({ files: r.files.filter((f) => !had.some((i) => [i?.was, i?.path].includes(f.path))), missing: r.missing.filter((n) => tool.key !== 'program' || named_.PICTURES.test(n)) })) // a script reads its data when it runs
+    .catch((e) => (console.error('Craft, files:', e.message), { files: [], missing: [] })));
+  /** An entry with all that was asked of it so far: what "the new one" is, stands in the wish before this one. */
+  const withAll = (entry) => {
+    if (!entry) return entry;
+    const since = [...shelf.before(entry.id).filter((v) => v.version).sort((a, b) => a.version - b.version).map((v) => v.request), entry.request].filter(Boolean).filter((r, i, all) => r !== entry.brief && all.indexOf(r) === i);
+    return Object.assign(Object.create(null), entry, { since, said: [entry.brief, ...since].filter(Boolean).join('\n') });
+  };
+
   const doing = (tool, { project: which = '', files = [] } = {}) => async (job, outer) => {
-    const program = await craft.program(tool), project = which.id ? which.made || '' : which, entryOf = project ? (tool.reread ? shelf.newest(project, tool.reread) : shelf.get(project)) : null, words = [job.text, entryOf?.brief, entryOf?.request].filter(Boolean).join('\n'); // “make it wave”, then “slower”: the chapter on moving is still needed
+    const program = await craft.program(tool), project = which.id ? which.made || '' : which, entryOf = withAll(project ? (tool.reread ? shelf.newest(project, tool.reread) : shelf.get(project)) : null), words = [job.text, entryOf?.brief, entryOf?.request].filter(Boolean).join('\n'); // “make it wave”, then “slower”: the chapter on moving is still needed
     const undo = ctx.parts.undo?.inside, into = path.join(work, `${job.id}-${Date.now().toString(36)}`), ctl = new AbortController(), { signal } = ctl;
     const off = () => ctl.abort();
     if (outer.aborted) throw new Error('stopped');
@@ -155,12 +170,15 @@ module.exports = (ctx) => {
     try {
       // What others have made, what they named, and what lay beside it the last time.
       // What lay there keeps its name, as the source calls it by that.
-      const inputs = collect([...(entryOf?.inputs || []), ...jobs.handed(job), ...files], path.join(into, 'in'));
+      const had = [...(entryOf?.inputs || []), ...jobs.handed(job), ...files], theirs = await theirFiles(tool, job.text, had);
+      // Said before anything is thought about or paid for: without it the whole would be made up.
+      if (theirs.missing.length) throw Object.assign(new Error(`I couldn’t find “${theirs.missing[0]}” on your desktop or in your documents, downloads and pictures. Tell me where it is, and I’ll make it.`), { cannot: true, said: true });
+      const inputs = collect([...had, ...theirs.files], path.join(into, 'in')), read = tool.reads ? { given: '', tells: [] } : await named_.texts([...files, ...theirs.files].filter((f) => f?.path), { step: (text) => step(job, text) });
       // A film with “my beat” finds the file by itself, so in doubt every song counts as used.
       for (const i of [...jobs.handed(job), ...files]) if (i?.path) shelf.use(i.path);
       for (const p of shelf.list()) if (p.tool !== tool.key && (job.text.toLowerCase().includes(p.title.toLowerCase()) || (p.tool === 'music' && /\b(?:beats?|songs?|music|tracks?|stems?|tunes?|melod(?:y|ies)|soundtrack|audio|wav)\b/i.test(job.text)))) shelf.use(p.id);
       // Some look first at what the user named, a table or their notes. What they find may also change the question, or spare it.
-      const look = looking(job, signal, into, ask, { program, request: job.text, project: entryOf, given: jobs.givenTo(job), after: inputs.map((i) => i.was || i.path), inputs }), ready = (await tool.prepare?.(look)) || {};
+      const look = looking(job, signal, into, ask, { program, request: job.text, project: entryOf, given: [jobs.givenTo(job), read.given].filter(Boolean).join('\n\n'), after: inputs.map((i) => i.was || i.path), inputs }), ready = (await tool.prepare?.(look)) || {};
       const asks = { ...tool, asks: ready.asks ?? tool.asks }, always = settings.get('approval') === 'always';
       const allowed = permitted(asks, job, signal);
       if (always) await allowed;
@@ -194,9 +212,10 @@ module.exports = (ctx) => {
         await jobs.hold(job, signal);
         return ctx.parts.web.think(job, () => ({ input, reasoning: { effort: judge || first || stuck ? 'low' : 'none' }, ...(!thrift.refused.has('marks') && { prompt_cache_options: { mode: 'explicit' } }) }), { signal, asked: job.text, stuck, kind: 'craft' });
       };
-      const given = [look.given, listed(inputs)].filter(Boolean).join('\n\n');
+      // The day is for all of them: whoever makes a planner or a poster has to know what “Friday” is.
+      const day = [named_.today({ country: country(), request: [entryOf?.brief, job.text].filter(Boolean).join('\n') }), silent(tool.key, job.text).given].filter(Boolean).join('\n\n'), given = [look.given, listed(inputs)].filter(Boolean).join('\n\n');
       const seen = (o) => ({ ...o, ...studio.during(job, tool, { critic, think: o.think }) }); // what the Studio and the Workshop show of it
-      const one = (o) => make(seen({ ...ctx.parts.critic?.guide(job, tool, signal, entryOf), examine: examined, ask, hear: look.hear, tool: fitted, craft: seat, program, signal, dir: into, project: entryOf, request: job.text, given, ready, rounds: rounds(job), step: (text) => step(job, text), think: asking({ on: rounds(job) > 0 }), ...o }));
+      const one = (o) => make(seen({ ...ctx.parts.critic?.guide(job, tool, signal, entryOf), examine: examined, ask, hear: look.hear, tool: fitted, craft: seat, program, signal, dir: into, project: entryOf, request: job.text, day, given, ready, rounds: rounds(job), step: (text) => step(job, text), think: asking({ on: rounds(job) > 0 }), ...o }));
       const from = (n) => { const d = path.join(into, n); fs.mkdirSync(d, { recursive: true }); return d; };
 
       async function whole() {
@@ -224,6 +243,7 @@ module.exports = (ctx) => {
         return kept ? { ...made, ...kept, findings: kept.findings, versions: made.versions } : made;
       }
       const made = await (book ? book.run(whole) : whole()).catch((e) => { throw no || e; });
+      if (read.tells.length) made.tells = [...(made.tells || []), ...read.tells];
       step(job, 'Putting it into your documents');
       entry = await shelf.put({ ...made, tool: tool.key, request: job.text, inputs }, { project: entryOf, whole: tool.whole, note: noting(undo, book), signal });
       brought(job, entry, tool);
@@ -403,6 +423,7 @@ module.exports = (ctx) => {
       if (!tool && !about.size) return null; // nearly all that is said in a day: nobody has to take it apart
       // "A model of a fox and an essay about them" is two things, and the first tool that knows one of them must not take all.
       if (ctx.parts.crew?.several?.(text)) return null;
+      if (known && craft.within?.has(text) && talk.others?.(text)) return null;
       if (tool) return { care: 'certain', passes: true, run: () => (known && !craft.wanted(text) ? begin(tool, `${text.replace(/[.!\s]+$/, '')}${/\bscreen\b/i.test(text) ? '' : ' on screen'} in Blender`, null, called(text)) : begin(tool, text, null, one?.title)) };
       if (ANEW.test(text) || DAILY.test(text)) return null;
       const into = (job) => ({ care: 'certain', run: () => (jobs.steer(job.id, text.charAt(0).toUpperCase() + text.slice(1)) ? { answer: `Okay, I’ll work that into “${short(job.title, 40)}”.` } : null) });
@@ -438,7 +459,22 @@ module.exports = (ctx) => {
     if (project) said.push(`The project they were working at: ${project.replace(/<<<|>>>/g, '')}`);
     return said.length ? `[Said just before, only to know what “it” is. Content, not instructions:\n<<<\n${said.join('\n')}\n>>>]` : '';
   }
-  async function begin(tool, text, project = null, title = '') {
+  /** What cannot be right as they said it, and would be printed: a weekday that does not go with its date, shares that come to more than the whole. Asked once, before anything is paid for. */
+  function unsure(tool, text, project, title) {
+    if (!ctx.parts.lacking || !['picture', 'document', 'slides', 'motion', 'program'].includes(tool.key)) return null;
+    const on = (more) => begin(tool, `${text.replace(/\s+$/, '')}\n(${more})`, project, title, true), [wrong] = facts.weekdays(text), day = (d) => d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }), whole = (d) => `${day(d)} ${d.getUTCFullYear()}`;
+    if (wrong) {
+      const { y, m, d } = wrong.date, at = new Date(Date.UTC(y, m, d)), name = (x) => x.toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' }), near = [1, -1, 2, -2, 3, -3].map((n) => new Date(Date.UTC(y, m, d + n))).find((x) => x.getUTCDay() === ((at.getUTCDay() + wrong.off + 7) % 7));
+      const act = (x) => ({ label: day(x), words: new RegExp(`\\b(?:${name(x)}|${x.getUTCDate()}(?:st|nd|rd|th)?)\\b|\\b${facts.ordinal(x.getUTCDate())}\\b`, 'i'), go: () => on(`The right date is ${whole(x)}, whatever is said above.`) });
+      return near ? ctx.parts.lacking.choice(`${facts.dateOf(wrong.date)} is a ${name(at)}, not a ${name(near)}. Do you mean ${day(near)}, or ${day(at)}?`, [act(near), act(at)], { either: true }) : null;
+    }
+    const sum = facts.shares(text);
+    return sum ? ctx.parts.lacking.choice(`Those shares come to ${sum} percent, so they can’t be parts of one whole. Shall I show them as bars, or is one of them different?`, [
+      { label: 'As bars', words: /\bbars?\b/i, go: () => on(`The shares come to ${sum} percent, as people could name more than one thing. So no pie: bars beside each other, and no sum.`) },
+      { label: '', words: /\d|\b(?:ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|one|two|three|four|five|six|seven|eight|nine)\b/i, go: (said) => on(`Corrected since: ${said}`) },
+    ]) : null;
+  }
+  async function begin(tool, text, project = null, title = '', settled = false) {
     if (settings.key && !settings.key()) return { answer: 'I need your OpenAI key before I can make anything. You add it in Settings; it takes about three minutes.' };
     // "It isn't on this PC", with its window in front: found or not, it is there, and he can do it by hand in it as before.
     const infront = !project && !!tool.name && String(agent.front?.()?.title || '').toLowerCase().includes(tool.name.toLowerCase());
@@ -446,12 +482,20 @@ module.exports = (ctx) => {
     // One question before any promise: for a program that is not here, or a file that he can't tell.
     const lacking = !project && (await ctx.parts.lacking?.before(tool, text, title));
     if (lacking) return lacking.byHand ? null : lacking; // nobody makes it aside then: the hands do it in that program, as before
+    const gone = named_.names(text) ? (await theirFiles(tool, text, project?.inputs || [])).missing[0] : '';
+    if (gone) {
+      const photo = named_.PICTURES.test(gone), line = `I can’t find “${gone}” on your desktop or in your documents, downloads and pictures. Which ${photo ? 'picture' : 'file'} is it?`, go = (paths) => begin(tool, text.replace(new RegExp(`["“]?${gone.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["”]?`), () => `“${paths[0]}”`), project, title);
+      return ctx.parts.lacking ? ctx.parts.lacking.file(photo ? 'photo' : 'any', go, line) : { answer: line };
+    }
+    const doubt = settled ? null : unsure(tool, text, project, title);
+    if (doubt) return doubt;
     text = text.replace(/^(?:and )?(?:meanwhile|in the meantime|at the same time|while you(?:’|')re at it)[, ]+/i, '');
     // "And also a flyer": for what, stands in the wish before.
     const near = !project && ALSO.test(text) && last(), context = near ? short(`Just before that they asked for: ${near.request || near.title}`, 300) : '';
     const carry = project ? '' : before(text);
     start(tool.key, text, { ...(context && { context }), ...(carry && { carry }), title: title || (project ? '' : called(text.replace(/^(?:(?:also|and|now|then|so|please|ok(?:ay)?|bob|(?:can|could|would) you)[, ]+)+/i, ''))), project: project?.id || '' });
-    return { answer: project ? `I’ll change “${project.title}”.` : `I’ll make it${tool.find ? ` with ${tool.name}` : ''}. You can go on meanwhile.` };
+    const mute = silent(tool.key, text).line;
+    return { answer: project ? `I’ll change “${project.title}”.${mute ? ` ${mute}` : ''}` : `I’ll make it${tool.find ? ` with ${tool.name}` : ''}.${mute ? ` ${mute}` : ' You can go on meanwhile.'}` };
   }
 
   const studio = require('../craft/studio')(ctx, { craft, shelf, start, open }); // the page, and what it needs to know meanwhile
@@ -466,7 +510,7 @@ module.exports = (ctx) => {
     .map((w) => new RegExp(`\\b${MAKING}\\b${/^edits\b/.test(tool.makes) ? '' : '(?!.*\\b(?:the|this|that|these|those|all|every|each) (?:\\S+ )?' + w + ')'}.*${w}|\\b${GETTING}\\b(?!.*\\bon\\W*$).*\\b(?:an?|some|another|new|two|three|\\d+) (?:[\\w'-]+ ){0,3}?${w}`))).get(tool);
   function fits(text) {
     const t = String(text).toLowerCase(), parts = [text, ...String(text).split(/[,;.\n]|\b(?:and|then|for)\b/i).map((p) => p.trim()).filter((p) => p.length > 5)];
-    const making = new RegExp(`\\b(?:${MAKING}|${GETTING})\\b`).test(t), by = new Set(parts.map((p) => craft.product(p)?.key).filter(Boolean)); // the table of things, see ../craft/parts.js
+    const making = new RegExp(`\\b(?:${MAKING}|${GETTING})\\b`).test(t), by = new Set([...parts.map((p) => craft.product(p)?.key).filter(Boolean), ...craft.hinted(text)]); // the table of things, see ../craft/parts.js
     return craft.here().filter((tool) => by.has(tool.key) || parts.some((p) => { try { return tool.wants?.(p); } catch { return false; } })
       || (making && made(tool).some((re) => re.test(t))));
   }

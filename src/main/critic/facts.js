@@ -71,10 +71,14 @@ const spelt = (text) => String(text).replace(ORDINAL, (_, tens, one) => `${(tens
 /** @returns [{ said: 'Friday', right: 'Saturday', date: { y, m, d, lang } }] the weekdays that do not go with their dates */
 function weekdays(text, { now = new Date() } = {}) {
   const t = spelt(text);
-  try { return rules.dates(t, { now }).map((x) => ({ said: t.slice(x.from, x.to), right: x.fix[0], date: x.date })); } catch { return []; }
+  try { return rules.dates(t, { now }).map((x) => ({ said: t.slice(x.from, x.to), right: x.fix[0], off: x.off, date: x.date })); } catch { return []; }
 }
 const weekday = ({ y, m, d }) => new Date(Date.UTC(y, m, d)).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' });
 const dateOf = ({ y, m, d }) => new Date(Date.UTC(y, m, d)).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+const ORDINALS = [...FIRST.slice(0, 20), ...FIRST.slice(0, 9).map((w) => `twenty[ -]${w}`), 'thirtieth', 'thirty[ -]first'];
+/** How a day of the month is said, for a pattern. */
+const ordinal = (n) => ORDINALS[n - 1] || `${n}`;
 
 // --- shares of a whole ------------------------------------------------------------------------------------------------
 const WHOLE = /\b(?:pie|pies|do(?:ugh)?nut|ring chart|(?:shares?|parts?|slices?) of (?:the|a|all)|split (?:up )?(?:into|between|among)|broken down|breaks? down|made up of|divided)\b/i;
@@ -159,4 +163,4 @@ function measure({ kind, request = '', known = '', made = {}, source = '', now =
   for (const w of not.slice(0, 2)) add(`They wanted no ${w}, and there ${/s$/i.test(w) ? 'are some' : 'is one'}`, 'Take it out and find another idea');
   return out;
 }
-module.exports = { measure, withFigures, numbers, spoken, follows, weekdays, shares, misspelt, unwanted, dateOf, weekday, spelt };
+module.exports = { measure, withFigures, numbers, spoken, follows, weekdays, shares, misspelt, unwanted, dateOf, weekday, spelt, ordinal };

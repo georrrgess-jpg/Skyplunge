@@ -3,6 +3,8 @@
 // mouse in a program such as Paint. How it is done is up to ../art/studio.js.
 
 const { fromReference } = require('../art/reference');
+const { designed } = require('../craft/wish');
+const crafts = require('./craft');
 
 const studio = (agent) => {
   if (!agent.studio) throw new Error('pictures are not available');
@@ -35,7 +37,7 @@ function wish(rest) {
 module.exports = {
   order: 45,
   brief: `
-picture WISH           any picture (drawing, photo, logo, poster) on the board, from all they said: picture a fox in the snow, watercolour. +screen lays it on their screen, +copied starts from the one they copied (+free: by hand)
+picture WISH           a picture without words (drawing, photo, scene) on the board, from all they said: picture a fox in the snow, watercolour. +screen lays it on their screen, +copied starts from the one they copied (+free: by hand)
 canvas WISH  draws it by mouse in Paint; elsewhere canvas X1 Y1 X2 Y2 WISH
 repaint CHANGE         changes the last picture: repaint make the sky darker`,
   ops: {
@@ -44,6 +46,8 @@ repaint CHANGE         changes the last picture: repaint make the sky darker`,
       parse: wish,
       describe: (cmd) => `Drawing ${short(cmd.wish)}`,
       run: async (agent, cmd, { batch, signal }) => {
+        // Whoever paints is told to write no words: an invitation would come back without its date, and it would be paid for.
+        if (!cmd.copied && !cmd.free && !cmd.screen && !DRAWN.test(cmd.wish) && designed(cmd.wish) && crafts.craft?.here().some((t) => t.key === 'picture')) throw new Error(`a painted picture carries no words, dates or figures, and this needs them: craft picture: ${cmd.wish}`);
         const s = studio(agent);
         s.asked = cmd.wish;
         const said = agent.history.filter((h) => h.role === 'user').slice(-3).map((h) => h.text);

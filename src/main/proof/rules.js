@@ -105,7 +105,7 @@ function dates(text, { now = new Date() } = {}) {
       let word = short ? [...days].find(([k, v]) => v === right && !long.includes(k))?.[0] || long[right] : long[right];
       if (/^\p{Lu}/u.test(wd)) word = word[0].toUpperCase() + word.slice(1);
       if (wd.length > 1 && wd === wd.toUpperCase()) word = word.toUpperCase();
-      out.push({ from: m.index, to: m.index + wd.length, kind: 'date', fix: [word], sure: 0.95, serious: true, date: { y: options[0], m: mo, d, lang } });
+      out.push({ off: said - right, from: m.index, to: m.index + wd.length, kind: 'date', fix: [word], sure: 0.95, serious: true, date: { y: options[0], m: mo, d, lang } });
     };
     for (const m of text.matchAll(last)) check(m, m[1], [[Number(m[4]) || 0, months.get(m[3].toLowerCase()), Number(m[2])]]);
     if (first) for (const m of text.matchAll(first)) check(m, m[1], [[Number(m[4]) || 0, months.get(m[2].toLowerCase()), Number(m[3])]]);

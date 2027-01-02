@@ -4,6 +4,8 @@
 // the tools only when the wish is for something that one of them makes, and of the others no more than their names.
 const { legible } = require('../outside');
 const { Aborted } = require('../input');
+const { named } = require('../craft/study/given');
+const voices = require('../craft/voices');
 
 const MOST = 3; // things made for one wish without a question
 const counted = new WeakMap(); // agent -> { wish, n }
@@ -15,7 +17,9 @@ const counted = new WeakMap(); // agent -> { wish, n }
 async function wanted(agent, batch, tool, text) {
   const own = [agent.request, agent.wish].filter(Boolean), wish = own.join('\n'), had = counted.get(agent), n = had?.wish === wish ? had.n : 0;
   const theirs = own.some((w) => (pack.craft.fits(w) || []).includes(tool)), read = !!agent.outside?.text;
-  if ((read && !theirs) || n >= MOST) {
+  // A file that only the page has named goes into nothing that leaves this PC without a yes.
+  const foreign = read && named(text, /\./).some((f) => !wish.toLowerCase().includes(f.toLowerCase()));
+  if ((read && !theirs) || foreign || n >= MOST) {
     const cut = legible(text.length > 200 ? `${text.slice(0, 200)}…` : text);
     const question = n >= MOST ? `I’ve begun ${n} things for this already. Shall I make one more with ${tool.name}: “${cut}”?` : `Shall I make this with ${tool.name}: “${cut}”? You haven’t asked for it in so many words, and I’ve been reading what others wrote.`;
     const { yes, why } = await agent.consent(question);
@@ -61,7 +65,7 @@ TOOL: ${pack.tools()}${others.length ? `; also ${others.join(', ')}` : ''}`;
         if (!found) throw new Error(`there is no tool “${tool}” here; there is ${pack.tools()}`);
         await wanted(agent, batch, found, text);
         pack.craft.start(found.key, text, { own: !agent.interrupted });
-        batch.notes.push(`${found.name} is at work on it in the background.`);
+        batch.notes.push(`${found.name} is at work on it in the background.${voices.silent(found.key, text).line.replace(/^(.)/, ' Tell them: $1')}`);
       },
     },
   },

@@ -33,8 +33,7 @@ async function prepare({ ctx, request, project, after = [], inputs = [], files =
   }
   const lying = inputs.filter((i) => i.kind === 'picture').map((i) => i.name);
   if (lying.length) out.push(`Pictures that lie there: ${lying.join(', ')}.`);
-  const us = US.test(ctx?.app?.getLocaleCountryCode?.() || ''), room = ctx?.parts?.toolkit?.inside?.darkroom, today = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-  out.push(`Today is ${today}. Their paper is ${us ? 'US Letter' : 'A4'}.`);
+  const us = US.test(ctx?.app?.getLocaleCountryCode?.() || ''), room = ctx?.parts?.toolkit?.inside?.darkroom;
   return {
     given: out.join('\n\n'), us, ctx, tells,
     render: draw || (room ? async (file, n, dpi) => { const key = `document-${Date.now()}-${n}`; await room.pdfopen({ key, bytes: new Uint8Array(fs.readFileSync(file)) }); try { return Buffer.from((await room.pdfpage({ key, page: n, dpi, to: 'png' })).bytes); } finally { room.pdfclose({ key }); } } : null),
@@ -98,7 +97,7 @@ async function make({ source, title, options = {}, dir, signal, step = () => {},
 }
 
 module.exports = {
-  key: 'document', name: 'Documents',
+  key: 'document', reads: true, name: 'Documents',
   makes: 'CVs, letters, invoices, reports, agreements, newsletters as PDF and Word',
   asks: '', brief, more, wants, follows, small, prepare, make, critic: 'document', words: false,
   check: (source, { options = {}, request = '', ready = {} } = {}) => build(source, { options, request, us: !!ready?.us }).bad,

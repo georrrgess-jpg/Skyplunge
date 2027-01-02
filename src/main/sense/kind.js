@@ -21,6 +21,8 @@ const { readSpan, spanIn, readWhen, toNumber, NUMBER, cap } = require('../tasks/
 const { dayOf } = require('../facts');
 const { rxi } = require('../patterns');
 const { mended } = require('../mended');
+const { late } = require('../late');
+const { handed, designed } = late(() => require('../craft/wish'));
 
 const SURE = 0.8;
 const DAY = 864e5;
@@ -666,9 +668,29 @@ const FOR_MODEL = {
   pick: 'something that picks at random: `widget pick | name | name`',
 };
 const BOARD = { diagram: 'a `diagram` on the board', chart: 'a `diagram` with their numbers on the board', picture: 'a picture: `picture WISH`', hologram: 'a hologram' };
-/** @returns one short line about what they want, or '' */
-function lineFor(s) {
+// A noun alone does not say that a widget is wanted. It may be a piece of another word, they may want to do it themselves, or it
+// goes to somebody else or onto paper, where nothing on this screen helps.
+const PART_OF = /\b(?:pivot|periodic|kitchen|dining|pool|coffee|bedside|garden|changing|ping ?pong|tennis|truth|look-?up|data|water|round|seating|operating) tables?\b|\btables? (?:of contents|tennis|cloths?|legs?|mats?|lamps?|manners|for (?:two|three|four|five|six|seven|eight|\d+)\b)|\b(?:release|delivery|credit|sick|doctor['’]?s|promissory|bank|foot|end|voice|speaker|musical|high|low|quarter|half|one|love|ransom|suicide|thank[- ]you|cover|case|field|tasting) notes?\b|\bnotes? (?:books?|pads?)\b/i;
+const SHOWN = /\b(?:show|teach|tell|explain(?: to)?|help|walk|take|guide) (?:me|us) (?:through )?(?:again )?(?:how|what to do|the steps|step by step|where)\b|\b(?:show|teach) (?:me|us)\.|\bhow (?:do|can|could|would|should) (?:i|you|we|one)\b|\blet me do it\b|\bby myself\b|\bi want to (?:learn|do it myself)\b/i;
+const MOVED = new Set(['note', 'list', 'plan', 'table', 'timetable', 'month', 'cards', 'progress']);
+/** @returns 'none' when there is no such line to say, 'paper' or 'design' when a maker fits and not a widget, or '' */
+function otherwise(s, raw) {
+  if (!raw || !s || s.where === 'program') return '';
+  if (SHOWN.test(raw)) return 'none';
+  if (s.where === 'screen' && /^(?:table|note|timetable)$/.test(s.thing) && PART_OF.test(raw)) return 'none';
+  if (s.where === 'screen' && MOVED.has(s.thing) && handed(raw)) return 'paper';
+  return s.where === 'board' && /^(?:picture|diagram|chart)$/.test(s.thing) && designed(raw) ? 'design' : '';
+}
+const ELSE = {
+  none: '',
+  paper: 'They want it on paper or for somebody else: `craft document: REQUEST`, with gaps for what you do not know and no name made up. Not a widget. Show it to them first, and print only after a yes.',
+  design: 'They want something designed that has words or figures on it: `craft picture: REQUEST`, not `picture`, not a `diagram` and not a widget.',
+};
+/** @param raw their sentence @returns one short line about what they want, or '' */
+function lineFor(s, raw = '') {
   if (!s) return '';
+  const other = otherwise(s, raw);
+  if (other) return ELSE[other];
   if (s.where === 'program') return s.thing === 'command' ? '' : `They want this in ${s.program ? s.program.replace(/^\w/, (l) => l.toUpperCase()) : 'the program they named'}, not as a widget or a drawing of yours.`;
   if (s.thing === 'code') return 'They want code or a page that does this, not a widget of yours.';
   if (s.where === 'board') return BOARD[s.thing] ? `They want ${BOARD[s.thing]}, not a widget.` : '';
@@ -677,7 +699,10 @@ function lineFor(s) {
 }
 // The notes of prompt.js that go with each place. What is not in here is nobody's rival and stays.
 const RIVALS = new Set(['widgets.js', 'drawing.js', 'pictures.js', 'explain.js', 'holo.js', 'art.js', 'drawing', 'sheets', 'documents', 'code']);
-function rightNotes(s) {
+function rightNotes(s, raw = '') {
+  const other = otherwise(s, raw);
+  if (other === 'none') return null;
+  if (other) return { wants: '', drops: (key) => ['widgets.js', 'art.js', 'drawing.js'].includes(key) };
   if (s && (s.thing === 'command' || s.thing === 'question' || (s.where === 'file' && s.thing !== 'code'))) return { wants: '', drops: (key) => key === 'widgets.js' };
   if (!s || !lineFor(s)) return null;
   const keep = s.where === 'screen' ? ['widgets.js'] : s.where === 'board' ? { diagram: ['drawing.js'], chart: ['drawing.js', 'pictures.js'], picture: ['art.js'], hologram: ['holo.js'] }[s.thing] || [] : s.thing === 'code' ? ['code'] : ['sheets', 'documents', 'drawing', 'code'];
