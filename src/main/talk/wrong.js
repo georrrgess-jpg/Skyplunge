@@ -10,6 +10,10 @@ const { inPlace } = require('./changed');
 const { swap, instead } = require('./swap');
 const { spanIn } = require('../tasks/when');
 const { keyFor } = require('../browsers');
+const { ordered } = require('../hand/words');
+
+/** "Buy bread, not milk": bread is what stands on the list. */
+const bought = (s) => s.replace(/^(?:buy|get|grab|add|put|take) (?=\S)/i, '');
 
 const FRESH_MS = 2 * 60e3; // so long "wrong one" is about what he has just done
 const NO_MS = 20e3; // and a bare "no"
@@ -75,7 +79,7 @@ class Wrong {
     const was = LINE.exec(straight(did.text)), is = was && LINE.exec(better), about = !was && ABOUT.exec(straight(did.text).replace(/[.!?\s]+$/, '')), now = about && ABOUT.exec(better);
     // "Set a timer for 5 hours", "I meant minutes, not hours"
     const long = /\btimer\b/i.test(did.text) && spanIn(better), before = long && spanIn(straight(did.text));
-    const way = before && long.ms !== before.ms ? `make it ${long.said}` : is ? `change ${was[1]} to ${is[1]}` : now && now[1].toLowerCase() !== about[1].toLowerCase() ? `rename it to ${now[1]}` : '';
+    const way = before && long.ms !== before.ms ? `make it ${long.said}` : is ? `change ${was[1]} to ${ordered(was[1]) ? is[1] : bought(is[1])}` : now && now[1].toLowerCase() !== about[1].toLowerCase() ? `rename it to ${now[1]}` : '';
     return way && this.talk.knows(way) ? way : '';
   }
 
@@ -104,7 +108,7 @@ class Wrong {
     // What plays or stands on a list since a moment ago: another song instead, and the same line with other words.
     if (did.how === 'said' && /^(?:play|put on) /i.test(heard)) slips.push(aim ? swap(heard, t) : `play ${t}`);
     const line = did.how === 'said' && LINE.exec(heard);
-    if (line && t.split(' ').length < 6) slips.push(`change ${line[1]} to ${t}`);
+    if (line && t.split(' ').length < 6) slips.push(`change ${line[1]} to ${bought(t)}`);
     // "Remind me to call Lisa", and then "no, call Laura" or "no, Laura".
     const about = did.how === 'said' && ABOUT.exec(heard)?.[1], name = about && about.includes(' ') && t.split(' ').length < 7
       && (about.split(' ')[0].toLowerCase() === t.split(' ')[0].toLowerCase() && t.includes(' ') ? t : /^\p{Lu}[\p{L}'’-]+(?: \p{Lu}[\p{L}'’-]+)?$/u.test(t) && !DATE.test(t) && swap(about, t));
@@ -172,7 +176,9 @@ class Wrong {
       const heard = straight(did.text).replace(/[.!?\s]+$/, ''), way = `${heard.slice(0, where)}${but}${heard.slice(where + not.length)}`;
       if (talk.knows(way)) return { text: way };
     }
-    const other = did.how === 'said' && instead(did.text, text), told = other && this.renamed(did, other);
+    // "Text Tom, not Anna" is to be done, and no other word in what was written down.
+    const order = !/^\W*(?:no\W+)?i (?:said|meant)\b/i.test(text) && t.split(',').some((p) => ordered(bought(p.trim())));
+    const other = did.how === 'said' && !order && instead(did.text, text), told = other && this.renamed(did, other);
     if (told) return { text: told };
     // "Make that oat milk instead"
     const swapped = did.how === 'said' && LINE.test(did.text) && /^make (?:that|it) (.{2,40}?) instead$/i.exec(t), line = swapped && this.way(did, swapped[1]);
