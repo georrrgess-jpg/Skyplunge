@@ -188,6 +188,21 @@ test('an outline never holds anything up for more than a quarter of a second', a
   assert.strictEqual(uia.asked.length, 1);
 });
 
+test('a page with more than fits into a list is not waited for twice by those who would give up first', async () => {
+  const many = Array.from({ length: 200 }, (_, i) => el(LINK, `Link ${i}`, 100, 20 + i * 4)), uia = windows(many, { ms: 600 });
+  assert.strictEqual((await uia.outline(5, { patience: 2500 })).items.length, 120);
+  const t = Date.now();
+  assert.strictEqual(await uia.outline(5, { patience: 350 }), null);
+  assert.ok(Date.now() - t < 60, `${Date.now() - t} ms`);
+  assert.strictEqual(uia.asked.length, 1);
+  assert.ok(await uia.outline(5, { patience: 2500 }), 'with the patience for it, it is asked');
+  // A program that is slow with a few things was perhaps only starting: that one is asked again.
+  const few = windows([el(BUTTON, 'Go', 100, 100)], { ms: 600 });
+  await few.outline(5, { patience: 2500 });
+  few.ms = 5;
+  assert.deepStrictEqual(names(await few.outline(5, { patience: 350 })), ['Go']);
+});
+
 test('an outline asks for menus on top too, and is null when there is nothing to ask', async () => {
   const uia = windows([el(BUTTON, 'Go', 100, 100)]);
   assert.deepStrictEqual(names(await uia.outline(5)), ['Go']);
