@@ -58,6 +58,16 @@ test('one dialect for each language, and a program of its own', async (t) => {
   assert.deepEqual(b.own.manner.always, { dialect: 'en-CA' });
 });
 
+test('one program is normal again, and what was written there is never meant', async (t) => {
+  const programs = { word: { level: 'grade-6' }, outlook: { level: 'professional' } }, b = await set(t, { manner: { always: { dialect: 'en-GB' }, programs } });
+  for (const s of ['Forget everything I wrote in Word', 'Delete everything I have written in Word', 'Write normally in Excel', 'What do you remember about me']) assert.notEqual((await b.say(s)).who, 'manner', s);
+  assert.deepEqual(b.own.manner.programs, programs);
+  assert.equal((await b.say('What do you remember about how I write?')).said, 'British English. In Word: grade 6. In Outlook: professional.');
+  assert.equal((await b.say('Write normally in Word again')).said, 'Done. Still set: British English. In Outlook: professional.');
+  assert.equal((await b.say('Forget how I want texts to sound in Outlook')).said, 'Done. Still set: British English.');
+  assert.deepEqual(b.own.manner, { always: { dialect: 'en-GB' }, programs: {} });
+});
+
 test('what is for one text, for something else, or to deceive, is not taken', async (t) => {
   const b = await set(t);
   for (const s of ['Make this grade 6 level', 'Put it in British English', 'Always speak British English', 'In Outlook, write a formal mail to Dana', 'Stop that', 'Go back to normal', 'Open Word', 'From now on write it so that my teacher thinks I wrote it in simple English'])

@@ -184,7 +184,7 @@ class Lane {
       return { answer: `It’s ${manner.say(d.key)}${d.signs?.length ? `, by ${some(d.signs)}` : ''}.${d.mixed?.length ? ` But ${some(d.mixed)} ${d.mixed.length === 1 ? 'is' : 'are'} from another one.` : ''}` };
     }
     const l = manner.level(text);
-    if (!l) return { answer: tongueOf(text) && tongueOf(text) !== 'en' ? 'I can only measure that in English.' : 'It’s too short to tell. About two or three sentences are enough.' };
+    if (!l) return { answer: tongueOf(text) && tongueOf(text) !== 'en' ? 'I can only measure that in English.' : 'It’s too short to tell. I need about 30 words.' };
     return { answer: Number.isFinite(l.grade) ? `It reads at about ${gradeOf(l.grade)}${l.band ? `, so it’s ${manner.say(l.band)}` : ''}.` : `It’s ${manner.say(l.band)}.`, known: 'Measured how hard the text is to read.' };
   }
 
