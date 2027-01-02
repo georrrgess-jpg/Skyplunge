@@ -232,7 +232,7 @@ Who works where right now. A request to others, not a lock. Only seen once it is
 
 | Area (paths) | Branch | What for | Since (UTC) | Until (UTC) |
 | --- | --- | --- | --- | --- |
-| `src/`, `test/` (nearly all of it: a general update, worked on in several streams) | `claude/dazzling-ritchie-sf1bvx` (streams stay local until joined) | Bob 10: more capable, quicker, more precise, better at several things at once, new motion | 2026-12-31 17:20 | 2027-01-01 23:20 |
+| `src/`, `test/` (nearly all of it: a general update, worked on in several streams) | `claude/dazzling-ritchie-sf1bvx` (streams stay local until joined) | Bob 10: more capable, quicker, more precise, better at several things at once, new motion | 2026-12-31 17:20 | 2027-01-02 20:00 |
 
 ## Handoffs
 
