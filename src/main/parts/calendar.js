@@ -386,7 +386,7 @@ module.exports = (ctx) => {
       const end = new Date(row.start + item.minutes * MINUTE);
       return { day: dayKey(end), ends: at(end) };
     };
-    const request = command(text, { near, of, listed: ['list', 'free', 'follow', 'conflicts'].includes(context?.kind) ? context.when || '' : '', title: one?.title || '', day: one && context.kind === 'lookup' ? dayKey(new Date(context.rows[0].start)) : '', connected, recent: context?.rows.length === 1 || context?.kind === 'list' || context?.kind === 'free', several: context?.choice, known }), seen = generation, before = revision;
+    const request = command(text, { near, of, listed: ['list', 'free', 'follow', 'conflicts'].includes(context?.kind) ? context.when || '' : '', slots: context?.kind === 'free' && context.slots, slot: near && context?.kind === 'slot' && context.slot, title: one?.title || '', day: one && context.kind === 'lookup' ? dayKey(new Date(context.rows[0].start)) : '', connected, recent: context?.rows.length === 1 || context?.kind === 'list' || context?.kind === 'free', several: context?.choice, known }), seen = generation, before = revision;
     if (!request) return;
     const many = /^(?:please )?(?:cancel|delete|remove|clear|drop|scrap) (?:all|both|every|each)(?: of)?(?: (?:the|my))? (.+?)[.!]*$/i.exec(text);
     if (many && named(upcoming(read().items, Date.now()), read().items, many[1]).length > 1) return; // several at once: the model has them, and asks

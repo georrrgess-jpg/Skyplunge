@@ -475,7 +475,7 @@ const answers = {
     const { some, what, calendar } = this.offer, o = some[i];
     if (!o) return { answer: `I only named ${count(some.length)}.` };
     this.offer = null;
-    return this.put({ allDay: false, start: o.start, end: o.end, title: named(what || 'blocked time'), place: '', guests: [], text: '' }, calendar);
+    return this.put({ allDay: false, start: o.start, end: o.end, title: named((what || 'blocked time').replace(/^(?=with )/i, 'time ')), place: '', guests: [], text: '' }, calendar);
   },
 
   // --- one event -------------------------------------------------------------------
