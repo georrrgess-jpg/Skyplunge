@@ -78,3 +78,13 @@ test('three questions in one breath: those that are known here are answered at o
   assert.equal(some('Is it safe to sleep with a fan on, and what time is it in Rome', { known }).at(-1), 'Is it safe to sleep with a fan on');
   assert.equal(some('What do you write in a card for a teacher, and is it still that loud on the laptop', { known }), null, 'this “it” is something they have spoken of');
 });
+
+test('a picture of the screen that is only saved: he says where it is', async (t) => {
+  const b = rig(t);
+  b.talk.saveScreenshot = async () => '/home/me/Pictures/Bob/Screenshot 1.png';
+  await b.talk.start();
+  const say = async (text) => { b.captions.length = 0; b.say(text); await b.idle(); for (let i = 0; i < 80 && !/^Took/.test(b.captions.at(-1) || ''); i++) await sleep(20); return b.captions.at(-1); };
+  assert.equal(await say('Take a screenshot, then minimise everything.'), 'Took a screenshot and minimized everything. The picture is in Pictures, in the folder Bob.');
+  assert.equal(await say('take a screenshot'), 'Took a screenshot. The picture is in Pictures, in the folder Bob.');
+  assert.equal(await say('take a screenshot and paste it'), 'Took a screenshot and pasted it');
+});

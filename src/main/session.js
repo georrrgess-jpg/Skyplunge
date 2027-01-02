@@ -5,6 +5,7 @@ const EventEmitter = require('events');
 const { AsyncLocalStorage } = require('node:async_hooks');
 const { plan, planEarly, rehearse, careFor, isStop, isUnfinished, waitsFor, clean } = require('./local');
 const { hums } = require('./breath');
+const path = require('path');
 const shown = require('./pictured');
 const { findWindow, isBrowser, pickTab, shortNames } = require('./apps');
 const { classifyAnswer } = require('./risk');
@@ -2072,7 +2073,7 @@ class Session extends EventEmitter {
       this.wrong.after({ how: 'instant', text, spoken, notes: done.map((s) => s.note), step: done.at(-1) });
       this.emit('instant', { text, steps: done });
       const success = done.length > 0 && done.every((s) => s.kind !== 'nothing' && !s.leftOpen);
-      this.emit('caption', { kind: 'done', ...(success && { success }), text: [done.at(-1)?.answer || phrase(done.map((s) => s.note)), this.learnt?.()].filter(Boolean).join(' '), voice: done.at(-1)?.answer || '' });
+      this.emit('caption', { kind: 'done', ...(success && { success }), text: [done.at(-1)?.answer || `${phrase(done.map((s) => s.note))}${whereShot(done)}`, this.learnt?.()].filter(Boolean).join(' '), voice: done.at(-1)?.answer || '' });
       this.lastTalk = Date.now();
       this.setState('ready');
       if (!success) return interrupted(page?.leftOpen ? 'The app is waiting for your answer.' : 'No action was taken.');
@@ -2736,6 +2737,14 @@ class Session extends EventEmitter {
     this.emit('caption', { kind: 'error', text: e.spoken ? e.message : trouble(e, job), code: e.code, by: by || null });
     this.setState('error');
   }
+}
+
+/** A picture of the screen that went nowhere else: in which folder it is. Pasted or sent on, nobody looks for it. */
+function whereShot(done) {
+  const one = done.find((s) => s.kind === 'screenshot' && s.file), dir = one && path.dirname(one.file);
+  if (!dir || dir === '.' || done.some((s) => s.answer || /\bpast/i.test(s.note || ''))) return '';
+  const [up, last] = dir.split(/[\\/]/).slice(-2);
+  return last ? `${/[.!?]$/.test(done.at(-1).note || '') ? '' : '.'} The picture is in ${/^pictures$/i.test(up) ? `Pictures, in the folder ${last}` : `the folder ${last}`}.` : '';
 }
 
 const CHROME_ZOOMS = [25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500], FIREFOX_ZOOMS = [30, 50, 67, 80, 90, 100, 110, 120, 133, 150, 170, 200, 240, 300, 400, 500];
