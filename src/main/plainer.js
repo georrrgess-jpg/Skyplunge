@@ -201,6 +201,7 @@ const USUAL = [
 const LONGEST = 160;
 /** Other readings of a sentence, nearest first. */
 function readings(text, about = {}) {
+  if (require('./crew/made').praises(text)) return []; // "nice jingle" is no wish for a jingle
   const t = straight(text).replace(/[.!?…\s]+$/, '');
   if (!t || t.length > LONGEST) return [];
   const out = [], add = (s) => s && s !== t && !out.includes(s) && out.push(s);

@@ -68,6 +68,10 @@ const INSIDE = /^((?:please )?(?:make|create|build|design|write|prepare)(?: me| 
 /** "I like it but make it red", "great, now make a poster with it": what he is to do stands after the praise. */
 const PRAISE = /^(?:(?:oh|ok(?:ay)?|hey|bob|well|yeah|yes|wow|and|so|hmm+)[, ]+)*(?:i (?:really |do )?(?:like|love) (?:it|that|this|them|the [\w-]+|how it (?:looks|sounds))(?: (?:a lot|so much|already))?|(?:(?:that|it|this|they)(?:'s| is|'re| are| looks?| sounds?)|looks|sounds) (?:(?:really|very|pretty|so|quite|already|almost) )*(?:good|great|nice|cool|perfect|fine|ok(?:ay)?|awesome|amazing|beautiful|lovely|not bad)|(?:very |really |pretty )?(?:good|great|nice|cool|perfect|awesome|amazing|beautiful|lovely|not bad|thanks|thank you|well done)(?: (?:job|work|one|start))?)(?: so far| already)?(?:[,.!;]+ *(?:(?:but|and|now|just|only|though)[, ]+)*|,? (?:(?:but|and|now|just|only)[, ]+)+|[, ]+(?=(?:make|add|give it|change|remove|can you|could you)\b))(?=\S+ \S)/i;
 const unpraised = (t) => String(t).replace(/[‘’]/g, "'").replace(PRAISE, '');
+const GOOD = '(?:good|great|nice|cool|perfect|fine|awesome|amazing|beautiful|lovely|wonderful|brilliant|fantastic|excellent|gorgeous|cute|funny|super|impressive)';
+const ONLY_PRAISE = new RegExp(`^(?!.*\\b(?:but|and|if|with|without|when|make|more|less|to|should|could|would)\\b)(?:(?:oh|ok(?:ay)?|hey|bob|well|yeah|yes|wow|and|so|hmm+|thanks|thank you)[,! ]+)*(?:(?:i|we) (?:really |do |just |absolutely )?(?:like|love|adore) (?:it|that|this|them|(?:the|your|this|that|how the|how your) [\\w' -]{2,40}?)(?: (?:a lot|so much|very much|already|looks|sounds|turned out))?|(?:the|this|that|your) [\\w' -]{2,40}? (?:is|are|looks?|sounds?|turned out|came out) (?:(?:really|very|pretty|so|quite|absolutely|just) )*${GOOD}|(?:what an? |such an? )?${GOOD} [\\w-]+(?: [\\w-]+)?)(?:[, ]+(?:bob|thanks|thank you|well done))*[.! ]*$`, 'i');
+/** "I like the jingle", "great poster": nothing is to be made or changed. It named a thing that he can make, and he made another one, for money. */
+const praises = (t) => ONLY_PRAISE.test(String(t).replace(/[‘’]/g, "'").trim());
 const plainly = (v) => Object.keys(ING).find((k) => k === v.toLowerCase() || `${ING[k]}ing` === v.toLowerCase());
 const WISHED = /^(?:(?:i|we)(?:'d| would)?(?: also| really)? (?:need|want|like)|give me|get me|let's have|there should be) (?=(?:an?|some|two|three|\d) )/i;
 const A = '(?:an?|another|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty|some|\\d{1,2}|a (?:few|couple of|set of|dozen))';
@@ -465,4 +469,4 @@ function made(text, { known = () => false, others = [], changes = null } = {}) {
   return all ? { ...end(false), parts: all, doubts, sure: sure && all.length + said.length > 0 && all.length <= planner.MOST && all.every((p) => p.kind) } : end(false);
 }
 
-module.exports = { JOIN, made, called, unpraised, fitting, meantBy, namesOf, isCraft, headOf, PICTURED, WHEN };
+module.exports = { JOIN, made, called, unpraised, praises, fitting, meantBy, namesOf, isCraft, headOf, PICTURED, WHEN };

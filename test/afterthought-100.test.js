@@ -103,3 +103,17 @@ test('“and make it funnier” is about the essay they spoke of a moment ago, a
   for (const s of ['what time is it', 'turn it up', 'write a poem about rain', 'open it', 'send it to Dana']) assert.ok(!(await say(s)).all.includes('crew'), s);
   jobs.asides.length = 0;
 });
+
+test('praise makes nothing: “I like the jingle” had another jingle made, for money', async (t) => {
+  const { praises } = require('../src/main/crew/made');
+  for (const s of ['I like the jingle', 'I love the logo', 'the jingle is great', 'nice jingle', 'Great poster!', 'what a lovely poster', 'I really like your flyer a lot', 'The film turned out amazing', 'Oh wow, I love how the poster looks']) assert.equal(praises(s), true, s);
+  for (const s of ['I like the poster but make it red', 'make a nice poster', 'I’d like the jingle shorter', 'The logo is too big', 'great poster for the fair, now a flyer', 'I love the logo with more blue', 'I would like a jingle']) assert.equal(praises(s), false, s);
+  const { world } = require('./made-world'), w = await world(t, {});
+  try {
+    await w.tell('make a jingle');
+    await w.over();
+    const made = w.made.length;
+    for (const s of ['I like the jingle', 'nice jingle']) { await w.tell(s); await w.over(); }
+    assert.equal(w.made.length, made);
+  } finally { await w.end(); }
+});

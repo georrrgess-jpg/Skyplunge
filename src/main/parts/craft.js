@@ -26,7 +26,7 @@ const { isSmall } = require('../craft/small');
 const { LUNA } = require('../thrift');
 const planner = require('../crew/plan');
 const { pointsAt, madeBy } = require('../crew/at-hand');
-const { called, unpraised } = require('../crew/made');
+const { called, unpraised, praises } = require('../crew/made');
 const { voice } = require('../daily/common');
 const offRecord = require('../off-record');
 
@@ -391,6 +391,7 @@ module.exports = (ctx) => {
       if (NO_PHOTOS.test(text.trim()) && (settings.get('craftOk') || []).includes('photos')) return { care: 'certain', run: () => { settings.set({ craftOk: settings.get('craftOk').filter((k) => k !== 'photos') }); return { answer: 'All right. I’ll draw instead, and ask before I look for photos again.' }; } };
       if (gone) return { care: 'certain', run: () => takeOut(gone) };
       if (agent.running || ctx.parts.crew?.placed?.() || ctx.parts.crew?.minds?.(text)) return null;
+      if (praises(text)) return null;
       text = unpraised(text);
       // “Open it”, right after he has said that it is ready. When something else was spoken of since, that may be meant.
       if (OPEN_IT.test(text)) {
