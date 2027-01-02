@@ -265,7 +265,7 @@ function piecesOf(text) {
         continue;
       }
     }
-    if (begins(p) || (ASKED.test(p) && (!out.length ? list.length > 2 : /[;\n]|\balso\b/i.test(joint))) || INTO.test(p) || (!THING.test(p) && !!tool(p)) || ((NEW.test(p) || /^(?:3-?d[- ]?print|set|cut|clean up|edit|master|trim|plot|wire) /i.test(p)) && !!called(p))) { out.push({ text: p, next }); continue; }
+    if (begins(p) || (ASKED.test(p) && (!out.length ? list.length > 2 : /[;.\n]|\balso\b/i.test(joint))) || INTO.test(p) || (!THING.test(p) && !!tool(p)) || ((NEW.test(p) || /^(?:3-?d[- ]?print|set|cut|clean up|edit|master|trim|plot|wire) /i.test(p)) && !!called(p))) { out.push({ text: p, next }); continue; }
     // "Find a gift for my dad, a card for him and a restaurant for Saturday": all of it is looked for.
     const sought = before && !next && THING.test(p) && !MADE_FROM.test(p) && SEEK.exec(before.text)?.[0];
     if (sought && !holds(before.text)) { out.push({ text: `${sought}${p}`, next }); continue; }

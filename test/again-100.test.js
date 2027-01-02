@@ -30,7 +30,9 @@ test('"the best e-readers" speak for themselves, and "the best one" does not', (
 
 test('small things in one breath are all done, and none in the place of another', async (t) => {
   const b = await day(t, RESTING);
-  assert.match((await b.tell('wake me at 6:30 tomorrow')).said.join(), /^Alarm set for tomorrow at 6:30 AM/);
+  // In three days and not tomorrow, which after midnight he rightly asks about.
+  const then = new Date(Date.now() + 3 * 864e5).toLocaleDateString('en-US', { weekday: 'long' });
+  assert.match((await b.tell(`wake me at 6:30 on ${then}`)).said.join(), /^Alarm set for .*6:30 AM/);
   const two = await b.tell('Set a timer for twelve minutes for the eggs and another one for forty for the bread.');
   assert.match(two.said.join(' '), /12 minutes.*40 minutes/);
   await b.tell('add buy stamps to my to-do list');
@@ -41,6 +43,13 @@ test('small things in one breath are all done, and none in the place of another'
   assert.match((await b.tell('and skip the milk')).said.join(), /^Milk isn’t on your shopping list/);
   assert.match((await b.tell('and skip the bread')).said.join(), /^Took Bread off/);
   assert.equal(b.asked.length, 0, 'none of it costs anything');
+});
+
+test('"and by the way, …?" behind two wishes is answered, and goes into none of them', async (t) => {
+  const b = await day(t, RESTING), r = await b.tell('Make me eight slides about volcanoes for school, set a timer for twenty-five minutes, and by the way, is Etna still active?');
+  assert.match(r.said.join(' '), /25 minutes, starting now/);
+  assert.match(b.asked.map((a) => a.last).join('\n'), /Is Etna still active/);
+  assert.ok(!b.asked.some((a) => /Asked for: [^\n]*Etna/.test(a.all)), 'whoever makes the slides hears nothing of it');
 });
 
 test('dinner is a meal when something waits until after it', async (t) => {
