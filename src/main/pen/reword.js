@@ -65,7 +65,7 @@ class Reworder {
     const { pen } = this, { now } = pen;
     if (!now) return;
     const { all, at } = pen.place(), { choice, feed } = now;
-    this.past.push({ at, old: all.slice(at), choice: { ...choice }, wishes: [...now.wishes], dress: feed?.dress, after: now.after.length });
+    this.past.push({ when: Date.now(), at, old: all.slice(at), choice: { ...choice }, wishes: [...now.wishes], dress: feed?.dress, after: now.after.length });
     if (this.past.length > 12) this.past.shift();
   }
   /** "Undo that": what is still to come reads as it did before their last wish. What is typed already stays, and is not said a second time. */

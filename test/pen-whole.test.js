@@ -74,6 +74,18 @@ test('“undo that” while he types is about his words, and never the undo of t
   });
 });
 
+test('a timer set while he types is what “undo that” means then', () => run({ say: other }, async (s) => {
+  await typed(s, T, 40, async () => {
+    await s.say('simpler from here');
+    await sleep(500);
+    await s.say('set a timer for 20 minutes');
+    await sleep(500);
+    assert.match(await s.say('undo that'), /timer/i);
+  });
+  assert.match(s.doc.text, /people next door/);
+  assert.ok(!s.doc.combos.includes('ctrl+z'));
+}));
+
 test('the document is closed: he does not wait for it, and the rest is kept', () => run({}, async (s) => {
   await typed(s, T, 40, () => (s.b.input.windows = [{ ...s.b.input.windows[1], front: true }]));
   assert.ok(T.endsWith(s.pen.left.rest));

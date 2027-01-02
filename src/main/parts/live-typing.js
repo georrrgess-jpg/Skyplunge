@@ -154,6 +154,8 @@ module.exports = (ctx) => {
     panel.tell();
   };
   const reworder = () => typist.reworder;
+  /** Whether he has done something else for them since, which "undo that" is about then. */
+  const lately = (since) => !!ctx.parts.last?.last?.all().some((e) => e.at > since && Date.now() - e.at < 60e3 && !e.keys && !e.job && !e.only);
   /** What he has asked and nobody has answered yet, for as long as an answer counts. */
   const offered = () => (Date.now() - typist.reworder.offer?.at < ASKED_MS ? typist.reworder.offer : null);
   /** Their yes or no to it, said or pressed. */
@@ -376,6 +378,7 @@ module.exports = (ctx) => {
         if (go) return { care: 'now', run: () => ((reworder().offer = null), go()) };
       } else if (offer && (YES.test(text) || NO.test(text))) return { care: 'now', run: async () => ({ answer: answered(offer, YES.test(text)) }) };
       const said = pen.now && wish(text), here = said?.how === 'word' && !typist.reworder.knows(said.was) ? null : said;
+      if (here?.how === 'undo' && lately(reworder().past.at(-1)?.when || 0)) return null; // the timer that he has set since
       const w = pen.now && (here || (BREAKS[amid(text)?.kind] && { how: BREAKS[amid(text).kind] }));
       return w ? { care: 'now', run: () => steer(w) } : null;
     },
