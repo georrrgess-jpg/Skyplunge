@@ -103,3 +103,18 @@ test('the model hears what stands in the calendar under a name that was said', a
   assert.equal(b.ctx.parts.calendar.entries('open the browser'), '');
   assert.ok(pack.when.test('do I need anything for physio'));
 });
+
+test('what was not said to him in these words goes to the model, and is never met with silence', async (t) => {
+  const b = await day(t), { all } = b.ctx.parts.connections.vault;
+  for (let i = all.length; i--;) if (all[i].id === 'c') all.splice(i, 1); // only the calendar on this PC
+  const told = await b.tell('add a dentist appointment on Tuesday at 10', { how: { direct: null } });
+  assert.equal(told.asked.length, 1), assert.equal(b.ctx.parts.calendar.items().length, 0);
+  assert.ok(told.said.length && !/directly/.test(told.said.join(' ')));
+});
+
+test('several of one name are for the model, and one is found by its plural', () => {
+  const { named } = require('../src/main/calendar/planner'), items = [{ id: 1, title: 'Standup' }, { id: 2, title: 'Chess' }], rows = [{ id: 1 }, { id: 2 }];
+  assert.deepEqual(named(rows, items, 'the standups'), [{ id: 1 }]);
+  assert.deepEqual(named(rows, items, 'chess'), [{ id: 2 }]);
+  assert.deepEqual(named(rows, items, 'lessons'), []);
+});
