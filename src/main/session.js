@@ -5,6 +5,7 @@ const EventEmitter = require('events');
 const { AsyncLocalStorage } = require('node:async_hooks');
 const { plan, planEarly, rehearse, careFor, isStop, isUnfinished, waitsFor, clean } = require('./local');
 const { hums } = require('./breath');
+const path = require('path');
 const shown = require('./pictured');
 const { findWindow, isBrowser, pickTab, shortNames } = require('./apps');
 const { classifyAnswer } = require('./risk');
@@ -47,8 +48,8 @@ const { quieting } = require('./talk/quiet');
 const { numbered } = require('./sense/items');
 const { loses } = require('./sense/kept');
 const { halves, alarms } = require('./talk/halves');
-const { wishes, some, skips, kindOf, theirWords, holds, inTurn } = require('./talk/wishes');
-const { unpraised } = require('./crew/made');
+const { wishes, asking, some, skips, kindOf, theirWords, holds, inTurn } = require('./talk/wishes');
+const unpraised = (t) => require('./crew/made').unpraised(t); // it brings all the workshops along, which a start can do without
 const { heard: heardAll, all: allOf, here: partsHere, does: hasDeeds } = require('./sense/covers');
 const { spelled } = require('./sense/refs');
 const { mendTerms } = require('./hearing-terms');
@@ -578,7 +579,7 @@ class Session extends EventEmitter {
 
   /** The same for what stands beside something that the model does: a question is answered here whoever else has one. */
   besides(p) {
-    return this.inBrief(p) || (/^(?:and |so )?(?:what|how|who|when|where|which|is|are|do|does|did)\b/i.test(p) && this.knows(p) && !this.skillFor(p)?.hands ? p : '');
+    return this.inBrief(p) || (asking(p) && this.knows(p) && !this.skillFor(p)?.hands ? p : '');
   }
 
   /** A reading that has left out something which he can do as well. */
@@ -605,7 +606,7 @@ class Session extends EventEmitter {
   halves(text) {
     const two = alarms(text);
     if (two?.every((p) => this.knows(p))) return { text, parts: two };
-    const asks = (p) => (/^(?:what|when|where|how|who|which|is|are|do|does|did|have)\b/i.test(p) && this.knows(p) ? p : ''); // a question is a wish of its own, whoever answers it
+    const asks = (p) => (asking(p) && this.knows(p) ? p : '');
     // What takes words of theirs along would swallow the next wish, see talk/wishes.js.
     const both = (p) => { const at = alarms(p); return at?.every((x) => this.knows(x)) ? at : null; }; // "set an alarm for 6:45 and one for 7"
     const own = wishes(text, { known: (p) => this.inBrief(p) || (both(p) ? p : asks(p)) }), takes = own?.parts?.slice(0, -1).some((p) => kindOf(p));
@@ -2072,7 +2073,7 @@ class Session extends EventEmitter {
       this.wrong.after({ how: 'instant', text, spoken, notes: done.map((s) => s.note), step: done.at(-1) });
       this.emit('instant', { text, steps: done });
       const success = done.length > 0 && done.every((s) => s.kind !== 'nothing' && !s.leftOpen);
-      this.emit('caption', { kind: 'done', ...(success && { success }), text: [done.at(-1)?.answer || phrase(done.map((s) => s.note)), this.learnt?.()].filter(Boolean).join(' '), voice: done.at(-1)?.answer || '' });
+      this.emit('caption', { kind: 'done', ...(success && { success }), text: [done.at(-1)?.answer || `${phrase(done.map((s) => s.note))}${whereShot(done)}`, this.learnt?.()].filter(Boolean).join(' '), voice: done.at(-1)?.answer || '' });
       this.lastTalk = Date.now();
       this.setState('ready');
       if (!success) return interrupted(page?.leftOpen ? 'The app is waiting for your answer.' : 'No action was taken.');
@@ -2553,6 +2554,13 @@ class Session extends EventEmitter {
     } else if (step.kind === 'volume') {
       step.was = await this.loudness();
       still();
+      // "Turn it up to eleven" is a saying, and eleven percent would be quieter. Otherwise the figure counts, and he says that it went the other way.
+      if (step.way && Number.isFinite(step.was) && step.was >= 0 && (step.way === 'up' ? step.level < step.was : step.level > step.was)) {
+        if (step.way === 'up' && step.level === 11) {
+          step.level = Math.max(step.was, Math.min(80, step.was + 30));
+          step.note = `Volume at ${step.level}%. Eleven percent would have been quieter`;
+        } else step.note = `Volume at ${step.level}%. It was ${step.was}% before`;
+      }
       // Without Windows' own control: all the way down, then up. One press is two percent.
       if (!this.system.setVolume(step.level)) {
         for (let i = 0; i < 50 + Math.round(step.level / 2); i++) {
@@ -2729,6 +2737,14 @@ class Session extends EventEmitter {
     this.emit('caption', { kind: 'error', text: e.spoken ? e.message : trouble(e, job), code: e.code, by: by || null });
     this.setState('error');
   }
+}
+
+/** A picture of the screen that went nowhere else: in which folder it is. Pasted or sent on, nobody looks for it. */
+function whereShot(done) {
+  const one = done.find((s) => s.kind === 'screenshot' && s.file), dir = one && path.dirname(one.file);
+  if (!dir || dir === '.' || done.some((s) => s.answer || /\bpast/i.test(s.note || ''))) return '';
+  const [up, last] = dir.split(/[\\/]/).slice(-2);
+  return last ? `${/[.!?]$/.test(done.at(-1).note || '') ? '' : '.'} The picture is in ${/^pictures$/i.test(up) ? `Pictures, in the folder ${last}` : `the folder ${last}`}.` : '';
 }
 
 const CHROME_ZOOMS = [25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500], FIREFOX_ZOOMS = [30, 50, 67, 80, 90, 100, 110, 120, 133, 150, 170, 200, 240, 300, 400, 500];

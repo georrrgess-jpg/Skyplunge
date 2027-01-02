@@ -39,6 +39,8 @@ test('“open it” right after something is ready opens it, without the model',
   const takes = async (text) => { const got = await b.route(text, { wait: 60 }); return /Here it is/.test(got.said || ''); };
   const fresh = () => (b.agent.history = [{ role: 'bob', text: '“Low-poly fox” is ready. It’s in Documents.' }]);
   for (const s of ['open it', 'Open it, please', 'show me that']) { fresh(); assert.ok(await takes(s), s); }
+  fresh().push({ role: 'user', text: 'nice, thank you' }, { role: 'bob', text: 'You’re welcome.' });
+  assert.ok(await takes('open it'), 'thanks are nothing else');
   fresh().push({ role: 'user', text: 'who was Ada Lovelace' }, { role: 'bob', text: 'A mathematician.' });
   assert.ok(!(await takes('open it')), 'something else was spoken of since');
 });

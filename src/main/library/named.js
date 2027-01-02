@@ -8,6 +8,7 @@ const path = require('path');
 const { split, stem } = require('../memory/words');
 const { inside } = require('../undo/pick');
 const { pick, look, title } = require('./find');
+const { spokenName, offSaid } = require('./spoken-name');
 const { thing: kindOf } = require('../toolkit/errands');
 const { runs } = require('../craft/opened'); // these are shown and never started like this
 
@@ -66,7 +67,8 @@ const OPEN = /^(?:open|show me|pull up|bring up|get me) ((?:the|my|our|that) .+)
 /** @returns { do, what, to } or null. Whether there is such a file is only seen when it is looked for. */
 function understand(text) {
   const t = tidy(text);
-  if (t.length > 160 || /[,;?]|\b(?:and|then) (?:move|put|copy|delete|rename|open|send|make|tell|close|e-?mail|print)\b/i.test(t)) return null;
+  // In a new name a comma or a question mark is part of what was said.
+  if (t.length > 160 || (/[,;?]/.test(t) && !/^(?:rename|re-?title) [^,;?]+ (?:to|as|into) /i.test(t)) || /\b(?:and|then) (?:move|put|copy|delete|rename|open|send|make|tell|close|e-?mail|print)\b/i.test(t)) return null;
   let m = LAST.exec(t);
   if (m) return { do: 'last', open: /^(?:open|show|pull|bring)/i.test(m[1]) };
   if ((m = CONTENT.exec(t))) {
@@ -77,7 +79,8 @@ function understand(text) {
   if ((m = TOBIN.exec(t))) return one(m[1], { do: 'bin' });
   if ((m = RENAME.exec(t))) {
     const [what, name] = [m[1] || m[3] || m[5], m[2] || m[4] || m[6]];
-    return /["“”\\/:*?<>|]/.test(name.replace(/^["“](.*)["”]$/, '$1')) ? null : one(what, { do: 'rename', name: name.replace(/^["“](.*)["”]$/, '$1') });
+    const to = spokenName(name);
+    return to.name && one(what, { do: 'rename', name: to.name, off: to.off });
   }
   if ((m = MOVE.exec(t))) {
     // “The letter to the landlord into the flat folder”: the last word for a direction that has a folder after it is the one.
@@ -243,7 +246,7 @@ function namedSkills({ library, source, tools, journal, talk, open, reveal }) {
         const did = await errands.change(job, { act: 'rename', files: file, to: wish.name });
         if (!did) return null;
         if (!did.length) throw no(`It is called “${name}” already.`);
-        got = toolkit.told(`“${name}” is called “${path.basename(did[0].to)}” now.`, `It’s called ${path.parse(did[0].to).name} now.`, [did[0].to], [toolkit.row(did[0].to, '')]);
+        got = toolkit.told(`“${name}” is called “${path.basename(did[0].to)}” now.${offSaid(wish.off)}`, `It’s called ${path.parse(did[0].to).name} now.`, [did[0].to], [toolkit.row(did[0].to, '')]);
       }
       return got && tool.told(got);
     });

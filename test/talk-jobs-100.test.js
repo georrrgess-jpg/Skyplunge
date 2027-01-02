@@ -13,9 +13,9 @@ const CLASS = ['craft:slides', 'Make slides about planets for class 5', 'Planets
 const JAZZ = ['craft:music', 'Compose a jazz piece for piano', 'Jazz piece for piano'], FILM = ['craft:music', 'Compose background music for a holiday film', 'Background music for a holiday film'];
 
 test('an order about a job is taken from its reason, and nothing else is', () => {
-  for (const [t, want] of [['Forget the logo, the club has one already', /^forget the logo$/i], ['I need the essay before two, do that first', /^do the essay first$/i], ['Stop everything you’re working on', /^stop everything$/], ['Could you maybe use drawings from now on instead of photos?', /^use drawings instead of photos$/],
+  for (const [t, want] of [['Forget the logo, the club has one already', /^forget the logo$/i], ['I need the essay before two, do that first', /^do the essay first$/i], ['Stop everything you’re working on', /^stop everything$/], ['stop with what you have going', /^stop everything$/], ['Could you maybe use drawings from now on instead of photos?', /^use drawings instead of photos$/],
     ['Can the music be a bit faster?', /^make the music a bit faster$/]]) assert.match(plainOrder(t), want, t);
-  for (const t of ['Forget the logo', 'open Word', 'Can the file be opened?', 'Stop the music and open Word', 'What is a logo?', 'make the title blue']) assert.equal(plainOrder(t), '', t);
+  for (const t of ['Forget the logo', 'open Word', 'Can the file be opened?', 'Stop the music and open Word', 'What is a logo?', 'make the title blue', 'Stop with what you have', 'stop with what you’ve got now']) assert.equal(plainOrder(t), '', t);
   assert.deepEqual(andAnew('Forget the logo and make a poster of a lion instead'), ['Forget the logo', 'make a poster of a lion']);
   for (const t of ['Forget it and make a poster', 'Forget the logo and the poster', 'make a logo and write a poem']) assert.equal(andAnew(t), null, t);
 });
@@ -72,4 +72,10 @@ test('quiet for a child does not throw his work away, and what is over is only s
   assert.match(loud.said, /./);
   assert.ok(!(b.talk.softUntil > Date.now()));
   assert.deepEqual((await b.say('Stop everything')).left, []);
+});
+
+test('“stop with what you have” wants to see that, and “stop what you’re doing” ends all of it', () => {
+  const { plainOrder } = require('../src/main/crew/order');
+  for (const say of ['stop with what you have', 'stop with what you’ve got so far', 'stop with everything you have']) assert.notEqual(plainOrder(say), 'stop everything', say);
+  for (const say of ['stop what you’re doing', 'stop with all of it', 'cancel everything you’re working on']) assert.equal(plainOrder(say), 'stop everything', say);
 });

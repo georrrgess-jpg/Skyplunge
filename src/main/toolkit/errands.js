@@ -78,6 +78,8 @@ const ICONS = { 'extra large': 256, 'very big': 256, huge: 256, big: 96, bigger:
 const WHEN = "(?: (?:from|of|in|on|since) .{3,30}| (?:today|yesterday|last (?:week|month|year|night|summer|winter|spring|autumn|fall)|this (?:week|month|year|morning))| .{3,10} ago)";
 const I = "(?: (?:that |which )?(?:i|i've|i have|we)(?: just| last)? (?:downloaded|took|made|saved|got|recorded))";
 const FIND = re(`(?:find|show|show me|find me|get|get me|list|look for|where(?:'s| is| are)|bring up|pull up|locate|search for)(?: me)?(?: (?<all>all(?: of)?|every))?(?: (?:the|my|that|those|any|a))*(?: (?<newest>newest|latest|last|most recent))? (?<things>${THING}s?|music)(?<i>${I})?(?: (?:in|on|from) ${at(1)})?(?<when>${WHEN})?(?<i2>${I})?(?<when2>${WHEN})?`);
+// "From last year in my documents": the time may stand before the place as well.
+const ENDS = new RegExp(`^(.+?) (?:in|on) ${at(1)}$`, 'i');
 const NEWEST = [
   re(`(?:which|what)(?: (?<things>${THING}))? (?:is|was) (?:the )?(?<order>newest|latest|most recent|oldest)(?: (?:one|file))? (?:in|on) ${at(1)}`),
   re(`(?:what(?:'s| is| was)|which is|show me|find)(?: the| my)* (?<order>newest|latest|most recent|oldest|last) (?<things>${THING}|thing) (?:in|on|from) ${at(1)}`),
@@ -164,7 +166,8 @@ function understand(s, { folder = false } = {}) {
   for (const r of NEWEST) if ((m = r.exec(s))) return { do: 'newest', old: /old/i.test(m.groups.order), kind: thing(m.groups.things && m.groups.things !== 'thing' ? m.groups.things : 'file'), in: spot(m.groups, 1) };
   if ((m = ABOUT.exec(s)) && !/^(?:my|the|it|this|that|me|you)$/i.test(m.groups.of)) return { do: 'open', about: m.groups.of };
   if ((m = FIND.exec(s))) {
-    const g = m.groups, kind = thing(g.things), when = clues(`${g.when || ''} ${g.when2 || ''}`).when || season(`${g.when || ''} ${g.when2 || ''}`), loaded = /download|got/i.test(`${g.i || ''}${g.i2 || ''}`), place = spot(g, 1);
+    const g = m.groups, kind = thing(g.things), then = `${g.when || ''} ${g.when2 || ''}`, ends = !spot(g, 1) && ENDS.exec(then.trim()), day = ends ? ends[1] : then;
+    const when = clues(day).when || season(day), loaded = /download|got/i.test(`${g.i || ''}${g.i2 || ''}`), place = spot(ends ? ends.groups : g, 1);
     if (!kind || kind.kind === 'folder' || ((g.when || g.when2) && !when)) return null;
     // "Find the file" says nothing; "find my resume" and "the lease" are for those who read the documents.
     const plain = kind.kind === 'file' && kind.one === 'file';

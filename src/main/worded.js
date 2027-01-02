@@ -11,6 +11,7 @@ const { isProtected, version } = require('./private-view');
 const IN_A_ROW = 2; // then a picture again, so that nothing goes unseen for long
 const PATIENCE_MS = 350; // a picture would be ready at once, so words may not keep them waiting
 const NAMES = 7, LETTERS = 160; // with fewer things to press or words to read, the window does not tell about itself
+const MOST_THINGS = 120; // to press; a page with as many is shown, and the list ends there anyway
 const MOST_NAMES = 260, MOST_LETTERS = 900; // tokens and letters
 
 /** Commands that need no eyes. One that points, draws or looks shows that he goes by the picture. */
@@ -28,8 +29,11 @@ async function inWords(agent, shot) {
   if (!id || isProtected(id)) return '';
   const w = agent.front() || {};
   if (!agent.uia.outline || LOOKS.test(agent.wish || '') || DRAWN.has(appOf(w)) || agent.uia.slow?.(id)) return '';
-  const [list, text] = await Promise.all([soon(agent.uia.outline(id, { patience: PATIENCE_MS })), soon(agent.uia.text?.(id, { page: isBrowser(w) }))]);
-  if (!list || typeof text !== 'string' || text.trim().length < LETTERS || isProtected(id, since) || id !== agent.input.foreground()) return '';
+  const words = soon(agent.uia.text?.(id, { page: isBrowser(w) })), list = await soon(agent.uia.outline(id, { patience: PATIENCE_MS }));
+  // What is there is known first. Of hundreds of things only a few would fit in here, and to read such a page takes longer than the picture.
+  if (!list || list.items.length >= MOST_THINGS) return '';
+  const text = await words;
+  if (typeof text !== 'string' || text.trim().length < LETTERS || isProtected(id, since) || id !== agent.input.foreground()) return '';
   if (list.items.filter((i) => i.name && !i.frame).length < NAMES || list.items.some((i) => i.password)) return '';
   const names = list.text(shot, undefined, { most: MOST_NAMES });
   if (!names) return '';

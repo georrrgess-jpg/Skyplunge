@@ -183,6 +183,11 @@ function makeSetups(deps) {
     if (!w) return 'There’s no focus session on.';
     const d = w.data;
     touch(w.id);
+    if (how === 'left') {
+      const more = d.rounds - d.round;
+      if (d.rounds >= 99) return `This is round ${d.round}. It goes on until you stop it.`;
+      return d.phase === 'rest' ? `${cap(plural(more, 'round'))} to go, after this break.` : more > 0 ? `${cap(plural(more, 'more round'))} after this one. This is round ${d.round} of ${d.rounds}.` : 'This is the last one.';
+    }
     if (how === 'pause') return d.ends ? (store.edit(w.id, { data: { left: d.ends - now(), ends: 0 } }), 'Paused.') : 'It’s paused already.';
     if (how === 'resume') return !d.ends && d.left ? (store.edit(w.id, { data: { ends: now() + d.left, left: 0 } }), 'Back to it.') : 'It’s running.';
     if (how === 'again') return store.edit(w.id, { data: { minutes: d.phase === 'work' ? credit(w, spentIn(d)) : d.minutes, phase: 'work', round: 1, ends: now() + d.work * 60e3, left: 0 } }), 'From the start.';

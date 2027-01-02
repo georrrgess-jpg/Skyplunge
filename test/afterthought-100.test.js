@@ -29,6 +29,7 @@ test('a wish of its own, a word to him and a place elsewhere stay what they are'
   for (const said of ['Call mum at six', 'And what about Tom?', 'Thanks, looks good', 'Open the calculator', 'And add milk to my shopping list', 'Write a letter to the bank', 'I am tired', 'Should I take an umbrella?', 'Find a hotel in Rome', 'Put the meeting in my calendar', 'Send it to Anna', 'Turn the volume down', 'You are great', 'And remind me at six',
     'Is it good?', 'Hello']) assert.equal(act(said), '', said);
   assert.equal(afterthought('It should be A3', []), null);
+  for (const s of ['put the flyer into Canva', 'put both into Tinkercad']) assert.equal(act(s), '', `${s}: it goes there as it is`);
 });
 
 test('in the session: into the one who makes it, without a look at the screen, and after it is done as a new version', async (t) => {

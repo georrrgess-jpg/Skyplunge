@@ -640,6 +640,30 @@ module.exports = (ctx) => {
   }
   /** Whether it is about something that a tool makes, and not only about a search or a text. */
   const aboutMade = (list, now) => list.some((x) => x.act === 'print' || x.act === 'cost' || x.act === 'list' || x.act === 'where' || x.act === 'later' || x.act === 'place' || x.over || x.both || (x.act === 'change' && (now.live.some((l) => isCraft(l.kind)) || x.items.some((i) => i.past))) || x.items.some((i) => isCraft(i.kind)));
+  /** "Carry on" and "pause everything" are for all of them. What it changed is kept: "no, I meant the logo" right after it is about these. */
+  let wide = null;
+  const JUST = /^(?:(?:no|nope|sorry|wait|well|oh|okay)[\s,.!]+)*(?:(?:(i (?:only |just )?(?:mean|meant|was talking about)|only|just)|with|go on with)[\s,]+)*(?:the |my |that )?(.+?)(?:[,\s]+(i mean(?:t)?|only))?([,\s]+(?:and )?(?:not|rather than)\b.*)?[\s.!]*$/i;
+  function everyJob(hold) {
+    const list = [...jobs.asides, ...jobs.queue].filter((j) => !j.own && !j.ended), other = list.filter((j) => !!j.paused !== hold);
+    jobs.pauseAll(hold);
+    wide = { at: Date.now(), hold, other };
+    return hold ? `Paused ${count(list.length, 'job')}.` : other.length === 1 ? `“${other[0].title}” goes on.` : 'All going again.';
+  }
+  function justOne(text) {
+    if (!wide || Date.now() - wide.at > WHICH_MS || text.length > 90) return null;
+    const m = JUST.exec(text), { hold, other } = wide;
+    if (!m || !(m[1] || m[3] || m[4])) return null;
+    const one = meant(m[2], [...new Set([...jobs.asides, ...jobs.queue, ...other])].filter((j) => !j.own));
+    return one && { care: 'certain', run: async () => {
+      wide = null;
+      // The others stand again as they stood before.
+      const back = other.filter((j) => j !== one && !j.ended);
+      for (const j of back) jobs.pause(j.id, !hold);
+      if (!one.ended) jobs.pause(one.id, hold);
+      const others = !back.length ? '' : back.length > 1 ? `, the others ${hold ? 'go on' : 'stay paused'}` : `, the other ${hold ? 'goes on' : 'stays paused'}`;
+      return done(`${one.ended ? `“${one.title}” went on and has ended` : hold ? `Only “${one.title}” is paused` : `“${one.title}” goes on`}${others}.`);
+    } };
+  }
   const readers = new Set(), hears = (skill) => (readers.add(skill), talk.use(skill)); // those who know the jobs, asked first by talk.ofJobs
   const minding = {
     order: 5.95, heeds: 'all', yields: true,
@@ -652,7 +676,9 @@ module.exports = (ctx) => {
         if (items) return { care: 'certain', run: () => heeding(items.length === 1 ? { ...open, items } : { act: 'several', list: items.map((x) => ({ ...open, items: [x] })) }) };
       }
       if ((wasAsked && !open) || !ctx.parts.craft) return null;
-      if (!agent.running && toldToGoOn(text) && jobs.asides.some((j) => !j.own && j.paused)) return { care: 'certain', run: async () => (jobs.pauseAll(false), done('All going again.')) };
+      if (!agent.running && toldToGoOn(text) && jobs.asides.some((j) => !j.own && j.paused)) return { care: 'certain', run: async () => done(everyJob(false)) };
+      const one = justOne(text);
+      if (one) return one;
       const back = jobs.gone.length ? backAgain(text) : null;
       if (back) return back;
       const now = around(), found = (!agent.running && takesBack(text) && changedNow(now)) || aware(text, now);
@@ -861,7 +887,10 @@ module.exports = (ctx) => {
     // One plain command has readers of its own, who know more forms of it.
     if (!stopping && alone && read.pieces === 1 && !halt && !['once', 'fact', 'sofar', 'join', 'state'].includes(d.act) && !d.instead && !d.until && !d.plain) return null;
     // Whoever reads such a sentence as a whole already knows the things behind it better than one who has cut it.
-    if (!stopping && !(alone && d.act === 'drop' && d.items.length === 1) && !(d.act === 'join' && /\b(?:when|once|as soon as|after)\b|\bof (?:the|my)\b/i.test(text)) && [...readers].some((r) => r.match(text, {}))) return null;
+    // For two of them in one breath it is the other way round: a reader of one command gives all of it to the first. Who reads pairs knows them both.
+    const pair = aware(text, now), paired = new Set((pair?.act === 'several' ? pair.list : []).flatMap((x) => x.items.map((i) => i.title)));
+    const apart = deeds.length > 1 && !deeds.some((x) => ['once', 'join', 'fact'].includes(x.act)) && deeds.every((x) => x.items.length === 1) && new Set(deeds.map((x) => x.items[0])).size > 1 && !deeds.every((x) => paired.has(x.items[0].title));
+    if (!stopping && !apart && !(alone && d.act === 'drop' && d.items.length === 1) && !(d.act === 'join' && /\b(?:when|once|as soon as|after)\b|\bof (?:the|my)\b/i.test(text)) && [...readers].some((r) => r.match(text, {}))) return null;
     if (talk.asked && deeds.some((x) => ['fact', 'change', 'sofar'].includes(x.act))) return null;
     // A fact is for what was wished for just now; another time it is news and no order.
     if (deeds[0].all && agent.running) return stopping || alone && read.pieces === 1 ? null : Promise.resolve({ stop: true });
@@ -896,7 +925,7 @@ module.exports = (ctx) => {
       }
       for (const x of held) if (deeds.every((y) => y.act !== 'change' || y.items.length === 1)) jobs.pause(x.job.id, false);
       changed();
-      const line = lines.filter(Boolean).join(' ');
+      const line = lines.filter(Boolean).map((l, i) => (i ? l.replace(/^Okay, (.)/, (_, c) => c.toUpperCase()) : l)).join(' ');
       return { told: line ? { ...done(line), ...(asked && { ask: true }) } : null, rest: rest.join('. ') };
     })();
   };
@@ -936,6 +965,7 @@ module.exports = (ctx) => {
   /** The same said plainly, when it is about his jobs: without the reason, and as an order where it was put as a question. See ../crew/order.js. */
   talk.jobOrder = (text) => {
     if (placed() || within || !mine().some((j) => !j.own)) return '';
+    if (aware(text, around())?.act === 'several') return ''; // "and the beat can wait" is a second order, and no reason for the first
     const two = !agent.running && andAnew(text);
     if (two && /^(?:drop|pause)$/.test(whose(two[0], whoseNow())?.act || aware(two[0], around())?.act || '')) return two;
     const plain = plainOrder(text), about = () => { const a = aware(plain, around()) || whose(plain, whoseNow()) || control(plain); return !!a; };
@@ -1705,7 +1735,7 @@ module.exports = (ctx) => {
   }
   /** "Everything okay over there?", "are you still on that biology thing?", "what have you found so far?", "you can stop there". */
   function standsNow(text) {
-    const s = stands(text), live = mine().filter((j) => !j.own && !j.ended), now = jobs.current;
+    const s = stands(text), live = mine().filter((j) => !j.own && !j.ended), now = agent.running ? jobs.current : null; // the last one is kept after its end as well
     if (!s) return null;
     const say = (fn) => ({ care: 'now', run: async () => done(fn()) });
     if (s.kind === 'all') {
@@ -1715,7 +1745,9 @@ module.exports = (ctx) => {
     }
     if (s.kind === 'still') {
       const job = meant(s.name, live) || (now && meant(s.name, [now])), over = !job && meant(s.name, past.filter((p) => Date.now() - p.over < 24 * 60 * 60e3));
-      if (job) return say(() => (job.state === 'waiting' ? `Not yet: “${job.title}” is ${jobs.standing(job)}.` : job === now ? jobs.status() : `Yes. “${job.title}”: ${jobs.standing(job)}.`));
+      if (job) return say(() => (job.state === 'waiting' ? `Not yet: “${job.title}” is ${jobs.standing(job)}.` : job === now ? jobs.status() : `${s.finished ? 'Not yet' : 'Yes'}. “${job.title}”: ${jobs.standing(job)}.`));
+      // How far it got, and that it can go on, is known in the history. That it is over is all that there is to say here.
+      if (over && over.state !== 'done' && ctx.parts.recall?.inside?.skill?.match(text, {})) return null;
       return over ? say(() => (over.state === 'done' ? `That is done. ${short(over.line, 260)}` : over.state === 'failed' ? `No, “${over.title}” did not work out: ${short(over.line, 200)}` : `No, “${over.title}” was stopped.`)) : null;
     }
     const looking = live.filter((j) => j.found && j.state === 'background');
@@ -1761,11 +1793,7 @@ module.exports = (ctx) => {
     if (all ? !mine().length || said.act === 'drop' : !job) return null; // "stop everything" is dealt with elsewhere
     const name = job && `“${job.title}”`;
     return { care: 'soon', run: async () => {
-      if (all) {
-        const list = mine();
-        jobs.pauseAll(said.act === 'pause');
-        return done(said.act === 'pause' ? `Paused ${count(list.length, 'job')}.` : 'All going again.');
-      }
+      if (all) return done(everyJob(said.act === 'pause'));
       if (said.act === 'drop') return jobs.drop(job.id), done(`Dropped ${name}.`);
       if (said.act === 'first') return jobs.first(job.id), jobs.side(), done(`${name} is next.`);
       if (said.act === 'tell') return jobs.steer(job.id, said.text.charAt(0).toUpperCase() + said.text.slice(1)), done('I’ve passed that on.');

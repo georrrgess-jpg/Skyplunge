@@ -118,7 +118,7 @@ module.exports = async ({ check, run, until, front, bare, agent, input, uia, eye
   for (const [who, worker] of Object.entries({ list: uia.lister, search: uia.scout })) {
     const { ask } = worker;
     worker.ask = async (m, most) => {
-      const by = m.kind === 'address' ? ` for ${new Error().stack.match(/main[\\/](?!uia)[\w\\/-]+\.js:\d+/)?.[0]}` : '';
+      const by = ['address', 'text', 'outline'].includes(m.kind) ? ` for ${new Error().stack.match(/main[\\/](?!uia)[\w\\/-]+\.js:\d+/)?.[0]}` : '';
       const from = Date.now(), r = await ask.call(worker, m, most);
       asks.push(`${who} ${m.kind}${by} from ${from - began} for ${Date.now() - from} of ${most} ms${r === null ? ', no answer' : ''}`);
       return r;

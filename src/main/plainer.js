@@ -134,7 +134,7 @@ const USUAL = [
   [/^(?:(?:a (?:bit|little)|much|even) )?(bigger|larger|smaller)$/i, (m) => `make it ${/small/i.test(m[1]) ? 'smaller' : 'bigger'}`],
   [/^(?:cancel|stop|kill|clear|delete) both(?: (?:of them|timers))?$/i, () => 'cancel the timers'],
   [/^(?:add|give (?:it|me)) (.{1,20}?) more (seconds?|minutes?|mins?|hours?)(?: to (?:it|that|the timer))?$/i, (m) => `${m[1]} more ${m[2]}`],
-  [/^(?:the |these |this )?(?:letters?|text|writing|words|print|font|page) (?:is|are) (?:(?:way|far|much|a bit) )?too (small|big)(?: (?:for me|to (?:read|see)))?(?:[\s,.]+(?:and )?i can'?t (?:read|see) (?:it|a thing|anything|that))?$/i, (m, { browser }) => (browser ? `zoom ${/small/i.test(m[1]) ? 'in' : 'out'}` : null)],
+  [/^(?:the |these |this )?(?:letters?|text|writing|words|print|font|page) (?:is|are) ((?:(?:way|far|much|a bit|a little|just|still) )*)too (small|tiny|little|big|large|huge)(?: (?:for (?:me|us|my eyes|her|him)|to (?:read|see)|here|on here|on this (?:page|site|screen)))*(?:[\s,.]+(?:and )?i can'?t (?:read|see) (?:it|a thing|anything|that))?$/i, (m, { browser }) => (browser ? `zoom ${/small|tiny|little/i.test(m[2]) ? 'in' : 'out'}${/way|far|much/i.test(m[1]) ? ' a lot' : ''}` : null)],
   [/^make the (?:text|writing|letters|words|font|print|page) (bigger|larger|smaller)$/i, (m, { browser }) => (browser ? `zoom ${/small/i.test(m[1]) ? 'out' : 'in'}` : null)],
   // time and tasks
   [/^(?:put |stick |give me |set )?(.{2,30}? (?:seconds?|minutes?|mins?|hours?)) on the (?:clock|timer)$/i, (m) => `set a timer for ${m[1]}`],

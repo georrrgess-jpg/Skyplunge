@@ -547,14 +547,14 @@ P.add(['<close> (all|every|every single|both) [(my|the|of my|of the)] {name} [(w
 
 // Sound and screen.
 const turn = (up, how) => key(up ? 'volumeup' : 'volumedown', `Volume ${up ? 'up' : 'down'}`, { repeat: { small: 3, normal: 5, large: 10 }[size(how)] });
-const sound = (n) => ({ kind: 'volume', level: n, doing: '', note: `Volume at ${n}%` });
+const sound = (n, c, t) => ({ kind: 'volume', level: n, doing: '', note: `Volume at ${n}%`, ...(/%|per ?cent/i.test(t || '') ? {} : /\bup\b|\braise|\bincrease|\bcrank/i.test(t || '') ? { way: 'up' } : /\bdown\b|\blower|\breduce|\bdrop/i.test(t || '') ? { way: 'down' } : {}) });
 const glow = (n) => ({ kind: 'brightness', level: n, note: `Brightness at ${n}%` });
 const shine = (up, how) => ({ kind: 'brightness', by: (up ? 1 : -1) * { small: 10, normal: 20, large: 40 }[size(how)], note: up ? 'Made the screen brighter' : 'Made the screen dimmer' });
 const SET = '(set|turn|put|change|make|bring|crank|drop|lower|raise|take|get|have|pop|knock|reduce|increase|i want|whack|keep)';
 const at = (fn) => ({ level: said }, c, t) => {
   const n = level(said);
   // "Volume two" could be a book.
-  return n === null || (n <= 10 && !/\bto\b|\bat\b|%|per ?cent/i.test(t)) ? null : fn(n);
+  return n === null || (n <= 10 && !/\bto\b|\bat\b|%|per ?cent/i.test(t)) ? null : fn(n, c, t);
 };
 P.add([`${SET} <vol> [(up|down|back|back up|back down)] [(to|at|on)] {level}`, '<vol> [(up|down)] [(to|at|on)] {level}', `${SET} (it|that|the music) (up|down) to {level}`, 'make it {level} volume', '{level} volume', `${SET} [(up|down)] <vol> to {level}`, '(can|could|may) i (have|get) <vol> [(up|down)] (to|at) {level}'], at(sound));
 P.add([`${SET} <bright> [(up|down|back)] [(to|at|on)] {level}`, '<bright> [(up|down)] [(to|at)] {level}', '{level} brightness', `${SET} (up|down) <bright> to {level}`], at(glow));

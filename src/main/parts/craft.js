@@ -423,7 +423,7 @@ module.exports = (ctx) => {
       const gone = traces.wish(text);
       if (NO_PHOTOS.test(text.trim()) && (settings.get('craftOk') || []).includes('photos')) return { care: 'certain', run: () => { settings.set({ craftOk: settings.get('craftOk').filter((k) => k !== 'photos') }); return { answer: 'All right. I’ll draw instead, and ask before I look for photos again.' }; } };
       if (gone) return { care: 'certain', run: () => takeOut(gone) };
-      if (agent.running || ctx.parts.crew?.placed?.() || ctx.parts.crew?.minds?.(text) || ctx.parts.crew?.meansTheirs?.(text)) return null;
+      if (agent.running || ctx.parts.crew?.placed?.() || ctx.parts.crew?.minds?.(text) || (ctx.parts.crew?.meansTheirs?.(text) && !craft.wanted(text))) return null; // “Anki cards for these words” are made, whatever is open
       if (praises(text)) return null;
       if (follow.second(text)) return null; // it is heard there, before whoever works it into the first
       text = unpraised(text);

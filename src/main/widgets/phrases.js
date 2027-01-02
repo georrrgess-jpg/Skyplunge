@@ -4,6 +4,7 @@
 const { clean } = require('../local');
 const byName = require('./by-name');
 const { readWhen, readSpan, spanIn, toNumber, NUMBER, cap } = require('../tasks/when');
+const { asSaid } = require('../dictation/words');
 const { readLook, COLOUR, FONT, fontOf, colourOf } = require('./look');
 const { rx, rxi } = require('../patterns');
 const { ANOTHER_TIME } = require('../sense/kind');
@@ -208,6 +209,9 @@ function setup(text, c) {
   if (/^(?:(?:stop|end|finish|quit|leave) (?:the |my |this )?(?:focus|focusing|pomodoro|deep work)(?: session| time| mode| timer)?|stop focusing)$/i.test(text) && c.shown.some((w) => w.kind === 'focus')) return { act: 'focus', how: 'end', care: care.now };
   if (/^(?:pause|hold) (?:the |my )?(?:focus|pomodoro)(?: session| time| timer)?$/i.test(text) && c.shown.some((w) => w.kind === 'focus')) return { act: 'focus', how: 'pause', care: care.now };
   if (/^(?:resume|continue|carry on with|unpause) (?:the |my )?(?:focus|pomodoro)(?: session| time| timer)?$/i.test(text) && c.shown.some((w) => w.kind === 'focus')) return { act: 'focus', how: 'resume', care: care.now };
+  // "How many more?" from the mat, two metres away: only while rounds are running, and bare only for sport.
+  m = /^(?:(?:so|and|okay|ok|now) )?(?:how many (?:more|(?:more )?(?:rounds?|sets?|sprints?|pomodoros?)(?: (?:more|left))?|(?:are )?left|to go)(?: (?:are (?:there|left)|(?:do i|have i) (?:have|got)|(?:there )?to go|left|to do))*(?: left| to go)?|(?:what|which) round (?:is (?:it|this|that)|am i (?:on|in|at)|are we (?:on|in|at)))(?: now)?$/i.exec(text);
+  if (m && c.shown.some((w) => w.kind === 'focus' && w.data?.phase !== 'done' && (w.data?.ends || w.data?.left) && (w.data.mode || /round|set|sprint|pomodoro/i.test(text)))) return { act: 'focus', how: 'left', care: care.now };
   if (/^(?:skip|end|take) (?:the |my |this |a )?break$|^(?:start|take) (?:the |my |a )?break(?: now)?$/i.test(text) && c.shown.some((w) => w.kind === 'focus')) return { act: 'focus', how: 'skip', care: care.now };
   if (/^(?:(?:let's )?(?:start|begin|go into|enter|turn on)? ?cooking mode|(?:i'm|i am|let's start|start) cooking|(?:let's )?cook)$/i.test(text)) return { act: 'setup', which: 'cook' };
   if (/^(?:(?:let's |please )?(?:wrap up|finish|end|close out|close) my (?:day|work ?day)|(?:run |do |start )?(?:my |the )?(?:shutdown|end[- ]of[- ](?:the[- ])?day|evening) (?:routine|ritual|review|wrap-?up)|i'm done (?:for the day|working|with work(?: for today)?)|call it a day|let's call it a day)$/i.test(text)) return { act: 'setup', which: 'evening' };
@@ -393,8 +397,8 @@ const JOINS = '(?:\\s*:\\s*|,?\\s+(?:that\\s+)?(?:(?:saying|says?|reading|reads|
 function sticky(text, c) {
   if (/^(?:open|start|launch|run|close|quit)(?: up)? (?:my |the )?sticky ?notes?(?: app)?$/i.test(text)) return null; // a program of Windows
   // "Note: call the plumber". Behind the colon everything is theirs, also a colour, a day or an order.
-  const down = /^(?:(?:please )?(?:(?:make|take|write|add|jot|put|leave)(?: me)?(?: down)? )?(?:an? |another )?(?:quick |little |short |new )*note(?: to (?:self|myself))?|(?:write|jot|note)(?: (?:this|that|it))? down)\s*:\s*(\S.{1,300})$/i.exec(text);
-  if (down && !c.running) return { act: 'note', text: cap(down[1].trim()), look: {}, whole: true };
+  const down = /^(?:(?:please )?(?:(?:make|take|write|add|jot|put|leave)(?: me)?(?: down)? )?(?:an? |another )?(?:quick |little |short |new )*note(?: to (?:self|myself))?|(?:write|jot|note)(?: (?:this|that|it))? down)(?:,? (?:word for word|exactly(?: as i say it)?|verbatim|as i say it))?\s*:\s*(\S.{1,300})$/i.exec(text);
+  if (down && !c.running) return { act: 'note', text: cap(asSaid(down[1].trim())), look: {}, whole: true };
   const { rest, look } = lookIn(text);
   const S = '(?:sticky(?: note)?|post-?it(?: note)?|note (?:widget|card))';
   let m = new RegExp(`^(?:${MAKE}(?: me)?|put|stick|write|leave(?: me)?|pin|place|save)?(?: up| down)?(?: an?| another| the)? ?(?:new |little |quick )?${S}(?: (?:on|to) (?:the|my) (?:screen|desktop))?(?:${JOINS}(.+))?$`, 'i').exec(rest)
@@ -407,6 +411,12 @@ function sticky(text, c) {
   if (m) return { act: 'note', text: cap(m[1] || m[2]), look };
   const last = c.recent && c.now - c.recent.at < FRESH_MS && c.shown.find((w) => w.id === c.recent.id && w.kind === 'note');
   const only = last || (c.shown.filter((w) => w.kind === 'note').length === 1 && c.shown.find((w) => w.kind === 'note'));
+  // "Read it back to me", right after a note was written, and "read me my latest note" at any time.
+  const BACK = '(?: (?:back|out|out loud|aloud|to me|again|now|please))*';
+  const newest = new RegExp(`^(?:(?:please |can you |could you )*(?:read|tell|show)(?: me)?(?: out)? (?:my|the) (?:last|latest|newest|most recent) note|what(?:'s| is| does| did) (?:my|the) (?:last|latest|newest|most recent) note(?: say)?)${BACK}$`, 'i').test(text)
+    ? c.items.filter((w) => w.kind === 'note' && w.data?.text).at(-1) // they stand in the order in which they were made
+    : last && last.data?.text && new RegExp(`^(?:please |can you |could you )*(?:read|say) (?:it|that|this|(?:the|my|that) note)${BACK}$|^what does (?:it|that|the note|my note) say(?: now)?$`, 'i').test(text) ? last : null;
+  if (newest) return { act: 'say', id: newest.id, care: care.now };
   // An empty note that has just come up waits for its words.
   m = last && !last.data?.text && c.now - c.recent.at < BARE_MS && /^(?:write|put|say|type)(?: down)? (?!(?:it|this|that|these|an?|the) ?(?:$|letter|email|essay|story|poem|in|on|to))(.{2,120})$/i.exec(rest);
   if (m) return { act: 'jot', id: last.id, text: cap(strip(m[1])) };
