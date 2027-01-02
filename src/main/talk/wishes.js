@@ -277,6 +277,8 @@ function some(text, { known }) {
     const does = !hangs(p) && (['clock', 'sound', 'question'].includes(sort) || ['list', 'reminder', 'note', 'fact'].includes(kind) || /^(?:the )?(?:volume|brightness)\b|^dim\b/i.test(p) || LIGHT.test(p) || SOUND.test(p.replace(/ (?:in|for|after) (?:an?|half an?|\d+|\w+)(?: and a half)? (?:seconds?|minutes?|mins?|hours?)$/i, ''))) && known(p);
     pieces.push({ said, kind, sort, tail: p, does: does || '', joint: ends[i], own: TO_HIM.test(said) });
   }
+  // "I have to call Sam at 3, remind me": of that, and of nothing by itself.
+  if (pieces.slice(1).some((x) => /^remind me(?: (?:about|of) (?:it|that|this))?(?: (?:please|then|again|(?:at|in|on|by|before|tomorrow|tonight|today|later)\b.{0,30}))?\W*$/i.test(x.tail))) return null;
   for (const x of pieces.slice(1)) {
     const full = x.sort === 'question' ? there(x.tail, pieces[0].does ? '' : pieces[0].said, known) : null;
     if (full === '') return null; // here and now would be the wrong answer
