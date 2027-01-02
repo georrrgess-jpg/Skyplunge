@@ -367,6 +367,35 @@ test('the card: one sentence theirs again, or said in another way', async (t) =>
   assert.equal(b.e.past.length, 1);
 });
 
+test('after “back to mine” a new wish is about their own text, not about the one they gave back', async (t) => {
+  const SECOND = 'It starts in March and costs 2.4 million dollars.';
+  const b = await open(t, (body) => (given(body) === TEXT ? V[0] : SECOND));
+  await b.ask('Say this differently');
+  assert.equal(b.e.text, V[0]);
+  await b.ask('Back to mine');
+  assert.equal(b.e.text, TEXT);
+  await b.ask('Make the second sentence simpler');
+  assert.ok(b.e.text.startsWith('The council approved the new library on Tuesday.'), b.e.text);
+  assert.ok(b.e.text.includes(SECOND));
+  assert.ok(!wanted(b.asked.at(-1)).includes('asked before'), 'what they took back is not asked for again');
+  await b.ask('Back to mine');
+  assert.equal(b.e.text, TEXT);
+});
+
+test('“put it in British English” right after a text is about that text, and “put it in Word” is not', () => {
+  const { followUp } = require('../src/main/text/wishes');
+  for (const [said, choice] of [['Put it in American English', { dialect: 'en-US' }], ['Can you put that in Australian English please', { dialect: 'en-AU' }], ['Write it in British English', { dialect: 'en-GB' }], ['Back to American English', { dialect: 'en-US' }],
+    ['Make the spelling British', { dialect: 'en-GB' }], ['Put it at a grade 6 level', { level: 'grade-6' }], ['Put it in a professional tone', { level: 'professional' }], ['Put it in plain English', { level: 'simple' }]]) {
+    const f = followUp(said);
+    assert.equal(f?.do, 'tweak', said);
+    assert.deepEqual(f.choice, choice, said);
+  }
+  assert.equal(followUp('Put it into simpler words').step, -1);
+  assert.equal(followUp('Put that in French').to, 'French');
+  for (const said of ['Put it in the trash', 'Put it in Word', 'Put it in my calendar', 'Put it in an email to Dana', 'Write it in my notes', 'Back to Word', 'Back to work', 'Back to normal', 'Make the words bigger', 'Put it back in my folder',
+    'Put this in simple words on a sticky note', 'Put it in the formal folder', 'Set it to 20 minutes', 'Get it at the store']) assert.equal(followUp(said), null, said);
+});
+
 // --- what Bob wrote himself --------------------------------------------------------------------------------------------
 test('what he has just written into a document is the last text as well', async (t) => {
   const b = await open(t, V[1], { text: `Dear all,\n\n${TEXT}`, selected: '' });

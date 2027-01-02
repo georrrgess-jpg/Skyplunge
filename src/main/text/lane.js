@@ -184,7 +184,7 @@ class Lane {
       return { answer: `It’s ${manner.say(d.key)}${d.signs?.length ? `, by ${some(d.signs)}` : ''}.${d.mixed?.length ? ` But ${some(d.mixed)} ${d.mixed.length === 1 ? 'is' : 'are'} from another one.` : ''}` };
     }
     const l = manner.level(text);
-    if (!l) return { answer: tongueOf(text) && tongueOf(text) !== 'en' ? 'I can only measure that in English.' : 'It’s too short to tell. About two or three sentences are enough.' };
+    if (!l) return { answer: tongueOf(text) && tongueOf(text) !== 'en' ? 'I can only measure that in English.' : 'It’s too short to tell. I need about 30 words.' };
     return { answer: Number.isFinite(l.grade) ? `It reads at about ${gradeOf(l.grade)}${l.band ? `, so it’s ${manner.say(l.band)}` : ''}.` : `It’s ${manner.say(l.band)}.`, known: 'Measured how hard the text is to read.' };
   }
 
@@ -478,6 +478,8 @@ class Lane {
         }
       }
       if (f.do === 'live') return this.live(last, signal).then((r) => r || { answer: 'I can’t type over it here, so it stays as it is.' });
+      // They took their own text back: a new wish is about that one, not about what they did not want.
+      if (last.undone && !f.mend && !['again', 'version', 'versions', 'original', 'set'].includes(f.do)) last = { ...last, out: last.source, versions: [last.source], offered: false, wishes: [], choice: {} };
       const versions = last.versions || [last.out], here = versions.lastIndexOf(last.out);
       const which = f.do === 'version' ? (f.which < 0 ? (here < 0 ? versions.length : here) - 1 : f.which - 1) : null;
       if (f.do === 'original' || (which !== null && (which < 0 || (which === 0 && versions.length === 1)))) return this.original(last, signal);
