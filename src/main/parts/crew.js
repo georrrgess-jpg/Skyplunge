@@ -1515,7 +1515,7 @@ module.exports = (ctx) => {
       const report = agent.running ? toldBeside : told;
       return reportStart(await carryOut(extra.parts, { text, background: said?.background, jobs: extra.jobs, said: extra.said }), report);
     } };
-    return tangled(text, said) ? { care: 'certain', run: async () => {
+    return tangled(text, said) ? { care: 'certain', hands: true, run: async () => {
       const list = await split(text, { own: true });
       return list.length ? reportStart(list, told) : done('Okay, I stopped.');
     } } : null;

@@ -27,7 +27,7 @@ function text(value, max) {
   if (typeof value !== 'string' || value.length > max) throw Error('Check the length of the event details.');
   return value.trim();
 }
-function event({ title, day, time = '', minutes = 60, color = 'blue', repeat = 'once', until = '', alert = null, place = '', notes = '' } = {}) {
+function event({ title, day, time = '', minutes = 60, color = 'blue', repeat = 'once', until = '', alert = null, place = '', notes = '', every = 1, but = [] } = {}) {
   title = text(title, 180);
   if (!title) throw Error('Give this event a name.');
   if (!validDay(day)) throw Error('Choose a valid date.');
@@ -37,14 +37,18 @@ function event({ title, day, time = '', minutes = 60, color = 'blue', repeat = '
   if (!colors.includes(color) || !repeats.includes(repeat) || !alerts.includes(alert)) throw Error('Check the event options.');
   if (repeat === 'weekdays' && [0, 6].includes(date(day).getDay())) throw Error('Choose a weekday to start this series.');
   if (until !== '' && (!validDay(until) || until < day || repeat === 'once')) throw Error('Choose a final date on or after the first event.');
-  return { title, day, time, minutes: time ? minutes : 1440, color, repeat, until, alert, place: text(place, 240), notes: text(notes, 4000) };
+  // "Every other Monday" is every second week from the first one on, and `but` are the dates a series leaves out.
+  if (!Number.isInteger(every) || every < 1 || every > 60 || (every > 1 && ['once', 'weekdays'].includes(repeat))) throw Error('Check how often this repeats.');
+  if (!Array.isArray(but) || but.length > 400 || !but.every(validDay)) throw Error('Check the dates that are left out.');
+  const out = repeat === 'once' ? [] : [...new Set(but)].sort();
+  return { title, day, time, minutes: time ? minutes : 1440, color, repeat, until, alert, place: text(place, 240), notes: text(notes, 4000), ...(every > 1 && { every }), ...(out.length && { but: out }) };
 }
 
 function schedule(item) {
   const { day, time, repeat, until } = item, d = date(day);
   const [hour, minute] = (time || '00:00').split(':').map(Number);
   const times = [hour * 60 + minute];
-  const base = { times, n: 1, anchor: day, ...(until && { until: +new Date(until + 'T23:59:59') }) };
+  const base = { times, n: item.every || 1, anchor: day, ...(until && { until: +new Date(until + 'T23:59:59') }) };
   switch (repeat) {
     case 'daily': return { ...base, type: 'day' };
     case 'weekdays': return { ...base, type: 'week', days: [1, 2, 3, 4, 5] };
@@ -53,6 +57,13 @@ function schedule(item) {
     case 'yearly': return { ...base, type: 'year', month: d.getMonth(), dom: d.getDate() };
     default: return { type: 'once', times, day };
   }
+}
+
+/** When it is on next after that moment, without the dates that were taken out of the series. */
+function following(item, from, rule = schedule(item)) {
+  let start = nextAfter(rule, from);
+  for (let n = 0; start !== null && item.but?.includes(dayKey(new Date(start))); n++) start = n > 800 ? null : nextAfter(rule, start);
+  return start;
 }
 
 function range(day, mode = 'month', first = 0) {
@@ -75,7 +86,7 @@ function occurrences(items, { from, to }) {
     const floor = Math.max(from, +date(item.day));
     if (floor >= to) continue;
     const rule = schedule(item);
-    for (let start = nextAfter(rule, floor - 1); start !== null && start < to; start = nextAfter(rule, start)) {
+    for (let start = following(item, floor - 1, rule); start !== null && start < to; start = following(item, start, rule)) {
       result.push({ id: item.id, start });
     }
   }
@@ -88,8 +99,8 @@ function reminder(item, from) {
   if (item.alert === null) return null;
   const offset = item.alert * MINUTE;
   const rule = schedule(item.time ? item : { ...item, time: '09:00' });
-  const start = nextAfter(rule, Math.max(from + offset, +date(item.day) - 1));
+  const start = following(item, Math.max(from + offset, +date(item.day) - 1), rule);
   return start === null ? null : start - offset;
 }
 
-module.exports = { event, colors, repeats, alerts, range, occurrences, reminder, validDay, date, at, modes, preferences, defaults, schedule };
+module.exports = { event, colors, repeats, alerts, range, occurrences, reminder, validDay, date, at, modes, preferences, defaults, schedule, following };

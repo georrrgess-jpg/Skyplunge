@@ -35,7 +35,7 @@ module.exports = (ctx, more = {}) => {
   // "I’m swamped, where do I start" can only be answered by who knows what is on. Whoever answers gets it in one line, and
   // only for a question that hangs on it. Read as soon as it is asked, since what is sent is put together without waiting.
   let today = { text: '', line: '' };
-  if (talk.chat) talk.chat.day = (text = '') => day.words(spanOf(text));
+  if (talk.chat) talk.chat.day = (text = '') => day.words(spanOf(text)), talk.chat.entries = (text) => ctx.parts.calendar?.entries?.(text) || '';
   talk.on('asked', (text = '') => {
     const mine = (today = { text, line: '' });
     if (aboutDay(text)) day.words(spanOf(text)).then((line) => (mine.line = line)).catch(() => {});

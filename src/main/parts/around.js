@@ -63,7 +63,10 @@ module.exports = (ctx) => {
   const idle = () => !agent.running && !talk.jobs.asides.length && !talk.jobs.queue.length && !(talk.busy > 0) && !agent.studio?.job;
   /** Nothing is running, and what he did last, so that they need not wonder whether it was done. */
   function still(kind) {
-    if (!idle()) return { answer: talk.jobs.status() || 'I’m on it.' };
+    const ringing = ctx.parts.tasks?.inside?.runner?.ringing?.() || [], clocks = ctx.parts.tasks?.inside?.skill?.clocks?.({ named: true }) || '', own = [ringing.length ? `${ringing.length === 1 ? 'An alarm or reminder is' : `${ringing.length} things are`} ringing.` : '', clocks].filter(Boolean).join(' ');
+    if (!idle()) return { answer: [talk.jobs.status() || 'I’m on it.', own].filter(Boolean).join(' ') };
+    // A timer runs as well, and "nothing" would sound as if it had been lost.
+    if (own && kind !== 'faster') return { answer: own };
     const did = lastDone(LATELY_MS), lately = did ? ` The last thing I did: ${talk.phrase(did.notes).replace(/[.\s]+$/, '').replace(/^./, (c) => c.toLowerCase())}.` : '';
     return { answer: kind === 'faster' ? 'Nothing is running right now. What should I do?' : `Nothing is running right now.${lately}` };
   }

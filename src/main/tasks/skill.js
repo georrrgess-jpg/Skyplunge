@@ -249,13 +249,24 @@ class TaskSkill {
   }
 
   /** "Ten minutes before the dentist" */
-  async do_byEvent({ words, after, ms, title, otherwise }) {
+  async do_byEvent({ words, after, spans, title, otherwise }) {
     const e = await Promise.race([Promise.resolve(this.event(words)).catch(() => null), new Promise((r) => setTimeout(r, 6000, null).unref?.())]);
     if (!e) return otherwise ? this.act(otherwise) : null;
-    const at = after ? e.end + ms : e.start - ms, now = this.now(), say = (t) => this.at({ type: 'at', at: t }), name = aloud(e.title, 50);
-    if (at <= now) return { answer: `It’s too late for that: ${name} ${after ? 'was over' : e.start > now ? 'is' : 'started'} ${say(after ? e.end : e.start)}.` };
-    const told = this.act({ act: 'add', tasks: [{ title: title || (after ? `${name} is over` : `${name} at ${say(e.start).replace(/^.* at /, '')}`), prompt: '', when: { type: 'at', at } }], ask: '', guessed: false });
-    return title && told.answer ? { ...told, answer: `${told.answer} ${cap(name)} ${after ? `ends ${say(e.end)}` : `is ${say(e.start)}`}.` } : told;
+    const now = this.now(), say = (t) => this.at({ type: 'at', at: t }), name = aloud(e.title, 50), from = after ? e.end : e.start;
+    /** Days by the clock on the wall, so that an hour lost in spring moves nothing. Before something that lasts all day it is nine in the morning. */
+    const moment = ({ ms = 0, days = 0, months = 0, at }) => {
+      if (!days && !months) return after ? from + ms : from - ms;
+      const d = new Date(from), by = after ? 1 : -1;
+      d.setMonth(d.getMonth() + by * months, d.getDate() + by * days);
+      if (at !== undefined || (!d.getHours() && !d.getMinutes())) d.setHours(Math.floor((at ?? 540) / 60), (at ?? 540) % 60, 0, 0);
+      return d.getTime();
+    };
+    const all = [...new Set(spans.map(moment))].sort((a, b) => a - b), times = all.filter((t) => t > now), late = all.length - times.length;
+    if (!times.length) return { answer: `It’s too late for that: ${name} ${after ? 'was over' : e.start > now ? 'is' : 'started'} ${say(after ? e.end : e.start)}.` };
+    const far = (t) => Math.abs(from - t) > 20 * 3600e3, called = (t) => title || (after ? `${name} is over` : far(t) ? `${cap(name)}, ${say(e.start)}` : `${name} at ${say(e.start).replace(/^.* at /, '')}`);
+    const told = this.act({ act: 'add', tasks: times.map((at) => ({ title: called(at), prompt: '', when: { type: 'at', at } })), ask: '', guessed: false });
+    const more = late ? ` For the ${late === 1 ? 'first one' : 'others'} it’s too late.` : '';
+    return title && told.answer ? { ...told, answer: `${told.answer} ${cap(name)} ${after ? `ends ${say(e.end)}` : `is ${say(e.start)}`}.${more}` } : more ? { ...told, answer: `${told.answer}${more}` } : told;
   }
 
   /** "Three things today: ..." */
@@ -552,12 +563,19 @@ class TaskSkill {
   }
 
   do_left() {
-    const now = this.now();
-    const timers = this.list.open().filter((t) => kindOf(t) === 'timer');
-    this.panel?.show(timers.map((t) => t.id));
-    const left = (t) => spanText(Math.max(1000, Math.round((t.when.ends ? t.when.ends - now : t.when.left) / 1000) * 1000)).replace(/ and \d+ seconds?$/, (s) => (((t.when.ends || 0) - now) > 600e3 ? '' : s));
-    if (timers.length === 1) return { answer: `${cap(left(timers[0]))} left${timers[0].when.ends ? '' : ', and it is paused'}.` };
-    return { answer: `${timers.slice(0, 3).map((t) => `${t.title}: ${left(t)}`).join('. ')}.` };
+    this.panel?.show(this.list.open().filter((t) => kindOf(t) === 'timer').map((t) => t.id));
+    return { answer: this.clocks() };
+  }
+
+  /** Every timer that is there, the next to ring first: "7 minutes left.", "Two timers: pasta, 7 minutes, and bread, 22 minutes." '' without any. */
+  clocks({ named = false } = {}) {
+    const now = this.now(), rest = (t) => (t.when.ends ? t.when.ends - now : t.when.left), timers = this.list.open().filter((t) => kindOf(t) === 'timer').sort((a, b) => !a.when.ends - !b.when.ends || rest(a) - rest(b));
+    const left = (t, many) => spanText(rest(t) > 90e3 && many ? Math.round(rest(t) / MINUTE) * MINUTE : Math.max(1000, Math.round(rest(t) / 1000) * 1000)).replace(/ and \d+ seconds?$/, (s) => ((t.when.ends || 0) - now > 600e3 ? '' : s));
+    const name = (t) => lower(t.title).replace(/ ?timer$/i, '').replace(/^\p{Lu}(?=\p{Ll})/u, (c) => c.toLowerCase()) || 'one without a name', still = (t) => (t.when.ends ? '' : ', paused');
+    if (!timers.length) return '';
+    if (timers.length === 1) return named ? `${/^timer$/i.test(timers[0].title) ? 'A timer' : cap(timers[0].title)}, with ${left(timers[0])} left${still(timers[0])}.` : `${cap(left(timers[0]))} left${timers[0].when.ends ? '' : ', and it is paused'}.`;
+    const all = timers.slice(0, 6).map((t) => `${name(t)}, ${left(t, true)}${still(t)}`), more = timers.length > 6 ? `and ${count(timers.length - 6)} more` : '';
+    return `${cap(count(timers.length))} timers: ${more ? `${all.join('; ')}; ${more}` : `${all.slice(0, -1).join('; ')}${all.length > 2 ? ';' : ','} and ${all.at(-1)}`}.`;
   }
 
   /** "Call Sam, today at 3 PM" */

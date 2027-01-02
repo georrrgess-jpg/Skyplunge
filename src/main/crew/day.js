@@ -83,7 +83,9 @@ function spanOf(text, now = Date.now()) {
 /** Something that stands there already is moved or called off: "move the Friday thing to Monday". */
 const MOVES = /\b(?:move|shift|push|postpone|reschedule|bring forward|put off|cancel|call off|swap)\b[^.?!]{0,50}\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|today|tonight|next week|appointment|meeting|call|lesson|class|lunch|dinner|party|trip|booking)\b|\b(?:party|meeting|lesson|class|trip|dinner|wedding|match|game|appointment|date|show|concert|lunch|interview|course|visit)(?: (?:on|this|next) \w+)? (?:is|was|has been|got|gets) (?:off|cancelled|canceled|called off|postponed|moved)\b/i;
 const THEIRS = /\b(?:i|i'm|i've|i'd|i'll|me|my|we|we're|us|our)\b/i;
-const aboutDay = (text) => { const t = String(text).replace(/[‘’]/g, "'"); return !ABOUT_WORLD.test(t) && (SEEKS_TIME.test(t) || MOVES.test(t) || (THEIRS.test(t) && (ABOUT_DAY.test(t) || ABOUT_TO.test(t)))); };
+/** “Sunday I’m doing this lasagne, nine guests”: what they are up to on a day of its own. */
+const UP_TO = /\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b(?=.*\b(?:i'm|i am|we're|we are|i'll|we'll|i have to|we have to|guests|people coming|coming over|hosting)\b)|\b(?:i'm|i am|we're|we are|i'll|we'll|hosting)\b(?=.*\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b)/i;
+const aboutDay = (text) => { const t = String(text).replace(/[‘’]/g, "'"); return !ABOUT_WORLD.test(t) && (SEEKS_TIME.test(t) || MOVES.test(t) || (THEIRS.test(t) && (ABOUT_DAY.test(t) || ABOUT_TO.test(t) || UP_TO.test(t)))); };
 
 /** Twenty past midnight, and they have not slept: "tomorrow" is then mostly the day that has just begun. A line for a model, or ''. */
 function afterMidnight(text, now = new Date()) {

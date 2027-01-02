@@ -100,6 +100,8 @@ function mended(text) {
   // "My boss is Karen, no wait, her name is Carol": it is the name that gives way.
   const after = turn.after.replace(/^(?:his|her|its|their|the) name(?:'s| is) (?=\S+(?: \S+)?$)/i, ''), before = mended(turn.before)[0] || turn.before;
   const theirs = DICTATED.test(before);
+  // "Saturday was right. Leave it." is a sentence of its own, and nothing that could stand in the place of a word.
+  if (/[.!?;]\s+\w|\b(?:was|were|is|are|isn't|wasn't)\b/i.test(after)) return [];
   if (WISH.test(after)) return theirs ? [] : [after];
   const all = inPlace(before, after);
   if (all) return add(all), out;
@@ -113,4 +115,32 @@ function mended(text) {
   return out;
 }
 
-module.exports = { mended, smooth, inPlace };
+// What takes a wish back in the breath it was said in.
+const LEAVE = "(?:(?:just |please )?leave (?:it|that|this|them|everything)(?: (?:alone|be|out|as it (?:is|was)|as is|like (?:it is|that|this)|the way it (?:is|was)))?|(?:just |please )?(?:keep|leave) (?:it|that) (?:as it (?:is|was)|as is|like (?:that|this|it was)|the way it (?:is|was))|as it (?:is|was)|never ?mind(?: that| it)?|(?:just |please )?forget (?:it|that|about (?:it|that))|(?:please )?(?:don't|do not)(?: do (?:it|that))?|scratch that|strike that|skip (?:it|that)(?: one)?|not that(?: one)?|leave (?:that|this) (?:one|bit|part) out|leave (?:that|this|it) out|that(?:'s| is) not needed|no need)";
+const RIGHT = /^(?:the |my |our )?(.{1,40}?) (?:was|is|were) (?:right|correct|fine|good|okay|ok|better|all right)(?: (?:before|already|after all|as it (?:is|was)|all along|the first time))*$/i;
+const WHOLLY = new RegExp(`^(?:(?:and|so|just|then|actually|please|no|oh|well)[\\s,]+)*(?:${LEAVE})(?: (?:then|please|after all|for now|thanks|thank you))*$`, 'i');
+/**
+ * "Put Sunday on the poster. No wait. Saturday was right. Leave it.": a wish that is taken back before it is done.
+ * @returns null when nothing is taken back, { stays } with what was right before or '', or { text } when only the last of several wishes goes
+ */
+function takenBack(text) {
+  const t = straight(text).replace(/[.!?…\s]+$/, ''), turn = t.length <= LONGEST && turned(t) || lastSaid(t);
+  if (!turn || DICTATED.test(turn.before) || !WISH.test(turn.before.replace(/^(?:(?:and|also|then|so|now|okay|ok|can you|could you|would you|please|just|hey|bob)[\s,]+)+/i, ''))) return null;
+  const said = turn.after.split(/[.!?;]+\s+|,\s+/).map((x) => x.replace(/[.!?\s]+$/, '')).filter(Boolean);
+  let stays = '', back = false;
+  for (const x of said) {
+    const right = RIGHT.exec(x);
+    if (right) { stays = /^(?:it|that|this|what (?:was|is) there|what it was)$/i.test(right[1]) ? '' : right[1].trim(); back = true; } else if (WHOLLY.test(x)) back = true;
+    else if (!/^(?:no+|wait|sorry|oh|actually|okay|ok|thanks|thank you|hm+)$/i.test(x)) return null; // something new is said there as well
+  }
+  if (!back) return null;
+  const cut = /\bone\b|\bbit\b|\bpart\b|^(?:scratch|strike|skip|not) that/i.test(turn.after) && new RegExp(`^(.+?)(?:,? and(?: then| also)?|[,;.] then|;) (?=(?:${[...VERBS, 'remind', 'add', 'start', 'set', 'turn', 'put', 'send', 'open', 'play'].join('|')}) (?!.* and (?:${[...VERBS].join('|')}) ))`, 'i').exec(turn.before);
+  return cut ? { text: cut[1] } : { stays };
+}
+/** The same said as a sentence of its own: "Open Word. Leave it." */
+function lastSaid(t) {
+  const m = /^(.+?[.!?]) +(?:(?:no|oh|wait|actually|sorry)[\s,.!]+)*([^.!?]{2,60})$/i.exec(t);
+  return m && WHOLLY.test(m[2]) ? { before: m[1], after: m[2] } : null;
+}
+
+module.exports = { takenBack, mended, smooth, inPlace };

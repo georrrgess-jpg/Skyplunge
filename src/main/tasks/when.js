@@ -386,6 +386,8 @@ const PIECES = [
   [`(?:on |every |for )?(?:the )?(?:${ORDINAL}|last day)(?: day)? of (?:every|each|the) month|every (?:${ORDINAL})`, (s, o) => (o.rec = { unit: 'month', n: 1, dom: /last day/.test(s) ? -1 : toOrdinal(new RegExp(ORDINAL).exec(s)[0]) })],
   [`(?:on )?the last day(?! of)`, (s, o) => (o.dom = -1)],
   [`(?:on |every )?(?:the )?(?:first|second|third|fourth|last|1st|2nd|3rd|4th) ${DAYNAME} (?:of|in) (?:every|each|the) month`, (s, o) => { const [, n, d] = rx`(first|second|third|fourth|last|1st|2nd|3rd|4th) (${DAYNAME})`.exec(s); o.rec = { unit: 'month', n: 1, nth: n === 'last' ? -1 : toOrdinal(n), wd: dayIndex(d) }; }],
+  // "Every weekday at 6:10, but not tomorrow": it begins the day after.
+  ['(?:(?:but|just|only),? )?(?:not|except|skip) (?:for )?(?:on )?(today|tomorrow)(?: though)?', (s, o) => { o.notDay = /tomorrow/.test(s) ? 2 : 1; }],
   [`(?:every|each) year|yearly|annually|once a year`, (s, o) => (o.rec = { unit: 'year' })],
   [`every (?:${MONTHNAME} (?:the )?(?:${ORDINAL}|\\d{1,2})|(?:${ORDINAL}|\\d{1,2})(?: of)? ${MONTHNAME})`, (s, o) => { calendarDay(s, o); o.rec = { unit: 'year' }; }],
   [`every hour on the hour|every ${COUNT} and a half hours|every (?:${COUNT} )?(?:minutes?|mins?|hours?|hrs?)|every half (?:an )?hour|every quarter of an hour|half[- ]hourly|hourly|every other hour|every couple(?: of)? (?:minutes|hours)`, interval],
@@ -626,6 +628,7 @@ function endOf({ spec, days, whole }, now, clock) {
  */
 function settle(spec, { now = Date.now(), wake = false, old = null } = {}) {
   if (!spec.found) return { unsure: 'time' };
+  if (spec.notDay && !(spec.rec && ['day', 'week'].includes(spec.rec.unit)) && !spec.except) return { unsure: 'clash' }; // "not tomorrow" says nothing of when
   if ((spec.md || spec.date) && !dateOf(spec, now)) return { unsure: 'clash' };
   if (spec.between?.some((c) => !c)) return { unsure: 'clash' };
   if (spec.back) return spec.clock || spec.rec || spec.every || spec.rel ? { unsure: 'clash' } : { when: { type: 'back' } };
@@ -687,14 +690,14 @@ function rule(spec, { now, wake, old }) {
   if (spec.rec) {
     const { unit, n = 1 } = spec.rec;
     if (spec.rel || spec.once) return { unsure: 'clash' };
-    const start = (spec.starting && dateOf(spec, now)) || today;
+    const start = (spec.starting && dateOf(spec, now)) || (spec.notDay && addDays(today, spec.notDay)) || today;
     const base = { n, times: times(old?.times?.[0]), anchor: dayKey(start) };
-    if (unit === 'day' && n > 1 && !spec.starting && moment(today, base.times.at(-1)) <= now) base.anchor = dayKey(addDays(today, 1)); // today's is over
+    if (unit === 'day' && n > 1 && !spec.starting && !spec.notDay && moment(today, base.times.at(-1)) <= now) base.anchor = dayKey(addDays(today, 1)); // today's is over
     if (unit === 'day') return spec.wd !== undefined && !spec.starting ? { unsure: 'clash' } : { when: { type: 'day', ...base }, guessed };
     if (unit === 'week') {
       const days = spec.rec.days || (spec.wd !== undefined ? [spec.wd] : old?.days || [start.getDay()]);
       // "Every other Friday" begins with the first one to come.
-      if (n > 1 && !spec.starting) for (let i = 0; i < 7; i++) if (days.includes(addDays(start, i).getDay()) && moment(addDays(start, i), base.times.at(-1)) > now) { base.anchor = dayKey(addDays(start, i)); break; }
+      if (n > 1 && !spec.starting && !spec.notDay) for (let i = 0; i < 7; i++) if (days.includes(addDays(start, i).getDay()) && moment(addDays(start, i), base.times.at(-1)) > now) { base.anchor = dayKey(addDays(start, i)); break; }
       return { when: { type: 'week', ...base, days }, guessed };
     }
     if (unit === 'month') {

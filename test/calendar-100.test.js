@@ -42,7 +42,8 @@ function calendars() {
   const cal = { writable: true, events: async (from, to) => theirs.filter((e) => e.start < to && e.end > from), add: async (e) => (did.push(['add', e.title]), { ...e, uid: 'n' }), change: async (old) => (did.push(['change', old.title]), old), remove: async (old) => did.push(['remove', old.title]) };
   const remote = new Calendars({ accounts: () => [{ id: 'g', name: 'Google', address: 'me@example.com', cal }] });
   let items = [{ ...event({ title: 'Haircut', day: '2027-03-02', time: '16:00' }), id: 'h' }, { ...event({ title: 'Yoga', day: '2027-03-01', time: '18:00', repeat: 'daily' }), id: 'y' }];
-  const book = { items: () => items, save(x) { const saved = { ...event(x), id: x.id || 'new' }; items = [...items.filter((i) => i.id !== saved.id), saved]; return saved; }, drop(id) { items = items.filter((i) => i.id !== id); } };
+  const book = { items: () => items, save(x) { const saved = { ...event(x), id: x.id || 'new' }; items = [...items.filter((i) => i.id !== saved.id), saved]; return saved; }, drop(id) { items = items.filter((i) => i.id !== id); },
+    part(item, day, alone) { const made = alone && { ...event(alone), id: 'alone' }; items = [...items.filter((i) => i.id !== item.id), { ...item, but: [day] }, ...(made ? [made] : [])]; return made || item; } };
   return { did, remote, book, whole: (linked) => new Whole({ book, remote: () => (linked ? remote : null), now: () => at('2027-03-02T09:00') }) };
 }
 
@@ -58,7 +59,9 @@ test('one list of both, free time that knows both, and each change goes where it
   assert.equal(c.book.items().find((x) => x.id === 'h').time, '17:00');
   await w.change(standup, { title: 'Daily' });
   assert.deepEqual(c.did, [['change', 'Standup']], 'nothing of this PC went to the connected one');
-  assert.throws(() => w.changeable(yoga), /repeats/, 'one evening of a series is not moved in silence');
+  await w.change(yoga, { allDay: false, start: at('2027-03-02T20:00'), end: at('2027-03-02T21:00') });
+  const [series, alone] = [false, true].map((once) => c.book.items().filter((x) => x.title === 'Yoga' && (x.repeat === 'once') === once));
+  assert.deepEqual([series.length, series[0].but, alone.length, alone[0].time], [1, ['2027-03-02'], 1, '20:00'], 'one evening of a series is moved, and the others stay');
   assert.equal(w.target({}).name, 'Google', 'a new one goes where they keep theirs, and that asks first');
   assert.equal(w.target({}, 'this pc').local, true);
   await assert.rejects(w.add({ title: 'Call', start: from, end: from + HOUR, guests: ['a@example.com'] }, w.here), /connected calendar/);

@@ -43,6 +43,9 @@ function choice({ question = '', options = [], many = false, refine = many, verb
   /** Which of them one piece of the answer names. @returns options, [] for none of them */
   function named(said) {
     let s = said.toLowerCase().trim().replace(/[.,!?;:]+$/, '');
+    // An answer in the very words that were given for it: "only that one", of which nothing would be left below.
+    const exact = options.filter((o) => [].concat(o.words || []).some((w) => String(w).toLowerCase() === s));
+    if (exact.length === 1) return exact;
     if (verb) s = s.replace(verb, '');
     s = (s.replace(AROUND, '').trim() || s).replace(/^(?:one|ones) (?:about|at|for|with|called|from|in|on|to|that(?:'s| is)?)(?: the)? /, '');
     const n = place(s) ?? place(`the ${s}`);
