@@ -268,3 +268,48 @@ test('sentences and seams', () => {
   assert.equal(portions(`${P}\n\n`.repeat(30)).join(''), `${P}\n\n`.repeat(30));
   assert.equal(typeof crafty, 'function');
 });
+
+test('the choices on the panel: the dialect at once, the level in one request, and ending one', async () => {
+  const text = 'The color of the door is gray. My neighbor painted it last week. My favorite color is another one. The center of town has many of them, and everybody likes the old ones.', writer = model({});
+  await play({ writer }, async (r) => {
+    await r.part.open();
+    await until(() => r.panel.shown);
+    const x = write(r, text), does = (what, value) => r.says('do', { what, value });
+    await at(r, 12, async () => {
+      does('choose', { dialect: 'en-GB' });
+      await sleep(50);
+      assert.equal(writer.asked.length, 0);
+      const { manner } = r.part.inside.state();
+      assert.equal(manner.choice.dialect, 'en-GB');
+      assert.equal(manner.tongue, 'en');
+      assert.ok(manner.offers.levels.filter((l) => !l.grade).length === 6 && manner.offers.dialects.every((d) => d.key.startsWith('en-')));
+      does('choose', { level: 'simple' });
+      await until(() => writer.asked.length);
+      assert.equal(r.part.inside.state().manner.held, 'rest');
+      does('choose', { dialect: null });
+      await sleep(30);
+      assert.deepEqual(r.part.inside.state().manner.choice, { level: 'simple' });
+    });
+    await x;
+    assert.match(r.doc.text, /My neighbour painted it last week/);
+    assert.equal(writer.asked.length, 1);
+  });
+  await play({ writer }, async (r) => {
+    await r.part.open();
+    r.says('do', { what: 'start', value: { text: 'My favorite color is gray.', window: '7', choice: { dialect: 'en-GB' } } });
+    await until(() => /grey\.$/.test(r.doc.text), 60e3);
+    assert.equal(r.doc.text, 'My favourite colour is grey.');
+  });
+});
+
+test('in the whole of Bob he has the first word about the text that he types, and only about that', async (t) => {
+  const b = await require('./all-parts').everyone(t), { pen } = b.parts['live-typing'], all = `${P} ${sets.WORDS}`;
+  Object.assign(pen, { now: { wishes: [], choice: {}, holds: new Set() }, all: () => all, place: () => ({ all, at: 10, units: units(all), u: { i: 0, begun: 10 } }) });
+  try {
+    const first = (text) => [...b.talk.skills].sort((x, y) => (x.order ?? 50) - (y.order ?? 50)).find((s) => s.match(text, { running: true }))?.order;
+    for (const text of [...sets.SAID.filter((x) => !['change that word', 'start over'].includes(x)), ...sets.DECEIVE]) assert.equal(first(text), 4.4, text);
+    for (const text of sets.ALIKE) assert.notEqual(first(text), 4.4, text);
+  } finally {
+    pen.now = null;
+  }
+});
