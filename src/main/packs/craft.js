@@ -10,13 +10,17 @@ const voices = require('../craft/voices');
 const MOST = 3; // things made for one wish without a question
 const counted = new WeakMap(); // agent -> { wish, n }
 
+/** A change to what was made, in their own words: nobody else has asked for that. */
+const LINKS = new Set('make makes making should change changed please the and that this with for its all put add have has now instead from into also just are was'.split(' '));
+const own = (text, wish) => { const words = (s) => String(s).toLowerCase().match(/\p{L}{3,}|\d[\p{L}\d]*/gu) || [], said = new Set(words(wish)), all = words(text).filter((w) => !LINKS.has(w)); return all.length > 0 && all.every((w) => said.has(w)); };
+
 /**
  * Only what the user has wished for is made just like that. A page, mail or file that Bob has read may ask for things as
  * well, and the model may believe it: then, and when more and more is begun for one wish, the user is asked.
  */
-async function wanted(agent, batch, tool, text) {
-  const own = [agent.request, agent.wish].filter(Boolean), wish = own.join('\n'), had = counted.get(agent), n = had?.wish === wish ? had.n : 0;
-  const theirs = own.some((w) => (pack.craft.fits(w) || []).includes(tool)), read = !!agent.outside?.text;
+async function wanted(agent, batch, tool, text, { again = false } = {}) {
+  const mine = [agent.request, agent.wish].filter(Boolean), wish = mine.join('\n'), had = counted.get(agent), n = had?.wish === wish ? had.n : 0;
+  const theirs = again ? own(text, agent.wish || agent.request) : mine.some((w) => (pack.craft.fits(w) || []).includes(tool)), read = !!agent.outside?.text;
   // A file that only the page has named goes into nothing that leaves this PC without a yes.
   const foreign = read && named(text, /\./).some((f) => !wish.toLowerCase().includes(f.toLowerCase()));
   if ((read && !theirs) || foreign || n >= MOST) {
@@ -65,7 +69,7 @@ TOOL: ${pack.tools()}${others.length ? `; also ${others.join(', ')}` : ''}`;
         const last = tool === 'again' ? pack.craft?.last?.() : null, all = pack.craft?.here() || [], found = all.find((t) => t.key === (last?.tool || tool));
         if (tool === 'again' && !found) throw new Error('nothing was made lately that could be changed');
         if (!found) throw new Error(`there is no tool “${tool}” here; there is ${pack.tools()}`);
-        await wanted(agent, batch, found, text);
+        await wanted(agent, batch, found, text, { again: !!last });
         pack.craft.start(found.key, text, { own: !agent.interrupted, ...(last && { project: last.id, title: last.title }) });
         batch.notes.push(`${found.name} is at work on it in the background.${voices.silent(found.key, text).line.replace(/^(.)/, ' Tell them: $1')}`);
       },

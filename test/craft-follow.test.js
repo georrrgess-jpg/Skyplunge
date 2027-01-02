@@ -144,3 +144,14 @@ test('said while the first is still being made, it waits for it, goes on from it
   const last = `${b.said().slice(-2).join(' ')} ${(b.agent.history || []).map((h) => h.text).join(' ')}`;
   for (const p of all) assert.ok(last.includes(p.title), `${p.title} in: ${last.slice(0, 600)}`);
 });
+
+test('the one at the screen can hand a change to what was made on to its maker', async (t) => {
+  const b = await home(t, 'blender', 'mug.blend', { says: 'OTHER' });
+  await b.say('Build me a coffee mug in Blender.');
+  b.script.push({ text: 'craft again: make all of it red\ndone It is being changed.\n' });
+  await b.say('And all of it red.');
+  await b.over();
+  const [p] = b.shelf.list();
+  assert.equal(p.version, 2);
+  assert.match(b.sent.at(-1), /source number 1/);
+});
