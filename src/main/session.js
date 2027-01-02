@@ -1857,8 +1857,11 @@ class Session extends EventEmitter {
       return aside || (this.agent.running ? this.during.hear(text, { spoken, turn }) : this.agent.send(text));
     }
     const stopping = isStop(text);
-    this.lettingGo = stopping; // a deed of its own, though it has no number of its own: see undo/last.js
-    const gone = stopping && this.letGo?.(text); // it was only about the timer they have just set
+    // "Stop it, they're burnt already": the same with a reason behind it.
+    const why = !stopping && !guarded && !by && !reviewed && !this.agent.approval && reasoned(text), idle = !this.agent.running && !this.busy && !this.agent.studio?.job && !this.jobs.queue.length && !this.jobs.asides.some((j) => !j.ended);
+    const halt = why && isStop(why.order) ? why.order : '';
+    this.lettingGo = stopping || !!halt; // a deed of its own, though it has no number of its own: see undo/last.js
+    const gone = (stopping || (halt && idle)) && this.letGo?.(halt || text); // it was only about the timer they have just set
     this.lettingGo = false;
     if (gone) return this.say(text, gone);
     // "Drop the lighthouse, and the other one can wait": what is said of jobs beside the one in front, see crew/remarks.js.
@@ -1960,9 +1963,12 @@ class Session extends EventEmitter {
       deep = !!read.deep;
       if (read.parts) return this.together(read.parts, { spoken, during, turn, by, heard, onDrawing, direct: source, also: read.ask });
       if (read.ask) also = read.ask;
-      if (read.text !== text && isStop(read.text)) return this.submit(read.text, { spoken, by, whole: true });
-      if (read.text !== text) full = text;
-      text = read.text;
+      if (read.text !== text && isStop(read.text) && !(halt && idle)) return this.submit(read.text, { spoken, by, whole: true });
+      if (halt && idle) deep = true; // nothing of his goes on, so they mean something else, and silence would say that it was done
+      else {
+        if (read.text !== text) full = text;
+        text = read.text;
+      }
     }
     this.emit('asked', theirs || text, { spoken, by });
     const following = this.last?.page && !this.last.page.invalid && !by && searching(text);

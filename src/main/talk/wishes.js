@@ -68,6 +68,8 @@ const SEARCH = /^(?:google|search|look (?:up|for)|find|youtube|show me (?:videos
 const PLAYS = /^(?:play|put on|listen to)\b/i;
 /** Its name is theirs: "a timer for the laundry" would be called "laundry and what's the capital of Norway". */
 const NAMED_TIMER = /\btimer (?:for|called|named|to) (?!\d)(?:the |my )?\p{L}/iu;
+/** “…, 4 minutes please”, “…, half past five please”: how long and when are said politely too, and are no wish of their own. */
+const MEASURE = /^(?:(?:for|in|at|about|around|say|maybe|make it) )*(?:(?:[\w.:]+|an?|half an?)(?: [\w-]+){0,2} (?:seconds?|secs?|minutes?|mins?|hours?|o'?clock|percent)|\d{1,2}[:.]\d\d(?: ?[ap]\.?m\.?)?|\d{1,2} ?[ap]\.?m\.?|(?:half|quarter) (?:past |to )?\w+|(?:tomorrow|tonight|today)(?: \w+)?)$/i;
 const LENGTH = /\bfor .*\b(?:seconds?|secs?|minutes?|mins?|hours?)$/i;
 /** Something for later or for each time: what follows would happen then too. */
 const RULE = /\b(?:every|each|whenever|daily|weekly|weekdays|weekends)\b|\b(?:when|once|as soon as|if|after|until|unless)\b|\b(?:in|after) (?:an?|half an?|\d+|\w+)(?: and a half)? (?:seconds?|minutes?|mins?|hours?|days?)\b|\bat (?:\d|noon|midnight|half|quarter|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b)|\b(?:tomorrow|tonight|later)\b/i;
@@ -115,6 +117,7 @@ function forHim(tail, head) {
  */
 function verdict(kind, sort, tail, { strong, stop }, own, head = '') {
   const named = sort === 'opens' && !hangs(tail);
+  if (MEASURE.test(tail)) return 'keep';
   if (kind === 'rule') return own && stop ? 'cut' : 'keep';
   if (kind === 'dictated' || kind === 'typed') return (KEY.test(tail) && kind === 'dictated') || (sort === 'clock' && (strong || own || kind === 'typed')) || (own && strong && named) ? 'cut' : 'keep';
   if (kind === 'timer' && !own && (hangs(tail) || (sort !== 'clock' && LENGTH.test(tail)))) return 'keep'; // "for the oven and turn it off", "called read and write for 10 minutes"
