@@ -49,7 +49,7 @@ const lasts = (text, speed) => (Array.from(text).length * 12000) / speed;
 function sentenceStart(text, least = 3) {
   const starts = units(text.replace(/\s+$/, '')).map((u) => u.from);
   while (starts.length > 1 && text.length - starts.at(-1) < least) starts.pop();
-  return starts.at(-1) ?? 0;
+  return starts.length > 1 ? starts.at(-1) : 0; // a space before the first one is part of it
 }
 
 /** Which points of a list are typed one by one; the others go in all at once, so they have to be there all at once. */
@@ -460,7 +460,7 @@ class Pen extends EventEmitter {
     } catch (e) {
       // Told to stop, he still puts the word right that he was in; once they are in there themselves, he touches nothing.
       if (e instanceof Aborted && e.message !== 'user' && !now.touched && same(input.foreground(), now.window)) await this.mend().catch(() => {});
-      if (part) e.stands = now.solid + (now.list[now.at]?.text || '').slice(0, now.done); // ./over.js puts the old sentence back
+      if (part) e.stands = now.real || now.solid + (now.list[now.at]?.text || '').slice(0, now.done); // ./over.js puts the old sentence back
       else if (now.arrived) this.keep(feed);
       else this.keepLeft(left);
       throw e;

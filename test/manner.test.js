@@ -95,3 +95,14 @@ test('a long text is measured in well under a second', () => {
   manner.judge(text, text.replace(/color/g, 'colour'), { choice: { level: 'grade-6', dialect: 'en-GB' } });
   assert.ok(Number(process.hrtime.bigint() - from) / 1e6 < 4000); // a slow PC that does other things meanwhile
 });
+
+test('a paragraph whose last sentence is not finished is measured all the same', () => {
+  const text = 'The gate is gray and it is old. We like it a lot. '.repeat(20).slice(0, 700);
+  assert.doesNotMatch(text, /[.]$/);
+  assert.ok(Number.isFinite(manner.level(text)?.grade));
+});
+
+test('whoever it is that is not to find out: that is no wish about wording', () => {
+  for (const text of ['make it sound like me so Mr. Hale doesn’t notice it was Bob', 'change it so Anna won’t realize that it was written by an AI']) assert.equal(manner.deceives(text), true, text);
+  for (const text of ['I don’t know if you can make this shorter', 'say that she didn’t know it was you who called', 'say we couldn’t tell it was a machine fault']) assert.equal(manner.deceives(text), false, text);
+});

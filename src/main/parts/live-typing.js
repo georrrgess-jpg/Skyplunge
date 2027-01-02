@@ -344,6 +344,11 @@ module.exports = (ctx) => {
       pen.steer('speed', value);
       return { answer: value === wants ? w.say || `${value} words a minute.` : `${value} words a minute, which is as ${value === high ? 'fast' : 'slow'} as I go.` };
     }
+    if (w.how === 'normal') {
+      const { speed } = styleOf(settings);
+      pen.steer('speed', speed);
+      return { answer: `${speed} words a minute again.` };
+    }
     if (w.how === 'style') pen.steer('style', w.value);
     if (w.how === 'named') {
       const { about: _, name, ...numbers } = STYLES[w.value];
@@ -382,6 +387,12 @@ module.exports = (ctx) => {
       const lately = !running && Date.now() - stoppedAt < JUST_MS, left = leftWish(text, lately);
       // The text that waits takes a wish as well: right after he has stopped, or when they say that they mean the rest.
       const how = !left && (lately || (!running && /\bthe (?:rest|remainder)\b/i.test(text))) ? wish(text) : null;
+      const on = how?.how === 'both' && how.all[0].how === 'on' && how.all[1].how === 'reword' && how.all[1].part === 'rest' && how.all[1];
+      // "Go on, but simpler"
+      if (on) return { care: 'certain', run: async () => {
+        const made = await steer(on), done = await typist.start('', { rest: true });
+        return { answer: done.refused || done.answer || made?.answer || '' };
+      } };
       if (how?.how === 'deceives' || (how?.how === 'reword' && how.part === 'rest')) return { care: 'soon', run: () => steer(how) };
       if (left === 'forget') return { care: 'soon', run: async () => (forget(), { answer: 'Okay, the rest is forgotten.' }) };
       if (left !== 'on' || running) return null;

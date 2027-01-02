@@ -293,3 +293,12 @@ Other accents and dialects than those in 3.2; mixing versions freely ("a bit of 
 **FACE, as built:**
 - **The comparison** has the same about it as the strip (`lane.beside`), so that one leads to the other and back, and stays open after "Keep mine" and another way of a sentence: there may be a next one.
 - **`held`.** A press on "Change what stands there too" is the yes to what he has asked, and the button goes when the question is too old for an answer.
+
+**EXAM of the live typing, after building** (what was not laid down before, and is so now):
+- **"Undo" while he types** ("undo that", "never mind that", "the rest as it was before") is about his words: the rest reads as it did before the last wish, one wish further back each time. What is typed already stays. It never goes as ctrl+z into the document.
+- **"Undo" after live rewriting** goes to `lane.takesBack` (order 4.41) before the program's own undo, which knows each stroke by itself. Once they have typed something there themselves, or he has done something else since, it is not his.
+- **Two wishes in one breath** are both done when one is about the typing itself and the other about the words: `wish()` gives `{ how: 'both', all }`. After a stop "go on, but simpler" is the same.
+- **A level that could be a voice** ("as if a fifth grader had written it") is asked about while he types as well, with `reworder.offer = { readers, child }`. The button "Change what stands there too" is only for an offer with `yes`.
+- **Words that a program puts in itself** count as they stand there: for the next sentence, for the undo and for the comparison.
+- **A document that was closed** ends the typing at once, and the rest is kept. An `input.raw` without `exists` waits as before.
+- **After "stop"** in the middle of live rewriting he says how many sentences are new, as nothing else tells them.

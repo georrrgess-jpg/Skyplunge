@@ -51,22 +51,31 @@ const graphemes = (() => {
 /**
  * What has to be done at the end of the text so that it is as it was typed.
  * @param seen what stands before the cursor  @param standing what should  @param room so many letters more than that may stand there
+ * @param top both begin where the text does, so even its very first word may be another one
  * @returns { cut: how many letters go, put: what is typed then, was: what stood there }, or null when this is another place
  */
-function mending(seen, standing, room = 24) {
+function mending(seen, standing, room = 24, top = false) {
   const want = mapped(standing.slice(-200).normalize('NFC')), have = mapped(String(seen).normalize('NFC'));
   const whole = standing.slice(-200).normalize('NFC'), shown = String(seen).normalize('NFC');
   const E = want.out, H = have.out;
+  // Right behind the last letter that both have.
+  const from = (m, i, text) => (i < 0 ? 0 : m.at[i] + Array.from(text.slice(m.at[i]))[0].length);
+  const mends = (h, e) => {
+    const was = shown.slice(from(have, h - 1, shown)), put = whole.slice(from(want, e - 1, whole));
+    return { cut: graphemes(was.replace(/\r\n?/g, '\n')).length, put, was };
+  };
   // All that fits() goes by has to be the same up to there, or a word further back would be missed.
   for (let k = 0; k <= Math.min(70, E.length - 4); k++) {
     const known = E.slice(Math.max(0, Math.min(E.length - NEAR, E.length - k - 14)), E.length - k);
     if (known.length < 8 && E.length > 20) break;
     const j = H.lastIndexOf(known);
     if (j < 0 || H.length - j - known.length > k + room) continue;
-    // Right behind the last letter that both have.
-    const from = (m, i, text) => (i < 0 ? 0 : m.at[i] + Array.from(text.slice(m.at[i]))[0].length);
-    const was = shown.slice(from(have, j + known.length - 1, shown)), put = whole.slice(from(want, E.length - k - 1, whole));
-    return { cut: graphemes(was.replace(/\r\n?/g, '\n')).length, put, was };
+    return mends(j + known.length, E.length - k);
+  }
+  if (top && E.length) {
+    let n = 0;
+    while (n < E.length && E[n] === H[n]) n++;
+    if (H.length <= E.length + room) return mends(n, n);
   }
   return null;
 }
@@ -194,9 +203,9 @@ function bitten(text, after, was, n) {
   return null;
 }
 
-/** What of `more` still stands behind `keep` right before the cursor, or null when something else stands there. */
+/** What of `more` still stands behind `keep` right before the cursor, or null when something else stands there. Some programs take an accent, or a part of a smiley, by itself. */
 function remains(text, keep, more) {
-  const letters = graphemes(more);
+  const letters = Array.from(more);
   for (let k = letters.length; k >= 0; k--) {
     const left = letters.slice(0, k).join(''), all = keep + left, n = Math.min(all.length, text.length);
     if (n >= Math.min(all.length, 20) && all.slice(all.length - n) === text.slice(text.length - n)) return left;

@@ -251,3 +251,19 @@ test('the same wishes in the words of somebody else', () => {
   assert.equal(wish('how many minutes left').how, 'takes');
   for (const t of ['how many minutes left in the game', 'can the meeting be shorter', 'drop me a line tomorrow', 'stop at the next station', 'more coffee', 'too loud', 'the last paragraph of the contract worries me']) assert.ok(!wish(t), t);
 });
+
+test('what somebody says of how it sounds, what goes out, and what is no wish at all', () => {
+  const all = {
+    'that sounds too stiff': ['reword', 'rest'], 'too flowery': ['reword', 'rest'], 'this sounds boring': ['reword', 'rest'], 'That’s too formal': ['reword', 'rest'], 'make it livelier from here': ['reword', 'rest'], 'a bit simpler, but keep the date as it is': ['reword', 'rest'],
+    'take this paragraph out': ['drop', 'stood'], 'delete that sentence': ['drop', 'stood'],
+    'no, the rest as it was before': ['undo'], 'go back to the original wording': ['undo'], 'undo that': ['undo'],
+    'as fast as you can': ['speed'], 'normal speed again': ['normal'], 'make the rest simpler and type a bit faster': ['both'],
+  };
+  for (const [text, [how, part]] of Object.entries(all)) {
+    const got = wish(text);
+    assert.equal(got?.how, how, text);
+    if (part) assert.equal(got.part, part, text);
+  }
+  assert.equal(wish('add a line about the parking at the end').where, 'end');
+  for (const text of ['that is boring', 'this coffee is too strong', 'pause and play some music', 'say goodbye to Ben and Nora', 'make it bigger', 'never mind', 'keep the dates', 'the room is too cold']) assert.equal(wish(text), null, text);
+});

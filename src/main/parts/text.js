@@ -92,6 +92,8 @@ module.exports = (ctx) => {
     card.reset();
     kept.forEach((c) => c.reset());
   });
+  // Before ./last.js, which would leave a bare "undo" to the program in front.
+  talk.use({ heeds: 'all', order: 4.41, match: (text, about) => lane.takesBack(text, about, (time) => !!ctx.parts.last?.last?.all().some((e) => (e.at > time + 50 || e.request > lane.last?.request) && !e.keys && (!e.job || e.job !== lane.last?.entry?.job))) });
   talk.use({ heeds: 'limits', order: 16.01, match: (text, about) => lane.follow(text, about) });
   talk.use({ heeds: 'limits', order: 26, yields: 'it', match: (text, about) => lane.begin(text, about) }); // after the mails: "read it to me" may be about one
   const idle = setTimeout(warmSlowly, QUIET_MS);

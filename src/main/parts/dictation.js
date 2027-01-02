@@ -100,6 +100,7 @@ module.exports = (ctx) => {
     const m = TYPE.exec(text.trim().replace(/^(?:(?:hey |ok |okay )?bob[\s,]+|please[\s,]+|(?:can|could) you (?:please )?)+/i, ''));
     if (!m) return '';
     const rest = m[1].trim(), verb = /^\w+/.exec(m[0])[0].toLowerCase();
+    if (/^(?:over|anew|again)\b(?!\s*[,.]).*\b(?:live|while i watch)\b/i.test(rest)) return ''; // "type this over live" is about what they have selected
     if (WISH.test(rest) || ELSEWHERE.test(rest) || rest.length > 400 || (verb !== 'type' && !SIGNS.test(rest))) return '';
     return rest;
   }

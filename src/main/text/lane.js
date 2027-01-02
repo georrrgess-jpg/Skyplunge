@@ -13,9 +13,11 @@ const ways = require('./ways');
 const manner = require('../manner');
 const { unmarked, squash } = require('./marks');
 const { title } = require('../undo/tell');
+const { wish: undone } = require('../undo/last');
 
 const FRESH_MS = 5 * 60e3; // so long "shorter" is about what he has just changed
 const MOST_CHANGED = 60000, MOST_ASKED = 60000; // letters
+const OWN_MS = 1500; // what they press right after him is not yet work of their own
 const SPOKEN = 270; // an answer longer than this goes on in the card
 
 const NO = {
@@ -29,6 +31,8 @@ const NOT_THAT = 'I don’t help with making somebody believe that. I can help y
 const OF_A_TEXT = /^(?:(?:please|can you|could you|bob|and|now|then|so|ok(?:ay)?)[, ]+)*(?:make|re-?write|write|type|re-?word|re-?phrase|paraphrase|change|humani[sz]e|edit|turn|fix|get|put|say|do|help|improve)\b/i;
 /** These leave it open how the text is to read, so what was chosen for always counts as well. */
 const OPEN = /\b(?:re-?writ\w*|re-?word\w*|re-?phras\w*|paraphras\w*|improv\w*|polish\w*|better|in (?:other|different|new|my own|your own) words|differently|another way|versions?|ways|options|alternatives)\b/i;
+/** "Type this over live" has "type" in it, and is not to be written down. */
+const OVER = /^\W*(?:(?:please|bob|can you|could you)[, ]+)*type (?:this|that|it|these|the selected \w+|the selection) (?:over|anew|again)\b.*\b(?:live|watch)\b/i;
 const COUNTS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'], NTHS = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth'];
 const same = (a, b) => squash(a) === squash(b);
 
@@ -110,6 +114,18 @@ class Lane {
     return { care: 'certain', run: () => (f.do === 'changes' ? this.changed(last, f.beside) : this.goOn(last, f, text)) };
   }
 
+  /**
+   * "Undo", when the last thing was a text that he has typed over theirs: the program's own undo knows each stroke of it by itself, and
+   * would bring back only a word. Once they have gone on writing there, it is about what they have done.
+   * @param newer (time) => whether he has done something else since
+   */
+  takesBack(text, { running, wasAsked } = {}, newer = () => false) {
+    const { last } = this;
+    if (running || wasAsked || !(last?.typed ? last.back : last?.inPlace && last.wasTyped) || last.undone || !this.recent(last, 3) || !['that', 'mine', 'back'].includes(undone(text)?.kind)) return null;
+    if (this.selected.touchedSince(last.at + OWN_MS) || this.talk.last?.at > last.at || newer(last.at) || this.newer?.(last.at)) return null;
+    return { care: 'certain', run: () => this.goOn(last, { do: 'original' }, '') };
+  }
+
   /** What is clearly said to the versions on the card, or about the facts of the last text, before the numbers on the screen hear "two" or "keep the numbers". */
   claims(text) {
     const last = this.recent(this.last, 3) ? this.last : null;
@@ -129,7 +145,7 @@ class Lane {
     if (wasAsked) return null;
     if (manner.deceives(text) && OF_A_TEXT.test(text)) return { care: 'certain', run: () => ({ answer: NOT_THAT }) };
     const w = understand(text);
-    if (!w || this.talk.understand(text).complete) return null; // a program's own command does it, such as a list in a document
+    if (!w || (!OVER.test(text) && this.talk.understand(text).complete)) return null; // a program's own command does it, such as a list in a document
     return { care: w.do === 'read' ? 'soon' : 'certain', run: () => this.start(w) };
   }
 
@@ -377,10 +393,18 @@ class Lane {
     if (!told) return null;
     this.told = null;
     // Where he was stopped, some of it is still theirs, and that is the text from now on.
-    if (told.stopped && told.now) last.out = told.now;
+    // And a program may have put words of its own in.
+    if (told.now && (told.stopped || (!rich && told.now.trim() !== out.trim()))) {
+      if (!told.stopped && last.versions) last.versions = last.versions.map((v) => (v === out ? told.now : v));
+      last.out = told.now;
+    }
     this.last = Object.assign(last, { at: Date.now(), request: this.talk.request, win: s.win, told: s.told, now: core(rich ? unmarked(last.out) : last.out).words, inPlace: false, typed: true, wrote: true, undone: false, back: told.undo || null });
     this.note(last);
-    if (told.stopped) return { answer: told.answer };
+    if (told.stopped) {
+      // After "stop" nothing that comes of a wish is said any more, and "Stopped." alone does not tell them how it stands.
+      if (signal.aborted && this.talk.active !== false) this.talk.emit('caption', { kind: 'done', text: told.answer, voice: '' });
+      return { answer: told.answer };
+    }
     this.strip(last);
     return { answer: honest(last.done, last), known: `Typed the new text over the selected one in ${title(s.win.title)}.` };
   }
@@ -424,7 +448,7 @@ class Lane {
       if (signal?.aborted) return true;
       this.openCard({ title: nameOf(last), text: last.out, replace: s.editable !== false && !!put });
       if (last.pictures && !last.wrote) return { answer: 'There’s a picture in that part, which I would take away. Here’s the new text to copy.', known: 'The new version of the text is in a card on the screen, not in the document.' };
-      return { answer: s.editable !== true && !last.wrote ? honest('Here it is.', last) : 'I couldn’t be sure of the place, so here it is to copy.', known: `The new version of the text is in a card on the screen, not in the document. They asked: ${last.wishes.at(-1)}` };
+      return { answer: s.editable !== true && !last.wrote ? honest(HERE, last) : 'I couldn’t be sure of the place, so here it is to copy.', known: `The new version of the text is in a card on the screen, not in the document. They asked: ${last.wishes.at(-1)}` };
     }
     this.landed(last);
     this.strip(last);
@@ -524,7 +548,7 @@ class Lane {
         if (signal.aborted) return true;
         const s = back ? (await selected.take({ write: true, signal })) : null, held = s && !s.no && same(s.text, last.old) ? { ...s, since } : back ? await this.found({ ...last, now: last.old }, signal) : null;
         if (signal.aborted) return true;
-        Object.assign(next, { typed: false, back: null, s: held || { ...last.s, editable: false } });
+        Object.assign(next, { typed: false, wasTyped: true, back: null, s: held || { ...last.s, editable: false } });
       } else if (last.inPlace && !last.undone) {
         if (!(await selected.undo(last, signal))) {
           if (signal.aborted) return true;
@@ -542,7 +566,7 @@ class Lane {
         // It is in the card, and there it stays.
         this.last = Object.assign(next, { at: Date.now(), request: talk.request });
         this.openCard({ title: nameOf(next), text: out, replace: !last.wrote && !!this.card.now?.replace });
-        return { answer: honest('Here it is.', next), known: 'The next version of the text is in the card.' };
+        return { answer: honest(HERE, next), known: 'The next version of the text is in the card.' };
       }
       return this.land(next, signal);
     });
@@ -870,6 +894,7 @@ class Lane {
   }
 }
 
+const HERE = 'Here it is to copy.';
 const counted = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
 /** What is said when it is done, without a claim that is not true: a wish that could be checked may still not be met. */
 function honest(done, last) {
@@ -883,7 +908,7 @@ function honest(done, last) {
   const now = Object.fromEntries(Object.entries({ level: w.choice?.level, dialect: w.choice?.dialect, step: w.step }).filter(([, v]) => v));
   if (Object.keys(now).length && !w.part && (was ?? source) !== undefined) {
     const told = manner.tells(now, was ?? source, out, { step: w.step || 0 }) || {};
-    if (told.said) return `${told.said}${own}`;
+    if (told.said) return `${done === HERE ? `${HERE} ` : ''}${told.said}${own}`; // where it did not go in, that is the first thing to know
   }
   if (what.has('grown')) return `${done}${own} It came out longer than yours.`;
   if (what.has('change')) return `${done}${own} Much of it is still as you had it.`;

@@ -50,6 +50,9 @@ const NOW = [
   [new RegExp(`^(?:make |with |type with )?(?:a few |some |a couple of )?(?:more )?${MISTAKES}(?: again)?$`), () => ({ how: 'style', value: { slips: 9 }, say: 'A few more slips.' })],
   [/^(?:no|stop|without|fewer|less|don't take)(?: more| so many| any| the| those)?(?: long| thinking)? (?:pauses|pausing|breaks|thinking)$|^(?:stop|don't) (?:pausing|thinking)(?: so (?:much|long))?$/, () => ({ how: 'style', value: { thinks: 0 }, say: 'No more pauses to think.' })],
   [/^(?:take |make |with )?(?:more|longer|some) (?:thinking )?(?:pauses|breaks)$|^(?:pause|think) more(?: often)?$/, () => ({ how: 'style', value: { thinks: 70 }, say: 'More pauses to think.' })],
+  [/^(?:(?:type|go|write)(?: it)? )?(?:as (?:fast|quick(?:ly)?) as (?:you can|possible|it goes)|(?:at )?(?:full|top|maximum|max) speed|flat out)$/, () => ({ how: 'speed', value: 9999 })],
+  [/^(?:(?:type|go|write)(?: it)? )?as slow(?:ly)? as (?:you can|possible)$/, () => ({ how: 'speed', value: 1 })],
+  [/^(?:(?:go |change |switch )?back to |(?:type |go |write )?(?:at )?)(?:the |your )?(?:normal|usual|old|first|original)(?: typing)? (?:speed|pace|tempo)(?: again)?$|^(?:back to normal|(?:type |go )?normally again)$/, () => ({ how: 'normal' })],
   [/^(?:type |go |write )?(?:more (?:steadily|evenly)|steadier|more regular(?:ly)?)$/, () => ({ how: 'style', value: { steady: 82 }, say: 'Steadier.' })],
   [/^(?:type |go |write )?(?:less (?:steadily|evenly|like a (?:robot|machine))|more like a (?:person|human)|more unevenly)$/, () => ({ how: 'style', value: { steady: 35 }, say: 'Less even.' })],
   [/^(?:type(?: it)? )?(?:twice as fast|(?:at )?double (?:the |that )?speed)$|^double the speed$|^(?:go |type )?(?:much|a lot|way) faster$/, () => ({ how: 'times', value: 2, say: 'Twice as fast.' })],
@@ -95,8 +98,12 @@ const WITHOUT = new RegExp(`^(?:no(?: more)?|without(?: any)?(?: more)?|avoid|do
 /** Their words as a wish about a text, without where he is to begin with it. */
 const asWish = (text) => String(text).trim().replace(new RegExp(`\\b${REST}\\b`, 'i'), 'it').replace(/,? ?\bfrom (?:here|now|this point)(?: on(?:wards?)?)?\b/i, '').replace(/^should(?: be)?\b/i, 'Make it').replace(/^(?:it|this) (?=in |as |with)/i, '').trim();
 
+const STAYS = /,? (?:but|and|just|only)? ?(?:please )?(?:keep|leave|don['’]t (?:change|touch|lose)|without (?:changing|touching|losing)) (?:(?:the|all|every|my|those|any) )*(?:dates?|names?|numbers?|figures?|prices?|times?|quotes?|links?|facts?|details?)\b[^.!?;]{0,40}[.!?\s]*$/i;
 /** @returns { how: 'reword', part, wish, choice, step, sentences }, or null when it is no wish about how the text reads, or none for this text */
 function manners(text) {
+  // "Simpler, but keep the date": facts stay anyway, so it is the first half that says how. The model is told all of it.
+  const stays = STAYS.exec(text), first = stays && manners(text.slice(0, stays.index));
+  if (first?.how === 'reword') return { ...first, wish: first.wish && asWish(text) };
   const t = plainly(text), known = manner.read(text.replace(/,? from now(?=[.!?\s]*$)/i, ''));
   if (WITHOUT.test(t) || TONED.test(t.replace(/ from (?:here|now)(?: on(?:wards?)?)?$/, ''))) return { how: 'reword', part: 'rest', wish: asWish(text), choice: {}, step: 0, sentences: null };
   if (known?.doubt) return { how: 'doubt', level: known.doubt };
@@ -106,7 +113,7 @@ function manners(text) {
   const left = tidy(known.left), { choice, step, sentences } = known, always = known.hold === 'always';
   if (always && (step || sentences || left || !Object.keys(choice).length)) return null;
   const only = Object.keys(choice).join() === 'dialect' && !step && !sentences;
-  const part = ALL.test(t) ? 'all' : !left || /^(?:it|this|that|the text|text)$/.test(left) ? 'rest' : WHERE.find(([, re]) => re.test(left))?.[0];
+  const part = ALL.test(t) ? 'all' : !left || /^(?:(?:it|this|that|the text|text)(?:'s| is| sounds| reads| feels| seems)?(?: (?:a bit|a little|way|much|still))?)$/.test(left) ? 'rest' : WHERE.find(([, re]) => re.test(left))?.[0];
   return part ? { how: 'reword', part, wish: only || always ? '' : asWish(text), choice, step, sentences, ...(always && { always }) } : null;
 }
 
@@ -121,8 +128,9 @@ const PLACES = [
   [/^(?:(?:read|tell|show)(?: (?:me|out))? )?what(?:'s| is| comes| are you (?:going to )?(?:typing|type|writing|write))(?: still)? (?:next|to come|coming(?: next| up)?|still to come)$|^(?:read|show)(?: me)? the (?:rest|next (?:sentence|bit|part))$/, () => ({ how: 'tells' })],
   [/^(?:(?:and|now) )?(?:(?:do |change |apply )?(?:the same|that)(?: (?:for|to|with|in))? (?:all of it|all of the text|everything|the (?:whole|entire) (?:thing|text)|the (?:beginning|start|first part|part before)(?: too)?|what(?:'s| is| you(?:'ve| have)?)(?: already)? (?:there|typed|written|stands there)(?: already)?(?: too)?)|(?:do|change) (?:the (?:beginning|start)|what(?:'s| is| stands) there) (?:too|as well))$/, () => ({ how: 'all' })],
 ];
-const ADD = /^\W*(?:(?:hey|ok|okay|bob|please|now|just|can you|could you|and|then|also)[\s,]+)*(?:(?:add|put in|write|insert|include|squeeze in|give|say)(?: me| in)? (?:here )?((?:an?|one|another|one more|two|a few)(?: (?:short|more|quick|little|brief))? (?:sentences?|lines?|examples?|remarks?|notes?|paragraph)(?: or two)?)(?: here)?(?: (?:about|on|that|with|saying|for|of|to say) (.+?))?|(?:mention|say something about|write something about) (?!it\b|that\b|this\b)(.+?))(?: (?:here|too|as well|please))*[.!?\s]*$/i;
+const ADD = /^\W*(?:(?:hey|ok|okay|bob|please|now|just|can you|could you|and|then|also)[\s,]+)*(?:(?:add|put in|write|insert|include|squeeze in|give|say)(?: me| in)? (?:here )?((?:an?|one|another|one more|two|a few)(?: (?:short|more|quick|little|brief|closing|final|concluding|last))*? (?:sentences?|lines?|examples?|remarks?|notes?|paragraph)(?: or two)?)(?: here)?(?: (?:about|on|that|with|saying|for|of|to say) (.+?))?|(?:mention|say something about|write something about) (?!it\b|that\b|this\b)(.+?))(?: (?:here|too|as well|please))*[.!?\s]*$/i;
 const AT_END = /,? (?:(?:right |just )?(?:at|to|for|near) the (?:very )?(?:end|bottom|close)(?: of (?:it|the (?:text|letter|whole thing)))?|as (?:the|a) (?:last|closing|final) (?:sentence|line|thing))(?=(?: (?:about|on|that|with|saying|please|an?|one)\b|[.!?\s]*$))/i;
+const CLOSING = /^\W*(?:\w+[\s,]+){0,5}?(?:an?|one|some) (?:\w+ )?(?:closing|final|concluding|last) (?:sentence|line|remark|note|paragraph)\b/i;
 const QUOTED = '["“”\'‘’]?';
 const WORD = [
   new RegExp(`^\\W*(?:(?:please|bob|and|now)[\\s,]+)*(?:change|replace|swap) (?:the word |all |every )?${QUOTED}([\\p{L}\\p{N}][^"“”]{0,40}?)${QUOTED} (?:to|with|into|for|by) (?:the word )?${QUOTED}([\\p{L}\\p{N}][^"“”]{0,40}?)${QUOTED}[.!\\s]*$`, 'iu'),
@@ -144,10 +152,10 @@ const CHECKED_BY = /\b(?:ai|plagiarism|chatgpt)[- ](?:check\w*|detect\w*|scan\w*
 const AS_IT_WAS = /^(?:(?:no|sorry|wait|actually|oh|hm+|but)[ ,]+)*(?:(?:make|put|have|write|leave|type|go|go on|change|turn|take|bring) )?(?:(?:the (?:rest|text)|it|that|this|everything|all of it) )?(?:back )?(?:again )?(?:(?:to )?(?:as|like|how|the way) (?:it|that|this|you had it|everything)(?: (?:was|were|stood|read|had been))?(?: (?:before|at first|originally|in the beginning|to begin with))?|(?:in |with |to |use |go back to )(?:the |your )(?:old|original|first|earlier|previous) (?:words?|wording|text|version|one))(?: (?:again|please))*$/;
 const NEVER_MIND = /^(?:(?:no|sorry|wait|actually|oh)[ ,]+)*(?:forget (?:that|what i (?:just )?said|that (?:wish|last one))|(?:i )?(?:didn't mean that|take that back|changed my mind)|not that,? (?:sorry|after all)|cancel that(?: (?:change|wish))?)$/;
 const takesBack = (text, t) => AS_IT_WAS.test(t) || NEVER_MIND.test(t) || ['that', 'back', 'mine'].includes(undone(text)?.kind);
-const PACE = new Set(['faster', 'slower', 'wait', 'speed', 'times', 'style', 'named']);
+const PACE = new Set(['on', 'normal', 'faster', 'slower', 'wait', 'speed', 'times', 'style', 'named']);
 /** "Make the rest simpler and type a bit faster": two wishes of which one is about the typing itself. */
 function two(text) {
-  for (const m of String(text).matchAll(/,? (?:and|but)(?: (?:also|then))? |[,;] /gi)) {
+  for (const m of String(text).matchAll(/[,.!]? (?:and|but)(?: (?:also|then))? |[,;.!] /gi)) {
     const a = text.slice(0, m.index), b = text.slice(m.index + m[0].length), one = a.trim() && b.trim() && wish(a), other = one && wish(b);
     if (other && one.how !== 'both' && other.how !== 'both' && PACE.has(one.how) !== PACE.has(other.how)) return { how: 'both', all: PACE.has(one.how) ? [one, other] : [other, one] };
   }
@@ -189,13 +197,13 @@ function wish(text) {
     if (!quoted && LIKE.test(said)) return { how: 'reword', part: 'ending', wish: `The ending should be ${said.replace(/^(?:be|sound) /i, '')}`, choice: {}, step: 0, sentences: null };
     if (said.length > 1) return { how: 'ending', value: quoted ? said : said[0].toUpperCase() + said.slice(1) };
   }
-  const both = /\b(?:and|but)\b|[,;] /i.test(text) && two(text);
+  const both = /\b(?:and|but)\b|[,;.!] /i.test(text) && two(text);
   if (both) return both;
   if (takesBack(text, t)) return { how: 'undo' };
   const reads = manners(text);
   if (reads) return reads;
   if (REWORD.test(t) && !/\b(?:at once|straight away|in one go|instantly)\b/.test(t)) return { how: 'reword', part: 'rest', wish: asWish(text), choice: {}, step: 0, sentences: null };
-  const ends = AT_END.test(text), add = ADD.exec(String(text || '').replace(AT_END, ''));
+  const ends = AT_END.test(text) || CLOSING.test(text), add = ADD.exec(String(text || '').replace(AT_END, ''));
   if (add) return { how: 'add', ...(ends && { where: 'end' }), value: add[3] ? `one sentence about ${add[3]}` : `${add[1].toLowerCase()}${add[2] ? ` about ${add[2]}` : ''}` };
   const word = wordsIn(String(text || ''));
   return word && { how: 'word', ...word };

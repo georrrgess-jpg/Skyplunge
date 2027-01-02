@@ -144,6 +144,8 @@ class Over {
         }
         if (!(await this.type(job, what))) break;
         for (const x of what.mine) (x.done = true), job.did++;
+        // The program may have put a word of its own there, and by what stands there it is found again.
+        if (what.stood && what.mine.length === 1 && what.was === one.was) one.is = /^\s*/.exec(one.is)[0] + what.stood.trim() + /\s*$/.exec(one.is)[0];
       }
     } catch (e) {
       if (!(e instanceof Aborted) && !signal?.aborted) why = e.message || 'failed';
@@ -177,8 +179,8 @@ class Over {
   }
 
   /** Types it over what is selected. @returns whether it is there; when not, the old one is */
-  async type(job, { was, is }) {
-    const { s, signal } = job, { pen, input } = this, text = is.trim();
+  async type(job, what) {
+    const { was, is } = what, { s, signal } = job, { pen, input } = this, text = is.trim();
     if (!this.here(s) || signal?.aborted) return false;
     // Bold words and lists go in finished, as the same letters typed would lose them or come out as stars.
     if (job.rich && (MARKS.test(is) || MARKS.test(was))) {
@@ -189,7 +191,8 @@ class Over {
     await input.type(first);
     if (text === first) return true;
     try {
-      await pen.write(text.slice(first.length), { signal, patient: true, style: job.style, part: { inside: true, typed: first, label: job.label } });
+      const did = await pen.write(text.slice(first.length), { signal, patient: true, style: job.style, part: { inside: true, typed: first, label: job.label } });
+      if (did?.text?.trim() && did.text.trim() !== text) what.stood = did.text;
       return true;
     } catch (e) {
       await this.back(job, { was: was.trim(), stands: e.stands ?? first });

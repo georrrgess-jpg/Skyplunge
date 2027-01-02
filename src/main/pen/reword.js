@@ -79,9 +79,9 @@ class Reworder {
     if (now.feed) now.feed.dress = was.dress;
     const { all, at, u } = pen.place(), to = u?.begun ? u.to : at, said = all.slice(was.at, to), lead = /^\s*/.exec(was.old)[0];
     // He is in the sentence that he was in then: only what came after it was changed.
-    const same = was.old.startsWith(said) ? said.length : covers(was.old, said);
-    const rest = was.old.slice(same);
-    pen.replaceFrom(all.length - to, said.trim() && rest && !/^\s/.test(rest) && !/\s$/.test(said) ? ` ${rest}` : said ? rest : lead + rest.trimStart());
+    const mere = all.slice(was.at, at), begun = was.old.startsWith(mere), stood = begun ? mere : said;
+    const rest = was.old.slice(begun ? mere.length : was.old.startsWith(said) ? said.length : covers(was.old, said));
+    pen.replaceFrom(begun ? all.length - at : all.length - to, begun ? rest : stood.trim() && rest && !/^\s/.test(rest) && !/\s$/.test(stood) ? ` ${rest}` : stood ? rest : lead + rest.trimStart());
     pen.answered();
     pen.tell(true);
     return { answer: rest.trim() ? 'Back to the words from before.' : 'All of it is typed already. Say “undo” once I’m done.' };

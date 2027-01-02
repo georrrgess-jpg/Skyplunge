@@ -99,7 +99,7 @@ const LIVE = /(?:,? (?:and )?)?\b(?:live|(?:while|so (?:that )?) ?i (?:can )?wat
 /** "Rewrite this paragraph live in plainer words" is the same without "live", and is typed where it stands. */
 function live(t) {
   if (!LIVE.test(t) || !/^(?:please |can you |could you )*(?:re-?write|re-?word|re-?phrase|paraphrase|make|put|say|change|turn|simplify|shorten|improve|polish|translate|fix|correct|convert|do|type)\b/i.test(t) || /\b(?:live (?:typing|stream|score|music|on|at|version|video|show)|we live|i live|they live|to live|more live)\b/i.test(t)) return null;
-  return t.replace(LIVE, '').replace(/\s+/g, ' ').trim();
+  return t.replace(LIVE, '').replace(/\btype (it|this|that|these|the selected \w+|the selection) (?:over|anew|again)\b/i, 'rewrite $1').replace(/\s+/g, ' ').trim();
 }
 
 // --- how it is said -----------------------------------------------------------------------------------------

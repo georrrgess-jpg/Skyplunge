@@ -285,6 +285,15 @@ test('compare: old above new, the changed words marked, a changed fact first and
   assert.deepEqual(p.errors, []);
 });
 
+test('compare: what fell away and what is new say so in words, and not by their colour alone', async (t) => {
+  const old = 'We met on Monday. Nobody was late.', is = 'We met on Monday. Come again soon.', [o, n] = [cut(old), cut(is)];
+  const { p } = await open(t, { ...DONE, mode: 'compare', old, text: is, pairs: [{ was: o[0], is: n[0] }, { was: o[1], is: null }, { was: null, is: n[1] }] });
+  await p.waitFor(() => document.querySelectorAll('.pair').length === 3);
+  const all = await p.evaluate(() => [...document.querySelectorAll('.pair')].map((e) => e.textContent));
+  assert.match(all[1], /Left out/);
+  assert.match(all[2], /^Added/);
+});
+
 test('versions stand one below the other, and nothing is changed before one is chosen', async (t) => {
   const { p, a, text } = await open(t, { ...DONE, title: '', mode: 'versions', versions: [NEW, TWO, THREE].map((x) => ({ text: x })) });
   assert.match(await text('#count'), /Nothing is changed before you choose/);
