@@ -108,3 +108,14 @@ test('a note of theirs reaches the one who makes a picture of it', async (t) => 
     assert.ok(w.asked.some((a) => a.aside && /Bike 42 %/.test(JSON.stringify(a.body.input))));
   } finally { await w.end(); }
 });
+
+test('who keeps writing gets no mouse for a thing that could not be done at once after all', async (t) => {
+  const { bob, until } = require('./crew-rig'), b = await bob(t, { ends: 'all' });
+  // It knows the sentence, and finds no such folder only when it is at it.
+  b.talk.skills.push({ order: 1, brief: true, match: (text) => (/^make a copy of my letter/i.test(text) ? { care: 'soon', run: async () => null } : null) });
+  b.talk.submit('I’m going to keep writing here, so don’t get in my way. Write a poem about rain, find a hotel in Rome, and make a copy of my letter into the Archive folder');
+  await until(() => b.talk.jobs.asides.length > 2 || b.agent.ran?.length);
+  const copy = b.talk.jobs.asides.find((j) => /copy of my letter/.test(j.text));
+  assert.equal(copy?.kind, 'pc');
+  assert.equal(b.talk.jobs.queue.length, 0);
+});

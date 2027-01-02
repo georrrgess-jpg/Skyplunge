@@ -893,7 +893,7 @@ module.exports = (ctx) => {
     }
   }
   /** Keep a failed shortcut distinct from one that was successful and has already spoken. */
-  async function instantly(text) {
+  async function instantly(text, { background = false, group = 0 } = {}) {
     const { epoch } = talk;
     for (const skill of talk.skillsFor(text, { spoken: true })) {
       const told = await skill.run();
@@ -911,8 +911,9 @@ module.exports = (ctx) => {
     }
     if (await talk.quick(text, { spoken: true, aside: true })) return {};
     if (epoch !== talk.epoch || !talk.active) return { failed: true };
-    jobs.lineUp(text); // nobody here can after all
-    return {};
+    // Nobody here can after all. Whoever is writing meanwhile gets no mouse for it that a helper can do without.
+    const kind = background && able() ? planner.kindOf(text) : 'hands', job = start({ kind: kind === 'hands' && background && able() ? 'pc' : kind, text }, { group, now: !background });
+    return background ? { job } : {};
   }
 
   /**
@@ -957,10 +958,11 @@ module.exports = (ctx) => {
         list.said.push(`So I left out “${short(p.text, 44)}”.`);
         continue;
       }
-      const run = () => instantly(p.text).catch((e) => (console.error('In between:', e.message), { failed: true, line: 'I couldn’t finish that step.' }));
-      const { result: { line, failed }, helpers } = gate ? await jobs.duringPart(run) : { result: await run() };
+      const run = () => instantly(p.text, { background, group: list[0]?.group || group }).catch((e) => (console.error('In between:', e.message), { failed: true, line: 'I couldn’t finish that step.' }));
+      const { result: { line, failed, job }, helpers } = gate ? await jobs.duringPart(run) : { result: await run() };
       if (epoch !== talk.epoch || !talk.active) break;
       if (failed) undone.add(p.n);
+      if (job) list.push(job);
       if (gate) {
         const held = failed || talk.asked || agent.approval;
         if (held) list.blocked = true;
