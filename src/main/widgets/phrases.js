@@ -773,4 +773,4 @@ function answers(raw) {
   return list?.length && list.every((t) => t.split(' ').length < 12) ? list : null;
 }
 
-module.exports = { understand, answers, refer, named, entry, things, takenBack, mentions, tokens, FRESH_MS };
+module.exports = { TO_WORK_OUT, understand, answers, refer, named, entry, things, takenBack, mentions, tokens, FRESH_MS };

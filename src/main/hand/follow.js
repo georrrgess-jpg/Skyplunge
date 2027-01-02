@@ -4,7 +4,7 @@
 // is on hand. Without it a sentence is nobody's here, so that a new wish is never taken for a word about an old one.
 const { plain, telling, near, place, ordered } = require('./words');
 const { lengthOf } = require('../sense/kind');
-const { answers } = require('../widgets/phrases');
+const { answers, TO_WORK_OUT } = require('../widgets/phrases');
 const { cap } = require('../tasks/when');
 const { named } = require('../talk/call-it');
 
@@ -396,6 +396,6 @@ const PROGRAM = /\b(?:rows?|columns?|cells?|tables?|borders?|comments?|pages?|nu
 // What may take the place of the one thing on a list: "shampoo", and not "idea, ask Ana".
 const THING = /^(?!(?:idea|problem|way|thanks|worries|need|chance|clue|matter|it|that|this|fun|good|bad|wrong|right|bigger|smaller|louder|\w+er)\b)[^,;]+$/i;
 const DEED = /^(?:(?:the )?one (?:before|more|after)|again|open|close|play|pause|stop|start|set|turn|show|tell|find|search|google|send|write|make|create|remind|call me|go|switch|mute|read|what|when|where|who|why|how|is|are|do|does|did|can|could|would|will|the same|then|now|to|in|on|at|for|with|not|no|yes|that|this|it|if|also|please|delete|remove|take|move|copy|save|check|click|scroll|press|type|print|download|change|summari[sz]e|translate|minimi[sz]e|maximi[sz]e|remember|forget|undo)\b/i;
-const thing = (what, c, e) => !DEED.test(what) && what.split(' ').length < 7 && !/\b(?:timer|alarm|reminder|minutes?|hours?|o'clock|tomorrow|volume|window|tab|email)\b/i.test(what) && !c.named?.(what) && !!e;
+const thing = (what, c, e) => !DEED.test(what) && !TO_WORK_OUT.test(what) && what.split(' ').length < 7 && !/\b(?:timer|alarm|reminder|minutes?|hours?|o'clock|tomorrow|volume|window|tab|email)\b/i.test(what) && !c.named?.(what) && !!e;
 
 module.exports = { follow, change, more };
