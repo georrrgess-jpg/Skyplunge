@@ -42,10 +42,10 @@ test('a correction is no yes, and the question stays open', async (t) => {
   const was = b.agent.approval.id;
   b.said();
   for (const [say, box, now, answer] of [
-    ['yes, but the date is the fifth', 'Date', '05.03.2026', /^Changed\. Shall I put them in\?$/],
-    ['no, category is office', 'Category', 'Office', /^Changed\./],
+    ['yes, but the date is the fifth', 'Date', '05.03.2026', /^Date is changed\. Shall I put them in\?$/],
+    ['no, category is office', 'Category', 'Office', /^Category is Office now\. Shall/],
     ['leave out the VAT', 'VAT', '', /^“VAT” stays empty\. Shall I put them in\?$/],
-    ['the total should be 230', 'Total', '230.00 EUR', /^Changed\./],
+    ['the total should be 230', 'Total', '230.00 EUR', /^Total is changed\. Shall/],
   ]) {
     await b.tell(say);
     assert.equal(b.w.rows.length, 4, say);
@@ -95,7 +95,7 @@ test('something else that they say leaves the card on the page; “put them in�
   assert.deepEqual(b.said(), [], 'and he makes no fuss about it');
   assert.equal(b.engine.view().stage, 'ready');
   await b.tell('category is office');
-  assert.match(b.said().join(), /^Changed\. Say “put them in” when it’s right\.$/);
+  assert.match(b.said().join(), /^Category is Office now\. Say “put them in” when it’s right\.$/);
   assert.equal(b.w.rows.length, 4);
   await b.tell('put them in', { wait: 300 });
   await b.until(() => b.w.rows.length === 5);

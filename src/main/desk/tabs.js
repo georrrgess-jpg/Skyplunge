@@ -302,6 +302,39 @@ class Tabs {
     }
   }
 
+  /**
+   * Another place in its own row, one step at a time with the browser's own keys, as far as it goes: pinned tabs stay before the others.
+   * @param to 'first', 'last', a number from 1, or { before } / { after } with the name of another tab
+   */
+  async move(name, to, signal) {
+    const hit = await this.find(name), label = cut(hit.tab.name);
+    await this.show(hit, signal);
+    const beside = to.before || to.after, other = beside ? (await this.strip(hit.w)).filter((t) => likeness(t.name, beside) >= 0.6 && cut(t.name) !== label) : null;
+    if (other && !other.length) throw told(`I don’t see a tab about ${beside} in that window.`);
+    if (other && other.length > 1) throw told(`${other.length} tabs fit ${beside}. Which one?`);
+    const mark = other && (other[0].runtime ?? cut(other[0].name)), key = (t) => t.runtime ?? cut(t.name);
+    const spot = async () => {
+      const row = await this.strip(hit.w), at = row.findIndex((t) => cut(t.name) === label && (hit.tab.runtime === undefined || t.runtime === undefined || t.runtime === hit.tab.runtime));
+      if (at < 0) throw told(`I lost sight of the tab “${label.slice(0, 50)}”.`);
+      if (!other) return { at, want: to === 'first' ? 0 : to === 'last' ? row.length - 1 : Math.min(row.length, Math.max(1, to)) - 1 };
+      const n = row.findIndex((t) => key(t) === mark);
+      if (n < 0) throw told(`I lost sight of the tab about ${beside}.`);
+      return { at, want: to.before ? n - (at < n ? 1 : 0) : n + (at < n ? 0 : 1) };
+    };
+    let now = await spot();
+    const from = now.at;
+    for (let steps = 0; now.at !== now.want && steps < 60; steps++) {
+      const way = now.want < now.at ? -1 : 1, was = now.at;
+      await this.input.combo(['ctrl', 'shift', way < 0 ? 'pageup' : 'pagedown'], signal);
+      for (const end = Date.now() + 500; ; await sleep(25)) {
+        now = await spot();
+        if (now.at !== was || Date.now() >= end) break;
+      }
+      if (now.at === was) break; // a pinned tab, or the end of the row
+    }
+    return { name: label, moved: now.at !== from, there: now.at === now.want, at: now.at + 1 };
+  }
+
   async mark(how, name, signal) {
     const hit = await this.find(name);
     await this.menu(hit, [ITEMS[how]], signal);

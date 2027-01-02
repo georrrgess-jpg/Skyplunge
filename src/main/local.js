@@ -18,7 +18,7 @@ const { siteName, siteOf, onSite, stillThere } = require('./talk/search');
 const clean = (text) => tidy(text) || straight(text).replace(/\b(?:um+|uh+|erm?|hmm+|hey|hi|hello|bob|please)\b|[^\p{L}\p{N}' ]/giu, ' ').trim();
 
 // However it is said: nothing may go on for another two seconds while the model works out what "can you stop" means.
-const STOP_WORDS = "(?:stop|cancel|abort|halt|freeze|quit it|never ?mind|forget it|be quiet|quiet|shut up|hush|shush|sh+|zip it|that's enough|enough|hold on|(?:stop|cancel) (?:it|that|this|now|right now|talking|working|everything|please|(?:doing|with) (?:that|this|it)|immediately|at once|already|right there|what you(?:'re| are) doing|clicking|(?:the )?typing|writing|moving (?:the|my) mouse)|(?:don't|do not) (?:type|write) any ?more|knock it off|pack it in)";
+const STOP_WORDS = "(?:stop|cancel|abort|halt|freeze|quit it|never ?mind|forget it|be quiet|quiet|shut up|hush|shush|sh+|zip it|that's enough|enough|hold on|(?:stop|cancel) (?:it|that|this|now|right now|talking|working|everything(?: (?:that )?you(?:'re| are) (?:doing|working on|busy with))?|all of (?:it|that|them)|please|(?:doing|with) (?:that|this|it)|immediately|at once|already|right there|what you(?:'re| are) doing|clicking|(?:the )?typing|writing|moving (?:the|my) mouse)|(?:don't|do not) (?:type|write) any ?more|knock it off|pack it in)";
 const STOP = new RegExp(`^(?:(?:no|wait|whoa|hey|okay|ok|please|just|bob|oh|ah|ugh|oh (?:my )?(?:god|gosh)|for (?:god|goodness|heaven)'?s? sake|i (?:just )?(?:said|told you to)|(?:can|could|will|would) you|you (?:can|should|need to))[\\s,.!]+)*${STOP_WORDS}(?:[\\s,.!]+(?:no|wait|please|now|right now|immediately|at once|bob|${STOP_WORDS}))*$`, 'i');
 
 
@@ -200,7 +200,7 @@ function context(env, before = []) {
 const R = new Phrases({
   ...P.groups,
   again: "(again|once more|one more time|one more|another|another one|do (it|that) [once] (again|once more)|do the same [thing] again|same again|repeat [(that|it)]|encore)",
-  more: '(more|further|higher|a bit higher|keep going|carry on|go on|continue|some more|a bit more|a little more|a bit further|a little further|even more|go further|keep scrolling|a little bit more|not enough)',
+  more: '(more|[and] [just] (bit|little|little bit|tad|touch) more|[and] [just] a (tad|touch) more|[still] not (quiet|loud|low|high|bright|dark) enough|further|higher|a bit higher|keep going|carry on|go on|continue|some more|a bit more|a little more|a bit further|a little further|even more|go further|keep scrolling|a little bit more|not enough)',
   less: "([a bit] less|a little less|(a bit|a little) (lower|quieter|softer)|not (that|so) much|[that's] too much|[a bit] too much|[(go)] back a bit|back a little|the other way|[go] the other way)",
   same: '((do|try) (the same [thing]|that|it)|the same [thing]|same [thing]|open (it|that)|now|try|search [for] (it|that)|show (it|that)|(it|that))',
 });

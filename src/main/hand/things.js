@@ -14,7 +14,7 @@ const small = (s) => (/^(?:\p{Lu}{2}|I\b)/u.test(s) ? s : s.charAt(0).toLowerCas
 const listed = (all) => (all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`);
 /** "14 minutes", "about 5 minutes": seconds only count when it is nearly over. */
 function about(ms) {
-  if (ms < 2 * MINUTE) return spanText(Math.max(1000, Math.round(ms / 1000) * 1000));
+  if (ms < 5 * MINUTE) return spanText(Math.max(1000, Math.round(ms / 1000) * 1000));
   const whole = Math.round(ms / MINUTE) * MINUTE;
   return spanText(whole);
 }
@@ -27,7 +27,8 @@ function things({ tasks = () => undefined, cards = () => undefined, now = Date.n
 
   function task(t) {
     const { list, skill } = tasks(), kind = isAlarm(t) ? 'alarm' : kindOf(t), ids = [t.id], act = (r) => skill.act({ ids, ...r }), here = () => list.get(t.id);
-    const e = { kind, id: t.id, name: t.title, on: t.on, ms: t.when?.type === 'timer' ? t.when.ms : 0, at: t.made, set: t.made, rhythm: rhythm(t.when), made: !!skill.touched?.made?.includes(t.id), words: kind === 'alarm' || kind === 'reminder' ? said(t) : '', time: kind === 'timer' ? t.when.ends || now() + (t.when.left || 0) : list.next(t) || undefined };
+    // A step of a goal has put itself on the list. Nobody spoke of it, so “it” is something else until they do.
+    const e = { kind, id: t.id, name: t.title, on: t.on, ms: t.when?.type === 'timer' ? t.when.ms : 0, at: t.goal ? 0 : t.made, set: t.made, rhythm: rhythm(t.when), made: !!skill.touched?.made?.includes(t.id), words: kind === 'alarm' || kind === 'reminder' ? said(t) : '', time: kind === 'timer' ? t.when.ends || now() + (t.when.left || 0) : list.next(t) || undefined };
     const plain = () => (/^timer$/i.test(t.title) ? '' : cap(bare(t.title, 'timer')));
     if (kind === 'timer') {
       const told = () => { const x = here(); return x ? `${plain() ? `${plain()}: ` : ''}${plain() ? about(left(x)) : cap(about(left(x)))} left${x.when.ends ? '' : ', and it is paused'}.` : 'It’s over.'; };

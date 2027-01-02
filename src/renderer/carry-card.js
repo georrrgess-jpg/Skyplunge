@@ -218,6 +218,7 @@ export function carryCard(root, { send, changed = () => {}, keys = () => {} }) {
     const text = open?.typed ? 'Keep it' : now?.yes || 'Put them in';
     if (yesWord.textContent !== text) yesWord.textContent = text;
     if (noWord.data !== (now?.no || plainNo)) noWord.data = now?.no || plainNo;
+    answers.toggleAttribute('data-no', !!now?.no && !open?.typed); // it is there already: leaving it out is what is mostly wanted
   }
   /** Once, before the first card: whoever never carries anything over has nothing of it. */
   function ready() {
@@ -281,7 +282,9 @@ export function carryCard(root, { send, changed = () => {}, keys = () => {} }) {
     return b.el;
   }
   function one(card, row) {
-    const has = row.cells.filter((c) => !fixed(c) && (c.show || c.options.length || opened.has(c.key))), doubts = has.filter((c) => row.on && c.state === 'doubt'), all = [...doubts, ...has.filter((c) => !doubts.includes(c))];
+    const has = row.cells.filter((c) => !fixed(c) && (c.show || c.options.length || opened.has(c.key))), doubts = has.filter((c) => row.on && c.state === 'doubt'), 
+      // What they have just put right by voice stays where the eye is, and does not go to the end because it is sure now.
+      said = has.filter((c) => c.by === 'you' && !doubts.includes(c) && card.look?.id === row.id && card.look.key === c.key), all = [...said, ...doubts, ...has.filter((c) => !doubts.includes(c) && !said.includes(c))];
     const shown = all.slice(0, Math.max(MOST, all.findLastIndex((c) => opened.has(c.key)) + 1)), left = all.slice(shown.length), look = left.filter((c) => c.state === 'doubt').length;
     const yours = row.cells.filter((c) => c.state === 'yours').map((c) => c.label), empty = row.cells.filter((c) => c.state === 'empty' && !fixed(c) && !opened.has(c.key));
     place(rest, [yours.length > 0 && h('span', {}, h('b', {}, 'Yours: '), `${yours.join(', ')}.`),
@@ -376,6 +379,7 @@ export function carryCard(root, { send, changed = () => {}, keys = () => {} }) {
     if (mine) keys(false), own(false);
     box?.remove();
     yesWord?.remove();
+    answers?.removeAttribute('data-no');
     if (noWord) noWord.data = plainNo;
     root.classList.remove('with-card');
     boxes.clear();

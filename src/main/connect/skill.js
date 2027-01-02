@@ -58,9 +58,13 @@ const OWED = [
   re(`(?:what|which|who|any(?:one|body|thing)?|do i have any(?: ${MAIL})?|are there any(?: ${MAIL})?)(?: ${MAIL})?(?:(?: that| who)? (?:still )?(?:needs?|wants?|waits? for|(?:is|are) waiting for)|(?: do)? i(?: still)? (?:need|have) to|(?: that)? need) (?:an? |my |to be )?${ANSWER}(?: to)?(?: from me)?(?: today)?`),
   re(`does any(?:one|body) (?:need|want) (?:something|anything)(?: from me)?|what are my (?:most )?(?:important|urgent|pressing) ${MAIL}`),
   re(`who (?:have|did|haven't|didn't) i (?:not |still )?(?:not )?${ANSWER}(?: to| back)*(?: yet)?|who do i (?:still )?owe (?:an? )?(?:${ANSWER}|${MAIL})(?: to)?|who(?:'s| is) waiting (?:for|on) me|(?:what|which) ${MAIL} have i not ${ANSWER}(?: to)?(?: yet)?`),
-  re(`(?:do i have |are there |is there |have i got )?any(?:thing)? (?:important|urgent|pressing)(?: ${MAIL}| in my (?:inbox|${MAIL}))+|(?:what|which)(?:'s| is| are|(?: of)? my)? ?${MAIL}? ?(?:is |are )?(?:important|urgent)(?: in my (?:inbox|${MAIL}))|(?:go through|triage|sort through|check) my (?:inbox|unread ${MAIL}) (?:for me|and tell me what matters)`),
 ];
-const SILENT = re(`who (?:hasn't|has not|didn't|did not) (?:yet )?(?:${ANSWER}|written back|got(?:ten)? back|come back)(?: to me| back)*(?: yet)?|(?:who|what|which ${MAIL}) am i (?:still )?waiting (?:on|for)|(?:am i|is there anyone i'm) waiting (?:on|for) (?:any(?:one|body|thing)|an? ${ANSWER})(?: by ${MAIL})?`);
+/** What matters in it is what waits for them, and also who has left them waiting. */
+const MATTERS = [
+  re(`(?:did i (?:get|miss) |(?:did )?anything come |do i have |are there |is there |have i got |got )?any(?:thing)?(?: new)? (?:important|urgent|pressing|interesting|serious|worth (?:reading|knowing)|that matters|i (?:should|need to|must|have to) (?:know|see|read|deal with|act on)(?: about)?)(?: ${MAIL}| (?:in|among) (?:my|the|today's) (?:new |unread )?(?:inbox|${MAIL}))+(?: today| this morning)?`),
+  re(`(?:what|which)(?:'s| is| are|(?: of)? my)? ?${MAIL}? ?(?:is |are )?(?:important|urgent)(?: in my (?:inbox|${MAIL}))|(?:go through|triage|sort through|check) my (?:inbox|unread ${MAIL}) (?:for me|and tell me what matters)`),
+];
+const SILENT = re(`who (?:(?:still )?owes me|(?:has|is) still (?:to|owing me)) (?:(?:an? |some )?(?:${ANSWER}|${MAIL})|${ANSWER}(?: to)?(?: me)?)(?: by ${MAIL})?|who have i (?:still )?not heard (?:back )?from(?: yet)?|who (?:hasn't|has not|didn't|did not) (?:yet )?(?:${ANSWER}|written back|got(?:ten)? back|come back)(?: to me| back)*(?: yet)?|(?:who|what|which ${MAIL}) am i (?:still )?waiting (?:on|for)|(?:am i|is there anyone i'm) waiting (?:on|for) (?:any(?:one|body|thing)|an? ${ANSWER})(?: by ${MAIL})?`);
 const HAS_REPLIED = re(`(?:has|did|have) ${NAME} (?:${ANSWER}|written(?: back)?|write(?: back)?|e-?mail(?:ed)?|got(?:ten)? back|get back)(?: to)?(?: me)?(?: back)?(?: yet| today)*`);
 const WROTE = re(`who (?:has |have )?(?:e-?mailed|mailed|written to|wrote to|wrote|messaged) (?:to )?me(?: (today|this morning|yesterday|this week|since yesterday))?`);
 const REPLIED_ON = re(`(?:has|did|have) ${NAME} (?:${ANSWER}|written back|write back|got(?:ten)? back|get back)(?: to)?(?: me)?(?: back)? (?:about|on|regarding) (?:the |my |our )?(.{2,40})`);
@@ -221,6 +225,7 @@ class Skill {
 
   meantMail(t) {
     if (AND_MORE.test(t)) return null;
+    if (MATTERS.some((r) => r.test(t))) return () => this.matters();
     if (OWED.some((r) => r.test(t))) return () => this.owed();
     if (SILENT.test(t)) return () => this.silent();
     if (HOW_MANY.test(t)) return () => this.howMany();
@@ -390,6 +395,15 @@ class Skill {
     this.told = { at: this.now(), mails: waiting.map((w) => w.mail) };
     const say = (w) => `${title(nameOf(w.mail.from))}, ${age(w.mail.date, this.now()).replace(/ at .*/, '')}: “${w.wants.replace(/[“”]/g, '"')}”`;
     return { answer: `${waiting.length === 1 ? 'One mail waits' : `${waiting.length} mails wait`} for your answer. ${waiting.slice(0, 4).map(say).join(' ')}${waiting.length > 4 ? ` And ${waiting.length - 4} more.` : ''} Tell me what to answer and I’ll write it.${but}`, known: known(`Bob told them who waits for an answer: ${waiting.slice(0, 4).map((w) => `mail ${w.mail.n} from ${cut(nameOf(w.mail.from), 20)}`).join(', ')}`) };
+  }
+
+  /** "Anything important in the mail?" Who waits for them, and for whom they have waited for some days. */
+  async matters() {
+    const [owed, still] = await Promise.all([this.owed(), needs.silent(this.mail, { now: this.now() }).catch(() => ({ silent: [] }))]);
+    const late = still.silent.filter((w) => this.now() - w.mail.date > 3 * 86400e3);
+    if (!late.length) return owed;
+    const line = `${late.slice(0, 2).map((w) => `${title(nameOf(w.who))} hasn’t answered “${title(w.mail.subject)}” yet, which you sent ${age(w.mail.date, this.now()).replace(/ at .*/, '')}`).join('; ')}${late.length > 2 ? `; and ${late.length - 2} more` : ''}.`;
+    return { answer: `${owed.answer} ${line}`, known: [owed.known, known(`Bob told them who has not answered: ${late.slice(0, 2).map((w) => `${cut(nameOf(w.who), 20)} (sent mail ${w.mail.n})`).join(', ')}`)].filter(Boolean).join('\n') };
   }
 
   /** "Who am I waiting on?" */

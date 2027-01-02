@@ -8,6 +8,7 @@ const { HandSkill, ChoiceSkill } = require('../hand/skill');
 const { told } = require('../hand/told');
 const { zoneOf } = require('../facts');
 const { siteFor } = require('../local');
+const { plain } = require('../hand/words');
 
 // "This" and "here" are mostly what they are looking at, which he sees for himself.
 const POINTS = /\b(?:it|that|them|those|the (?:first|second|third|last|other|same|earlier|later)(?: one)?|that one)\b/i;
@@ -29,6 +30,7 @@ module.exports = (ctx) => {
   const live = () => [...standing(), ...fact(), ...told.mails(ctx.parts.connections?.skill), ...told.events(ctx.parts.connections?.skill)];
   const hand = new Hand({ live });
 
+  const off = []; // what was taken off a list: { id, text, at }, for "put the rice back"
   // The skills of the lists say what they have just touched.
   let hooked = false;
   const hook = () => {
@@ -41,6 +43,15 @@ module.exports = (ctx) => {
         return touch.call(this, ids, ...more);
       };
     }
+    // Whoever takes something off a list, an undo as well: "put the rice back" and "no, only the last one" are about that.
+    const { store } = cards().skill, lists = () => new Map(store.items.filter((w) => w.kind === 'list').map((w) => [w.id, w.data.items.map((i) => i.text)]));
+    let was = lists();
+    store.on('change', () => {
+      const now = lists();
+      for (const [id, texts] of was) if (now.has(id) && now.get(id).length < texts.length) texts.filter((x) => !now.get(id).includes(x)).forEach((text) => off.push({ id, text, at: Date.now() }));
+      off.splice(0, off.length - 20);
+      was = now;
+    });
   };
 
   /** The program in front, for "no, go back" once something else has been opened. */
@@ -68,6 +79,7 @@ module.exports = (ctx) => {
     }
     const e = steps && instantly(steps, { level: loud });
     if (e) hand.note({ ...e, id: e.kind, request: request() });
+    else if (steps?.length) hand.forget('volume'); // after "scroll down", "more" is about the page and no longer about the sound
     if (e?.kind === 'volume') loud = e.level, setTimeout(listenHow, 700).unref?.();
   });
   let turned = null; // what they had switched: there may be a question and its answer in between
@@ -88,6 +100,7 @@ module.exports = (ctx) => {
   const skill = new HandSkill({
     justNow: (e, real) => !(e.at < (asked.at(real ? -2 : -1) || 0)),
     hand, own, ask: (q) => pick.ask(q),
+    dropped: (id, once = false) => off.filter((x) => x.id === id && Date.now() - x.at < 10 * 60e3 && (!once || off.at(-1).at - x.at < 500)).map((x) => x.text).reverse(), // once: only what went together, last
     named: (words) => talk.named?.(words),
     told: () => {
       const list = tasks()?.skill.toldOf;
@@ -109,6 +122,20 @@ module.exports = (ctx) => {
     return t?.when?.times?.length === 1 ? { title: t.title.charAt(0).toLowerCase() + t.title.slice(1), hour: Math.floor(t.when.times[0] / 60), minute: t.when.times[0] % 60 } : null;
   };
   /** Half a sentence written out in full, see ../hand/again.js. For readAs() of the session. */
+  let lastly = null; // the last value that they gave to "it", for "no, the timer"
+  /** "Make it 20", and then "no, the timer": what was changed goes back first. @returns the two wishes, or null */
+  talk.otherOne = (text) => {
+    const t = plain(text), m = /^(?:(?:no|nope|not that|oh|wait|sorry|actually|hm+)[\s,.!]+)+(?:i (?:meant?|said) |(?:make|set|change) )?(?:not (?:the )?[\w' ]{2,24}[,.] ?)?(?:the |my )([\p{L}' ]{3,30}?)(?: (?:one|i mean|i meant|instead|please))?$/iu.exec(t), was = lastly;
+    if (!m || !was || request() - was.request > 1 || Date.now() - was.at > 2 * 60e3) return null;
+    const e = /^(?:volume|sound|brightness)$/i.test(m[1]) ? { name: 'volume' } : hand.find(m[1], { kinds: ['timer', 'alarm', 'reminder', 'event'] }).filter((h) => !h.item && h.sure > 0.4).map((h) => h.entry)[0];
+    if (!e || (e.id && e.id === was.id)) return null;
+    const what = e.kind === 'timer' && !/timer/i.test(m[1]) ? `${m[1]} timer` : m[1], value = e.kind === 'timer' && /^[\w-]+$/.test(was.value) ? `${was.value} minutes` : was.value;
+    return ['undo that', /volume|sound|brightness/i.test(what) ? `set the ${what.toLowerCase() === 'sound' ? 'volume' : what} to ${was.value}` : `make the ${what} ${value}`];
+  };
+  talk.on('asked', (text) => {
+    const m = /^(?:(?:no|actually|wait|oh|hm+|sorry|or)[\s,.]+)*(?:make|set|turn|change|put|move) (?:it|that)(?: to| at| up to| down to)? (.{1,24}?)(?: (?:instead|please|then))?$/i.exec(plain(text));
+    if (m) setTimeout(() => (lastly = { value: m[1], at: Date.now(), request: request(), id: hand.latest()?.id }), 0);
+  });
   talk.onHand = (text) => {
     const now = switched(text), all = again(text, { last: before(), set: justSet(), program: (name) => !!(siteFor(name) || ctx.apps?.find?.(name, 90) || agent?.apps?.find?.(name, 90)), answered: talk.answered && talk.answered.request === request() ? talk.answered : null });
     inFront = front();
@@ -118,7 +145,7 @@ module.exports = (ctx) => {
   // "No" is an answer to his question, and no word about what he did before it.
   if (talk.wrong?.hear) {
     const hear = talk.wrong.hear.bind(talk.wrong);
-    talk.wrong.hear = (text, ...more) => (pick.awaits(text) ? null : hear(text, ...more));
+    talk.wrong.hear = (text, ...more) => (pick.awaits(text) || (/\b(?:only|just) the last (?:one|thing|item)\W*$/i.test(text) && skill.match(text)) ? null : hear(text, ...more));
   }
   // What goes to the model after all, and points back: one line of what "it" may be. Nothing of it otherwise.
   // The marks around it say that others may have written it, as with the subject of a mail.

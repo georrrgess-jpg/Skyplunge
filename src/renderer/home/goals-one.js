@@ -108,8 +108,8 @@ export function one(c) {
     const box = h('div', { class: 'gl-decide', role: d.options.length ? 'radiogroup' : 'group', 'aria-label': d.question, 'data-row': `decide/${d.id}` }, h('h3', { dir: 'auto' }, d.question),
       d.options.length > 0 && h('div', { class: 'gl-options' }, ...d.options.map((o, n) => h('label', { class: 'gl-option' }, key(`pick/${d.id}/${n}`, h('input', { type: 'radio', name, checked: pickOf(d) === n, onchange: () => (set(n), (own.value = ''), c.typed.delete(`own/${d.id}`)) })),
         h('span', {}, h('b', {}, h('span', { dir: 'auto' }, o.label), n === d.pick && h('em', {}, 'My pick')), o.why && h('small', { dir: 'auto' }, o.why))))),
-      h('div', { class: `gl-own${pickOf(d) === 'own' ? ' gl-on' : ''}` }, own, key(`you/${d.id}`, button('Let Bob choose', () => c.alter([{ op: 'give', step: d.id, who: 'bob' }]), 'quiet'))));
-    box.lastChild.lastChild.setAttribute('aria-label', `Let Bob choose: ${d.question}`);
+      h('div', { class: `gl-own${pickOf(d) === 'own' ? ' gl-on' : ''}` }, own, key(`you/${d.id}`, button('You choose', () => c.alter([{ op: 'give', step: d.id, who: 'bob' }]), 'quiet'))));
+    box.lastChild.lastChild.setAttribute('aria-label', `You choose, Bob: ${d.question}`);
     own.addEventListener('input', () => {
       const on = !!own.value.trim();
       set(on || !d.options.length ? 'own' : d.pick);
@@ -144,7 +144,7 @@ export function one(c) {
       }
       if (o.kind === 'day') return line('day', 'calendar', `Your calendar has the ${w.due?.is || 'day'} ${/^\d/.test(o.text) ? `on ${o.text}` : o.text} now`, 'I can move the open steps to fit that day.', [b('moved', 'Use that day', (x) => c.alter([{ op: 'due', day: o.day, from: 'calendar', sure: true }], { press: x }), 'main')]);
       if (o.kind === 'over') return line('over', 'calendar', `The day is over${/\d/.test(o.text) ? `: it was on ${o.text}` : ''}`, 'What I found stays with it, under “Done”.', [b('end', 'Put it away', (x) => c.alter([{ op: 'end' }], { press: x }), 'main')]);
-      return line('redo', 'clock', stale.length === 1 ? `“${stale[0].title}” is out of date` : `${many(stale.length || 1, 'result is', 'results are')} out of date`, `${stale.length > 1 ? `${o.text}. ` : ''}Something ${stale.length === 1 ? 'it goes' : 'they go'} by has changed. Doing ${stale.length === 1 ? 'it' : 'them'} again costs about ${cents(o.usd)}.`,
+      return line('redo', 'clock', stale.length === 1 ? `The result of “${stale[0].title}” is out of date` : `${many(stale.length || 1, 'result is', 'results are')} out of date`, `${stale.length > 1 ? `${o.text}. ` : ''}Something ${stale.length === 1 ? 'it goes' : 'they go'} by has changed. Doing ${stale.length === 1 ? 'it' : 'them'} again costs about ${cents(o.usd)}.`,
         [b('fine', stale.length === 1 ? 'It’s still good' : 'They’re still good', (x) => c.alter(stale.map((s) => ({ op: 'take', step: s.id })), { press: x }), 'quiet'), b('redo', stale.length === 1 ? 'Do it again' : 'Do them again', (x) => c.act('redo', { id: w.id }, x), 'main')]);
     });
     const does = { take: (s, x) => c.alter([{ op: 'take', step: s.id }], { press: x }), again: (s, x) => c.alter([{ op: 'again', step: s.id }], { press: x }), mine: (s, x) => c.alter([{ op: 'give', step: s.id, who: 'you' }], { press: x }), skip: (s, x) => c.alter([{ op: 'skip', step: s.id, on: true }], { press: x }), press: (s, x) => c.act('press', { id: w.id, step: s.id }, x) };

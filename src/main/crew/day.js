@@ -77,10 +77,31 @@ function spanOf(text, now = Date.now()) {
   const to = (day) => (day - today + 7) % 7;
   const far = /\bnext week(?:end)?\b/.test(t) ? Math.min(13, (to(0) || 7) + 7) : /\b(?:this|the|all|whole) week\b|\bnext (?:few|couple of|seven|7) days\b|\bin the next days\b/.test(t) ? Math.max(6, to(0)) : /\bweekend\b/.test(t) ? to(0) : 0;
   const named = WEEKDAYS.filter((d) => new RegExp(`\\b${d}\\b`).test(t)).map((d) => to(WEEKDAYS.indexOf(d)));
-  const days = Math.max(2, far, ...named);
+  const days = Math.max(2, far, ...named, MOVES.test(t) && !named.length && !/\b(?:today|tonight|tomorrow)\b/.test(t) ? 7 : 0);
   return { days: free && days === 2 && !/\b(?:today|tonight|tomorrow)\b/.test(t) ? 6 : days, ends: free || days > 2 || /\bfit\b/.test(t) };
 }
+/** Something that stands there already is moved or called off: "move the Friday thing to Monday". */
+const MOVES = /\b(?:move|shift|push|postpone|reschedule|bring forward|put off|cancel|call off|swap)\b[^.?!]{0,50}\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|today|tonight|next week|appointment|meeting|call|lesson|class|lunch|dinner|party|trip|booking)\b|\b(?:party|meeting|lesson|class|trip|dinner|wedding|match|game|appointment|date|show|concert|lunch|interview|course|visit)(?: (?:on|this|next) \w+)? (?:is|was|has been|got|gets) (?:off|cancelled|canceled|called off|postponed|moved)\b/i;
 const THEIRS = /\b(?:i|i'm|i've|i'd|i'll|me|my|we|we're|us|our)\b/i;
-const aboutDay = (text) => { const t = String(text).replace(/[‘’]/g, "'"); return !ABOUT_WORLD.test(t) && (SEEKS_TIME.test(t) || (THEIRS.test(t) && (ABOUT_DAY.test(t) || ABOUT_TO.test(t)))); };
+/** “Sunday I’m doing this lasagne, nine guests”: what they are up to on a day of its own. */
+const UP_TO = /\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b(?=.*\b(?:i'm|i am|we're|we are|i'll|we'll|i have to|we have to|guests|people coming|coming over|hosting)\b)|\b(?:i'm|i am|we're|we are|i'll|we'll|hosting)\b(?=.*\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b)/i;
+const aboutDay = (text) => { const t = String(text).replace(/[‘’]/g, "'"); return !ABOUT_WORLD.test(t) && (SEEKS_TIME.test(t) || MOVES.test(t) || (THEIRS.test(t) && (ABOUT_DAY.test(t) || ABOUT_TO.test(t) || UP_TO.test(t)))); };
 
-module.exports = { Day, aboutDay, spanOf };
+/** Twenty past midnight, and they have not slept: "tomorrow" is then mostly the day that has just begun. A line for a model, or ''. */
+function afterMidnight(text, now = new Date()) {
+  if (now.getHours() > 3 || !/\b(?:tomorrow|tonight|today|the day after|this (?:morning|evening))\b/i.test(String(text))) return '';
+  const day = (n) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + n).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+  return `It is past midnight and they may not have slept: with “tomorrow” they most likely mean ${day(0)}, with “the day after” ${day(1)}. Go by that, and name weekday and date of what you set, so that a slip shows at once`;
+}
+
+/** The same for a sentence that is done here: nobody guesses which day they are woken. @returns [{ to, text }, { to, text }] or null */
+function twoDays(text, now = new Date()) {
+  const t = String(text).replace(/[‘’]/g, "'");
+  if (now.getHours() > 3 || t.length > 110 || (t.match(/\btomorrow\b/gi) || []).length !== 1 || /\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\bday after\b/i.test(t)) return null;
+  if (!/\b(?:remind|wake|alarm|calendar|appointment|schedule|book|put|add)\b/i.test(t)) return null;
+  const name = (n) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + n).toLocaleDateString('en-US', { weekday: 'long' });
+  const put = (day) => t.replace(/\btomorrow('s)?(?: (morning|afternoon|evening|night))?\b/i, (_, s, part) => day(part) + (s || ''));
+  return [{ to: `today, ${name(0)},`, text: put((part) => (part === 'night' ? 'tonight' : part ? `this ${part}` : 'today')) }, { to: name(1), text: put((part) => `${name(1)}${part ? ` ${part}` : ''}`) }];
+}
+
+module.exports = { Day, aboutDay, spanOf, afterMidnight, twoDays };

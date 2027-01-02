@@ -21,12 +21,17 @@ const NAME = 40; // what is longer is content, such as the first lines of a mail
 /** What a thing does that cannot be taken back, or closes, which a label would have said: "Delete Invoice 3" is not "Invoice 3". */
 const dares = (label, name) => name.length <= NAME && ((!!labelRisk(name) && !labelRisk(label)) || (isCloser(name) && !CLOSES.test(plain(label))));
 
+// The small buttons beside a number: whoever sees them says plus, more or "+ for the oat milk".
+const MORE = /^(?:\+|(?:the )?(?:plus|increase|increment|add|raise|one more|more)(?![\p{L}]))/u, LESS = /^(?:[−–-](?= |$)|(?:the )?(?:minus|decrease|decrement|reduce|lower|one less|one fewer|less|fewer)(?![\p{L}]))/u;
+const signed = (label, name) => (/^\+$/.test(name) ? MORE : /^[−–-]$/.test(name) ? LESS : null)?.test(plain(label));
+
 /** Whether a thing has the name that the label gives: 2 when it is the same, 1 when one is in the other. */
 function named(label, name) {
   const a = bare(label), b = bare(name);
   if (!a || !b) return 0;
   if (a === b || plain(label) === plain(name) || (wantsOut(label) && isCloser(name))) return 2;
   if (meaning(plain(label))?.test(b) || alike(a).includes(b) || abroad(a, b)) return 2;
+  if (signed(label, b)) return 1;
   const inIt = (x, y) => x.length > 2 && ` ${y} `.includes(` ${x} `);
   return b.length < 60 && (inIt(a, b) || inIt(b, a)) && !turned(a, b) && !dares(label, name) ? 1 : 0;
 }
@@ -73,7 +78,7 @@ const telling = (s) => plain(s).split(' ').filter((w) => w && !LOOSE.has(w) && (
 const KIN = [
   'compose|write|new mail|new message|new email|neue e mail', 'ok|yes|confirm|done|apply|continue|got it|agree|accept|allow|allow all|accept all', 'no|cancel|decline|reject|deny|refuse|not now|no thanks', 'next|arrow|right|forward|continue|weiter', 'previous|arrow|left|back',
   'download|install|get|update', 'fullscreen|full screen|maximise|maximize', 'like|favourite|favourites|favorite|favorites|heart|wishlist', 'volume|sound|speaker|speakers', 'wifi|wi fi|network|internet', 'refresh|reload', 'send|submit|post|reply', 'expand|show more|see more|more|read more',
-  'collapse|show less|see less|less', 'remove|delete|bin|trash', 'rename|edit', 'date|clock|calendar', 'post|share|publish', 'sign|log|login|account', 'search|ask|find', 'taskbar|running',
+  'collapse|show less|see less|less', 'remove|delete|bin|trash', 'rename|edit', 'date|clock|calendar', 'post|share|publish', 'sign|log|login|account', 'search|ask|find', 'taskbar|running', 'copy|duplicate|clone',
 ].map((k) => k.split('|'));
 const AGAINST = [['next|forward', 'back|previous'], ['yes|ok|accept|agree|allow', 'no|cancel|decline|reject|deny'], ['zoom in', 'zoom out'], ['up', 'down'], ['increase', 'decrease'], ['play|start|resume', 'pause|stop'], ['mute', 'unmute'], ['undo', 'redo']].map((p) => p.map((k) => k.split('|')));
 const has = (text, w) => ` ${text} `.includes(` ${w} `);

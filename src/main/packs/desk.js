@@ -6,7 +6,7 @@ const { placeOf } = require('../desk/places');
 
 const WAYS = /^(?:bigger|smaller|wider|narrower|taller|shorter|restore)$/i;
 const parts = (s) => s.split('|').map((x) => x.trim()).filter(Boolean);
-const TABS = { out: 'tabout', join: 'tabjoin', beside: 'tabside', others: 'tabs', duplicates: 'tabs', pin: 'tabs', unpin: 'tabs', mute: 'tabs', unmute: 'tabs' };
+const TABS = { out: 'tabout', join: 'tabjoin', beside: 'tabside', others: 'tabs', duplicates: 'tabs', pin: 'tabs', unpin: 'tabs', mute: 'tabs', unmute: 'tabs', move: 'tabs' };
 
 /** Finds the windows that a line names. @returns things as in ../desk/phrases.js */
 const named = (names) => names.map((name) => {
@@ -25,16 +25,17 @@ async function told(cmd, r, { batch, signal }) {
 const pack = (module.exports = {
   desk: null, // { find(name), run(r, signal) }, from ../parts/desk
   order: 44,
-  when: /\b(?:monitors?|displays?|(?:other|left|right|second|third|main|laptop|big) (?:screen|one)|screens|side by side|split|next to (?:each|it|this|that)|beside|snap|(?:move|arrange|resize|swap|tile|put|drag) .{0,40}\b(?:windows?|tabs?|left|right|corner|half|screen)|(?:windows?|tabs?) .{0,30}(?:move|arrange|next to|beside|bigger|smaller)|compare|multitask|(?:duplicate|other) tabs?|(?:pin|mute|separate|own) .{0,20}(?:tab|window))\b/i,
+  when: /\bother way (?:a)?round\b|\bsee (?:them )?both(?: windows| of them)?[.!]?$|\bboth windows\b|\bwindow\b.{0,40}\b(?:small|smaller|big|bigger|wide|wider|gone)\b|\b(?:more|bit of) (?:room|space) for\b|\b(?:monitors?|displays?|(?:other|left|right|second|third|main|laptop|big) (?:screen|one)|screens|side by side|split|next to (?:each|it|this|that)|beside|snap|(?:move|arrange|resize|swap|tile|put|drag) .{0,40}\b(?:windows?|tabs?|left|right|corner|half|screen)|(?:windows?|tabs?) .{0,30}(?:move|arrange|next to|beside|bigger|smaller)|compare|multitask|(?:duplicate|other) tabs?|(?:pin|mute|separate|own) .{0,20}(?:tab|window))\b/i,
   section: `# Windows, monitors and tabs
-Exact and at once, so never drag a window or tab and never use win+arrows for this.
+Exact and at once, so never drag a window or tab for these and never use win+arrows.
 open NAME on main                     or left, right, 2, other, cursor (where they were pointing); pages too
 arrange NAME | right half, main       also thirds, two thirds, corners, centre, max, min, restore, bigger, smaller; NAME this: the one in front; part or monitor may be left out
 arrange split NAME | NAME | on 2      2 to 4 windows side by side
 arrange swap NAME | NAME
 arrange grid on 2                     all windows there; also only NAME | NAME, the rest put away; top NAME, always in front, untop NAME
 arrange back                          undo it
-tabs out NAME | left                  into its own window; also join, beside NAME | NAME, others, duplicates, pin, mute`,
+tabs out NAME | left                  into its own window; also join, beside NAME | NAME, others, duplicates, pin, mute
+tabs move NAME | first                also last, 3, before NAME, after NAME: its place in the row; first is behind the pinned ones`,
   ops: {
     arrange: {
       hands: true,
@@ -78,7 +79,12 @@ tabs out NAME | left                  into its own window; also join, beside NAM
       hands: true,
       parse(rest) {
         const [, how = '', more = ''] = /^(\w+)\s*(.*)$/s.exec(rest.trim()) || [], act = TABS[how.toLowerCase()], list = parts(more);
-        if (!act) throw new Error('tabs out, join, beside, others, duplicates, pin, unpin, mute or unmute');
+        if (!act) throw new Error('tabs out, join, beside, others, duplicates, pin, unpin, mute, unmute or move');
+        if (/^move$/i.test(how)) {
+          const where = (list[1] || '').replace(/^(?:to )?(?:the )?/i, ''), by = /^(before|after|behind)\s+(.+)$/i.exec(where), place = by ? { [/^before/i.test(by[1]) ? 'before' : 'after']: by[2] } : /^(?:first|front|start)/i.test(where) ? 'first' : /^(?:last|end)/i.test(where) ? 'last' : Number(where) || null;
+          if (!place) throw new Error('tabs move NAME | first, or last, 3, before NAME, after NAME');
+          return { act, how: 'move', name: (list[0] || '').replace(/^this(?: tab)?$/i, ''), place };
+        }
         if (act === 'tabside') {
           if (list.length !== 2) throw new Error('tabs beside NAME | NAME');
           return { act, a: list[0].replace(/^this$/i, ''), b: list[1].replace(/^this$/i, '') };

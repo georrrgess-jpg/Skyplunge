@@ -10,6 +10,7 @@ const { straight } = require('../language');
 const { remembered } = require('../later');
 const { unquoted } = require('../crew/clauses');
 const { VERB, TWOFOLD } = require('./verbs');
+const { takeOut, numbered } = require('./items');
 
 const LONGEST = 1500, MOST = 12;
 const i = (s) => new RegExp(s, 'i');
@@ -58,7 +59,7 @@ const SAYS = /^(?:i(?:'m|'ve|'ll|'d)?|we(?:'re|'ve|'ll)?|he(?:'s)?|she(?:'s)?|th
 const QUESTION = /^(?:what(?:'s|'re)?|who(?:'s)?|where(?:'s)?|why(?:'s)?|how(?:'s| (?:\w+ (?:is|are)|many|much|long|far|do|does|did|is|are|can|come|about))|which|when(?:'s| is| are| do| does)|is|are|do|does|did|am|has|have (?:i|we|you)|can i|should i|was|were|will (?:it|the)|any)(?![\w'])/i;
 
 // --- where a sentence may be cut ---------------------------------------------------------------------
-const JOINT = new RegExp(`(\\s*[;\\n]\\s*|(?<!\\b(?:a\\.?m|p\\.?m|st|dr|mr|mrs|ms|no|vs|etc|e\\.g|i\\.e|approx|fig|vol)|\\b\\p{Lu})[.!?…]+\\s+|\\s*,\\s*|\\s+[–—-]+\\s+|\\s+(?=(?:and(?! (?:an? )?(?:half|quarter|${NUMBER})\\b)|(?<!\\bonly )then|but|plus|or)\\s)|(?<!\\b(?:ask|asks|asked|see|check|know|wonder|out|look|look up|sure|decide|tell|say|says|remember|explain|show|not|only|even|just|or|and|but|wait|watch|exactly|right|shortly|minutes?|hours?|days?|weeks?|soon|long|ever)(?: (?:me|him|her|them))?)\\s+(?=(?:${UNDER})(?![\\w']))|\\s+(?=(?:because|so (?:that|i can|we can|it)|except|excluding|without|don't|do not|no wait|wait no|scratch that|actually|i mean|no sorry|sorry no|also|finally|afterwards?)(?![\\w'])))`, 'iu');
+const JOINT = new RegExp(`(\\s*[;\\n]\\s*|(?<!\\b(?:a\\.?m|p\\.?m|st|dr|mr|mrs|ms|no|vs|etc|e\\.g|i\\.e|approx|fig|vol)|\\b\\p{Lu})[.!?…]+\\s+|\\s*,(?!(?<=\\d,)\\d)\\s*|\\s+[–—-]+\\s+|\\s+(?=(?:and(?! (?:an? )?(?:half|quarter|${NUMBER})\\b)|(?<!\\bonly )then|but|plus|or)\\s)|(?<!\\b(?:ask|asks|asked|see|check|know|wonder|out|look|look up|sure|decide|tell|say|says|remember|explain|show|not|only|even|just|or|and|but|wait|watch|exactly|right|shortly|minutes?|hours?|days?|weeks?|soon|long|ever)(?: (?:me|him|her|them))?)\\s+(?=(?:${UNDER})(?![\\w']))|\\s+(?=(?:because|so (?:that|i can|we can|it)|except|excluding|without|don't|do not|no wait|wait no|scratch that|actually|i mean|no sorry|sorry no|also|finally|afterwards?)(?![\\w'])))`, 'iu');
 const HARD = /[.!?;\n…]/;
 
 /** The pieces, with what stood before each. What is in quotes is cut nowhere. */
@@ -112,7 +113,9 @@ function giveWay(text, to) {
   if (from > 0 && now.length > 1 && !mine && from + now.length <= old.length) return { text: [...old.slice(0, from), to, ...old.slice(from + now.length)].join(' '), gone: old.slice(from, from + now.length).join(' ') };
   if (!mine) {
     const end = old.findLastIndex((w, n) => n >= now.length && w.toLowerCase() === now.at(-1).toLowerCase());
-    if (end > 0 && now.length > 1) return { text: [...old.slice(0, end - now.length + 1), to, ...old.slice(end + 1)].join(' '), gone: old.slice(end - now.length + 1, end + 1).join(' ') };
+    // "Wake me at six, no, half past six": what leads to it stays.
+    const led = old.slice(Math.max(0, end - now.length + 1), end).findLastIndex((w) => /^(?:at|to|for|from|in|on|by|with|of|me|us|him|her|them|it)$/i.test(w)), start = end - now.length + 2 + led;
+    if (end > 0 && now.length > 1) return { text: [...old.slice(0, start), to, ...old.slice(end + 1)].join(' '), gone: old.slice(start, end + 1).join(' ') };
     // One number for another, one name for another.
     const like = (w) => (new RegExp(`^${NUMBER}$`, 'i').test(w) ? 1 : /^\p{Lu}/u.test(w) ? 2 : 0), kindOf = now.length === 1 && like(to), at = kindOf ? old.findLastIndex((w, n) => n && like(w.replace(/[,.]$/, '')) === kindOf) : -1;
     if (at > 0) return { text: [...old.slice(0, at), to, ...old.slice(at + 1)].join(' '), gone: old[at] };
@@ -209,8 +212,14 @@ function tidy(out) {
   const lost = all.length && (out.early || []).filter((c) => !SAYS.test(c) && !WHY.test(c) && !COMPLAINS.test(c) && !GREETS.test(c));
   if (lost?.length && telling(lost.join(' ')).length > 2) all.unshift({ text: lost.join(', '), then: false, not: [], when: [], loose: true });
   for (const p of all) p.text = p.text.replace(/^actually /i, '');
+  for (const { part, item, had } of out.less || []) if (all.includes(part) && telling(item).length && (!telling(item).some((w) => telling(part.text).includes(w)) ? !had : !without(part, item)) && !/ not /.test(part.text)) part.text += `, but not ${clean(item)}`;
   for (let n = 0; n < all.length; n++) {
     const p = all[n], next = all[n + 1], prior = all[n - 1];
+    // "Order paper, pens and a stapler, forget the pens": no step, but one thing less in an earlier one.
+    const less = prior && !p.when.length && DROPS.exec(p.text), from = less && all.slice(0, n).findLast((x) => telling(less[1]).length && telling(less[1]).every((w) => telling(x.text).includes(w)));
+    const gone = from && without(from, less[1]);
+    if (gone) { out.off.push(gone); all.splice(n--, 1); continue; }
+    if (from && (/^(?:\w+ )*(?:forget|scratch|strike)\b/i.test(p.text) || / (?:thing|bit|part|one)$/i.test(less[1]))) { out.off.push(from.text); all.splice(n, 1); all.splice(all.indexOf(from), 1); n -= 2; continue; }
     if (prior && !p.when.length && MORE.test(p.text)) { prior.text += `, ${p.text}`; prior.not.push(p.text, ...p.not); all.splice(n--, 1); continue; }
     if (next && !next.when.length && SEEKS.test(p.text) && LOOKS.test(next.text)) { next.text = `${p.text}, ${next.text}`; next.not.unshift(...p.not); next.when = p.when; all.splice(n--, 1); continue; }
     if (next && !p.when.length && !p.not.length && COMPLAINS.test(p.text)) { out.context.push(p.text); all.splice(n--, 1); continue; }
@@ -226,9 +235,26 @@ function tidy(out) {
   }
 }
 
+/**
+ * Takes one thing out of a part that names several. Where they stand in no row, the limit is written beside it.
+ * @returns what was taken out, or null when it is all that the part is about
+ */
+function without(part, item) {
+  const name = clean(item), about = telling(name), left = takeOut(part.text, name);
+  if (left) { part.text = left; return name; }
+  if (!about.length || !about.some((w) => telling(part.text).includes(w))) return null;
+  // "Forget the printing", "forget the mail to Kim": the deed itself, or everything that it is done to.
+  const [deed, ...rest] = telling(part.text.replace(/,? but not .*$/, ''));
+  if (about.includes(deed) || (rest.length && rest.every((w) => about.includes(w))) || new RegExp(`^\\w+ (?:(?:the|a|an|my|this|that) )?${name.replace(/^(?:the|a|an|my|this|that) /i, '').replace(/[^\w ]/g, '\\$&')}(?= |$)`, 'i').test(part.text)) return null;
+  part.text += `, but not ${name}`;
+  return name;
+}
+
+const DROPS = /^(?:(?:no|actually|oh|and) )*(?:forget(?: about)?|scratch|skip|drop|strike|cross (?:off|out)|leave out|lose|cancel) ((?:(?:the|my|that) )?[^,]{2,40}?)(?: again| after all)?$/i;
+
 /** @returns { text, parts: [{ text, then, when, not: [], theirs }], keep: [], off: [], said: [] , turned, asks } */
 function read(text) {
-  const plain = straight(text), whole = plain.length > LONGEST ? plain.slice(0, LONGEST) : plain, put = whole, out = { text: put, parts: [], keep: [], off: [], context: [], turned: false, first: false };
+  const plain = straight(text), whole = plain.length > LONGEST ? plain.slice(0, LONGEST) : plain, counted = numbered(whole), put = counted?.join('. ') || whole, out = { text: put, counted: !!counted, parts: [], keep: [], off: [], context: [], turned: false, first: false };
   const { parts } = out;
   let waiting = [], lead = '', then = false, first = false, open = null, carried = false, either = null, before = null, mild = false; // conditions that come before what they are for
   const last = () => parts.at(-1);
@@ -246,6 +272,7 @@ function read(text) {
     before = { part: open, text: open.text, said: s };
     open.text = `${open.text}${/^\s*[.!?]/.test(joint) ? '. ' : joint || ' '}${s}`.replace(/\s+/g, ' ');
   };
+  const spare = (item) => ((out.less ||= []).push({ part: open, item: item.replace(/,? (?:actually|after all|though|i mean|now)$/i, ''), had: telling(item).some((w) => telling(open.text).includes(w)) }), before = null);
   const all = pieces(put);
   let mended = false; // a number or a name has just been put in the place of another
   for (const [at, { joint, text: raw }] of all.entries()) {
@@ -271,7 +298,7 @@ function read(text) {
       out.pending = /scratch|strike|forget|take that back|chang|never ?mind/i.test(marks) ? 'all' : 'some';
     }
     // "GitLab, uh, GitHub I mean", "four and a half, actually"
-    if (parts.length && /\S,? (?:i mean(?:t)?|actually)$/i.test(rest) && rest.split(' ').length <= 7 && !begins(rest.replace(HEAD, ''), true) && !SUB.test(rest) && !out.pending) (out.pending = 'some'), (out.turned = true);
+    if (parts.length && !/^not /i.test(rest) && /\S,? (?:i mean(?:t)?|actually)$/i.test(rest) && rest.split(' ').length <= 7 && !begins(rest.replace(HEAD, ''), true) && !SUB.test(rest) && !out.pending) (out.pending = 'some'), (out.turned = true);
     head = HEAD.exec(rest);
     // "And" alone does not make a new thing; "then" and "first" say where it belongs.
     const said = head?.[0] || '', isThen = i(`(?:^|[\\s,])${THEN}(?![\\w'])`).test(said), isFirst = new RegExp(`(?:^|[\\s,])${FIRST}(?![\\w'])`, 'i').test(said) && !isThen, isOr = /^or\b/i.test(said), isAlso = /\b(?:also|too|as well|one more|another|by the way|btw|while you)\b/i.test(said);
@@ -296,13 +323,16 @@ function read(text) {
       if (/^the other(?: one)?$/i.test(to) && open) { open.text = /\b(?:the|this|that) (?!other)/i.test(open.text) ? open.text.replace(/\b(?:the|this|that) (?!other)/i, 'the other ') : `${open.text}, the other one`; out.unsure = true; continue; } // which one that is can only be seen on the screen
       if (/^(?:nothing|wrong|rubbish|what(?:'s| is| was) (?:it|that|the name).*|how do you say)$/i.test(to) || QUESTION.test(to) && /called|name|again$/i.test(to)) { out.pending = kind; continue; }
       const neither = /^not (.+)$/i.exec(to);
-      if (neither) { if (!/^(?:that|this|those|these|them|it)(?: ones?)?$/i.test(neither[1])) out.off.push(neither[1]); out.pending = kind; out.why = to; mild = true; continue; }
+      if (neither) { if (open) spare(neither[1]); if (!/^(?:that|this|those|these|them|it)(?: ones?)?$/i.test(neither[1])) out.off.push(neither[1]); out.pending = kind; out.why = to; mild = true; continue; }
       if (first && begins(wish, true)) { add(wish); continue; } // "no wait, first save it"
       if (isAlso) { add(wish); continue; }
       const cancel = /^(?:don'?t(?: do (?:that|it))?|leave (?:it|that|out)|skip|forget(?: about)?|never ?mind|no need to|not) ?(.*)$/i.exec(to);
       if (cancel && !/^not /i.test(to)) {
         const about = telling(cancel[1]), at = about.length ? parts.findLastIndex((p) => telling(p.text).some((w) => about.includes(w))) : parts.length - 1;
-        if (at >= 0) out.off.push(parts[at].text), parts.splice(at, 1), (open = last() || null);
+        // "Forget the butter" takes one thing out of "put butter and oat milk on the list", and not all of it.
+        const one = at >= 0 && about.length ? without(parts[at], cancel[1]) : null;
+        if (one) out.off.push(one), (open = parts[at]);
+        else if (at >= 0) out.off.push(parts[at].text), parts.splice(at, 1), (open = last() || null);
         else out.keep.push(to);
         continue;
       }
@@ -342,7 +372,8 @@ function read(text) {
     if (instead) { open.text = `${instead.text}${own ? named.slice(more.length) : ''}`; out.off.push(instead.gone); out.turned = true; continue; }
     // --- "not that one, the other one" ---
     if (NOT.test(bare) && !(begins(bare, false) && !/^(?:skip|ignore|leave)/i.test(bare))) {
-      const s = clean(bare), no = /^not (.+)$/i.exec(s)?.[1] || '', about = telling(no);
+      const s = clean(bare), no = (/^not (.+)$/i.exec(s)?.[1] || '').replace(/,? (?:actually|after all|though)$/i, ''), about = telling(no);
+      if (no && open && takeOut(open.text, no)) { spare(no); out.off.push(no); out.turned = true; continue; } // one of several that they named
       // "Not those, the USB ones", "in the channel, not the channel, straight to Bruno": something else follows in its place.
       if (no && open && (/^(?:that|this|those|these|the)(?: one| ones)?$/i.test(no) || (about.length && about.every((w) => telling(open.text).includes(w))))) {
         Object.assign(out, { pending: about.length ? 'all' : 'some', turned: true, why: s });

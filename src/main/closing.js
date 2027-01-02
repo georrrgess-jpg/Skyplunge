@@ -132,7 +132,7 @@ async function dismiss(bob, { signal, notes = [] }, { own = true, name = 'Close'
   bob.granted = false;
   const r = await shutWindow(bob, w, signal);
   notes.push(r.note);
-  return { what: r.name, asks: r.asks };
+  return { what: r.name, asks: r.asks, id: w.id };
 }
 
 /** Presses what closes something, and once more with the mouse when it is still there and nothing at all has moved. */

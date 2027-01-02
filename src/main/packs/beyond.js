@@ -15,7 +15,8 @@ const KINDS = [
   kind('\\b(?:cv|c\\.v\\.|resume|résumé|curriculum vitae)\\b', 'results with figures before duties, the newest first, one page if it fits, worded for the job they name; what is missing asked for in one line, never made up'),
   kind('\\binvit(?:e|ation|ations|ing)\\b.{0,60}', 'what, when with the weekday, where, how to get there, until when and to whom to answer, what to bring; one warm sentence that is not a set phrase'),
   kind('\\b(?:chart|graph|diagram) (?:of|from|for|with|showing|about)\\b|\\b(?:bar|line|pie) (?:chart|graph)\\b', 'the kind that fits (bars to compare, a line over time, a pie only for a few parts of a whole); a title that says what it shows; units; sorted; colours that can be told apart; what stands out named in one sentence'),
-  kind('\\b(?:budget|expenses?|spending|household costs|savings plan|cost (?:plan|overview|estimate)|invoice|quote|price list)\\b', 'totals and shares as formulas, not typed figures; the usual items people forget; a small reserve; amounts in one currency; the largest item named at the end; guesses marked as guesses'),
+  kind('\\binvoices? (?:for|to|over|of|about|from me|template)\\b|\\b(?:MAKE|bill)\\b.{0,30}\\b(?:invoice|quotation|cost estimate|credit note|receipt|(?:price )?quote(?! (?:from|by|of|about)\\b))\\b', 'its own number, next in their sequence if that can be seen, its date and until when it is due; who sends and who receives it with their addresses; each item with amount and price, totals as formulas; how to pay. Nothing on it that they did not say or that is not known: no extra item, reserve, discount or tax. What is missing is left as a marked blank and named at the end, the tax line above all'),
+  kind('\\b(?:budget|expenses?|spending|household costs|savings plan|cost (?:plan|overview|estimate)|price list)\\b', 'totals and shares as formulas, not typed figures; the usual items people forget; a small reserve; amounts in one currency; the largest item named at the end; guesses marked as guesses'),
   kind('\\b(?:study|revision|exam|learning|training|workout|running|marathon|practice) (?:plan|schedule|timetable|program)\\b|\\btimetable\\b|\\bschedule for (?:my )?(?:exams?|studies|revision|training)\\b', 'worked back from the date; the hardest first and often; short blocks with breaks and what to do in each; repeats spread out; a day in reserve; fixed appointments left free'),
   kind('\\b(?:MAKE|plan)\\b.{0,30}\\b(?:dinners?|meals?|menus?|lunches|breakfasts?|recipes?)\\b|\\bmeal plan\\b|\\bshopping list for\\b', 'amounts for the number of people; one shopping list in the order of a shop; what is left over used again; one quick meal for a late day; what can be made ahead'),
   kind('\\b(?!plan\\b)MAKE\\b.{0,40}\\b(?:checklist|packing list|to-?do list|list of)\\b', 'grouped and in the order it is done; what most people forget; amounts where they matter; nothing twice'),
@@ -23,6 +24,8 @@ const KINDS = [
   kind('\\bMAKE\\b.{0,40}\\b(?:report|essay|article|blog post|newsletter|proposal|handout|guide|instructions|manual)\\b', 'the point in the first lines; each part with one thing to say; examples or figures with their source; a last line on what to do with it; no filler'),
 ];
 /** A deed on something that is there already wants nothing added. */
+// "Drag the club budget to the other window" names a budget and wants none.
+const HANDS_ON = /^(?:(?:please|bob|can you|could you|now|and|then|just)[, ]+)*(?:(?:drag|drop|pull|press|push|tap|hit|switch|select|tick|line up|pin|unpin|swap|put|place|stick|nudge|shift|resize|minimi[sz]e|maximi[sz]e|hide|attach) (?:the|that|this|my|it|them|all|both|our)\b|(?:the|that|this|my|there's) .*\b(?:pull|press|drag|line|move|nudge|shift|push|click|tap) (?:it|that|them|the|this)\b)/i;
 const MERE = /^(?:(?:please|bob|can you|could you|now|and)[, ]+)*(?:open|close|print|save|find|show(?: me)?|delete|rename|move|copy|read|send|download|upload|look at|go to|click|scroll|undo|translate|fix the (?:spelling|typo)|what|when|where|who|how much|how many|is|are|do i|did)\b/i;
 /**
  * What somebody of the trade would add unasked to a thing of this kind, for the model that makes it.
@@ -30,7 +33,7 @@ const MERE = /^(?:(?:please|bob|can you|could you|now|and)[, ]+)*(?:open|close|p
  */
 function beyond(text) {
   const t = String(text).replace(/[‘’]/g, "'").trim();
-  const line = !MERE.test(t) && t.split(/\s+/).length >= 3 && KINDS.find(([re]) => re.test(t))?.[1];
+  const line = !MERE.test(t) && !HANDS_ON.test(t) && t.split(/\s+/).length >= 3 && KINDS.find(([re]) => re.test(t))?.[1];
   return line ? `They named only the main thing. Without being asked, somebody of the trade sees to this: ${line}. Leave out what does not fit the wish, and say in half a sentence what you added` : '';
 }
 

@@ -3,6 +3,7 @@
 // he did on the spot, or an answer. What they say it should have been is done at once. When they only say that
 // it was wrong, he tells what he had heard, as that is nearly always where it went wrong, and asks one question.
 // What a whole job got wrong goes to the model, which can see it. See Session.submit().
+const { limits } = require('../mended');
 const { objection } = require('../learned/phrases');
 const { amended, straight } = require('../language');
 const { inPlace } = require('./changed');
@@ -84,6 +85,8 @@ class Wrong {
     this.slip = false;
     if (!t) return '';
     const known = (s) => talk.knows(s);
+    // The model has answered, and hears what came before: words patched into the first question were "what should I give my she has that already".
+    if (did.how === 'chat' && !did.exact) return known(t) && !limits(to) ? t : '';
     const heard = straight(did.text).replace(/[.!?\s]+$/, '');
     // A reminder that is there is changed. What it was about need not stand at the end, so there "almond milk" only gives way to "oat milk".
     const last = (s) => s.split(' ').at(-1).toLowerCase();

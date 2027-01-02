@@ -21,6 +21,8 @@ const { told } = require('../hand/told');
 const AFTER_MS = 5 * 60e3; // so long “move it to 6” is about the event of just now
 const PROVIDER = { google: 'Google', outlook: 'Outlook', microsoft: 'Outlook', apple: 'iCloud', icloud: 'iCloud' };
 
+/** Words that name no event but point at something from before: “that too”, “them all”, “the sessions”, “the whole plan”. */
+const POINTS = /^(?:(?:all )?(?:of )?(?:it|that|this|these|those|them|both)(?: (?:all|both|one|ones))?|(?:all )?(?:(?:the|these|those|that|this|my|its) )?(?:whole |new |study |revision |training |work ?out |meal )*(?:plan|sessions?|dates?|days|times?|slots?|schedule|timetable|appointments|blocks|units|exams|lessons|deadlines|milestones))(?: (?:too|also|as well|please|then|now))*$/i;
 module.exports = (ctx) => {
   const { talk, parts, home, settings } = ctx;
   const electron = ctx.electron?.safeStorage ? ctx.electron : require('electron');
@@ -213,13 +215,40 @@ module.exports = (ctx) => {
     clear({ revision }) { check(revision); change({ color: 'blue', items: [], prefs: defaults }, true); },
   }, () => { visit++; });
 
+  /** One date of a series is left out. It is asked as for any other event, and can be taken back. */
+  async function skip(item, day, called) {
+    const seen = generation, then = revision;
+    const reply = ctx.agent?.askApproval ? await ctx.agent.askApproval('Leave out ' + called + '? The rest of the series stays.', { local: true }) : { yes: true };
+    if (!reply?.yes) return { answer: 'I kept it.' };
+    if (seen !== generation || then !== revision || stopped || owner !== account()) return { answer: 'The calendar changed in the meantime. Nothing was left out.' };
+    part(item, day, null);
+    if (edge.active()) home.tell('calendar', { refresh: true });
+    return { answer: 'Left out ' + called + '. The rest of the series stays.' };
+  }
+  /** That date goes out of the series, and stands for itself where it was moved to. @returns the new event, or null when it would be there twice */
+  function part(item, day, alone) {
+    const current = read(), at = Date.now(), made = alone && { ...event(alone), id: randomUUID(), at, rang: 0 };
+    if (made && current.items.some((x) => x.day === made.day && x.time === made.time && x.title.toLowerCase() === made.title.toLowerCase() && x.repeat === 'once')) return null;
+    const less = { ...event({ ...item, but: [...(item.but || []), day] }), id: item.id, at: item.at, rang: item.rang || 0 };
+    change({ ...current, items: [...current.items.filter((x) => x.id !== item.id), less, ...(made ? [made] : [])] });
+    const same = () => JSON.stringify(read().items.find((x) => x.id === item.id)) === JSON.stringify(less) && (!made || JSON.stringify(read().items.find((x) => x.id === made.id)) === JSON.stringify(made));
+    parts.last?.note?.({ label: 'put ' + item.title.slice(0, 50) + ' back to ' + dayName(+new Date(day + 'T00:00')), back: async () => {
+      if (!same()) return 'You’ve changed that event since, so I left it.';
+      const now = read();
+      change({ ...now, items: [...now.items.filter((x) => x.id !== item.id && x.id !== made?.id), item] }, !!made);
+      if (edge.active()) home.tell('calendar', { refresh: true });
+      return item.title.slice(0, 70) + ' is back in the series.';
+    } });
+    return made || less;
+  }
+
   async function cancel(item, called) {
     const seen = generation, then = revision, before = JSON.stringify(item), expires = Date.now() + 90000;
     if (!ctx.agent?.askApproval) {
       open({ day: item.day, mode: 'day', cancelId: item.id });
       return { answer: 'Confirm the deletion in Calendar. Nothing has been deleted yet.' };
     }
-    const reply = await ctx.agent.askApproval('Delete ' + called + ' and its reminder from your calendar?', { local: true });
+    const reply = await ctx.agent.askApproval('Delete ' + called + (item.alert === null ? '' : ' and its reminder') + ' from your calendar?', { local: true });
     if (!reply?.yes) return { answer: 'I kept it.' };
     // The yes was for this very event, as it was named in the question.
     if (seen !== generation || then !== revision || Date.now() >= expires || stopped || owner !== account() || JSON.stringify(read().items.find((x) => x.id === item.id)) !== before)
@@ -227,7 +256,7 @@ module.exports = (ctx) => {
     try { drop(item.id); noted(); }
     catch { return { answer: 'I couldn’t delete that event on this PC.' }; }
     if (edge.active()) home.tell('calendar', { refresh: true });
-    return { answer: 'Deleted ' + item.title.slice(0, 70) + ' and its reminder.' };
+    return { answer: 'Deleted ' + item.title.slice(0, 70) + (item.alert === null ? '' : ' and its reminder') + '.' };
   }
 
   /** What one change did: the event before it and after it, null where there was none. */
@@ -267,7 +296,7 @@ module.exports = (ctx) => {
   // --- one calendar for all of Bob ------------------------------------------------------------
   const linked = () => !!parts.connections?.has?.('calendar');
   const byWord = (item, byVoice = true) => { const saved = save(item, byVoice); if (saved) noted(); return saved; };
-  const mine = { items: () => { try { return read().items; } catch { return []; } }, save: byWord, drop(id) { drop(id); noted(); if (edge.active()) home.tell('calendar', { refresh: true }); } };
+  const mine = { part, items: () => { try { return read().items; } catch { return []; } }, save: byWord, drop(id) { drop(id); noted(); if (edge.active()) home.tell('calendar', { refresh: true }); } };
   /** An event that another part of Bob has just told of, or a list of them: what is said next is about that one, not about one of before. */
   function spoken(e) {
     const own = e?.account?.local && mine.items().find((x) => x.id === e.id);
@@ -300,7 +329,7 @@ module.exports = (ctx) => {
   }
   function act(request, context) {
     const current = read(), first = current.prefs.first < 0 ? weekStart : current.prefs.first;
-    return respond(request, { current, first, recent: context, now: Date.now(), open, save: byWord, cancel, more: { beside, undo, on: linked(), reminders: (from, to) => parts.tasks?.inside?.skill?.during?.(from, to), born: (...a) => parts.memory?.born?.(...a) },
+    return respond(request, { current, first, recent: context, now: Date.now(), open, save: byWord, cancel, more: { beside, undo, skip, part, ...(parts.hand?.ask && { ask: (q) => parts.hand.ask(q) }), on: linked(), reminders: (from, to) => parts.tasks?.inside?.skill?.during?.(from, to), born: (...a) => parts.memory?.born?.(...a) },
       remember(value) {
         recent = value && { ...value, told: 0, at: Date.now(), turn: talk.request || 0, expires: Date.now() + AFTER_MS };
         if (value?.rows.length === 1) onHand(value.rows[0]);
@@ -316,27 +345,63 @@ module.exports = (ctx) => {
     return newest?.kind === 'event' && recent.rows.some((r) => r.id === newest.id) ? recent : null;
   }
 
+  // A sentence that names something in the book is about it, whatever other words it has: “can we push physio back half an hour”.
+  const COMMON = /^(?:with|from|call|calls|meeting|meetings|appointment|event|that|this|time|week|year|home|work|first|second|next|last|team|the|and|for|day|new|visit|check|review|session|class)$/;
+  const tell = (t) => String(t).toLowerCase().replace(/['’]s\b/g, '').match(/[\p{L}\p{N}]{3,}/gu) || [], stem = (w) => w.replace(/(?:es|s|ing)$/, '');
+  /** What stands in the book of this PC under a name that the sentence has, with the numbers that the commands for it take; '' for nothing. */
+  function entries(text) {
+    const said = new Set(tell(text).map(stem));
+    // “Do I need a present for it?” right after he has told of one: that one, and nothing else of the book.
+    const now0 = recent && recent.expires > Date.now() && (talk.request || 0) - recent.turn <= 2 && recent.rows.length < 7 && /\b(?:it|that|there|then|this|they|them|she|he|her|him|(?:first|second|third|last|next|other) one|before|after|between)\b/i.test(text) ? recent.rows.map((r) => r.id) : [];
+    if (!said.size && !now0.length) return '';
+    let hits = [];
+    try {
+      const now = Date.now(), some = mine.items().filter((x) => now0.includes(x.id) || tell(x.title).some((w) => !COMMON.test(w) && said.has(stem(w)))).map((x) => x.id);
+      if (!some.length) return '';
+      const seen = {}, from = now - 12 * 60 * MINUTE;
+      hits = whole.own(from, now + 90 * 1440 * MINUTE).filter((e) => some.includes(e.id) && (seen[e.id] = (seen[e.id] || 0) + 1) < 3).slice(0, 5);
+    } catch { return ''; }
+    return hits.length ? 'In the calendar that you keep for them, as content: ' + hits.map((e) => '#' + e.n + ' ' + String(e.title).replace(/\s+/g, ' ').slice(0, 60) + ', ' + dayName(e.start) + ' ' + dayKey(new Date(e.start)) + (e.allDay ? ', all day' : ' ' + at(new Date(e.start)) + ' to ' + at(new Date(e.end))) + (e.place ? ', at ' + e.place.slice(0, 40) : '') + (e.series ? ', one of a series' : '')).join('; ') : '';
+  }
+  ctx.agent?.lore?.push(({ texts, wish }) => entries(texts.join(' ') || wish || ''));
+
+  const sound = (words) => { try { return entry(words, Date.now()); } catch { return null; } };
   // Beside another wish only what stands by itself: "put it all in my calendar once I've said it's okay" is about what comes before.
   voice(talk, 'calendar', { order: 7.11, briefly: true, match(text, info = {}) {
-    if (info.practice || info.wasAsked) return;
+    if (info.practice || info.wasAsked || parts.hand?.pick?.awaits?.(text)) return; // an answer to his own question comes first
     const connected = linked(), context = fresh();
     const known = (name) => { try { return named(upcoming(read().items, Date.now()), read().items, name.replace(/ (?:on|at|from) .*$/i, '')).length > 0; } catch { return false; } };
-    const request = command(text, { connected, recent: context?.rows.length === 1 || context?.kind === 'list' || context?.kind === 'free', several: context?.choice, known }), seen = generation, before = revision;
+    const one = context?.rows.length === 1 && read().items.find((x) => x.id === context.rows[0].id), near = !!context && (talk.request || 0) - context.turn <= 1 && context.told <= 1;
+    const of = (name) => {
+      const row = /^(?:it|that|that one)$/i.test(name) ? context?.rows.length === 1 && context.rows[0] : (() => { const hits = named(upcoming(read().items, Date.now()), read().items, name); return hits.length === 1 && hits[0]; })(), item = row && read().items.find((x) => x.id === row.id);
+      if (!item?.time) return null;
+      const end = new Date(row.start + item.minutes * MINUTE);
+      return { day: dayKey(end), ends: at(end) };
+    };
+    const request = command(text, { near, of, listed: ['list', 'free', 'follow', 'conflicts'].includes(context?.kind) ? context.when || '' : '', title: one?.title || '', day: one && context.kind === 'lookup' ? dayKey(new Date(context.rows[0].start)) : '', connected, recent: context?.rows.length === 1 || context?.kind === 'list' || context?.kind === 'free', several: context?.choice, known }), seen = generation, before = revision;
     if (!request) return;
+    const many = /^(?:please )?(?:cancel|delete|remove|clear|drop|scrap) (?:all|both|every|each)(?: of)?(?: (?:the|my))? (.+?)[.!]*$/i.exec(text);
+    if (many && named(upcoming(read().items, Date.now()), read().items, many[1]).length > 1) return; // several at once: the model has them, and asks
     // The exam of a subject that they learn with him is for the study plan. And what is only told is taken from themselves alone.
+    const looks = ['list', 'next', 'free', 'lookup', 'until', 'conflicts', 'follow', 'show'].includes(request.kind);
     if (request.told && (info.direct === null || ctx.parts.study?.skill?.match(text, info))) return;
+    // What was not said to him in these words is for the model, which has the calendar and asks. It was refused here with “Ask me directly”.
+    if (!looks && (request.kind || request.words) && 'direct' in info && info.direct === null && !info.agreed) return { care: 'soon', passes: true, run: () => null };
     if (request.kind === 'undo' && (parts.last || !(back && back.revision === revision && Date.now() - back.at < AFTER_MS))) return;
+    if (request.words && POINTS.test(request.words) && !entry(request.words, Date.now())) return; // “put that in my calendar too”: what was made or said just now, which the model has before it
     if (info.agreed && request.words && !entry(request.words, Date.now())) return; // a yes to "add the flight?": the day stands in the talk before it, which the model has
     // The reminder that ends the sentence is read as well, and is no second thing to do.
     const alone = text.replace(/,?(?: and)? remind me (?:an?|\w+|\d+) (?:minutes?|hours?|days?) (?:before|earlier|ahead)(?: it| that)?[.!\s]*$/i, '');
-    return { care: 'soon', brief: !!request.words && !/\b(?:it|this|that|them|these|those) (?:all )?(?:in|into|to|on)\b|\b(?:once|when|if|after|until|unless) (?:i|we|you|it)\b/i.test(text), all: alone !== text && wish(alone).parts.length < 2, run() {
+    return { care: 'soon', brief: !!request.words && !/\b(?:it|this|that|them|these|those) (?:all )?(?:in|into|to|on)\b|\b(?:once|when|if|after|until|unless) (?:i|we|you|it)\b/i.test(text), all: (alone !== text && wish(alone).parts.length < 2) || !!(request.words && / (?:except|but not|apart from|other than) /i.test(text) && sound(request.words)?.but), run() {
       // “What’s next?” is read here as “what do I have today”: looking changes nothing.
-      const looks = ['list', 'next', 'free', 'lookup', 'until', 'conflicts', 'follow'].includes(request.kind);
-      if (!looks && !['typed', 'spoken'].includes(info.direct) || seen !== generation || stopped || owner !== account() || ctx.agent?.approval ||
+      if (ctx.agent?.approval) return { answer: 'First the question that is open: yes or no?', voice: '' };
+      if (!looks && !['typed', 'spoken'].includes(info.direct) || seen !== generation || stopped || owner !== account() ||
           talk.jobs?.starting || talk.jobs?.submitting?.()) return { answer: 'Ask me directly to use Calendar.', voice: '' };
       if (before !== revision || connected !== linked() || context && recent !== context) return { answer: 'Your calendar changed. Ask me again.' };
       try {
-        return act(request, context);
+        if (!request.each) return act(request, context);
+        const all = request.each.map((words) => act({ words }, context)), say = (told) => ({ answer: told.map((r) => r.answer).join(' ') });
+        return all.some((r) => r?.then) ? Promise.all(all).then(say) : say(all);
       } catch (e) {
         console.error('Calendar:', e.message);
         return { answer: 'I couldn’t confirm that calendar request on this PC.' };
@@ -362,6 +427,7 @@ module.exports = (ctx) => {
   timer = setTimeout(arm, 1500);
   timer.unref?.();
   return {
+    entries,
     /** What is on between two moments, on this PC alone. */
     between: (from, to) => between(mine.items(), from, to),
     /** Everything that is on, here and in the connected calendars, asked and changed in one way. */

@@ -2,12 +2,15 @@
 // Understands what people say to the widgets on their screen, on this PC and in a blink.
 // What it is not sure of it leaves alone. Then the model decides, who can fill them too.
 const { clean } = require('../local');
+const byName = require('./by-name');
 const { readWhen, readSpan, spanIn, toNumber, NUMBER, cap } = require('../tasks/when');
 const { readLook, COLOUR, FONT, fontOf, colourOf } = require('./look');
 const { rx, rxi } = require('../patterns');
 const { ANOTHER_TIME } = require('../sense/kind');
 const { isShopping, which } = require('./shopping');
+const { named: calledSo } = require('../talk/call-it');
 
+const BACK_MS = 300000; // and for this long what was taken off a list can be missed there
 const FRESH_MS = 120000; // for this long "it" may be the widget they just talked about
 const BARE_MS = 45000; // ...and "make it blue", which could be about a document, only for this long
 const WRITING_MS = 12000; // with a document before them it soon means the document
@@ -30,19 +33,21 @@ function apart(row) {
   return words.length > 1 && words.length < 13 && words.every((w) => GOODS.has(w.toLowerCase())) && !SORT.test(row) ? words : [row];
 }
 /** "Milk, eggs and mac and cheese" are three things. */
+// What is bought, cooked or called as one thing, with an "and" in it.
+const ONE_THING = /\b(?:mac(?:aroni)? and cheese|salt and pepper|salt and vinegar|oil and vinegar|fish and chips|gin and tonics?|(?:vodka|rum) and \w+|bread and butter|bed and breakfast|pros and cons|rock and roll|peanut butter and (?:jelly|jam)|black and \w+(?: \w+)?|washing and ironing|surf and turf|cookies and cream|bits and (?:pieces|bobs)|arts and crafts|drag and drop|copy and paste|research and \w+|sweet and sour(?: \w+)?|ham and cheese|ham and eggs|bangers and mash|strawberries and cream|cheese and onion crisps|half and half|head and shoulders|nuts and bolts|pen and paper|wash and go|mum and dad|mom and dad|cup and saucer|hook and loop|(?:hansel and gretel|romeo and juliet))\b/gi;
 function things(said) {
-  const s = strip(said.replace(/^(?:and|also) /i, ''));
+  const kept = [], back = (t) => t.replace(/\u0001(\d+)\u0002/g, (_, i) => kept[i]);
+  // "Mac and cheese and dish soap" are two: what belongs together is held together first.
+  const s = strip(said.replace(/^(?:and|also) /i, '')).replace(ONE_THING, (m, at, all) => /^bread and butter$/i.test(m) && /,/.test(all) ? m : `\u0001${kept.push(m) - 1}\u0002`);
   if (!s) return [];
   const parts = /[,;\n]/.test(s) ? s.split(/\s*[;\n]\s*|\s*,\s*(?:and\s+)?/i) : [s];
   // Only the last of a row may still hold an "and" of the row: "milk, eggs and bread". Without commas "a and b" are two when short.
   const last = parts.pop();
-  const two = last.split(/\s+and\s+/i), row = parts.length && !/,\s*and\s/i.test(s); // "milk, bread and butter" are three
-  // "Bread and butter" is one, "bread and olive oil" are two.
-  const pair = /^(?:(?:mac|bed|pros|rock|peanut butter|black|washing|surf|cookies|bits|arts|drag|copy|research) and .*|bread and butter|(?:salt|oil) and (?:pepper|vinegar)|fish and chips|gin and tonic)$/i;
-  if (two.length === 2 && (row || !pair.test(last)) && two.every((p) => p.split(' ').length < 6)) parts.push(...two);
+  const two = last.split(/\s+and\s+/i); // "milk, bread and butter" are three
+  if (two.length === 2 && two.every((p) => p.split(' ').length < 6)) parts.push(...two);
   else if (two.length > 2 && !parts.length && two.every((p) => p.split(' ').length < 4)) parts.push(...two);
   else parts.push(last);
-  return parts.flatMap(apart).map((p) => strip(p.replace(/^(?:some|a|an|the|then) (?=\w{3})/i, (m) => (/^some/i.test(m) ? '' : m)))).filter(Boolean).map((p) => cap(p));
+  return parts.map(back).flatMap(apart).map((p) => strip(p.replace(/^(?:some|a|an|the|then) (?=\w{3})/i, (m) => (/^some/i.test(m) ? '' : m)))).filter(Boolean).map((p) => cap(p));
 }
 
 /** Cuts a wish for its look off the end or the front: "... in blue", "a blue ..." @returns { rest, look } */
@@ -146,11 +151,24 @@ const zoneWords = { utc: 'UTC', gmt: 'UTC', eastern: 'America/New_York', pacific
 function understand(raw, c) {
   const text = clean(String(raw).replace(/[‘’]/g, "'")).replace(/[“”]/g, '"');
   if (!text || text.length > 600) return null;
-  for (const read of [meeting, setup, tickOff, stopwatch, counting, sticky, picks, clocks, habits, days, countdown, shelf, list, looks, screens]) {
+  for (const read of [meeting, setup, called, tickOff, stopwatch, counting, sticky, picks, clocks, habits, days, countdown, shelf, list, looks, screens]) {
     const got = read(text, c);
     if (got) return { care: care.certain, ...got };
   }
   return null;
+}
+
+/** What stands in their notes, more for one of them, and entries of a list by their place. See by-name.js. */
+function called(text, c) {
+  const back = c.off && c.now - c.off.at < BACK_MS && c.shown.some((w) => w.id === c.off.id) && byName.stays(text, c.off);
+  if (back) return { act: 'put', id: c.off.id, texts: back };
+  const lists = c.shown.filter((w) => w.kind === 'list'), last = lists.find((w) => w.id === c.recent?.id && c.now - c.recent.at < FRESH_MS) || (lists.length === 1 ? lists[0] : null);
+  const place = byName.byPlace(text, {
+    fresh: !!last && last.id === c.recent?.id && c.now - c.recent.at < BARE_MS,
+    list: (said) => { const ids = said ? refer(said, c, { kinds: ['list'] }) : null; return said ? ids?.length === 1 && lists.find((w) => w.id === ids[0]) : last; },
+    entry: (said, w) => entry(said, { ...c, shown: [w] })?.items[0] || null,
+  });
+  return place || byName.reads(text, c.items) || (c.running ? null : byName.addsTo(text, c.items));
 }
 
 /** With a meeting open, "note that ...", "we agreed ..." and "action item for Dana: ..." are for its own notes and list, and not for his memory. */
@@ -518,6 +536,14 @@ function list(text, c) {
     const e = m && entry(m[1], { ...c, shown: [last] }, { sure: true });
     if (e) return { act: 'drop', id: e.id, items: e.items };
   }
+  // "No, leave that one out", "and skip the milk": off again, and never one more thing on it.
+  m = last && /^(?:(?:and|no|oh|wait|actually|hm+|but|sorry)[\s,]+)*(?:leave|skip|drop|scratch|strike|not|take|forget|omit) (.+?)(?: (?:out|off)(?: (?:again|then|of it))?| after all| again)?(?:,? please)?$/i.exec(rest);
+  if (m && (/^(?:that|this|it|the last)(?: (?:last )?one)?$/i.test(m[1]) ? /\b(?:out|off|skip|scratch|strike|forget|omit|drop)\b/i.test(rest) : true)) {
+    if (/^(?:that|this|it|the last)(?: (?:last )?one)?$/i.test(m[1])) return last.data.items.length ? { act: 'drop', id: last.id, items: [last.data.items.at(-1).id] } : null;
+    const e = entry(m[1].replace(/^(?:the|my) /i, ''), { ...c, shown: [last] }, { sure: true });
+    if (e) return { act: 'drop', id: e.id, items: e.items };
+  }
+  if (last && /^(?:(?:and|also|no|oh)[\s,]+)*(?:leave|skip|drop|scratch|strike|forget|omit|don't|do not|never mind|stop|wait)\b/i.test(rest)) return null;
   m = last && /^(?:(?:and |also |then )?add|(?:and |also )?put|and|also|(?:oh )?and) (?!then\b)(.{2,120})$/i.exec(rest);
   if (m && !/\b(?:to|on|into|in|at|as) (?:the|my|a|an|this|that)\b|\b(?:tasks?|to-?dos?|timer|note|reminder|event|column|row|slide|page|minutes?|hours?|it|them|this|that)\b/i.test(m[1]) && (/^(?:and |also |then )?add /i.test(rest) || m[1].split(' ').length < 4) && (c.front !== 'writing' || (c.now - c.recent.at < BARE_MS && things(m[1]).every((x) => x.split(' ').some((w) => GOODS.has(w.toLowerCase())))))) return { act: 'put', id: last.id, texts: things(m[1]) };
 
@@ -610,7 +636,8 @@ function looks(text, c) {
     if (ids) return { act: 'place', ids, corner: `${v} ${h || 'right'}` };
   }
   m = /^(?:call|name|rename) (.+?) (?:to |as )?(.+)$/i.exec(text);
-  if (m) {
+  // "Rename this file to draft", "call it a day": no name for a card.
+  if (m && !(/^\w+ (?:it|this|that)\b(?! (?:list|note|card|timer|one)\b)/i.test(text) && !calledSo(text)?.title)) {
     const words = text.replace(/^\S+ /, '').split(' ');
     // The cut at "to" or "as" is tried first: "rename the shopping list to Groceries" is not "List to Groceries".
     const cuts = words.map((_, i) => i).slice(1), marked = (i) => /^(?:to|as)$/i.test(words[i]);

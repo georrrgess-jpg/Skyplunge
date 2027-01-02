@@ -10,6 +10,7 @@ const { doing, piece, among } = require('./parts-of');
 const { labelRisk } = require('./risk');
 const { sleep } = require('./input');
 
+const OUT = /^(?:x|×|remove|clear|close|delete|dismiss|entfernen|loschen|schließen|supprimer|retirer|fermer|eliminar|quitar|cerrar|rimuovi|chiudi|verwijderen|sluiten)(?: .*)?$/;
 const SMALL = 60; // up to this size a thing is hit in its middle
 const NAMED = 48; // so far beside a thing with the very name of the label, it is that one which is meant
 const NEAREST = 9; // so far beside the only thing around, when its name does not speak against it
@@ -128,6 +129,13 @@ function insists(bob, label, p, ratio) {
   if (!h.used) (h.used = true), ((bob.odd ||= {})[exe] = (bob.odd[exe] || 0) + 1);
   return true;
 }
+const ANY = { has: () => true };
+/** The one message, line or card that says what the label says, whatever Windows takes it for. Null when there is none, or several. */
+async function saying(bob, hwnd, label) {
+  const it = await bob.uia.find?.(hwnd, [label], { exact: true, types: ANY }) || (telling(label).length > 1 && (await bob.uia.find?.(hwnd, [label], { types: ANY }))) || null;
+  return it && !it.many && !it.away && !PRESSABLE.has(it.type) ? it : null; // for a button there are rules of their own below
+}
+
 const ODD = 2; // after so many the names in this program say little, such as those in another language
 
 /**
@@ -184,6 +192,12 @@ async function aim(bob, cmd, p, anew = false) {
     if (to) return to;
   }
   if (!on && fit) return asIs; // the words of a button
+  // A list of messages moves on while he thinks: the words that lie there now are not those that were meant, and those have gone elsewhere.
+  if (!on && under && tidyName(under.name) && telling(label).length > 1 && stands(label, under.name) === 'other' && !insists(bob, label, p, ratio)) {
+    const it = await saying(bob, hwnd, label), to = it && beside(it, p) > 0 ? await there(bob, it, p, scale, true) : null;
+    if (to) return to;
+    if (!it && (await changedAt(bob, p, ratio))) holdBack(bob, label, p, `the page has moved since you looked: “${short(tidyName(under.name), 60)}” is at ${p.said} now and not "${short(label, 60)}"`, instead(bob, await seen(), label, p, ratio));
+  }
   if (under?.type === FIELD && stands(label, under.name) !== 'other') return { ...asIs, hit: under };
 
   const out = cmd.op === 'click' && wantsOut(label), says = stands(label, tidyName(under?.name) || under?.button || '');
@@ -200,6 +214,10 @@ async function aim(bob, cmd, p, anew = false) {
   // Something small without a name, in a row that has the name: the row only says whose it is.
   if (meant && on && !tidyName(under.name) && meant.r.w * meant.r.h > under.w * under.h * 1.5 && holds(meant.r, under) && besides(label, meant.r.name)) {
     return { ...(middle(under) || { ...asIs, hit: under }), name: `${doing(label)?.say || 'part'} of ${short(meant.r.name, 40)}`, mark: '' };
+  }
+  // The X of a name, with the point right on it: the name only says whose X it is, and a press on that would open it.
+  if (meant && on && tidyName(under.name) && OUT.test(plain(under.name)) && (wantsOut(label) || doing(label)) && !same(meant.r) && meant.r.w * meant.r.h > under.w * under.h * 1.5 && holds(meant.r, under)) {
+    return { ...(middle(under) || { ...asIs, hit: under }), name: under.name, mark: `of “${short(tidyName(meant.r.name), 40)}”` };
   }
   if (toX <= NAMED * ratio && !(meant && meant.fit === 2 && meant.far <= toX)) return { x: x.x, y: x.y, moved: true, name: 'Close', window: hwnd };
   if (meant && meant.r === list.shutter) return { x: meant.r.x, y: meant.r.y, moved: true, name: 'Close', window: hwnd };
@@ -308,4 +326,4 @@ async function there(bob, r, p, scale, far = beside(r, p) > 0) {
   return now && !now.mine ? null : { ...spot, moved: far, name: r.name, hit: r, ...(r.mark ? { mark: r.mark } : {}) };
 }
 
-module.exports = { aim, hold, named, wantsOut, beside, windowFor };
+module.exports = { ANY, aim, hold, named, wantsOut, beside, windowFor };

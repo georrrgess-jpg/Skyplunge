@@ -1625,9 +1625,9 @@ class Jobs {
     return !talk.speaking && !talk.spoken.length && !talk.held && !agent.approval && !talk.voice?.talking?.();
   }
 
-  /** Whether they talk to somebody else, where he had better be read than heard. */
+  /** Whether they talk to somebody else, or want quiet for a while, where he had better be read than heard. */
   inCall() {
-    return this.talk.windows().some((w) => (CALLS.test(w.exe || '') && /\b(?:meeting|call|besprechung)\b/i.test(w.title || '')) || /^Meet [-–]/.test(w.title || ''));
+    return !!this.talk.hushed?.() || this.talk.windows().some((w) => (CALLS.test(w.exe || '') && /\b(?:meeting|call|besprechung)\b/i.test(w.title || '')) || /^Meet [-–]/.test(w.title || ''));
   }
 
   /** What needs them comes first, then what the others were for, then the rest in the order of the wish, and last what did not work out. */
@@ -1670,6 +1670,7 @@ class Jobs {
   /** @param hushed it is shown and not spoken */
   speakOf(jobs, hushed = false) {
     const { agent, talk } = this;
+    if (Date.now() < (talk.softUntil || 0)) hushed = true; // somebody is asleep, see talk/quiet.js
     if (this.calls?.(jobs)) hushed = true; // with a sound or a light in place of words, as they like it
     const whole = (s) => `${s.replace(/[.\s]+$/, '')}${/[!?…]$/.test(s) ? '' : '.'}`;
     // Those that others went on from are not told one by one, and still they count.

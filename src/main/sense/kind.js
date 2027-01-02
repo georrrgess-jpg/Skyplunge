@@ -17,6 +17,7 @@
 //   sure   above SURE it may be done without asking anybody
 //   short  what is missing before it can be made: 'length', 'date', 'names'
 const { clean } = require('../local');
+const { limits } = require('../mended');
 const { readSpan, spanIn, readWhen, toNumber, NUMBER, cap } = require('../tasks/when');
 const { dayOf } = require('../facts');
 const { rxi } = require('../patterns');
@@ -480,7 +481,7 @@ function read(t, raw, c) {
 const widgetNoun = (t) => new RegExp(`\\b${OTHER_NOUN}\\b`, 'i').test(t);
 /** For what goes into a program or takes the model: the plain name of the thing. */
 function kindIn(t) {
-  const names = [['pomodoro', /\bpomodoro/i], ['stopwatch', /\bstop ?-?watch/i], ['countdown', /\bcount ?-?down/i], ['timer', /\btimer/i], ['clock', /\bclock/i], ['cards', /\bflash ?-?cards?/i], ['timetable', /\btime ?-?table|\bschedule|\bplanner/i], ['chart', CHART], ['diagram', DIAGRAM], ['table', /\btable/i], ['list', /\blist/i], ['note', /\bnote|\bsticky/i], ['progress', /\bprogress/i], ['score', /\bscore/i], ['counter', /\bcounter|\btally/i], ['month', /\bcalendar/i]];
+  const names = [['pomodoro', /\bpomodoro/i], ['stopwatch', /\bstop ?-?watch/i], ['countdown', /\bcount ?-?down/i], ['timer', /\btimer/i], ['clock', /\bclock/i], ['cards', /\bflash ?-?cards?/i], ['timetable', /\btime ?-?table|\bschedule|\bplanner/i], ['chart', CHART], ['diagram', DIAGRAM], ['table', /\btable/i], ['list', /\blist/i], ['note', /\bnote|\bsticky/i], ['progress', /\bprogress/i], ['score', /\bscore/i], ['counter', /\bcounter|\btally/i], ['month', /(?<!\b(?:my|the|our) )\bcalendar/i]];
   return names.find(([, re]) => re.test(t))?.[0] || 'command';
 }
 
@@ -666,9 +667,21 @@ const FOR_MODEL = {
   pick: 'something that picks at random: `widget pick | name | name`',
 };
 const BOARD = { diagram: 'a `diagram` on the board', chart: 'a `diagram` with their numbers on the board', picture: 'a picture: `picture WISH`', hologram: 'a hologram' };
-/** @returns one short line about what they want, or '' */
-function lineFor(s) {
-  if (!s) return '';
+// A thing that can be made, and the word is not enough: "drag it out of that list", "the picture sits too low", "the timetable tab".
+const MAKABLE = '(?:check ?-?lists?|lists?|pictures?|photos?|images?|logos?|illustrations?|time ?tables?|notes?|tables?|diagrams?|charts?|graphs?|timers?|clocks?|calendars?|counters?|schedules?|cards?|plans?|planners?|holograms?|posters?|drawings?|sketch(?:es)?|paintings?|widgets?|trackers?)';
+const KNOWN_ONE = new RegExp(`\\b(?:the|that|this|these|those|his|her|their|its|your|my|our|last|first|second|next) (?:(?!(?:and|or|a|an|into|to|as|of)\\b)[\\p{L}\\d'-]+ ){0,3}?${MAKABLE}\\b`, 'giu'), SUCH = new RegExp(`\\b${MAKABLE}\\b`, 'gi');
+const ANEW = /\b(?:make|create|build|draw|paint|sketch|give|set ?up|put up|start|begin|need|want|like|write|design|prepare|plan|show|begin|do|have|get|generate|visuali[sz]e|turn|keep|track|run|into an?|as an?)\b/i;
+const INTO_THEIRS = /\b(?:to|in|into|on|onto|at|after|under|beside|behind) (?:the|this|that|my|our|each|every) (?:[\w'-]+ ){0,2}(?:slides?|pages?|documents?|letter|e-?mail|mail|cells?|row|column|form|website|post|presentation|sheet|folder|title|heading|text|tabs?|window|box)\b/i;
+/** Whether something new is asked for, and not only a thing of that name spoken of that is there already. */
+function asksForOne(raw) {
+  const t = plainly(raw);
+  if (limits(raw) || INTO_THEIRS.test(t)) return false;
+  const all = (t.match(SUCH) || []).length, there = [...t.matchAll(KNOWN_ONE)];
+  return !all || there.length < all || there.some((m) => ANEW.test(t.slice(0, m.index)));
+}
+/** @param raw their sentence  @returns one short line about what they want, or '' */
+function lineFor(s, raw = '') {
+  if (!s || (raw && ['screen', 'board'].includes(s.where) && !asksForOne(raw))) return '';
   if (s.where === 'program') return s.thing === 'command' ? '' : `They want this in ${s.program ? s.program.replace(/^\w/, (l) => l.toUpperCase()) : 'the program they named'}, not as a widget or a drawing of yours.`;
   if (s.thing === 'code') return 'They want code or a page that does this, not a widget of yours.';
   if (s.where === 'board') return BOARD[s.thing] ? `They want ${BOARD[s.thing]}, not a widget.` : '';
@@ -677,9 +690,9 @@ function lineFor(s) {
 }
 // The notes of prompt.js that go with each place. What is not in here is nobody's rival and stays.
 const RIVALS = new Set(['widgets.js', 'drawing.js', 'pictures.js', 'explain.js', 'holo.js', 'art.js', 'drawing', 'sheets', 'documents', 'code']);
-function rightNotes(s) {
+function rightNotes(s, raw = '') {
   if (s && (s.thing === 'command' || s.thing === 'question' || (s.where === 'file' && s.thing !== 'code'))) return { wants: '', drops: (key) => key === 'widgets.js' };
-  if (!s || !lineFor(s)) return null;
+  if (!s || !lineFor(s, raw)) return null;
   const keep = s.where === 'screen' ? ['widgets.js'] : s.where === 'board' ? { diagram: ['drawing.js'], chart: ['drawing.js', 'pictures.js'], picture: ['art.js'], hologram: ['holo.js'] }[s.thing] || [] : s.thing === 'code' ? ['code'] : ['sheets', 'documents', 'drawing', 'code'];
   const grid = /excel|sheet/.test(s.program || ''), paper = /word|docs/.test(s.program || '');
   return { wants: s.where === 'screen' ? 'widgets.js' : grid ? 'sheets' : paper ? 'documents' : '', drops: (key) => RIVALS.has(key) && !keep.includes(key) };
