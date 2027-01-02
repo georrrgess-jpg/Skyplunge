@@ -32,6 +32,26 @@ const CALM = {
   'settings-to-history': { but: /^button$/ }, 'names-turned': BADGE, 'names-closing-turned': BADGE, 'two-pages': {}, 'finder-clears': {}, 'finder-math': {}, 'personalize-tab': {}, 'personalize-working': { but: /frame-comet/ }, 'keys-close': {}, 'carry-other': {}, 'carry-again': {}, 'carry-trouble-narrow': {},
   'start-answer': {}, 'start-answer-shut': {}, 'start-ticked': {}, 'start-job': {}, 'start-needs': {}, 'start-task': {}, 'start-lately': {},
 };
+test('a row that just fits stays one line while it fades out, whatever its width is after the point', async (t) => {
+  if (!browser) return t.skip(why);
+  const p = await home(browser, t, 'start');
+  const lines = await p.evaluate(async () => {
+    const { swap } = await import('./motion.js'), box = document.body.appendChild(document.createElement('div')), out = [];
+    box.style.cssText = 'position:fixed;left:20px;top:20px;width:600px;z-index:99';
+    for (let i = 0; i < 64; i += 7) { // all that a part of a pixel can be
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;flex-wrap:wrap;width:max-content';
+      row.innerHTML = `<b style="width:${100 + i / 64}px">One</b><b style="width:80.3px">Two</b>`;
+      box.replaceChildren(row);
+      swap(row, () => (row.lastChild.textContent = 'Three'));
+      const [one, two] = [...document.querySelectorAll('.parting b')].slice(-2).map((b) => b.getBoundingClientRect().y);
+      out.push(one === two);
+    }
+    box.remove();
+    return out;
+  });
+  assert.deepEqual(lines, lines.map(() => true));
+});
 for (const [name, { but = /$^/, kick = 0.25 } = {}] of Object.entries(CALM)) test(`the window is calm: ${name}`, async (t) => {
   if (!browser) return t.skip(why);
   const r = await film(browser, t, name), told = (l) => l.filter((x) => x.way !== 'covered' && !but.test(x.name)).slice(0, 8).map((x) => `${x.at} ms ${x.name} ${x.way || ''}`);

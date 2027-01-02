@@ -65,6 +65,7 @@
 .cv-table tr[data-state='doubt'] > :first-child { box-shadow: inset 2.5px 0 0 var(--amber); border-radius: var(--r-1) 0 0 var(--r-1); color: var(--cream); }
 .cv-table tr[data-state='doubt'] > :last-child { border-radius: 0 var(--r-1) var(--r-1) 0; }
 .cv-table tr[data-state='doubt'] > *, .cv-table tr[data-state='doubt'] + tr > * { border-top-color: transparent; }
+.cv-sheet[data-kind='one'] .cv-table tr[data-state='doubt'] + tr[data-state='doubt'] > * { border-top-width: 4px; background-clip: padding-box; } /* two doubts below one another stay two */
 .cv-table .cc-input { max-width: 340px; }
 .cv-sheet[data-kind='many'] .cc-input { min-width: calc(150px * var(--text)); }
 .cv-table[data-busy] .cc-value, [data-gone] .cv-table :is(.cc-value, .cv-source q) { color: var(--dust); }

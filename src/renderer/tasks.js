@@ -169,7 +169,7 @@ function card(t) {
     flip.setAttribute('aria-checked', String(!task.on)); // at once, the list follows
     send('turn', { id, on: !task.on });
   }, aria: { role: 'switch' } });
-  const word = make('span'), act = iconButton('stop', 'Stop', () => send(['running', 'asking'].includes(task.live?.state) ? 'stop' : 'skip', { id }), 'act');
+  const halt = make('span'), act = iconButton('stop', 'Stop', () => send(['running', 'asking'].includes(task.live?.state) ? 'stop' : 'skip', { id }), 'act');
   const run = iconButton('play', 'Do it now', () => send('run', { id }), 'run');
   const bin = iconButton('bin', 'Delete', () => remove(task), 'bin');
   const grip = iconButton('grip', 'Move with the arrow keys, or drag', null, 'grip');
@@ -183,7 +183,7 @@ function card(t) {
     grip.focus();
   };
   const extras = make('div', { className: 'extras' }, run, bin, grip);
-  act.append(word);
+  act.append(halt);
   const fill = make('i'), bar = make('div', { className: 'bar' }, fill), track = make('div', { className: 'track', aria: { hidden: 'true' } });
   const acts = make('div', { className: 'acts' });
   over.append(make('b'), spent);
@@ -241,7 +241,7 @@ function card(t) {
     act.hidden = !busy;
     act.title = ['running', 'asking'].includes(v) ? 'Stop' : 'Not now';
     act.firstChild.firstChild.setAttribute('href', act.title === 'Stop' ? '#i-stop' : '#i-close');
-    put(word, act.title === 'Stop' ? 'Stop' : '');
+    put(halt, act.title === 'Stop' ? 'Stop' : '');
     act.setAttribute('aria-label', `${act.title}: ${next.title}`);
     run.hidden = !next.prompt || !!next.done || !!next.live;
     grip.hidden = !!next.done;
