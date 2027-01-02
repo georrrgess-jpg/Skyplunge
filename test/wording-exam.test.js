@@ -45,6 +45,10 @@ test('who signed a letter stays under it', () => {
   caught('name', [letter, letter.replace(',\nTilda Brenner', '')]);
   fine([letter, letter.replace('Kind regards', 'Best wishes')]);
 });
+test('a noun in a short German sentence is no name', () => {
+  fine(['Kein Zutritt für Hunde.', 'Hunde dürfen hier nicht hinein.']);
+  caught('number', ['Wir haben 20 Gäste.', 'Wir haben 30 Gäste.']);
+});
 test('a good answer is not sent back for its style', () => {
   const bad = (was, is, o) => manner.judge(was, is, o).map((x) => x.what);
   assert.deepEqual(bad('I came home. I ate. I slept.', 'I came home, and I ate, and then I slept.', { choice: {} }), [], 'three short clauses are no chain');

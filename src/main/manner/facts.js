@@ -343,6 +343,8 @@ function crossed(old, now, was, is) {
   return out.slice(0, 4);
 }
 
+/** A few words are too few to tell a language by, but in German each noun would pass for a name. */
+const GERMAN = /[äöüß]|\b(?:kein\w*|das|ist|und|nicht|ich|wir|sind|bitte|der|eine?)\b/i;
 /**
  * What is not the same any more.
  * @param o less: what is left out is fine, what was changed or added never is
@@ -350,7 +352,7 @@ function crossed(old, now, was, is) {
  */
 function facts(was, is, { less = false } = {}) {
   was = String(was || ''), is = String(is || '');
-  const from = tongueOf(was), to = tongueOf(is), same = !from || !to || from === to;
+  const short = tongueOf(was) || tongueOf(is) ? '' : GERMAN.test(was) && GERMAN.test(is) ? 'de' : '', from = tongueOf(was) || short, to = tongueOf(is) || short, same = !from || !to || from === to;
   const old = found(was, { tongue: from, other: is }), now = found(is, { tongue: to || from, other: was });
   const flatOld = bare(was), flatNow = bare(is), plainOld = even(was).toLowerCase(), plainNow = even(is).toLowerCase(), lost = [], added = [];
   const sets = new Map();
