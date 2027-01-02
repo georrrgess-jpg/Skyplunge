@@ -14,12 +14,14 @@ class DeskSkill {
     Object.assign(this, { desk, talk, agent, env });
     this.order = 7; this.brief = this.spot = true; // before the setups, whose "put it back" is older than a window that was just moved
     this.at = -9; // the request that moved something last
+    this.did = null; // and what that was, for the half sentence after it
   }
 
   context() {
     const { talk, desk } = this, { last } = desk.mover, since = (talk.request || 0) - this.at;
     return Object.assign(this.env(), {
       names: desk.monitors.kept.names.map((n) => n.name), pinned: (w) => !!w.id && !!desk.top?.is?.(w.id),
+      lately: this.did && since <= 1 && Date.now() - this.did.at < 90e3 ? this.did : null,
       moved: !!last && since <= 1 && Date.now() - last.at < 60e3,
       undoable: !!last?.was.length && since <= 2 && Date.now() - last.at < UNDO_MS,
     });
@@ -52,7 +54,7 @@ class DeskSkill {
       if (!LOOKS.has(r.act)) talk.setState?.('acting', doing);
       const told = await desk.run(r, signal);
       if (epoch !== talk.epoch) return true;
-      if (!LOOKS.has(r.act) && r.act !== 'undo' && r.act !== 'dismissmenu') this.at = talk.request || 0;
+      if (!LOOKS.has(r.act) && r.act !== 'undo' && r.act !== 'dismissmenu') (this.at = talk.request || 0), (this.did = { act: r.act, things: r.things || (r.what ? [r.what] : []), at: Date.now() });
       // A sign-in or welcome screen may be in the way of the page, as with any other that is opened.
       const page = r.things?.length === 1 && r.things[0].open, target = page && (page.orOpen || page.target);
       if (/^https?:/.test(target || '')) talk.clearTheWay?.({ target, browser: page.browser }, page.title || target)?.catch(() => {});

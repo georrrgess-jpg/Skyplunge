@@ -224,6 +224,9 @@ function understand(text, c = {}) {
   const names = c.names || [];
   let t = plain(text), last = null;
   if (!t) return null;
+  // With two windows there, "want see both" can only mean those, also when nothing was moved before.
+  const next = after(text.trim().replace(/^(?:(?:hey |hi )?bob[, ]+)/i, '').replace(/[’`]/g, "'").replace(/[\s,.!?]+$/, ''), c);
+  if (next) return next;
   const about = asked(t.replace(/^(?:from now on|remember(?: that)?|by the way|just so you know),? /i, ''), names, c);
   if (about) return about;
   const wide = loose(t) || t;
@@ -337,6 +340,35 @@ function understand(text, c = {}) {
     // Two for one place can only be meant as sharing it.
     if (list.length > 1 && list.every((x) => x.spot === list[0].spot && x.to === list[0].to && !x.spot && !opens)) return { act: 'put', things: list };
     return { act: 'put', things: list };
+  }
+  return null;
+}
+
+const SOFT = /^(?:(?:no|nah|hm+|ok(?:ay)?|and|now|actually|please|could you|can you|then|so)[, ]+)+|[, ]+(?:please|then|now|again|instead|thanks|thank you)$/gi;
+/**
+ * What is said in half a sentence right after windows were set: "other way round", "just Word", "a bit more room", "make small".
+ * @param c with lately: { act, things } of that job
+ */
+function after(t, c) {
+  const s = t.replace(SOFT, '').replace(SOFT, '').trim(), { act = '', things = [] } = c.lately || {}, two = act === 'split' || act === 'swap' || things.length === 2, last = things.length === 1 && !things[0].open ? { ...things[0], spot: undefined, to: undefined } : { here: true };
+  if (two && /^(?:(?:it'?s the|(?:do|make|put|have) (?:it|them) the|the) )?(?:other way (?:a)?round|opposite(?: way)?(?: round)?|wrong way (?:a)?round|reverse(?: (?:it|them|that|order))?|vice versa)$/i.test(s)) return { act: 'swap', things: [] };
+  if (/^(?:(?:i|we) )?(?:(?:just )?(?:want|wanna|need|would like|'d like|like) (?:to )?)?(?:see |have |show (?:me )?)?both(?: of them)?(?: (?:at once|at the same time|together|next to each other|side by side|visible|on (?:the )?screen))?$/i.test(s) && s.split(' ').length > 1) return c.lately || (/\bsee|show\b/i.test(s) && (c.windows?.() || []).filter((w) => w.title && !w.minimized).length === 2) ? { act: 'pair' } : null;
+  if (!c.lately) return null;
+  let m = /^(?:(?:just|only)(?: the| my)? (.+?)|(.+?) (?:only|alone|on its own|by itself))$/i.exec(s);
+  if (m && two) {
+    const w = thing(m[1] || m[2], { ...c, opening: null });
+    if (w?.id) return { act: 'size', way: 'max', what: w };
+  }
+  // "Outlook left", with the verb still in their ear.
+  if ((m = /^(.{2,40}?) (?:to |on |goes |go )?(?:the )?(left|right)(?: side| half)?$/i.exec(s)) && !/^(?:put|move|go|turn|swipe|scroll|to|the|click|look|drag)\b/i.test(s)) {
+    const w = thing(m[1], { ...c, opening: null });
+    if (w?.id) return { act: 'put', things: [{ ...w, spot: m[2].toLowerCase() }] };
+  }
+  m = /^(?:(?:i |it )?(?:needs?|wants?|give (?:it|me|this)|with|make)? ?)?(?:an? )?(?:(?:tiny |little )?bit |little |lot |some )?(more (?:room|space|width)|bigger|larger|wider|taller|smaller|small|big|less (?:room|space)|narrower)(?: for (.+))?$/i.exec(s);
+  if (m) {
+    const w = m[2] && !/^(?:it|this|that|me)$/i.test(m[2]) ? thing(m[2], { ...c, opening: null }) : last, word = m[1].toLowerCase();
+    if (!w || w.other) return null;
+    return { act: 'size', way: /^more|^big/.test(word) ? 'bigger' : /^less|^small/.test(word) ? 'smaller' : word === 'larger' ? 'bigger' : word, what: w };
   }
   return null;
 }

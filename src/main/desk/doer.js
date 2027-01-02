@@ -156,6 +156,11 @@ class Desk {
         await this.mover.swap(two[0].id, two[1].id, two.map((w) => w.name));
         return did(`Swapped ${two[0].name} and ${two[1].name}.`);
       }
+      case 'pair': {
+        const two = this.pair();
+        if (two.length < 2) throw told('I see only one window here. Say which two you want to see.');
+        return did(await this.split({ act: 'split', things: two.map((w) => ({ id: w.id, name: w.name })) }, signal));
+      }
       case 'swapscreens': {
         const all = this.monitors.list(), one = this.monitors.here(all);
         if (!many) throw told('I see only one monitor here.');
