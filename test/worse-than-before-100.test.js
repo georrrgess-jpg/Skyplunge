@@ -119,12 +119,11 @@ test('an hour that takes the place of one in the evening is in the evening too',
 });
 
 test('“what’s Thursday like, am I free?” is about Thursday', () => {
-  const { sameDay } = require('../src/main/talk/wishes');
-  const all = () => true, free = (s) => !/calendar/.test(s);
-  assert.deepEqual(sameDay("what's Thursday like, am I free?", all), ["what's on my calendar on Thursday"]);
-  assert.deepEqual(sameDay("what's tomorrow looking like, am I busy?", all), ["what's on my calendar tomorrow"]);
-  assert.deepEqual(sameDay("what's the weather like on Saturday, am I free?", free), ["what's the weather like on Saturday", 'am I free on Saturday']);
-  for (const s of ['is it raining tomorrow, am I free now?', 'what time is it, am I free?', "what's tomorrow like, and can you call Jo?", 'am I free tomorrow?']) assert.equal(sameDay(s, all), null, s);
+  const { howsTheDay } = require('../src/main/talk/wishes'), all = () => true;
+  assert.equal(howsTheDay("what's Thursday like, am I free?", all), "what's on my calendar on Thursday");
+  assert.equal(howsTheDay("what's tomorrow looking like, am I busy?", all), "what's on my calendar tomorrow");
+  assert.equal(howsTheDay("how's the weekend looking, have I got much on?", all), "what's on my calendar at the weekend");
+  for (const s of ['is it raining tomorrow, am I free now?', 'what time is it, am I free?', "what's the weather like on Saturday, am I free?", "what's tomorrow like, and can you call Jo?", 'am I free tomorrow?']) assert.equal(howsTheDay(s, all), '', s);
 });
 
 test('“wait, get it back” is no new name for what stands on the list', async (t) => {

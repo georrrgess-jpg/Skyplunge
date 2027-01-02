@@ -83,6 +83,8 @@ const LEVEL = "(?:,? (?:for|at) (?:the )?(?:level of )?(?:an? )?(?:(?:high|middl
 const FROM_TOPIC = new RegExp(`^(?:(?:make|create|write|prepare|generate|build|give|get|do|i (?:need|want)|i'd like)(?: me| us)? )?(?:(?:some|a (?:set|deck|stack|few|couple) of|a few|more|new) )?(?:(\\d{1,3}) )?(?:(?:study|revision|learning|quiz|vocab(?:ulary)?) ?(?:flash ?)?cards|flash ?cards|cards) (?:about|on|covering|for learning|to learn) (.+?${LEVEL})$`, 'i');
 const EXAM = /^(?:i(?:'ve| have)(?: got)?|i'm having|there(?:'s| is)|my|the|we have) (?:an? |my |the )?(?:(?:big |final |next |midterm |important )*)(.{2,50}?) (exam|test|quiz|finals?|midterm)(?: is| will be|'s)?(?: coming up)? ((?:on |in |next |this |tomorrow|today).*)$/i;
 const WHEN = /^(?:when(?:'s| is) (?:my|the) (.+?) (?:exam|test|midterm|final)|when do i have (?:my|the) (.+?) (?:exam|test|midterm|final)|how (?:long|many days)(?: is it| do i have)? (?:until|till|to) (?:my|the) (.+?) (?:exam|test|midterm|final))$/i;
+/** "I want to learn ten Spanish words for food, make cards out of them": a subject, and what to make of it. */
+const TO_LEARN = /^(?:i(?:'d like| (?:want|need|have|would like)) to |help me (?:to )?|let me )?(?:learn|study|revise|practi[cs]e|memori[sz]e) ([^,;.]{3,60}?)(?:,(?: (?:so|and|please))*| and) (?:make|create|write|do|give)(?: me)? (?:some |a (?:set|deck|stack) of |\d+ )?(?:study |flash ?)?cards(?: (?:out of|from|for|of|with|about|on) (?:it|them|that|those|this))?$/i;
 const DUE = /^(?:do i (?:have|need) (?:to study|anything to (?:study|review|learn))(?: today)?|(?:is|are) (?:there )?anything (?:due|to study|to review)(?: today)?|how much (?:is there|do i have) (?:to study|to review|left)(?: today)?|(?:what|which) (?:cards|decks)(?: are| do i have)? (?:due|today)|how (?:am i|well am i) doing (?:in|with|at) (?:my )?(?:studying|studies|cards)|what (?:do i|should i) (?:study|review|learn|revise) (?:next|now|first|today|tonight)|what (?:do i|topics do i) (?:keep )?(?:getting|get) wrong|where am i weak(?:est)?|what are my weak(?:est)? (?:spots|topics|points|areas|subjects)|what(?:'s| is) my (?:weakest|worst) (?:topic|subject|spot)|what(?:'s| is| do i have| have i got| should i| do i need)?(?: to)? (?:study|due|review|revise|learn)(?: (?:today|to study|to review|due))?|(?:how many|any|are there any|do i have any) (?:study )?cards?(?: (?:are|do i have))?(?: (?:due|to (?:study|review|do)))?(?: (?:today|left))?|what do i have to (?:study|review|learn|revise) today|how(?:'s| is) my studying(?: going)?|what am i (?:weak|bad) (?:at|in|on)|(?:what are )?my weak (?:spots|topics|points))$/i;
 const PAGE = /^(?:open|show(?: me)?|go to|see|bring up) (?:my |the )?(?:study (?:coach|cards|decks?|page)|decks?|flash ?cards|study stuff)$|^what (?:decks|study cards|flash ?cards) do i have$/i;
 const GREETING = /\b(?:wedding|party|birthday|christmas|dinner|guests?|(?<!times )tables?|shop|business|clients?|customers?|team|mum|mom|dad|wife|husband|friends?|family|survey|interview|questionnaire|quiz night|pub quiz|poll|podcast|website|faq|meeting|candidates?|applicants?)$/i; // cards to give or to put on a table; "my times tables" are learned
@@ -123,7 +125,7 @@ function understand(text, { now = Date.now(), h24 = false, monthFirst = true } =
     const about = what(way.name);
     if (!(way.way === 'flip' && about.notes && way.name) && !NO_STUDY.test(way.name) && !GREETING.test(way.name)) return { act: 'quiz', ...about, way: way.way, most: way.most, sure: true, held: way.way !== 'flip' || !way.name, asked: way.name };
   }
-  const topic = FROM_TOPIC.exec(t);
+  const learns = TO_LEARN.exec(t), topic = learns ? [t, 0, learns[1]] : FROM_TOPIC.exec(t);
   if (topic) {
     const about = what(topic[2]);
     if (!about.here && !NO_STUDY.test(topic[2]) && !GREETING.test(topic[2])) return { act: 'make', ...about, most: Number(topic[1]) || 0, ...(!about.notes && { topic: topic[2].trim() }) };
@@ -157,6 +159,8 @@ function understand(text, { now = Date.now(), h24 = false, monthFirst = true } =
     if (pick) return { act: 'quiz', ...what(pick[3]), pick: pick[2] ? 'easy' : 'hard', sure: true };
     if (n) return { act: 'quiz', ...what(n[2]), most: Number(n[1]) || NUMBERS[n[1].toLowerCase()] || 10, sure: true };
     if (NO_STUDY.test(said) || /^(?:(?:about|on|in) )?(?:something|anything|a question|questions|if|whether|when|that(?!$)|later|tomorrow|for|to)\b/i.test(said)) return null;
+    // "Learn the verbs, print them": what comes behind the comma is a wish of its own, and no name of any notes.
+    if (/, (?:and )?(?:then |please )*(?:make|create|write|print|send|put|open|read|show|tell|remind|set|add|find|look|save|draw|give)\b/i.test(said)) return null;
     const about = what(said), plain = /^(?:quiz|test|examine|drill|time|study time|ask me (?:my|the|questions|some|a few)|ready|cram|start|begin|do|have|continue|go|resume)/i.test(t) && /quiz|test|exam|drill|study|studying|cards|notes|cram/i.test(t);
     // "Review this", "learn French", "practise": only with cards of that name, or when they speak of notes.
     // Asked in so many words about a subject of the world, and not about something that is on the screen or theirs.

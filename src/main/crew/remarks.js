@@ -43,7 +43,7 @@ const DOES = '(?:do|make|finish|work on|write|go on with|carry on with|keep (?:d
 const ONLY = [new RegExp(`^only (?:${DOES} )?(?!${DOES} )(.+?)${FOR_NOW}$`, 'i'), new RegExp(`^(?:only ${DOES}|${DOES} (?:only|nothing but)) (.+?)$`, 'i'), new RegExp(`^(?:just (?:${DOES} )?|(?:do|make|finish|work on|keep (?:doing|working on)) (?:just )?|(?:concentrate|focus) (?:only )?on )(?!${DOES} )(.+?)${FOR_NOW}$`, 'i')];
 const SHORT = /^((?:the|my|our|that) .+?)((?: (?!(?:to|on|onto|in|into|at|for|of|with|from|by|is|are|was|has|can|will|should|one|and)\b)[\w'-]+){1,4})$/i;
 /** "When X is ready, …", and what is to come of it. */
-const ONCE = /^(?:when(?:ever)?|once|as soon as|after) (?:you(?:'re| are| have|'ve) (?:done with|finished(?: with)?|got) )?(.+?)(?:(?: (?:is|are|has|have)|'s|'ve)(?: (?:been|all|finally))?)? (?:ready|done|finished|there|over|in|complete|made|written)(?:,? (.+))?$/i, GOT = /^(?:when|once|as soon as) you(?:'ve| have)(?: got)? (.+?)(?: (?:ready|done|finished|there))?(?:, (.+))?$/i;
+const ONCE = /^(?:when(?:ever)?|once|as soon as|after) (?:you(?:'re| are| have|'ve) (?:done with|finished(?: with)?|got) )?(.+?)(?:(?: (?:is|are|has|have)|'s|'re|'ve)(?: (?:been|all|finally))?)? (?:ready|done|finished|there|over|in|complete|made|written)(?:,? (.+))?$/i, GOT = /^(?:when|once|as soon as) you(?:'ve| have)(?: got)? (.+?)(?: (?:ready|done|finished|there))?(?:, (.+))?$/i;
 /** The same the other way round: "shut the computer down when the film is done", "read me the short version once the research is ready". */
 const BACK = /^(.{3,160}?),? (?:when|once|as soon as|after) ((?:you(?:'re| are| have|'ve) (?:all )?(?:done|finished|ready)(?: with (.+))?)|(.+?)(?: (?:is|are|has|have)|'s|'re|'ve)(?: (?:been|all|finally))? (?:ready|done|finished|there|over|in|complete|made|written|through))$/i;
 /** All that is under way. */
@@ -137,6 +137,9 @@ function remarks(text, { live = [], done = [], programs = [], at = null, last = 
       began = null;
       continue;
     }
+    // "When it's done, open it and start the slideshow": the second waits for it as well, unless it is about another one of them.
+    const then = deeds.at(-1);
+    if (then?.act === 'once' && then.then && !rest.length && /\b(?:and|then)\s*$/i.test(joint) && !/^also\b/i.test(c) && begins(c) && naming(c, live).every((j) => then.items.includes(j))) { if (TELLS.test(then.then)) deeds.push({ ...then, then: raw }); else then.then += `${joint}${raw}`; continue; }
     if (ALL.test(c)) { add(/^(?:drop|cancel|abort)/i.test(c) ? 'drop' : 'pause', { many: live }, { all: true }); continue; }
     // "How far are you?" alone is told by the clock of the jobs, which knows how many are over. See ../parts/times.js.
     if (STATE.test(c)) { if (/^how far\b/i.test(c) && /^\W*(?:(?:so|and|hey|ok|okay|bob)\W+)*how far are you\W*$/i.test(text)) return null; add('state', { many: live }); continue; }
@@ -146,8 +149,8 @@ function remarks(text, { live = [], done = [], programs = [], at = null, last = 
     const sole = ONLY.map((x) => x.exec(c)?.[1]).find(Boolean), aloneIs = sole && find(sole, see());
     if (aloneIs?.one && (IT.test(sole) || calledSo(sole, aloneIs.one))) { add('only', aloneIs); continue; }
     const once = ONCE.exec(c) || GOT.exec(c), of = once && find(once[1], see());
-    if (once && WHOLE.test(once[1]) && live.length > 1 && (once[2] || pieces[i + 2])) { const d = add('once', { many: live }, { then: once[2] || '', all: true }); if (!once[2]) began = d; continue; }
-    if (once && of?.one && (once[2] || pieces[i + 2])) { const d = add('once', of, { then: once[2] || '' }); if (!once[2]) began = d; continue; }
+    if (once && WHOLE.test(once[1]) && live.length > 1 && (once[2] || pieces[i + 2])) { const d = add('once', { many: live }, { then: once[2] || '', all: true, led: true }); if (!once[2]) began = d; continue; }
+    if (once && of?.one && (once[2] || pieces[i + 2])) { const d = add('once', of, { then: once[2] || '', led: true }); if (!once[2]) began = d; continue; }
     // "The song? No, sorry, the other one": the deed before it was meant for that one.
     const only = find(c, see());
     if (only?.one && (OTHER.test(c) || /^(?:the|that|my|our|this) /i.test(c))) {

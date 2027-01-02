@@ -14,7 +14,7 @@ const { asOrder, last } = require('./last');
 const { opening } = require('./opening');
 const { checked } = require('./at-hand');
 const { deed, meant } = require('./on-paper');
-const { starts, MEANS, PROVIDED, OWN_IT, REWORKED, PAPER: FILES, begins, ASKED, JOINT, POLITE, LEAD, COUNTED, place, theirs, LEANS, FRONT, NAMED_FILE, PLAIN_TIME } = require('./wishes');
+const { starts, usedFor, MEANS, PROVIDED, OWN_IT, REWORKED, PAPER: FILES, begins, ASKED, JOINT, POLITE, LEAD, COUNTED, place, theirs, LEANS, FRONT, NAMED_FILE, PLAIN_TIME } = require('./wishes');
 
 const straight = (t) => String(t).trim().replace(/[‘’]/g, "'").replace(/[ \t]+/g, ' ').replace(/[.!?\s]+$/, '').replace(/(?<!\b(?:say|says|saying|read|reads|write|with|a|an|big|add|the words?)),? (?:please|thanks|thank you)$/i, '');
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -252,6 +252,7 @@ function piecesOf(text) {
     p = asOrder(begun(p.replace(COUNTED, '').replace(POLITE, '').replace(WISHED, '').trim()));
     if (!p) continue;
     if (TUNE.test(p)) p = p.replace(/^write/i, 'compose');
+    if (before && !next && usedFor(p, before.text, list[i + 2])) { before.bare ||= before.text; before.text += joint + raw; before.uses = true; continue; }
     if (before && checked(p)) { before.bare ||= before.text; before.text += joint + raw; continue; }
     const both = joined(p), was = before ? part(before.bare || before.text) : '';
     if (both && (part(both) || (FILMED.test(both) && films()))) p = both;
@@ -416,6 +417,7 @@ function made(text, { known = () => false, others = [], changes = null } = {}) {
     const drawn = !own && charts(plain) && (!!from || parts.some(looksUp));
     let kind = own || (drawn ? 'craft:notebook' : '') || (film ? '' : place(unquoted(p))) || (WRITING.test(p.replace(WRITE, '')) || WRITE.test(p) ? 'think' : ''), after = [];
     if (!kind && REWORKED.test(plain) && !FILES.test(plain) && ['web', 'think'].includes(parts.at(-1)?.kind)) kind = 'think'; // "write a eulogy, shorten it"
+    if (one.uses && kind === 'think') kind = 'pc'; // whoever only thinks cannot open it
     if (source && !own) { kind = place(unquoted(p)) || (/\b(?:notes?|files?|documents?|folder|pdfs?|spread ?sheets?|essays?|reports?)\b/i.test(p) ? 'pc' : 'front'); if (kind === 'front') kind = 'hands'; }
     if (from) after.push(numberOf.get(from));
     let named = false; // it is about something that is being made meanwhile, and need not wait for that: whoever does it hears the whole wish

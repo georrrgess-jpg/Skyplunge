@@ -6,8 +6,11 @@
 // See Session.reading().
 const { remembered } = require('./later');
 const { straight, figures } = require('./language');
-const { reasoned, reasonFirst } = require('./talk/reason');
+const { reasoned, reasonFirst, moreToDo } = require('./talk/reason');
 const { limits } = require('./mended');
+const { VERB } = require('./sense/verbs');
+
+const ORDERS = new RegExp(`^${VERB}(?: (?:up|out|for|down|on|off|in))? (?:an?|the|my|our|some|it|that|this|them|me|him|her|us|for|another|one|two|three)\\b`, 'i');
 
 const NAME = '(?:bob|bobby|mate|buddy|bruv?h?|bro|fam|pal|my friend|love|darling|dear|dude|my dear(?: bob)?)';
 const FRONT = new RegExp(`^(?:${[
@@ -194,7 +197,8 @@ const USUAL = [
   [/^(?:and |also |oh |plus )*(?:the other (?:thing|one)|another (?:thing|one)|one more(?: thing)?)[\s,:]+([\w' ]{3,30})$/i, (m) => `add ${m[1]}`],
   [/^(?:and|also|oh and|plus) (?:some )?(?!(?:then|now|the|in|on|at|for|what|how|if|so)\b)([\w' ]{3,30})$/i, (m) => `add ${m[1]}`],
   [/^(?:(?:actually|no|sorry|wait|oh)[\s,.]+)+(?:make (?:it|that) )?((?:(?:tomorrow|today|tonight|next|on|at|in)\b|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d{1,2}(?::\d\d)?(?: ?[ap]m)?$|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|half past \w+|quarter (?:past|to) \w+)$).*)$/i, (m) => `make it ${m[1]}`],
-  [/^((?:on |at |in |next |this )?[\w: ]{3,25}) instead$/i, (m) => `make it ${m[1]}`],
+  // "Find a train instead" is another thing to do, and nothing that a poster or a reminder could be made.
+  [/^((?:on |at |in |next |this )?[\w: ]{3,25}) instead$/i, (m) => (ORDERS.test(m[1]) ? null : `make it ${m[1]}`)],
   [/^(?:i(?:'ve| have)? got|i have|there's|there is) (.+?)[\s,.]+(?:so |can you |could you |please )*remind me(?: (?:about|of) (?:it|that))?$/i, (m) => `remind me about ${m[1]}`],
   [/^(?:cross|scratch|strike|tick) (?:the )?(.+?) off(?: (?:the|my) list)?$/i, (m) => `tick off ${m[1]}`],
   [/^i(?:'ve| have)? (?:just |already )?(?:(?:bought|picked up) (?:the |my |some )?(.+)|(?:done|finished) (?:the |my )?(.+) one)$/i, (m) => `tick off ${m[1] || m[2]}`],
@@ -230,7 +234,7 @@ function readings(text, about = {}) {
   }
   // "Turn it down, the kids are asleep": why they want it is no part of what they want. Not where it could say which one is meant.
   const why = WHY.exec(plain);
-  if (why && !ONE_WAY.test(plain)) {
+  if (why && !ONE_WAY.test(plain) && !moreToDo(why[0])) {
     const bare = unwrapped(plain.slice(0, why.index));
     add(bare);
     for (const [re, to] of USUAL) if (re.test(bare)) add(to(re.exec(bare), about));

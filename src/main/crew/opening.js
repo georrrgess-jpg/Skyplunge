@@ -7,7 +7,7 @@
 //
 // Whoever says that they go on working here has asked for one thing with it: that nothing happens at their mouse.
 const { clauses } = require('./clauses');
-const { isWhy } = require('../talk/reason');
+const { isWhy, DEED } = require('../talk/reason');
 
 const PIECE = /((?<!\b(?:a\.?m|p\.?m|st|dr|mr|mrs|ms|no|vs|etc))[.!?]+\s+|\s*[;:]\s+|\s*\.\.\.\s*|\s+[–—-]\s+|\s*,\s*(?:(?:so|and|but)\s+)*|\s+(?:so|and|but)\s+)/i;
 const SIGH = /^(?:(?:right|ugh|argh|ah|oh|um+|uh|hm+|well|so|ok(?:ay)?|alright|all right|now|hey|hi|hello|bob|listen|look|good (?:morning|afternoon|evening)|phew|gosh|damn|sorry|quick(?:ly)?|anyway|here we go|let's (?:go|see|start)|busy day|lots to do)\s*)+$/i;
@@ -23,9 +23,6 @@ const HOLD_ON = /\b(?:don't|do not) (?:do|start|begin) (?:anything|any of|it|yet
 /** They go on at this computer themselves. */
 const KEEPS = /\b(?:(?:i'm|i am|i'll|i will) (?:just )?(?:(?:going to|gonna) )?(?:keep|go on|carry on|continue|still) \w+|i(?:'m| am) (?:(?:still|busy) )?(?:typing|writing|working|playing|gaming|drawing|reading|watching|in a (?:call|meeting|game))|(?:don't|do not|without) (?:getting |get |you getting )?(?:in my way|disturb(?:ing)? me|bother(?:ing)? me|interrupt(?:ing)? me|tak(?:e|ing) (?:over )?(?:my|the) (?:mouse|screen|keyboard)|touch(?:ing)? (?:my|the) (?:mouse|screen|keyboard))|i need (?:my|the) (?:mouse|screen|keyboard|computer) myself)\b/i;
 const KEEP_OUT = /^(?:(?:so|and|but|please|just)\s+)*(?:don't|do not) (?:get in my way|disturb me|bother me|interrupt me|take (?:over )?(?:my|the) (?:mouse|screen|keyboard)|touch (?:my|the) (?:mouse|screen|keyboard))(?: (?:please|meanwhile|while .*))?$/i;
-
-/** "Stick them together", "drop the rows": whatever is done there, it is no more of what they have said before, even if nobody here knows the word. */
-const DEED = /^(?!(?:near|in|on|at|from|to|by|with|without|under|over|for|around|about|between|all|both|not|only|maybe|probably|close|next|of|until|till|after|before|during|since|plus|including|no|as|like|up|half|one|two|three)\b)[\p{L}'-]+ (?:them|it|the|my|our|their|his|her|all|every|each|an?|this|that|these|those|everything|up|out|together|off|away)\b/iu;
 
 const straight = (t) => String(t).replace(/[‘’]/g, "'");
 /** "My flight was cancelled" in any other words. What ought to be so is a wish, "the lights should be off", and praise is about what is there already. */

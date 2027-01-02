@@ -126,7 +126,7 @@ function partOf(text, has) {
   const t = String(text).trim().toLowerCase().replace(/[’‘]/g, "'").replace(/[.!?\s]+$/, ''), whole = WHOLE.find(([, re]) => re.test(t));
   if (whole) return whole[0];
   if (!MAKE.test(t)) return '';
-  const own = madeBy(text, has), head = t.replace(MAKE, '').split(/ (?:about|on|of|for|with|in|from|that|which|to|at|under|as|using|based|like|where|showing|called|named)\b|[,:(]/)[0].trim();
+  const own = madeBy(text, has), head = t.replace(MAKE, '').split(/ (?:about|on|of|for|with|in|from|that|which|to|at|under|as|using|based|like|where|showing|called|named|out of|made)\b|[,:(]/)[0].trim();
   return Object.keys(NAMES).find((k) => NAMES[k].test(head)) || (own?.sure ? own.key : '');
 }
 
