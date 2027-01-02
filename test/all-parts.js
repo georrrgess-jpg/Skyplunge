@@ -74,6 +74,7 @@ async function everyone(t, options) {
   add('unsaved');
   add('able');
   add('begun');
+  add('hush');
   add('bar');
   add('browsers');
   add('company', { system: null });

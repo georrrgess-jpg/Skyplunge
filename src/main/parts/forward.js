@@ -23,7 +23,7 @@ const short = (s, n = 60) => (String(s).length > n ? `${String(s).slice(0, n - 1
 module.exports = (ctx, more = {}) => {
   const { agent, talk, settings, app } = ctx, { jobs } = talk, times = { ...TIMES, ...more.times };
   let restsOn = ''; // the day on which something hard has happened to them: no remark and no offer until it is over
-  const how = () => (restsOn === new Date().toDateString() ? 'quiet' : settings.get('forward') || 'normal');
+  const how = () => (talk.hushed?.() || restsOn === new Date().toDateString() ? 'quiet' : settings.get('forward') || 'normal');
   talk.on('asked', (text = '', { by } = {}) => { if (!by && serious(text)) restsOn = new Date().toDateString(); });
   let file = '';
   try {

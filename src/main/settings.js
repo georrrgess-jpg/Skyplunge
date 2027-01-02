@@ -44,6 +44,7 @@ const DEFAULTS = {
   voice: 'natural', // natural | windows | off
   misheard: {}, // words that he took for others, as they have told him: { crumb: 'Chrome' }, see parts/heard.js
   halfHour: '', // which hour “half seven” is: 'late' (7:30), 'early' (6:30, as in German), or not asked yet; see parts/terms.js
+  quietUntil: {}, // until when they want quiet, and what is to be as before then, see parts/hush.js
   spellings: {}, // how names are written that sound otherwise, as they have taught him: { shivon: 'Siobhan' }, see parts/names.js
   conversation: 'quick', // quick | natural: like on the phone, for which OpenAI is paid by the minute; see talk/call.js
   talkLimit: 5, // dollars a day for that
