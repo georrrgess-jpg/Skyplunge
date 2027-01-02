@@ -10,6 +10,7 @@ const windows = require('../system');
 const { isBrowser } = require('../apps');
 const { PcSkill } = require('../pc/skill');
 const { Settings } = require('../pc/settings');
+const over = require('../pc/after');
 const leaving = require('../pc/leaving');
 
 const PC = '(?:(?:the|my|this) )?(?:computer|pc|laptop|machine|windows)';
@@ -29,6 +30,7 @@ const ELSE = {
 };
 const SAYS = { off: 'Shutting down in a moment. Say “stop” if you didn’t mean it.', restart: 'Restarting in a moment. Say “stop” if you didn’t mean it.', sleep: 'Going to sleep in a moment. Say “stop” if you didn’t mean it.', leave: 'Signing out in a moment. Say “stop” if you didn’t mean it.' };
 const GRACE_MS = 6000;
+const AWAY_MS = 60e3; // it was agreed a while ago: whoever sits there by then has time to say so
 
 const DARK = re('(?:turn|switch) (on|off) (?:the )?(dark|light) (?:mode|theme)|(?:turn|switch) (?:the )?(dark|light) (?:mode|theme) (on|off)|(?:switch|change|go|turn)(?: (?:it|windows|everything|the (?:computer|pc)))?(?: back)? (?:in)?to (dark|light) (?:mode|theme)|(?:enable|use) (dark|light) (?:mode|theme)|(disable) (dark|light) (?:mode|theme)');
 /** @returns true for dark, false for light, null when it is about neither */
@@ -93,18 +95,61 @@ module.exports = (ctx) => {
   });
   ctx.onQuit?.(() => env.awake(false));
 
+  const inSomeTime = (kind, ms, go = () => true) => {
+    const { epoch } = talk;
+    setTimeout(async () => {
+      if (epoch !== talk.epoch || !talk.active || agent.running || !go()) return;
+      if (!(await pc.power(kind))) talk.emit('caption', { kind: 'done', text: `Windows wouldn’t ${{ off: 'shut down', restart: 'restart', sleep: 'go to sleep', leave: 'sign you out' }[kind]}. The Start menu has a button for it.` });
+    }, ms).unref?.();
+  };
   async function power(kind) {
+    const { jobs } = talk, mine = jobs?.submitting?.();
     if (agent.running) return { answer: 'I’m still working on something. Say “stop” first, then ask me again.' };
     agent.halted = false; // an earlier stop is over
-    const lost = leaving.told(await leaving.atStake(ctx), kind) || ELSE[kind], question = `${ASK[kind]}${lost ? ` ${lost}` : ''}`;
-    const { yes, why } = await agent.askApproval(question);
+    if (mine?.powers === kind) { // they have said yes to it when it was put in line
+      inSomeTime(kind, ctx.awayMs ?? AWAY_MS, () => {
+        const more = over.underWay(jobs);
+        if (more.length) talk.emit('caption', { kind: 'done', text: `I’ve left the computer on: ${over.some(more)} ${more.length > 1 ? 'are' : 'is'} under way by now.` });
+        return !more.length;
+      });
+      return { answer: `That’s finished. I’ll ${over.DOES[kind]} in a minute. Say “stop” if you want to go on.` };
+    }
+    // What he is still making for them would end with it, and of all things that is what they have not in mind.
+    // His jobs have a question of their own, as "when it's finished" answers it; papers and the calendar stand behind it.
+    const stake = await leaving.atStake(ctx), list = over.underWay(jobs), other = leaving.told(list.length ? { ...stake, jobs: [] } : stake, kind) || ELSE[kind];
+    const ask = list.length ? over.question(kind, list, ctx.parts?.times?.inside?.rest?.(list) || '', other && ` ${other}`) : `${ASK[kind]}${other ? ` ${other}` : ''}`;
+    const asked = agent.askApproval(ask, list.length ? { each: (text) => { const a = over.reply(text); if (a) agent.answer(true, a); return !!a; } } : undefined);
+    const { yes, why } = await asked;
     if (!yes) return why ? true : { answer: 'Okay, I won’t.' };
-    const { epoch } = talk;
-    talk.say(question, { answer: SAYS[kind] });
-    setTimeout(async () => {
-      if (epoch !== talk.epoch || !talk.active || agent.running) return;
-      if (!(await pc.power(kind))) talk.emit('caption', { kind: 'done', text: `Windows wouldn’t ${{ off: 'shut down', restart: 'restart', sleep: 'go to sleep', leave: 'sign you out' }[kind]}. The Start menu has a button for it.` });
-    }, ctx.graceMs ?? GRACE_MS).unref?.();
+    if (why === 'after') {
+      const left = over.underWay(jobs).filter((j) => list.includes(j));
+      if (left.length) return void talk.say(ask, { answer: lined(kind, left) }) || true;
+    }
+    talk.say(ask, { answer: SAYS[kind] });
+    inSomeTime(kind, ctx.graceMs ?? GRACE_MS);
+    return true;
+  }
+  /** It comes after these, and needs no second yes. When one of them fails the computer stays on, and that is said. */
+  function lined(kind, list) {
+    const job = ctx.parts.crew.start({ kind: 'hands', title: over.ORDERS[kind], text: over.ORDERS[kind] }, { after: list, local: true });
+    job.powers = kind;
+    return `Okay, I’ll ${over.DOES[kind]} as soon as ${over.some(list)} ${list.length > 1 ? 'are' : 'is'} finished. If that fails, I leave the computer on.`;
+  }
+  /** "Shut down the PC when the film is done": asked now, while they are still there. @returns whether the words are one of these */
+  function powerAfter(text, list) {
+    const kind = POWER.find(([, one]) => one.test(unwrapped(straight(text))))?.[0];
+    if (!kind || !list.length || !ctx.parts?.crew?.start) return false;
+    (async () => {
+      agent.halted = false;
+      const other = leaving.told({ ...(await leaving.atStake(ctx)), jobs: [], event: null }, kind) || ELSE[kind];
+      const ask = over.whenOver(kind, list, other && ` ${other}`), { yes, why } = await agent.askApproval(ask);
+      if (!yes) return why || talk.say(ask, { answer: 'Okay, I won’t.' });
+      const left = list.filter((j) => !j.ended);
+      if (left.length) return talk.say(ask, { answer: lined(kind, left) });
+      if (list.some((j) => j.ended !== 'done')) return talk.say(ask, { answer: `${over.some(list)} didn’t work out, so I leave the computer on.` });
+      talk.say(ask, { answer: SAYS[kind] });
+      inSomeTime(kind, ctx.graceMs ?? GRACE_MS);
+    })().catch((e) => console.error('Power later:', e.message));
     return true;
   }
 
@@ -169,5 +214,5 @@ module.exports = (ctx) => {
       return r && { care: ['bin', 'later', 'radio', 'screenOff'].includes(r.act) ? 'certain' : 'soon', run: () => inside.run(r, text) };
     },
   });
-  return { darkness, inside };
+  return { darkness, inside, powerAfter };
 };

@@ -324,6 +324,9 @@ function followUp(text) {
   const part = (rule) => (rule.test(core) && scopeIn(core).part) || (rule === ONLY && rule.test(said) && scopeIn(said).part);
   let p;
   if ((p = part(ONLY))) return { do: 'tweak', wish: t, only: p, ...saying('Changing only that', 'Only that is changed now') };
+  // "But keep your first sentence", with their own text back: that one of his, and the rest stays theirs.
+  const his = /^(?:but )?(?:(?:please )?(?:keep|use|take|leave|put in)|i (?:like|liked|prefer|preferred)) (?:your|the new) (.+)$/i.exec(t), one = his && scopeIn(`the ${his[1]}`)?.part;
+  if (one) return { do: 'tweak', wish: t, only: one, mine: true, ...saying('Taking that from mine', 'That part is mine now, the rest is yours') };
   if ((p = part(SPARE)) || (p = /^but /i.test(core) && part(SPARE))) return { do: 'tweak', wish: t, spare: p, ...saying('Putting that back', 'That part is yours again') };
   if ((p = part(DROP))) return { do: 'tweak', wish: t, drop: p, ...saying('Taking that out', 'Took it out') };
   if (!core || ELSEWHERE.test(core.replace(/\b(?:read|send)\b.*$/i, (x) => (/^say |^mention /i.test(core) ? '' : x))) || NO_TEXT.test(core)) return null;

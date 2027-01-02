@@ -89,12 +89,12 @@ function without(text, [a, b]) {
   const gap = Math.max(/\n*$/.exec(before.replace(/[ \t]+$/, ''))[0].length, /^\n*/.exec(after.replace(/^[ \t]+/, ''))[0].length);
   return `${before.trimEnd()}${gap ? '\n'.repeat(gap) : ' '}${after.trimStart()}`;
 }
-/** Two versions of one text put together: everything of `one`, but this part of `two`. @returns null when they are not built alike */
-function spliced(one, two, part) {
+/** Two versions of one text put together: everything of `one`, but this part of `two`. `asIs`: that very sentence was liked, however many there are in each. @returns null when they are not built alike */
+function spliced(one, two, part, asIs = false) {
   const a = locate(one, part), b = locate(two, part);
   if (!a || !b) return null;
   const alike = { paragraph: paragraphs, line: lines, item: items, sentence: sentences }[part.unit];
-  if (alike && alike(one).length !== alike(two).length) return null;
+  if (!asIs && alike && alike(one).length !== alike(two).length) return null;
   return one.slice(0, a[0]) + two.slice(b[0], b[1]) + one.slice(a[1]);
 }
 

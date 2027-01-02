@@ -40,6 +40,8 @@ const meant = (text, spelling = (t) => t) => (text ? spelling(mended(spelled(tex
 
 /** Two pieces of what was said. @param gap how long it was quiet between them, in ms */
 function join(a, b, gap = 0) {
+  // "… the meeting on Wednesday…" and "…is moved to Thursday": the dots only say that there was a pause.
+  if (a && /^\s*(?:\.{2,}|…)\s*\p{L}/u.test(b)) return `${a.replace(/[\s,.…]+$/, '')} ${b.replace(/^[\s.…]+/, '')}`;
   if (!a || !b) return a || b;
   const bare = a.replace(/[\s.…]+$/, ''), over = /[?!]["”’)]*$/.test(bare) && gap >= BREATH_MS;
   if (over) return `${bare} ${b}`;

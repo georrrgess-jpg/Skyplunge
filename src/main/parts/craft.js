@@ -29,7 +29,8 @@ const { basis } = require('../craft/after');
 const { isSmall } = require('../craft/small');
 const { LUNA } = require('../thrift');
 const planner = require('../crew/plan');
-const { called, unpraised } = require('../crew/made');
+const { pointsAt, madeBy } = require('../crew/at-hand');
+const { called, unpraised, praises } = require('../crew/made');
 const { voice } = require('../daily/common');
 const offRecord = require('../off-record');
 
@@ -76,7 +77,9 @@ module.exports = (ctx) => {
   const timer = setTimeout(() => craft.look().catch(() => {}), LOOK_MS);
   timer.unref?.();
   ctx.onQuit?.(() => clearTimeout(timer));
-  planner.maker = { tools: () => craft.here(), wanted: (text) => craft.wanted(text)?.key || '', part: (text) => craft.part(text)?.key || '', name: (key) => craft.tools.get(key)?.name || '', makes: (key) => craft.tools.get(key)?.makes || '' };
+  planner.maker = { tools: () => craft.here(), wanted: (text) => craft.wanted(text)?.key || '', part: (text) => craft.part(text)?.key || '', name: (key) => craft.tools.get(key)?.name || '', makes: (key) => craft.tools.get(key)?.makes || '',
+    // The label printer that stands open makes the labels, and not he behind it.
+    atHand: (text) => pointsAt(text) || madeBy(text, agent.front?.()?.exe || '') };
 
   // --- what the PC has to give --------------------------------------------------------------------------
   const onBattery = () => { try { return !!(ctx.electron || require('electron')).powerMonitor?.isOnBatteryPower?.(); } catch { return false; } };
@@ -421,6 +424,7 @@ module.exports = (ctx) => {
       if (NO_PHOTOS.test(text.trim()) && (settings.get('craftOk') || []).includes('photos')) return { care: 'certain', run: () => { settings.set({ craftOk: settings.get('craftOk').filter((k) => k !== 'photos') }); return { answer: 'All right. I’ll draw instead, and ask before I look for photos again.' }; } };
       if (gone) return { care: 'certain', run: () => takeOut(gone) };
       if (agent.running || ctx.parts.crew?.placed?.() || ctx.parts.crew?.minds?.(text) || ctx.parts.crew?.meansTheirs?.(text)) return null;
+      if (praises(text)) return null;
       if (follow.second(text)) return null; // it is heard there, before whoever works it into the first
       text = unpraised(text);
       // “Open it”, right after he has said that it is ready. When something else was spoken of since, that may be meant.
@@ -437,6 +441,7 @@ module.exports = (ctx) => {
       if (!tool && !about.size) return null; // nearly all that is said in a day: nobody has to take it apart
       // "A model of a fox and an essay about them" is two things, and the first tool that knows one of them must not take all.
       if (ctx.parts.crew?.several?.(text)) return null;
+      if (tool && planner.maker.atHand(text)) return null;
       if (known && craft.within?.has(text) && talk.others?.(text)) return null;
       if (tool) return { care: 'certain', passes: true, run: () => (known && !craft.wanted(text) ? begin(tool, `${text.replace(/[.!\s]+$/, '')}${/\bscreen\b/i.test(text) ? '' : ' on screen'} in Blender`, null, called(text)) : begin(tool, text, null, one?.title)) };
       if (ANEW.test(text) || DAILY.test(text)) return null;

@@ -71,11 +71,13 @@ module.exports = (ctx) => {
     return { answer: kind === 'faster' ? 'Nothing is running right now. What should I do?' : `Nothing is running right now.${lately}` };
   }
 
+  let settled = null; // and once he has put it back: { at, level }, for who says it again
   let turned = null; // { at, from }: how loud it was before he turned it, over several steps in a row
   const SOUND = (step) => step.kind === 'volume' || /^volume(?:up|down|mute)$/.test(step.combo || '');
   talk.hearsBefore = (step) => {
     if (!SOUND(step)) return;
     const is = pc.getVolume?.();
+    settled = null;
     turned = is ? { at: Date.now(), from: turned && Date.now() - turned.at < LATELY_MS ? turned.from : is } : null;
   };
   /** The sound as it was before he turned it. @returns what he says, or null when he did not */
@@ -83,6 +85,7 @@ module.exports = (ctx) => {
     const is = pc.getVolume?.(), was = turned && Date.now() - turned.at < LATELY_MS ? turned.from : null;
     if (!is || !was || (is.level === was.level && is.muted === was.muted) || (down && (was.muted || (is.level >= was.level && !is.muted)))) return null;
     const off = is.muted && !was.muted;
+    settled = { at: Date.now(), level: was.level, muted: was.muted };
     turned = null; // once: if it still can't be heard, it was not that
     if (is.muted !== was.muted) pc.setMuted(was.muted);
     if (is.level !== was.level) pc.setVolume(was.level);
@@ -162,6 +165,10 @@ module.exports = (ctx) => {
     order: -3, // before the history: one step back is not how it was at the start
     match(text, { running = false, wasAsked = false } = {}) {
       const did = talk.wrong?.did;
+      if (!running && !wasAsked && !turned && settled && Date.now() - settled.at < LATELY_MS && BACK.test(flat(text)) && (!did?.step || SOUND(did.step))) {
+        const is = pc.getVolume?.();
+        if (is && is.level === settled.level && is.muted === settled.muted) return { care: 'soon', weak: true, run: async () => ({ answer: `It’s at ${is.level}% again, as it was at the start.`, voice: 'It’s back already.' }) };
+      }
       return !running && !wasAsked && turned && BACK.test(flat(text)) && (!did?.step || SOUND(did.step)) ? { care: 'soon', weak: true, run: async () => asItWas() } : null;
     },
   });

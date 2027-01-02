@@ -39,6 +39,7 @@ function plain(text, now) {
  * @returns [string], at most a few; none for what is not to be touched
  */
 function readings(text, { now = new Date(), terms = [] } = {}) {
+  if (require('../crew/made').praises(text)) return []; // "nice jingle" is no wish for a jingle
   const said = tidied(String(text || '').normalize('NFC').replace(/[‘’]/g, "'"));
   if (!said || said.length > LONGEST || CONTENT.test(said) || ABOUT.test(said) || !/\p{L}/u.test(said)) return [];
   const own = termed(said, terms), out = [], hard = HARD.test(said) || (own !== said && terms.some((t) => HARD.test(t.means) && own.toLowerCase() === t.means.toLowerCase())); // all of it was a word that they have taught him for just that

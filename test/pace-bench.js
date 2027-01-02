@@ -16,8 +16,9 @@ const SAY = {
   work: ['Turn these notes into a table.', 'Reply to Dana that Thursday works.', 'Make the heading blue and a bit larger.', 'Delete the second paragraph.', 'Fill in the date at the top.', 'Look for a dentist near here that takes new patients.'],
 };
 const HELD = ['Turn these notes into a table with names and dates.', 'Shorten this paragraph and put it at the top.', 'Set an alarm for quarter past six.', 'Close Word, open my email and tell me if Dana wrote back.', 'What’s 18 percent of 240?', 'Rename the pictures from last weekend to beach one and so on.', 'Stick eggs on my shopping list.', 'Go through this page and tell me which plan has phone support.', 'Put it off till Thursday.'];
+const SEVERAL = ['Make a poster for the school fair, then slides about volcanoes with pictures, find out what a train to Rome costs next weekend, and remind me on Friday to send both of them.', 'Look up what the weather is doing in Lisbon next week, write a packing list in Word, book me a haircut for Saturday, and turn the music down while you do it.'];
 // [what is waited in real time, his own work]: only the second is widened on a slower PC.
-const LIMITS = { question: [390, 40], work: [560, 80], 'work, for somebody who often stops': [720, 80], 'held up by a sentence': [0, 65], 'after he was sure': [0, 20], 'first sentence, 2.5 s after the start': [400, 600] };
+const LIMITS = { question: [390, 40], work: [560, 80], 'work, for somebody who often stops': [720, 80], 'held up by a sentence': [0, 65], 'held up by three or four wishes in one': [0, 150], 'after he was sure': [0, 20], 'first sentence, 2.5 s after the start': [400, 600] };
 const WORK_MS = 38; // what busy() needed on the PC the limits are from
 
 const middle = (l) => l.filter((x) => x != null).sort((a, b) => a - b)[l.filter((x) => x != null).length >> 1] ?? null;
@@ -113,6 +114,11 @@ async function main() {
     add('after he was sure', m.sure);
     if (EACH) console.log(String(Math.round(m.all)).padStart(6), String(Math.round(m.sure ?? -1)).padStart(6), text);
   }
+  for (const text of SEVERAL) {
+    const m = await held(text);
+    add('held up by three or four wishes in one', m.all);
+    if (EACH) console.log(String(Math.round(m.all)).padStart(6), text);
+  }
   for (let i = 0; i < 3; i++) add('first sentence, 2.5 s after the start', Number(/FIRST (\d+)/.exec(execFileSync(process.execPath, [__filename, ROOT, '--first'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }))?.[1]));
   slow.push(busy());
   const factor = Math.max(1, middle(slow) / WORK_MS);
@@ -127,4 +133,4 @@ async function main() {
 }
 
 if (require.main === module) (args.includes('--first') ? first().then(() => 0) : main()).then((code) => process.exit(code), (e) => (console.log(e), process.exit(1)));
-module.exports = { SAY, HELD, session };
+module.exports = { SAY, HELD, SEVERAL, session };
