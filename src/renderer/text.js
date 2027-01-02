@@ -161,6 +161,7 @@ function compared({ old = '', text = '', pairs = [], ways, replace }) {
       a.className = 'was';
       b.className = 'is';
       if (was) el.append(a);
+      else el.append(Object.assign(make('p', 'Added'), { className: 'is none' }));
       if (is) el.append(b);
       else el.append(Object.assign(make('p', 'Left out'), { className: 'is none' }));
     }

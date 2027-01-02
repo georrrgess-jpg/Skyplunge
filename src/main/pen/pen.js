@@ -355,6 +355,7 @@ class Pen extends EventEmitter {
     const { now } = this, text = now.feed.take();
     if (!text) return;
     now.fed += text.length;
+    this.emit('fed', text);
     if (!now.held) this.add(text);
     else if (now.held.open) (now.held.text += text), now.held.grows?.(text);
     else now.held.tail += text;
@@ -643,6 +644,7 @@ class Pen extends EventEmitter {
     const longer = (n) => (now.due = Date.now() + (now.atOnce ? 0 : n));
     for (let lost = 0; ; ) {
       if (signal?.aborted) throw new Aborted();
+      this.there();
       const raw = input.raw;
       // Bob's own keys are never held down, so one that is down now is theirs. The watcher looks only between his keys.
       if (!input.share?.active && raw?.anyKeyDown?.()) {
@@ -706,6 +708,12 @@ class Pen extends EventEmitter {
     }
   }
 
+  /** A document that was closed never comes back, so he does not wait for it. What is left is kept. */
+  there() {
+    const { now, input } = this;
+    if (input.raw?.exists && !same(input.foreground(), now.window) && !input.raw.exists(now.window)) throw new Error('that window was closed, so the typing stopped');
+  }
+
   /** Nothing goes into a password box, neither at the start nor once they have been somewhere else in between. */
   async open(so) {
     if (await this.secret?.()) throw new Error(`the cursor is in a password box, so ${so}`);
@@ -720,6 +728,7 @@ class Pen extends EventEmitter {
     try {
       for (let asked = 0; ; await sleep(50)) {
         if (signal?.aborted) throw new Aborted();
+        this.there();
         if (!input.share?.active && input.raw?.anyKeyDown?.()) [now.pressed, now.keyed] = [Date.now(), now.keyed || !input.raw.buttonDown?.()];
         const t = Date.now(), still = t - now.pressed;
         if (!now.patient && (still > times.givesUp || t - began > times.atMost)) return false;

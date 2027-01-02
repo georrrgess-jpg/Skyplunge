@@ -28,6 +28,7 @@ function syllables(word) {
   return Math.max(1, n);
 }
 
+const ENDS = /[.!?…:"”'’)*_]\s*$/;
 /** The sentences that are running text: no headings, tables, code or signatures. [{ from, to }] */
 function running(text, { lists = true } = {}) {
   const out = [];
@@ -35,7 +36,7 @@ function running(text, { lists = true } = {}) {
     const start = text.lastIndexOf('\n', from - 1) + 1, end = (text.indexOf('\n', from) + 1 || text.length + 1) - 1, line = text.slice(start, end).trim(), s = text.slice(from, to);
     if (/^(?:#{1,6} |\||```| {4,}\S)/.test(text.slice(start, end)) || (!lists && SIGN.test(line))) continue;
     const words = (s.match(/\p{L}+/gu) || []).length;
-    if (titled(line) || (words < (SIGN.test(line) ? 4 : 9) && !/[.!?…:"”'’)*_]\s*$/.test(line))) continue; // a heading, "Kind regards"
+    if (titled(line) || (words < (SIGN.test(line) ? 4 : 9) && !ENDS.test(line) && !ENDS.test(s))) continue; // a heading, "Kind regards". A paragraph whose last sentence is not finished is none
     if (words < 3 && /^(?:dear|hi|hello|best|regards|thanks|sincerely)\b/i.test(s)) continue;
     out.push({ from, to });
   }

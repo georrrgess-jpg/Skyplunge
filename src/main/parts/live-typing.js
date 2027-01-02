@@ -30,6 +30,7 @@ const SAVES_MS = 350;
 const LEAST = 10; // letters read over the clipboard say something
 const ASKED_MS = 30e3; // so long a yes is the answer to what he has asked
 const YES = /^\W*(?:yes|yeah|yep|yup|sure|please do|do (?:it|that)|ok(?:ay)?|of course|change (?:it|that)(?: too)?)(?:[\s,]+(?:please|do(?: it| that)?|change (?:it|that)|bob|thanks))*\W*$/i, NO = /^\W*(?:no|nope|nah|don't|leave (?:it|that)(?: as it is)?|not now)(?:[\s,]+(?:thanks|thank you|please|leave it|it's fine|bob))*\W*$/i;
+const READERS = /^\W*(?:for |the |it's |they're |as )*(?:readers?|first(?: one)?|grade \w+|(?:so )?(?:that )?(?:they|he|she) (?:can|understands?)\b.*)(?: of that (?:grade|age))?(?: please)?\W*$/i, CHILD = /^\W*(?:as |the |in |like |a |it's )*(?:child|kid|story|second(?: one)?|other(?: one)?)\b[^.!?]{0,30}\W*$/i;
 const DECEIVES = 'I don’t help with making somebody believe that. I can help you put it in your own words.';
 const KINDS_OF = { dialects: ['key', 'name', 'line', 'tongue'], levels: ['key', 'name', 'line', 'grade'], tones: ['key', 'name', 'line'] };
 
@@ -152,6 +153,7 @@ module.exports = (ctx) => {
     note = { text, tone, at: Date.now() };
     panel.tell();
   };
+  const reworder = () => typist.reworder;
   /** What he has asked and nobody has answered yet, for as long as an answer counts. */
   const offered = () => (Date.now() - typist.reworder.offer?.at < ASKED_MS ? typist.reworder.offer : null);
   /** Their yes or no to it, said or pressed. */
@@ -167,7 +169,7 @@ module.exports = (ctx) => {
     if (reads.of !== key && !(pen.now?.feed?.open && Date.now() - reads.at < 1000)) Object.assign(reads, { at: Date.now(), of: key, was: text.trim() ? manner.level(text) : null, tongue: text.trim() ? manner.dialect(text)?.key.slice(0, 2) || tongueOf(text) || 'en' : 'en' });
     const only = (list, kind) => list.map((x) => Object.fromEntries(KINDS_OF[kind].filter((k) => x[k] !== undefined).map((k) => [k, x[k]]))), view = ctx.parts?.manner?.view?.() || { levels: manner.LEVELS, dialects: manner.DIALECTS, tones: manner.TONES };
     return {
-      choice: pen.now ? pen.now.choice : pen.left?.choice || {}, measured: reads.was, tongue: reads.tongue, held: offered() ? 'over' : typist.reworder.busy ? 'rest' : '',
+      choice: pen.now ? pen.now.choice : pen.left?.choice || {}, measured: reads.was, tongue: reads.tongue, held: offered()?.yes ? 'over' : typist.reworder.busy ? 'rest' : '',
       offers: { levels: only(view.levels, 'levels'), dialects: only(view.dialects, 'dialects').filter((d) => d.tongue === reads.tongue), tones: only(view.tones, 'tones') },
     };
   };
@@ -265,7 +267,7 @@ module.exports = (ctx) => {
       if (Object.keys(choice).length && (now || pen.left)) return reword({ choice, part: 'rest' });
       return panel.tell();
     },
-    held: (yes) => offered() && say(answered(offered(), yes === true)),
+    held: (yes) => offered()?.yes && say(answered(offered(), yes === true)),
     /** What they have selected, rewritten where it stands. */
     over: async (v) => {
       const to = document(), there = () => !to || String(input.foreground()) === String(to.id), l = lane(), choice = manner.clean(v?.choice), only = Object.keys(choice).join() === 'dialect';
@@ -312,6 +314,16 @@ module.exports = (ctx) => {
     const { reworder } = typist;
     if (SAID[w.how] !== undefined) return pen.steer(w.how) ? { answer: SAID[w.how] } : null;
     if (w.how === 'deceives') return { answer: DECEIVES };
+    if (w.how === 'undo') return pen.now ? reworder.takeBack() : null;
+    if (w.how === 'both') {
+      const [first, second] = w.all, a = await steer(first), b = await steer(second);
+      return { answer: [a, b].map((x) => x?.answer).filter(Boolean).join(' ') };
+    }
+    if (w.how === 'doubt') {
+      const name = manner.say(w.level), go = (x) => steer({ how: 'reword', part: 'rest', step: 0, sentences: null, ...x });
+      reworder.offer = { at: Date.now(), readers: () => go({ wish: '', choice: { level: w.level } }), child: () => go({ wish: `Tell it in the voice of a child in ${name}, as in a story`, choice: {} }) };
+      return { answer: `For readers in ${name}, or as a child in a story?`, asks: true };
+    }
     if (w.how === 'reword') {
       const r = await reword(w);
       if (w.always && ctx.parts?.manner?.set?.(w.choice, { hold: 'always' })) return { answer: `${r.answer} And so in every text from now on.`.trim() };
@@ -324,7 +336,7 @@ module.exports = (ctx) => {
     }
     if (w.how === 'drop') return reworder.drop(w);
     if (w.how === 'until') return reworder.until(w.unit);
-    if (w.how === 'add') return reworder.add(w.value);
+    if (w.how === 'add') return reworder.add(w.value, w.where);
     if (w.how === 'word') return reworder.word(w);
     if (w.how === 'all') return reworder.same();
     if (w.how === 'speed' || w.how === 'times') {
@@ -354,7 +366,10 @@ module.exports = (ctx) => {
       const it = panel.shown && /^\W*(?:(?:okay|ok|please|now|bob)[ ,]+)*(?:close|hide|dismiss) (?:it|that|this)(?: please| now| again)?\W*$/i.test(text) && ctx.parts?.placing?.handled?.() === 'typing';
       if ((about === 'close' && panel.shown) || it) return { care: 'now', run: async () => (panel.hide(), { answer: '' }) };
       const offer = offered();
-      if (offer && (YES.test(text) || NO.test(text))) return { care: 'now', run: async () => ({ answer: answered(offer, YES.test(text)) }) };
+      if (offer?.readers) {
+        const go = READERS.test(text) ? offer.readers : CHILD.test(text) ? offer.child : null;
+        if (go) return { care: 'now', run: () => ((reworder().offer = null), go()) };
+      } else if (offer && (YES.test(text) || NO.test(text))) return { care: 'now', run: async () => ({ answer: answered(offer, YES.test(text)) }) };
       const said = pen.now && wish(text), here = said?.how === 'word' && !typist.reworder.knows(said.was) ? null : said;
       const w = pen.now && (here || (BREAKS[amid(text)?.kind] && { how: BREAKS[amid(text).kind] }));
       return w ? { care: 'now', run: () => steer(w) } : null;

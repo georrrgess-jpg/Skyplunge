@@ -22,14 +22,17 @@ class Reworder {
     Object.assign(this, deps);
     this.job = null; // the one that is on its way
     this.offer = null; // what he has asked them: { at, yes }
+    this.past = []; // how the rest read before each of their wishes: { at, old, … }, for "undo that"
     this.owed = null; // wishes that were on their way when he was stopped: the rest gets them when he goes on
     this.pen.on('end', () => {
       if (this.job && !this.job.only && this.pen.left) this.owed = this.job.wishes;
       this.stop();
     });
+    this.pen.on('fed', (text) => this.past.forEach((p) => (p.old += text)));
     this.pen.on('begin', () => {
       const { owed } = this;
       this.owed = this.offer = null;
+      this.past = [];
       if (owed?.length && this.pen.now?.goesOn) this.reword(Reworder.joined(owed)).catch(() => {});
     });
   }
@@ -57,6 +60,33 @@ class Reworder {
     return { wish: '', choice: {}, step: 0, sentences: null, part: 'rest', ...(typeof w === 'string' ? { wish: w } : w) };
   }
 
+  /** How all that is not typed yet reads now. To be called before it is changed. */
+  remember() {
+    const { pen } = this, { now } = pen;
+    if (!now) return;
+    const { all, at } = pen.place(), { choice, feed } = now;
+    this.past.push({ at, old: all.slice(at), choice: { ...choice }, wishes: [...now.wishes], dress: feed?.dress, after: now.after.length });
+    if (this.past.length > 12) this.past.shift();
+  }
+  /** "Undo that": what is still to come reads as it did before their last wish. What is typed already stays, and is not said a second time. */
+  takeBack() {
+    const { pen, job } = this, { now } = pen, was = this.past.pop();
+    if (!was) return { answer: 'You haven’t asked me for a change in this text yet. Say “stop” if I should stop typing.' };
+    this.offer = null;
+    if (job) this.stop(), job.held.free();
+    Object.assign(now, { choice: was.choice, wishes: was.wishes });
+    now.after.length = Math.min(now.after.length, was.after);
+    if (now.feed) now.feed.dress = was.dress;
+    const { all, at, u } = pen.place(), to = u?.begun ? u.to : at, said = all.slice(was.at, to), lead = /^\s*/.exec(was.old)[0];
+    // He is in the sentence that he was in then: only what came after it was changed.
+    const same = was.old.startsWith(said) ? said.length : covers(was.old, said);
+    const rest = was.old.slice(same);
+    pen.replaceFrom(all.length - to, said.trim() && rest && !/^\s/.test(rest) && !/\s$/.test(said) ? ` ${rest}` : said ? rest : lead + rest.trimStart());
+    pen.answered();
+    pen.tell(true);
+    return { answer: rest.trim() ? 'Back to the words from before.' : 'All of it is typed already. Say “undo” once I’m done.' };
+  }
+
   /** @returns { answer, usd, failed } once it is done. Until then he types on */
   async reword(said) {
     const w = Reworder.wishOf(said), { pen } = this;
@@ -65,6 +95,7 @@ class Reworder {
     if (!this.craft?.()?.rework && !this.writer() && !dialectOnly(w)) return { answer: 'I can’t reword text just now.' };
     const { now } = pen;
     pen.answered();
+    this.remember();
     if (['last', 'back'].includes(w.part)) return this.again(w);
     if (w.part === 'ending') return this.closing(w);
     const all = w.part === 'all';
@@ -145,6 +176,7 @@ class Reworder {
 
   /** Leaves a sentence or a paragraph out. */
   drop({ part, unit }) {
+    this.remember();
     return this.between(() => {
       const { pen } = this, { all, at, units: list, u } = pen.place(), from = u ? (u.begun ? u.i + 1 : u.i) : list.length, apart = (i) => i > 0 && /\n/.test(all.slice(list[i - 1].to, list[i].from));
       let a = from, b;
@@ -152,11 +184,14 @@ class Reworder {
         // The paragraph he is in, or the one before when he has not begun another: what stands of it is taken back, and the rest of it goes.
         let i = u?.begun ? u.i : from - 1;
         if (i < 0) return { answer: 'Nothing stands there yet.' };
-        for (b = i + 1; b < list.length && !apart(b); ) b++;
-        while (i > 0 && !apart(i)) i--;
-        const first = list[i].from, last = b;
-        pen.steer('back', { value: 1, unit: 'paragraph', least: u?.begun ? 1 : 3, then: () => this.without(first, pen.place().units, last) });
-        return { answer: 'I’ll take that paragraph out.' };
+        const whole = unit === 'paragraph';
+        // Of a sentence that has hardly begun nobody says such a thing: it is about the one before.
+        if (!whole && u?.begun && u.begun < 12 && i) i--;
+        for (b = i + 1; whole && b < list.length && !apart(b); ) b++;
+        while (whole && i > 0 && !apart(i)) i--;
+        const first = list[i].from, last = b, hardly = !whole && u?.begun && i < u.i;
+        pen.steer('back', { value: 1, unit: whole ? 'paragraph' : 'sentence', least: u?.begun && !hardly ? 1 : hardly ? 12 : 3, then: () => this.without(first, pen.place().units, last) });
+        return { answer: `I’ll take that ${whole ? 'paragraph' : 'sentence'} out.` };
       }
       if (part === 'last') {
         b = list.length;
@@ -182,6 +217,7 @@ class Reworder {
 
   /** Stops after this sentence or this paragraph, and keeps what comes then. */
   until(unit) {
+    this.remember();
     const { pen, job } = this, { all, units: list, u } = pen.place();
     let n = 1;
     if (unit === 'paragraph' && u) while (list[u.i + n] && !/\n/.test(all.slice(list[u.i + n - 1].to, list[u.i + n].from))) n++;
@@ -189,18 +225,19 @@ class Reworder {
     return { answer: pen.until(n) ? `I’ll stop after this ${unit === 'paragraph' ? 'paragraph' : 'sentence'}.` : 'Nothing comes after this.' };
   }
 
-  /** One more sentence, behind the one that he is in. @param what "one sentence about parking" */
-  async add(what) {
-    const { pen } = this, writer = this.writer();
+  /** One more sentence, behind the one that he is in. @param what "one sentence about parking"  @param where 'end': behind the last one of all */
+  async add(what, where = '') {
+    const { pen } = this, writer = this.writer(), end = where === 'end';
     if (!writer) return { answer: 'I can’t write that just now.' };
-    while (this.job && pen.now) await new Promise((r) => setTimeout(r, 60));
+    while ((this.job || (end && pen.now?.feed?.open)) && pen.now) await new Promise((r) => setTimeout(r, 60));
     if (!pen.now) return { answer: '' };
-    const held = pen.ahead({ count: 0 }), { all, units: list } = pen.place(), last = list.filter((x) => x.to <= held.stands.length).at(-1), item = last && /^\s*(?:[-*•])\s/.exec(all.slice(last.from, last.to))?.[0];
+    this.remember();
+    const here = pen.place(), next = here.u ? (here.u.begun ? here.u.i + 1 : here.u.i) : here.units.length, held = pen.ahead({ count: 0, skip: end ? here.units.length - next : 0 }), { all, units: list } = pen.place(), last = list.filter((x) => x.to <= held.stands.length).at(-1), item = last && /^\s*(?:[-*•])\s/.exec(all.slice(last.from, last.to))?.[0];
     const job = (this.job = { control: new AbortController(), wishes: [], only: true, held, usd: 0 });
     pen.emit('moment');
     try {
       const signal = this.signal(job.control), near = before(held.stands, 3) || held.tail.trim().slice(0, 300);
-      const out = await writer.change(near, `Write only ${what}, to stand right after this text and before what follows. Give nothing but that, and do not repeat the text.`, { rich: true, signal, onCost: this.bill() });
+      const out = await writer.change(near, `Write only ${what}, to stand right after this text and ${end ? 'end it' : 'before what follows'}. Give nothing but that, and do not repeat the text.`, { rich: true, signal, onCost: this.bill() });
       const text = out && seam(held.stands, out.trim().replace(/^[-*•]\s+/, ''), 'A');
       if (signal.aborted) return { answer: '' };
       // The whole text again, with something added to it, is not what goes in here.
@@ -226,6 +263,7 @@ class Reworder {
   /** Another word for one of the text, in what is still to come and, once that is typed, in what stands there. */
   word({ was, is }) {
     const { pen } = this, { now } = pen, here = pen.place(), upto = here.at + /^[\p{L}\p{N}'’-]*/u.exec(here.all.slice(here.at))[0].length, like = (m) => (/^\p{Lu}{2,}$/u.test(m) ? is.toUpperCase() : /^\p{Lu}/u.test(m) ? cap(is) : is), swap = (t) => t.replace(Reworder.finds(was), like);
+    this.remember();
     const old = now.feed?.dress, stands = Reworder.finds(was).test(pen.all().slice(0, upto));
     return this.between(() => {
       pen.respell(swap);
@@ -433,8 +471,12 @@ class Reworder {
       const n = kept || 0, all = units(was).length;
       answer = n >= all ? 'I left it in the old words: others would have changed a fact.' : n ? `${answer} ${plural(n, 'sentence')} ${n === 1 ? 'is' : 'are'} still the old ${n === 1 ? 'one' : 'ones'}, or a fact would have been lost.` : `${answer} A part of it is still as it was.`;
     }
-    const wrong = bad.find((x) => x.what === 'language' || x.what === 'length');
-    return { answer: wrong && !measured ? `${answer} ${cap(wrong.say).replace(/^It is to be .*/, '')}`.trim() : answer };
+    // What the check says of it is meant for the model, so here it stands in words for them.
+    const wrong = measured ? null : bad.find((x) => x.what === 'language') || bad.find((x) => x.what === 'length'), short = w.choice?.length === 'shorter' || /\b(?:short|brief|concise|half)/i.test(w.wish);
+    if (wrong?.what === 'length' && b !== a) answer = `${what} is only a little ${b < a ? 'shorter' : 'longer'} now: ${words(b)} instead of ${a.toLocaleString('en')}.`;
+    else if (wrong?.what === 'length') answer = `${what} came out as ${short ? 'long' : 'short'} as before.`;
+    else if (wrong) answer += ' It may not all be in the language you want.';
+    return { answer };
   }
 
   // --- a text that waits after a stop ------------------------------------------------------------------

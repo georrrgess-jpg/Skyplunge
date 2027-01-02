@@ -66,7 +66,7 @@ function paper(o = {}) {
   };
   const input = Object.assign(new EventEmitter(), {
     window: 7, down: false, focused: [],
-    raw: { anyKeyDown: () => input.down, buttonDown: () => !!doc.button, cursor: () => ({ x: 0, y: 0 }), responsive: () => !doc.hangs },
+    raw: { exists: () => !doc.closed, anyKeyDown: () => input.down, buttonDown: () => !!doc.button, cursor: () => ({ x: 0, y: 0 }), responsive: () => !doc.hangs },
     foreground: () => input.window,
     focusWindow: (id) => (input.focused.push(id), (input.window = id), true),
     type: async (s) => {

@@ -2,6 +2,7 @@
 // What people say to somebody who is typing for them, and about the panel that shows it. Only speed, slips, pauses and
 // where he is in the text are lists of its own; how it should read is understood by ../manner.
 const manner = require('../manner');
+const { wish: undone } = require('../undo/last');
 const tidy = (t) => String(t || '').toLowerCase().replace(/[’‘]/g, "'").replace(/[.!?,]+/g, ' ').replace(/\s+/g, ' ').trim();
 const LEAD = /^(?:(?:hey|ok|okay|bob|please|now|just|can you|could you|you can|and|then|i want you to|i'd like you to)\s+)+/;
 const TAIL = /\s+(?:please|now|bob|a (?:bit|little)(?: more)?|for me|thanks|thank you|then)$/;
@@ -57,7 +58,7 @@ const NOW = [
   [/^type(?: it)? (?:more )?(calmly|naturally|normally|carefully)$/, (m) => ({ how: 'named', value: STYLE[m[1]] })],
   [/^(?:go|step|move|jump|take it) back(?: by)? (a|an|one|two|three|four|five|a couple of) sentences?$|^(?:go )?(?:back )?(a|one|two|three|four|five) sentences? back$|^back (a|one|two|three|four|five) sentences?$/, (m) => ({ how: 'back', value: some(m[1] || m[2] || m[3]), asks: true })],
   [/^(?:go|step|jump|move) back(?: by)? (?:a|one) paragraph$|^(?:go|step|jump|move) (?:back )?to (?:the )?(?:beginning|start) of (?:the|this|that) paragraph$|^(?:start|begin|type|redo|retype) (?:this|that|the(?: last)?) paragraph (?:again|over)$/, () => ({ how: 'back', value: 1, unit: 'paragraph', asks: true, say: 'One paragraph back.' })],
-  [/^(?:go|step|jump) back(?: to (?:the )?(?:beginning|start) of (?:the|that|this) (?:last )?sentence| to (?:the|your) (?:last|previous) sentence)?$|^back to (?:the|your) (?:last|previous) sentence$|^(?:take back|undo|redo|retype|repeat|delete) (?:the|that|your) (?:last |previous )?sentence$|^(?:type|start|begin|write) (?:the|that|this) (?:last )?sentence (?:again|over)$/, () => ({ how: 'back', value: 1, asks: true })],
+  [/^(?:go|step|jump) back(?: to (?:the )?(?:beginning|start) of (?:the|that|this) (?:last )?sentence| to (?:the|your) (?:last|previous) sentence)?$|^back to (?:the|your) (?:last|previous) sentence$|^(?:undo|redo|retype|repeat) (?:the|that|your) (?:last |previous )?sentence$|^(?:type|start|begin|write) (?:the|that|this) (?:last )?sentence (?:again|over)$/, () => ({ how: 'back', value: 1, asks: true })],
 ];
 const ENDING = /^\W*(?:(?:hey|ok|okay|bob|please|now|just|can you|could you|and|then)[\s,]+)*(?:(?:change|make|turn|rewrite) (?:the |your )?(?:ending|end|last (?:sentence|line)|closing(?: line)?)(?: in)?(?: to| into| say| read)?|(?:end|close|finish)(?: it| this| the text)? with)[\s:,]+(.+?)\s*$/is;
 // Not the words themselves, but what they should be like.
@@ -78,6 +79,17 @@ const WHERE = [
 ];
 const ALL = /\b(?:all of (?:it|this|that)|the (?:whole|entire) (?:thing|text)|everything(?! (?:that|from|left|after|else)))\b/;
 const TONED = /^(?:tone|water) (?:it|this|that|the rest) down(?: (?:a (?:bit|little)|slightly|somewhat))?$/;
+// "That sounds too stiff": what bothers them is not to go on.
+const BOTHERS = 'stiff|wooden|robotic|mechanical|clunky|awkward|dry|boring|dull|flat|bland|cold|distant|flowery|florid|salesy|pushy|harsh|rude|blunt|childish|vague|cheesy|corny|dramatic|gushing|choppy|repetitive|generic|old[- ]fashioned|technical|heavy|lifeless|bossy|whiny|vain|preachy|sugary|sappy|sloppy|negative|bitter|angry|apologetic';
+const SOUNDS = new RegExp(`^(?:(?:that|this|it|the (?:text|tone|style|wording|language))(?:'s| is| was)?(?: (?:still |all )?(sounds?|sounded|reads?|feels?|felt|seems?|comes across(?: as)?|getting|gets))? )?((?:(?:still|a (?:bit|little|touch)|way|far|much|so|very|rather|quite|pretty|really|just|kind of|sort of|too) )*)(${BOTHERS})(?: (?:to me|for me|for my taste|like that))?$`);
+const OF_WORDS = /^(?:stiff|wooden|robotic|clunky|flowery|florid|salesy|choppy|repetitive|cheesy|corny|preachy)$/; // said of nothing else just now
+const MORE_SO = /^(?:make|write|keep|have) (?:it|this|that|the text) (?:(?:a (?:bit|little|touch)|much|even|slightly) )?(?!fast|slow|big|small|larg|loud|bright|dark|quiet|wider|narrow)([a-z]{3,}(?:ier|er)) from (?:here|now)(?: on(?:wards?)?)?$/;
+/** @returns the wish behind "that sounds too stiff" and "make it livelier from here", or '' */
+function bothered(t) {
+  const m = SOUNDS.exec(t), more = MORE_SO.exec(t);
+  if (more) return `Make it ${more[1]}`;
+  return m && (m[1] || /\btoo\b/.test(m[2]) || (/^(?:that|this|it|the)\b/.test(t) && OF_WORDS.test(m[3]))) ? `Make it less ${m[3]}` : '';
+}
 const PLAINLY_WORDS = '(?:semicolons?|exclamation marks?|dashes|hyphens|emojis?|contractions|jargon|foreign words|brackets|bullet points|lists|clichés|slang|filler words|adverbs|passive(?: voice)?)';
 const WITHOUT = new RegExp(`^(?:no(?: more)?|without(?: any)?(?: more)?|avoid|don't use(?: any)?(?: more)?|stop using|fewer|less) ${PLAINLY_WORDS}$`);
 /** Their words as a wish about a text, without where he is to begin with it. */
@@ -87,7 +99,10 @@ const asWish = (text) => String(text).trim().replace(new RegExp(`\\b${REST}\\b`,
 function manners(text) {
   const t = plainly(text), known = manner.read(text.replace(/,? from now(?=[.!?\s]*$)/i, ''));
   if (WITHOUT.test(t) || TONED.test(t.replace(/ from (?:here|now)(?: on(?:wards?)?)?$/, ''))) return { how: 'reword', part: 'rest', wish: asWish(text), choice: {}, step: 0, sentences: null };
-  if (!known || known.hold === 'program' || known.off || known.asks || known.doubt) return null;
+  if (known?.doubt) return { how: 'doubt', level: known.doubt };
+  const so = !known || /^(?:that|this|it)\b/.test(tidy(known.left)) ? bothered(t) : '';
+  if (so) return { how: 'reword', part: 'rest', wish: so, choice: {}, step: 0, sentences: null };
+  if (!known || known.hold === 'program' || known.off || known.asks) return null;
   const left = tidy(known.left), { choice, step, sentences } = known, always = known.hold === 'always';
   if (always && (step || sentences || left || !Object.keys(choice).length)) return null;
   const only = Object.keys(choice).join() === 'dialect' && !step && !sentences;
@@ -99,7 +114,7 @@ const UNIT = '(sentence|paragraph|line|point|item|bullet(?: point)?|heading|one)
 const PLACES = [
   [new RegExp(`^(?:skip|leave out|leave off|omit|drop|cut|miss out|delete|remove|don't (?:type|write)|do without|leave) (?:the )?(next|following) ${UNIT}(?: out| off| away)?$`), (m) => ({ how: 'drop', part: 'next', unit: unitOf(m[2]) })],
   [new RegExp(`^(?:skip|leave out|leave off|omit|drop|cut|miss out|don't (?:type|write)|do without|leave) (?:the )?(last|final|closing) ${UNIT}(?: out| off| away)?$`), (m) => ({ how: 'drop', part: 'last', unit: unitOf(m[2]) })],
-  [/^(?:delete|remove|take (?:back|out|away)) (?:the last|that|this) paragraph$/, () => ({ how: 'drop', part: 'stood', unit: 'paragraph' })],
+  [/^(?:delete|remove|drop|cut|scrap|strike|lose|erase|take (?:back|out|away)) (?:the last|that|this|your last) (sentence|paragraph|line)(?: again| out| away)*$|^(?:take|cut|leave|cross) (?:the last|that|this|your last) (sentence|paragraph|line) (?:back|out|away|off)(?: again)?$/, (m) => ({ how: 'drop', part: 'stood', unit: unitOf(m[1] || m[2]) })],
   [/^(?:stop|finish|end|pause)(?: (?:it|typing|the typing))? (?:after|at the end of|with|behind) (?:this|that|the) (sentence|paragraph|line)$|^finish (?:this|that|the) (sentence|paragraph|line)(?:,)? (?:and|then)(?: then)? (?:stop|that's it)$|^only (?:finish )?(?:this|that) (sentence|paragraph)(?: more)?$|^(?:stop|pause) (?:when|once|as soon as) (?:this|that|the) (sentence|paragraph|line) (?:is|has been) (?:done|finished|over|typed)$|^(?:stop|pause) (?:when|once) you(?:'re| are|'ve| have) (?:done with|finished|through with) (?:this|that|the) (sentence|paragraph|line)$/, (m) => ({ how: 'until', unit: unitOf(m.slice(1).find(Boolean)) })],
   [/^(?:explain|elaborate(?: on)?|expand on) (?:that|this|it|that last (?:bit|part|sentence)|the last sentence)(?: (?:more|better|further|in (?:more )?detail))*$/, () => ({ how: 'add', value: 'one or two sentences that explain the last one', say: '' })],
   [/^(?:how (?:much )?long(?:er)?(?: (?:still|now|to go|left|will (?:it|this|that|you) (?:still )?(?:take|be|need)|(?:does|is) (?:it|this|that) (?:still )?(?:going to )?(?:take|need)|do you (?:still )?need))?(?: (?:still|now|left))?|how much time (?:is left|does it take|do you need)|when (?:will|are) you (?:be )?(?:done|finished|ready)|how many minutes(?: are)?(?: still)? (?:left|to go))$/, () => ({ how: 'takes' })],
@@ -107,6 +122,7 @@ const PLACES = [
   [/^(?:(?:and|now) )?(?:(?:do |change |apply )?(?:the same|that)(?: (?:for|to|with|in))? (?:all of it|all of the text|everything|the (?:whole|entire) (?:thing|text)|the (?:beginning|start|first part|part before)(?: too)?|what(?:'s| is| you(?:'ve| have)?)(?: already)? (?:there|typed|written|stands there)(?: already)?(?: too)?)|(?:do|change) (?:the (?:beginning|start)|what(?:'s| is| stands) there) (?:too|as well))$/, () => ({ how: 'all' })],
 ];
 const ADD = /^\W*(?:(?:hey|ok|okay|bob|please|now|just|can you|could you|and|then|also)[\s,]+)*(?:(?:add|put in|write|insert|include|squeeze in|give|say)(?: me| in)? (?:here )?((?:an?|one|another|one more|two|a few)(?: (?:short|more|quick|little|brief))? (?:sentences?|lines?|examples?|remarks?|notes?|paragraph)(?: or two)?)(?: here)?(?: (?:about|on|that|with|saying|for|of|to say) (.+?))?|(?:mention|say something about|write something about) (?!it\b|that\b|this\b)(.+?))(?: (?:here|too|as well|please))*[.!?\s]*$/i;
+const AT_END = /,? (?:(?:right |just )?(?:at|to|for|near) the (?:very )?(?:end|bottom|close)(?: of (?:it|the (?:text|letter|whole thing)))?|as (?:the|a) (?:last|closing|final) (?:sentence|line|thing))(?=(?: (?:about|on|that|with|saying|please|an?|one)\b|[.!?\s]*$))/i;
 const QUOTED = '["“”\'‘’]?';
 const WORD = [
   new RegExp(`^\\W*(?:(?:please|bob|and|now)[\\s,]+)*(?:change|replace|swap) (?:the word |all |every )?${QUOTED}([\\p{L}\\p{N}][^"“”]{0,40}?)${QUOTED} (?:to|with|into|for|by) (?:the word )?${QUOTED}([\\p{L}\\p{N}][^"“”]{0,40}?)${QUOTED}[.!\\s]*$`, 'iu'),
@@ -124,12 +140,27 @@ function wordsIn(text) {
 const THINK_IT_IS_ME = /\b(?:teachers?|professors?|prof|examiners?|tutors?|lecturers?|boss|school|they|people|everybody|everyone|he|she)\b.{0,20}\b(?:thinks?|believes?|assumes?)(?: that)? (?:i(?:['’]?m| am| was| typed| wrote| did|['’]ve| have)\b|it(?:['’]s| is| was) (?:me|mine|my own|from me)\b)/i;
 const CHECKED_BY = /\b(?:ai|plagiarism|chatgpt)[- ](?:check\w*|detect\w*|scan\w*|software|test)\b/i, PASSING = /\b(?:past|pass(?:es)?|through|finds? nothing|beats?|fools?|tricks?|avoids?|human|(?:not|never|n['’]t) (?:see|find|notice|flag|catch))\b/i;
 
+// "Undo that" is about what they have just asked for, and never ctrl+z in the middle of his typing.
+const AS_IT_WAS = /^(?:(?:no|sorry|wait|actually|oh|hm+|but)[ ,]+)*(?:(?:make|put|have|write|leave|type|go|go on|change|turn|take|bring) )?(?:(?:the (?:rest|text)|it|that|this|everything|all of it) )?(?:back )?(?:again )?(?:(?:to )?(?:as|like|how|the way) (?:it|that|this|you had it|everything)(?: (?:was|were|stood|read|had been))?(?: (?:before|at first|originally|in the beginning|to begin with))?|(?:in |with |to |use |go back to )(?:the |your )(?:old|original|first|earlier|previous) (?:words?|wording|text|version|one))(?: (?:again|please))*$/;
+const NEVER_MIND = /^(?:(?:no|sorry|wait|actually|oh)[ ,]+)*(?:forget (?:that|what i (?:just )?said|that (?:wish|last one))|(?:i )?(?:didn't mean that|take that back|changed my mind)|not that,? (?:sorry|after all)|cancel that(?: (?:change|wish))?)$/;
+const takesBack = (text, t) => AS_IT_WAS.test(t) || NEVER_MIND.test(t) || ['that', 'back', 'mine'].includes(undone(text)?.kind);
+const PACE = new Set(['faster', 'slower', 'wait', 'speed', 'times', 'style', 'named']);
+/** "Make the rest simpler and type a bit faster": two wishes of which one is about the typing itself. */
+function two(text) {
+  for (const m of String(text).matchAll(/,? (?:and|but)(?: (?:also|then))? |[,;] /gi)) {
+    const a = text.slice(0, m.index), b = text.slice(m.index + m[0].length), one = a.trim() && b.trim() && wish(a), other = one && wish(b);
+    if (other && one.how !== 'both' && other.how !== 'both' && PACE.has(one.how) !== PACE.has(other.how)) return { how: 'both', all: PACE.has(one.how) ? [one, other] : [other, one] };
+  }
+  return null;
+}
+
 /**
  * All that can be said to him while he types.
  * @returns { how, value, say, … }, or null when it is about something else. `how` is
  *   'faster', 'slower', 'wait', 'on', 'rest', 'speed', 'times', 'style', 'named': the typing itself
  *   'back' { value: so many, unit, asks: he waits for how }, 'until' { unit }, 'drop' { part: 'next' | 'last' | 'stood', unit }: where he is
  *   'reword' { part: 'rest' | 'last' | 'next' | 'paragraph' | 'next paragraph' | 'all' | 'back', back, wish, choice, step, sentences }, 'ending', 'word' { was, is }, 'add': the words
+ *   'undo': the last wish was none, 'both' { all: two of these }, 'doubt' { level }: as readers of that grade, or as a child of it
  *   'takes', 'tells', 'all', 'deceives': an answer, the same for what stands there, and what he does not do
  */
 function wish(text) {
@@ -143,6 +174,9 @@ function wish(text) {
     if (m) return make(m);
   }
   if (OTHERWISE.test(t)) return { how: 'reword', part: 'last', wish: 'Say it in other words', choice: {}, step: 0, sentences: null };
+  // "… and make it shorter": how, in the same breath.
+  const how2 = /^(.+?)(?: and| but| only| just)+ (?:make (?:it|that) |(?:a (?:bit|little) )(?=\w+er\b))?(.+)$/.exec(t), so = how2 && OTHERWISE.test(how2[1]) && manners(`make it ${how2[2]}`);
+  if (so?.part === 'rest') return { ...so, part: 'last', wish: `Say it in other words, ${how2[2]}` };
   const then = AND_THEN.exec(t);
   if (then) {
     const said = then[3].replace(/^(?:make|say|write|put|do|try|type) (?:it|them|that|those|these|both) ?/, ''), made = manners(`make it ${said}`) || manners(said);
@@ -155,11 +189,14 @@ function wish(text) {
     if (!quoted && LIKE.test(said)) return { how: 'reword', part: 'ending', wish: `The ending should be ${said.replace(/^(?:be|sound) /i, '')}`, choice: {}, step: 0, sentences: null };
     if (said.length > 1) return { how: 'ending', value: quoted ? said : said[0].toUpperCase() + said.slice(1) };
   }
+  const both = /\b(?:and|but)\b|[,;] /i.test(text) && two(text);
+  if (both) return both;
+  if (takesBack(text, t)) return { how: 'undo' };
   const reads = manners(text);
   if (reads) return reads;
   if (REWORD.test(t) && !/\b(?:at once|straight away|in one go|instantly)\b/.test(t)) return { how: 'reword', part: 'rest', wish: asWish(text), choice: {}, step: 0, sentences: null };
-  const add = ADD.exec(String(text || ''));
-  if (add) return { how: 'add', value: add[3] ? `one sentence about ${add[3]}` : `${add[1].toLowerCase()}${add[2] ? ` about ${add[2]}` : ''}` };
+  const ends = AT_END.test(text), add = ADD.exec(String(text || '').replace(AT_END, ''));
+  if (add) return { how: 'add', ...(ends && { where: 'end' }), value: add[3] ? `one sentence about ${add[3]}` : `${add[1].toLowerCase()}${add[2] ? ` about ${add[2]}` : ''}` };
   const word = wordsIn(String(text || ''));
   return word && { how: 'word', ...word };
 }
