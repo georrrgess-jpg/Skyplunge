@@ -300,7 +300,8 @@ class Skill {
     // What he himself will remind them of is a part of their day as well.
     const due = days === 1 ? this.reminders?.(Math.max(hours ? onClock(from, hours[0]) : from, now), hours ? onClock(from, hours[1]) : to) || [] : [];
     const also = due.length ? ` I’ll also remind you: ${due.length > 3 ? `${due[0]}, and ${due.length - 1} more` : and(due)}.` : '';
-    if (!left.length) return { answer: `${gone ? `Nothing more today. ${gone === 1 ? 'One thing is' : `${gone} things are`} already over.` : `Nothing on your calendar ${on(label)}.`}${also}${this.but(got)}`, known: known(`Bob told them that the calendar is empty ${on(label)}`) };
+    const born = this.born?.(from, to, { events: left.map((e) => e.title), one: days === 1 }) || '';
+    if (!left.length) return { answer: `${gone ? `Nothing more today. ${gone === 1 ? 'One thing is' : `${gone} things are`} already over.` : `Nothing on your calendar ${on(label)}.`}${also}${born}${this.but(got)}`, known: known(`Bob told them that the calendar is empty ${on(label)}`) };
     const say = (list) => and([...list.filter((e) => e.allDay).map((e) => `${title(e.title)} all day`), ...list.filter((e) => !e.allDay).map((e) => `${e.start < now && today ? `now ${title(e.title)}, until ${clock(e.end)}` : this.time(e)}`)]);
     this.toldOf = { at: now, events: left.slice(0, 8) }; // what "how long does it take" is about, see hand/told.js
     let answer;
@@ -312,7 +313,7 @@ class Skill {
       const all = [...by].map(([day, list]) => `${cap(day)}: ${say(list.slice(0, 4))}${list.length > 4 ? `, and ${list.length - 4} more` : ''}.`);
       answer = `${cap(number(left.length))} thing${left.length === 1 ? '' : 's'} ${label}. ${all.join(' ')}`;
     }
-    return { answer: answer + also + this.but(got), known: known(`Bob told them what is on ${on(label)}: ${left.slice(0, 4).map((e) => `event ${e.n} “${cut(e.title, 24)}”`).join(', ')}${left.length > 4 ? ' and more' : ''}; “calendar list” has it all`) };
+    return { answer: answer + also + born + this.but(got), known: known(`Bob told them what is on ${on(label)}: ${left.slice(0, 4).map((e) => `event ${e.n} “${cut(e.title, 24)}”`).join(', ')}${left.length > 4 ? ' and more' : ''}; “calendar list” has it all`) };
   }
 
   async next() {
@@ -446,7 +447,7 @@ class Skill {
     if (!mails.length) return { answer: `I found no mail${said}.${but}` };
     this.told = { at: this.now(), mails };
     if (read) return this.aloud(mails[0].n);
-    const say = (m) => `${title(nameOf(m.from))}, ${age(m.date, this.now())}: “${title(m.subject)}”`;
+    const say = (m) => `${title(nameOf(m.from))}${m.usual ? ` (from ${m.from.address}, not the usual address)` : ''}, ${age(m.date, this.now())}: “${title(m.subject)}”`;
     return { answer: `${mails.length === 1 ? 'One mail' : `${mails.length === 5 ? 'The latest' : mails.length} mails`}${said}. ${mails.slice(0, 3).map(say).join('; ')}.${mails.length === 1 ? ' Say “read it” to hear it.' : ' Say “read the first one” to hear it.'}${but}`, known: known(`Bob found ${mails.slice(0, 4).map((m) => `mail ${m.n} from ${cut(nameOf(m.from), 20)} “${cut(m.subject, 20)}”`).join(', ')}`) };
   }
 
@@ -461,7 +462,7 @@ class Skill {
     if (!came.length) return { answer: `Nobody ${/week|since/.test(when) ? when : when === 'yesterday' ? 'yesterday' : 'today'}.${but}` };
     if (!by.size) return { answer: `Nobody in person. ${came.length === 1 ? 'One mail came' : `${came.length} mails came`}, all of them news or notices.`.replace('One mail came, all of them news or notices', 'One mail came, a notice') + but };
     this.told = { at: this.now(), mails: [...by.values()].map((x) => x[0]) };
-    const say = ([who, x]) => `${title(who)}${x.length > 1 ? ` (${x.length} mails)` : ''}, “${title(x[0].subject)}”`;
+    const say = ([who, x]) => `${title(who)}${x.length > 1 ? ` (${x.length} mails)` : ''}${x[0].usual ? ` from ${x[0].from.address}, not the usual address` : ''}, “${title(x[0].subject)}”`;
     return { answer: `${[...by].slice(0, 4).map(say).join('; ')}${by.size > 4 ? `; and ${by.size - 4} more` : ''}.${others} Say “read the first one” to hear it.${but}`, known: known(`Bob told them who wrote: ${[...by].slice(0, 4).map(([who, x]) => `mail ${x[0].n} from ${cut(who, 20)}`).join(', ')}`) };
   }
 
@@ -492,9 +493,10 @@ class Skill {
     }
     const more = end < text.length;
     this.reading = more ? { at: this.now(), mail: n, from: from + end } : null;
-    const head = from ? '' : `${nameOf(m.from)}, ${age(m.date, this.now())}, about “${title(m.subject)}”. `;
+    const head = from ? '' : `${nameOf(m.from)}${m.usual ? ` (from ${m.from.address}, not the usual address)` : ''}, ${age(m.date, this.now())}, about “${title(m.subject)}”. `;
     const files = !from && m.files.length ? ` ${m.files.length === 1 ? `There is a file with it, ${cut(m.files[0], 50)}.` : `There are ${m.files.length} files with it.`}` : '';
-    return { answer: `${head}${text.slice(0, end).trim() || 'It has no text.'}${more ? ' … Say “read on” for the rest.' : ''}${files}`, known: known(`Bob read them mail ${n} from ${cut(nameOf(m.from), 40)} “${cut(m.subject, 50)}”; “mail read ${n}” has the text`) };
+    const odd = from ? null : await Promise.resolve(this.mail.doubt?.(m)).catch(() => null);
+    return { answer: `${odd ? `${odd.say} ` : ''}${head}${text.slice(0, end).trim() || 'It has no text.'}${more ? ' … Say “read on” for the rest.' : ''}${files}`, known: known(`Bob read them mail ${n} from ${cut(nameOf(m.from), 40)} “${cut(m.subject, 50)}”; “mail read ${n}” has the text`) };
   }
 }
 

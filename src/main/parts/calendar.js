@@ -11,6 +11,7 @@ const { event, range, reminder, colors, at, modes, preferences, defaults } = req
 const { intervals, conflicts, openings, named, upcoming } = require('../calendar/planner');
 const { Whole, between } = require('../calendar/whole');
 const { clock, dayName } = require('../connect/days');
+const { blocks } = require('../calendar/fills');
 const { command, entry } = require('../calendar/voice');
 const { period } = require('../calendar/dates');
 const { respond } = require('../calendar/requests');
@@ -145,7 +146,7 @@ module.exports = (ctx) => {
     return {
       day, mode, revision, color: current.color, prefs: current.prefs, first, ...period,
       items: current.items.map(({ rang, at, ...item }) => item), dates,
-      plan: openings(dates, day, current.prefs, Date.now()),
+      plan: openings(dates.filter((row) => blocks(current.items.find((x) => x.id === row.id))), day, current.prefs, Date.now()),
       ...(request?.focusId && { focusId: request.focusId }),
       ...(request?.editId && { editId: request.editId }),
       ...(request?.cancelId && { cancelId: request.cancelId }),
@@ -299,7 +300,7 @@ module.exports = (ctx) => {
   }
   function act(request, context) {
     const current = read(), first = current.prefs.first < 0 ? weekStart : current.prefs.first;
-    return respond(request, { current, first, recent: context, now: Date.now(), open, save: byWord, cancel, more: { beside, undo, on: linked(), reminders: (from, to) => parts.tasks?.inside?.skill?.during?.(from, to) },
+    return respond(request, { current, first, recent: context, now: Date.now(), open, save: byWord, cancel, more: { beside, undo, on: linked(), reminders: (from, to) => parts.tasks?.inside?.skill?.during?.(from, to), born: (...a) => parts.memory?.born?.(...a) },
       remember(value) {
         recent = value && { ...value, told: 0, at: Date.now(), turn: talk.request || 0, expires: Date.now() + AFTER_MS };
         if (value?.rows.length === 1) onHand(value.rows[0]);

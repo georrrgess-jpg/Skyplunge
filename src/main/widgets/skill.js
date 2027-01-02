@@ -1,6 +1,7 @@
 'use strict';
 // Does what was understood with the widgets, and says so in one short sentence.
 const { understand, answers, mentions, named, FRESH_MS } = require('./phrases');
+const { tellsSecret, NO_SECRETS } = require('../memory/secrets');
 const { lookWords, change } = require('./look');
 const { cap, spanText } = require('../tasks/when');
 const { isShopping, which, told, offer, join } = require('./shopping');
@@ -84,6 +85,8 @@ class WidgetSkill {
   }
 
   async act(r) {
+    const words = [r.title, r.text, ...[].concat(r.texts || [], r.rows || [], r.items || [])].map((x) => (typeof x === 'string' ? x : x?.text || x?.name || ''));
+    if (words.some((w) => w && tellsSecret(w))) return { answer: NO_SECRETS }; // a card on the screen can be read by anybody
     const was = UNDONE.has(r.act) ? { at: this.now(), turn: this.turn(), items: this.store.kept() } : null;
     const done = await this[`do_${r.act}`](r);
     if (!['left', 'read', 'buy'].includes(r.act)) this.before = was;

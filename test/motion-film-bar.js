@@ -59,7 +59,6 @@ function preload(ease) {
 /** The bar, awake, with nothing on it. @param motion as in the settings: 'auto' or 'less' */
 async function bar(browser, t, { motion = 'auto', textSize = 100, look = 'dark' } = {}) {
   const p = await filmed(browser, t, 'island', 620, 520, preload, easeOf({ motion, textSize }));
-  await p.context().newCDPSession().send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   await p.evaluate(async (look) => {
     document.documentElement.style.background = look === 'dark' ? '#2b3d58' : '#c9d4e2';
     window.tell('settings', { look, accent: '#FFB020', shortcut: 'Control+Shift+Space' });

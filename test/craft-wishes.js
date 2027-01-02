@@ -10,6 +10,40 @@ const answer = (title, source, options = '') => `title: ${title}\n${options ? `o
 const study = (name) => { const [head, ...replies] = text('jobs', 'study', `${name}.txt`).split(/^=====$/m).map((s) => s.trim()); return { say: /^wish: (.*)$/m.exec(head)[1], replies: replies.slice(0, 1) }; };
 const design = (name) => { const t = text('picture-designs', name), [, title] = /^title: (.*)$/m.exec(t), options = /^options: (.*)$/m.exec(t)?.[1]; return answer(title, t.replace(/^(?:request|title|options): .*\n/gm, ''), options); };
 
+/** A bill that Bob has to reckon himself: 6 x 35 = 210, 19 % of it 39.90, together 249.90. */
+const INVOICE = `type: invoice
+theme: forest
+number: 7
+currency: EUR
+title: Gardening in May
+from: Zoë Müller; [[your address]]
+to: Bäckerei & Söhne; Hügelweg 2
+
+== items
+| Description | Quantity | Unit price
+| Gardening | 6 h | 35
+tax: 19% VAT
+
+Thank you, and until the next hedge.`;
+/** An opening for a channel: a scene of words, a row of drawings, a figure that counts, an end. */
+const INTRO = `size: 16:9
+palette: sea
+look: shapes
+music: warm acoustic, hopeful
+
+== title 1.5s in=rise
+kicker: New every Friday
+head: Zoë *bäckt*
+art: cake
+
+== row 2s cut=circle
+head: Fresh
+- [sun] Bread
+- [heart] Cake
+
+== end 1.5s
+head: See you *on Friday*`;
+
 /** Five seconds of something like speech, with a pause and hiss, as a WAV of 16 bits. */
 function voice(file) {
   const rate = 44100, n = rate * 7, b = Buffer.alloc(44 + n * 2);
@@ -31,7 +65,8 @@ function photo(file, encode) {
 
 /**
  * @param dir a folder of theirs, with the files that are spoken of  @param load(path) a script out of the program that is tried
- * @returns [{ tool, say, replies, needs: a program without which it is said that it is missing, files: what has to be among them }]
+ * @returns [{ tool, say, replies, needs: a program without which it is said that it is missing, files: what has to be among them,
+ *   holds: words that one reads in its PDF and its Word file, plays: its page is a film }]
  */
 function wishes({ dir, load }) {
   fs.mkdirSync(dir, { recursive: true });
@@ -43,6 +78,8 @@ function wishes({ dir, load }) {
   return [
     { tool: 'picture', say: 'make a poster for our jazz night, friday 12 june at 8 pm in the Old Boiler House, tickets are 15 dollars, A3', replies: [design('01-jazz-poster.txt')], files: ['.png', '.pdf'] },
     { tool: 'slides', say: 'make a slide deck about our robotics club', replies: [answer('Robotics club: Año 1', text('decks', 'club.deck'))], files: ['.pptx'] },
+    { tool: 'document', say: 'make an invoice for 6 hours of gardening at 35 euros plus 19% VAT for Bäckerei & Söhne', replies: [answer('Rechnung Nº 7', INVOICE)], files: ['.pdf', '.docx'], holds: ['Bäckerei & Söhne', 'Gardening', '210.00', '39.90', '249.90'] },
+    { tool: 'motion', say: 'make a short animated intro for my channel Zoë bäckt, as a video and as a gif', replies: [answer('Zoë bäckt', INTRO)], files: ['.gif', /\.(?:mp4|html)$/], lacks: ['.mp4', 'ffmpeg'], plays: true },
     { tool: 'music', say: 'make a lo-fi beat', replies: [answer('Café at night', text('music-scores', 'lofi.json'))], files: ['.wav', '.mid'] },
     { tool: 'audio', say: `clean up the recording "${sound}"`, replies: [answer('Mémo', JSON.stringify({ kind: 'voice', pauses: { longer: 1, keep: 0.5 }, out: { formats: ['wav'] } }))], files: ['.wav'] },
     { tool: 'film', say: `make a short film from "${clip}" with a title`, replies: [answer('Zoë’s film', JSON.stringify({ height: 720, clips: [{ file: 'c1', from: 0, to: 3 }], titles: [{ text: 'Grüße!', at: 0.2, for: 2 }] }))], files: [/\.(?:mp4|webm|fcpxml)$/], lacks: ['.mp4', 'ffmpeg'] },

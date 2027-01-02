@@ -209,6 +209,8 @@ async function shoot(p, change, { frames = 36, again = [], over, ignore, sheet, 
 async function filmed(browser, t, file, width, height, preload, fixture) {
   const p = await browser.page(t);
   await p.context().newCDPSession().send('Page.addScriptToEvaluateOnNewDocument', { source: `(${clockAndEyes})()` });
+  // Before the page is there: Windows on a server has its animations off, and a change that comes later is one thing more that happens in it.
+  await p.context().newCDPSession().send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   await p.open(file, width, height, preload, fixture);
   return p;
 }

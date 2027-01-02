@@ -6,6 +6,7 @@ const { choose, one, readable, request } = require('./selection');
 const { Imap } = require('./imap');
 const smtp = require('./smtp');
 const mime = require('./mime');
+const { Senders, doubt } = require('../guard/mail');
 const { dayName, clock } = require('./days');
 
 const KNOWN = 600; // mails that have a number
@@ -64,6 +65,7 @@ class PasswordMail {
 class Mail {
   /** @param accounts() [{ id, name, address, box }]  @param told(account, error or null) how it went */
   constructor({ accounts, told = () => {} }) {
+    this.senders = new Senders();
     Object.assign(this, { accounts, told, all: new Map(), numbers: new Map(), next: 1 });
   }
 
@@ -121,7 +123,11 @@ class Mail {
     const failed = got.map((r, i) => r.status === 'rejected' && `${all[i].address}: ${r.reason.message}`).filter(Boolean);
     if (failed.length === all.length) throw got[0].reason;
     const mails = got.flatMap((r) => r.value || []).sort((a, b) => b.date - a.date).slice(0, count);
-    if (q.folder !== 'sent') this.guard?.headers(mails);
+    if (q.folder !== 'sent') {
+      this.guard?.headers(mails);
+      this.senders.add(mails);
+      for (const m of mails) m.usual = this.senders.usual(m); // the name is known, and wrote from elsewhere
+    }
     return { mails, failed: failed.concat(skipped) };
   }
 
@@ -184,6 +190,22 @@ class Mail {
    * Works out who gets a mail and from which account, before anybody is asked for a yes.
    * @param about { to: 'text', subject, text, reply: number, everyone: answer all }
    */
+  /**
+   * What is odd about a mail that was read, see guard/mail.js. Only where money or a sign-in is in it are earlier mails of that name looked up.
+   * @returns null or { say }
+   */
+  async doubt(m) {
+    const mine = m.from?.address?.toLowerCase() === m.account?.address?.toLowerCase();
+    if (mine || !m.from) return null;
+    let odd = doubt(m, m.usual || this.senders.usual(m));
+    if (!m.usual && m.from.name && doubt(m, 'x@x.example')) {
+      await this.list({ from: m.from.name }, { count: 10, account: m.account?.address }).catch(() => null); // without them it is judged by its words
+      m.usual = this.senders.usual(m);
+      odd = doubt(m, m.usual);
+    }
+    return odd;
+  }
+
   async write({ to = '', subject = '', text, reply, everyone = false }) {
     let account, answers = null;
     const lists = { to: [], cc: [], bcc: [] };
@@ -232,7 +254,7 @@ class Mail {
 const when = (ms) => `${dayName(ms).replace(/^(\w{3})\w*, (\w{3})\w* /, '$2 $1 ').replace(/^\w{3} \w{3} /, (s) => s.slice(4))} ${clock(ms)}`;
 
 function lines(mails, several) {
-  return mails.map((m) => `${m.n} ${cut(nameOf(m.from), 40)} | ${cut(m.subject || '(no subject)', 90)} | ${when(m.date)}${m.unread ? ' | unread' : ''}${several ? ` | ${m.account.address}` : ''}`).join('\n');
+  return mails.map((m) => `${m.n} ${cut(nameOf(m.from), 40)} ${m.usual ? ` <${m.from.address}, not the usual ${m.usual}>` : ''} | ${cut(m.subject || '(no subject)', 90)} | ${when(m.date)}${m.unread ? ' | unread' : ''}${several ? ` | ${m.account.address}` : ''}`).join('\n');
 }
 
 /** One mail for the model. @param whole with the older ones quoted in it */

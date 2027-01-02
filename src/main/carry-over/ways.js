@@ -3,6 +3,7 @@
 // value of any paper; only a word such as a category that they have set by hand twice. Encrypted, at most 100, each to be deleted.
 //   new Ways(record) with record = { read() -> {}, put(value), drop?(…) }, see daily/common.record
 //   find(source, target) -> Way | null, learn(plan) -> Way | null, list(), rename(id, name), drop(id) -> the way for "Undo", back(way), clear()
+//   unsaid: off-record.js, whether nothing may be written down now; then a way is used until he is closed and never gets into the file
 //   off: true when nothing can be kept here, as this PC cannot encrypt it
 const { createHash, randomUUID } = require('node:crypto');
 const { labelsOf, isPrivate } = require('./values');
@@ -22,8 +23,8 @@ const labelled = (source) => labelsOf(source).map(core).filter((l) => l && !/\d/
 const targetKey = (target) => String(target.key || `${target.kind}|${fold(target.name || '')}`);
 
 class Ways {
-  constructor(record, { now = Date.now } = {}) {
-    Object.assign(this, { record, now, off: false, all: [] });
+  constructor(record, { now = Date.now, unsaid = () => false } = {}) {
+    Object.assign(this, { record, now, unsaid, off: false, all: [], loose: new Map() }); // loose: id -> the way as it was in the file before, or null
     try {
       const { ways } = record?.read?.() || {};
       if (Array.isArray(ways)) this.all = ways.filter((w) => w && typeof w.id === 'string' && w.to?.key && w.pairs).slice(0, MOST);
@@ -33,7 +34,7 @@ class Ways {
   save() {
     if (!this.record) return;
     try {
-      this.record.put({ ways: this.all });
+      this.record.put({ ways: this.all.map((w) => (this.loose.has(w.id) ? this.loose.get(w.id) : w)).filter(Boolean) });
       this.off = false;
     } catch (e) {
       this.off = true;
@@ -70,11 +71,14 @@ class Ways {
     const p = Plan.inner(plan), row = plan.rows.find((r) => r.on), own = row && p?.rows.get(row.id);
     if (!own || !plan.result?.rows.some((r) => r.ok)) return null;
     const key = targetKey(p.target), who = this.whoOf(plan), labels = labelled(p.source);
+    const aside = this.unsaid();
     let way = this.all.find((w) => w.to.key === key && w.from.what === plan.source.what && (vendorKey(w.from.who || '') === vendorKey(who)) && (!w.from.labels.length || !labels.length || w.from.labels.filter((l) => labels.includes(l)).length / w.from.labels.length >= SHARE));
+    if (way && aside && !this.loose.has(way.id)) this.loose.set(way.id, structuredClone(way));
     if (!way) {
       way = { id: randomUUID(), name: '', from: { what: plan.source.what, labels: [], who }, to: { kind: p.target.kind, key, name: plainly(p.target.name).slice(0, 80) }, pairs: {}, fixed: {}, order: '', used: 0, at: 0, heads: {}, titles: {}, says: {}, votes: {}, once: {} };
       way.name = `${who || plan.source.what || 'This kind'} → ${way.to.name}`.replace(/^\p{Ll}/u, (c) => c.toUpperCase()).slice(0, 80);
       this.all.unshift(way);
+      if (aside) this.loose.set(way.id, null);
     }
     way.from.labels = labels.slice(0, 60);
     for (const cell of row.cells) {
@@ -107,7 +111,7 @@ class Ways {
     way.at = this.now();
     this.all.sort((a, b) => b.at - a.at);
     this.all.splice(MOST);
-    this.save();
+    if (!aside) this.save();
     return structuredClone(way);
   }
 

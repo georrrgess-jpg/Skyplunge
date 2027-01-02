@@ -86,12 +86,13 @@ module.exports = (ctx) => {
   const runner = new Runner({
     list, agent, talk, settings, presence, notify, tell, costs, news,
     ends: () => settings.get('ends'),
+    company: { now: () => ctx.parts?.company?.now() || {}, after: (run) => ctx.parts.company.after(run) },
     holdNotice: (show) => ctx.parts?.movies?.hold?.(show),
     h12: () => !h24,
     chime: (kind) => {
       panel.create();
       panel.ready ? panel.send('chime', kind) : panel.onReady.push(() => panel.send('chime', kind));
-      if (kind !== 'job') ctx.parts.signals?.timer(runner.ringing().map((id) => list.get(id)?.title).filter(Boolean)); // for whoever does not hear it
+      if (kind !== 'job') ctx.parts.signals?.timer(ctx.parts.company?.now().seen ? [kind === 'timer' ? 'A timer' : 'A reminder'] : runner.ringing().map((id) => list.get(id)?.title).filter(Boolean)); // for whoever does not hear it
     },
     wake: () => {
       clearTimeout(nodding);
@@ -206,9 +207,11 @@ module.exports = (ctx) => {
 
   // --- the clock --------------------------------------------------------------------------------
   const came = (task, at, line) => {
+    const seen = kindOf(task) !== 'job' && ctx.parts?.company?.now().seen;
     runner.due(task, at, line);
-    showCards([task.id], { stay: 12000 });
+    if (!seen) showCards([task.id], { stay: 12000 });
   };
+  runner.on('told', (id) => showCards([id], { stay: 12000 }));
   // One that hangs on a mail is looked up first, see awaiting.js; most of the time there is nothing to say.
   const awaited = async (task, at) => {
     const news = await Promise.resolve(ctx.parts.awaiting?.look(task)).catch((e) => console.error('Awaiting:', e.message));

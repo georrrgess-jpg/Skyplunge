@@ -4,6 +4,7 @@
 // something, the model) looks here, so that nobody is called free where Bob himself has written something down.
 // A connected calendar never gets an event of this PC by itself, and this PC keeps none of theirs.
 const { Calendars } = require('../connect/calendar');
+const { refuseSecret } = require('../memory/secrets');
 const { Trouble } = require('../connect/net');
 const { request } = require('../connect/selection');
 const { dayKey, MINUTE } = require('../tasks/when');
@@ -99,6 +100,7 @@ class Whole extends Calendars {
   }
 
   async add(e, account = this.target(e)) {
+    refuseSecret(e.title, e.notes, e.note, e.text, e.place, e.where);
     if (!account.local) return this.remote().add(e, account);
     if (e.guests?.length) throw new Trouble('Inviting somebody needs a connected calendar. On this PC I can only keep it for you.', 'refused');
     return this.saved(this.book.save(patched({ title: e.title }, e)), e.start);

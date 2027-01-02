@@ -84,4 +84,25 @@ function rule(raw) {
   return always ? { text: always[1].trim(), that: false } : null;
 }
 
-module.exports = { objection, rule, plain };
+// --- whether there is something to learn from it ------------------------------------------------
+/** How an answer is to be: that holds for the next one as well. What it says is no matter of wishes. */
+const FORM = /\b(?:shorter|longer|brief(?:er|ly)?|simpler|slower|simple words|plain(?:er)? (?:words|english)|easy words|too (?:long|short|formal|casual|stiff|technical|complicated|detailed|wordy|vague|simple)|in (?:euros?|dollars?|pounds|metric|miles|kilomet(?:er|re)s?|celsius|fahrenheit|kilos?|grams|cups|bullet points|bullets|numbers|one (?:sentence|word|line)|(?:two|three|four|five) (?:sentences|words|lines|steps)|german|english|french|spanish|italian|dutch|turkish|polish|portuguese|a (?:list|table))|(?:as|with) (?:a (?:list|table)|bullet points|examples?|numbers|steps|sources?)|more (?:formal|casual|detail(?:ed)?|friendly)|less (?:formal|detail(?:ed)?|technical)|without (?:the )?(?:introduction|small talk|disclaimers?|jargon)|just the (?:answer|number|result)|don't (?:repeat|read out|explain|spell))\b/i;
+/** He was wrong, in what he did or in how he understood them. An addition, a change of mind or a choice between two is none of it. */
+const AT_FAULT = /\b(?:i (?:said|meant|mean|wanted|asked for|(?:already |just )?told you)|not like (?:that|this)|wrong|incorrect|misspelled|mixed up|backwards|upside down|(?:is|was|were) supposed to|you (?:forgot|missed|left out|skipped|misread|misheard|didn't|did not|should have|should've|shouldn't have)|(?:isn't|wasn't|is not|was not|'s not|not) what i|too (?:long|short|big|small|formal|casual|stiff|friendly|detailed|vague|wordy|simple|complicated|technical)|next time|always|never|every time)\b/i;
+/** What he was to find or to open: with the wrong one he has taken the name for something else. */
+const TO_FIND = /^(?:(?:please|can you|could you|hey|bob|now)[ ,]+)*(?:open|get|find|bring up|pull up|show|go to|launch|switch to|fetch|look up|start|play|use)\b/i;
+const POINTING = /^(?:(?:good|okay|ok|now|please|and|so|yes|great|perfect)[ ,]+)*(?:\w+ ){1,2}?(?:it|this|that|these|those|them|one|all)(?: (?:now|please|here|there|away|off|up|down|out))*$/i;
+/**
+ * @param wrong what objection() has made of it  @param ask what he was asked  @param chat whether he had answered and not done something
+ * @returns whether the next time should be different because of it
+ */
+function teaches(raw, wrong, { ask = '', chat = false } = {}) {
+  const t = plain(raw);
+  if (chat) return FORM.test(t);
+  if (POINTING.test(plain(ask))) return false; // "send it", "close this": the next time it is about something else
+  if (/^(?:\W*(?:oh|no|nah|um),? )*(?:wait|actually)\b/i.test(t) && !AT_FAULT.test(t)) return false;
+  if (wrong.bare || AT_FAULT.test(t) || FORM.test(t)) return true;
+  return TO_FIND.test(plain(ask)) && !/^nah\b/i.test(t) && (TO_FIND.test(wrong.to) || /\bone\b|,? not\b/i.test(t) || /^(?:the |my )?[\p{L}\d][\p{L}\d .'-]{1,40}$/u.test(wrong.to));
+}
+
+module.exports = { objection, rule, plain, teaches, FORM };

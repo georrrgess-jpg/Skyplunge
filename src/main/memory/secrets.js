@@ -4,6 +4,8 @@
 const PASS = "(?:pass ?(?:words?|codes?|phrases?|keys?)(?! manager)|(?<!\\b(?:i|to|you) )pin(?: codes?| numbers?)?|cvv|cvc|security (?:codes?|answers?|numbers?)|secret (?:codes?|answers?|keys?)|(?:recovery|backup|login|log-in|access|verification|alarm|door|safe|garage|gate|entry|entrance|building|locker|lock|sim) (?:codes?|phrases?|keys?)|(?:lock|locker|safe) combination|seed phrases?|private keys?|api keys?|(?:access )?tokens?|codes? (?:for|to|of) (?:the |my |our )?(?:alarm|door|safe|garage|gate|entry|entrance|building|locker|lock|sim))";
 const SAID = new RegExp(`\\b${PASS}\\b[^.\\n]{0,40}?(?:\\bis\\b|\\bare\\b|\\bwas\\b|[:=])\\s*\\S`, 'i');
 const SAID_BACK = new RegExp(`\\bis (?:my|our|the) (?:\\w+ ){0,3}${PASS}(?:\\b|$)`, 'i');
+// "Bank password sunflower441", "PIN 4471": said without an "is". Only what looks like one: a word with figures in it, or four to eight figures.
+const SAID_BARE = /\b(?:pass ?(?:word|code|phrase)|pin(?: (?:code|number))?|cvv|cvc|(?:alarm|door|gate|safe|lock|locker|entry|entrance|garage|security|sim) code)\s+(?!(?:19|20)\d\d\b)(?:\d{4,8}(?![\p{L}\d./-])(?! (?:times|people|photos|pictures|files|euros|dollars|pounds|minutes|hours|days|pages))|(?=[\p{L}\d!#$%&*@_-]*\d)(?=[\d!#$%&*@_-]*\p{L}{2})[\p{L}\d!#$%&*@_-]{6,}(?!\.\p{L}))/iu;
 // A pass phrase has several words, so all of them go, up to the end of the clause.
 const LINE = new RegExp(`(\\b${PASS}\\b[^.\\n]{0,30}?(?:\\bis\\b|[:=])\\s*)(\\S{3,}?(?:[ \\t]+[^\\s,;]+?)*?)(?=\\s*(?:[,;\\n]|\\.(?:\\s|$)|$))`, 'gi');
 // The last one is a sign-in token as sites hand it out: three runs of letters with dots between.
@@ -57,7 +59,7 @@ function isSocial(s, at, all) {
  */
 function isSecret(text, how) {
   const t = text.replace(/[‘’]/g, "'");
-  return SAID.test(t) || SAID_BACK.test(t) || PAPERS.test(t) || LABELLED.test(t) || !!t.match(PEM) || !!t.match(KEYS) || !!t.match(SOCIAL) || !!t.match(NAMED) ||
+  return SAID.test(t) || SAID_BARE.test(t) || SAID_BACK.test(t) || PAPERS.test(t) || LABELLED.test(t) || !!t.match(PEM) || !!t.match(KEYS) || !!t.match(SOCIAL) || !!t.match(NAMED) ||
     (!how?.joined && [...t.matchAll(SPACED)].some((m) => isSocial(m[0], m.index, t))) || (t.match(CARD) || []).some(isCard) || (t.match(IBAN) || []).some(isIban);
 }
 
@@ -70,10 +72,21 @@ const blot = (text) => text
   .replace(NAMED, '$1[number left out]')
   .replace(SPACED, (s, at, all) => (isSocial(s, at, all) ? '[number left out]' : s))
   .replace(KEYS, '[key left out]')
-  .replace(LINE, '$1[left out]');
+  .replace(LINE, '$1[left out]')
+  .replace(new RegExp(SAID_BARE, 'giu'), (s) => `${s.replace(/\s+\S+$/, '')} [left out]`);
 
 // Health, belief, politics, love, money troubles: kept only when they ask for it in so many words.
 const DELICATE = /\b(?:diagnos\w+|depress\w+|anxiety|medicat\w+|medicines?|prescri\w+|pills?|pregnan\w+|miscarr\w+|hiv|aids|cancer|tumou?rs?|diabet\w+|epilep\w+|asthma|allerg\w+|adhd|autis\w+|bipolar|therap(?:y|ist)|psych\w+|rehab|addict\w*|alcoholic|disab\w+|disease|illness|surgery|religio\w+|muslim|islam\w*|christian|catholic|protestant|jew(?:ish)?|hindu|buddhist|atheis\w+|pray(?:ers?)?|gay|lesbian|bisexual|queer|trans(?:gender|sexual)?|sexual\w*|vote[ds]?|republican|democrat|conservative|socialist|union member|ethnic\w*|immigration|asylum|criminal|convict\w+|arrested|debts?|bankrupt\w*|divorc\w+|affair)\b/i;
 const isDelicate = (text) => DELICATE.test(text);
 
-module.exports = { isSecret, isDelicate, isCard, isIban, blot };
+// Not the secret itself but something about it: "the wifi password is on the fridge", "my PIN is wrong".
+const ABOUT_IT = /\b(?:is|was|are) (?:on|in|under|behind|at|with|wrong|too|expired|needed|gone|old|new|weak|strong|stored|written|missing|due|not|still|being|blocked|the same|required|changed|going to)\b/i;
+/** Whether they have just said one: a little narrower than isSecret, as he answers it instead of passing on it. */
+const tellsSecret = (text) => isSecret(text) && !(ABOUT_IT.test(text) && blot(text.replace(/[‘’]/g, "'").replace(ABOUT_IT, ' ')) === text.replace(/[‘’]/g, "'").replace(ABOUT_IT, ' '));
+/** For whoever writes something down for them: the reason as a sentence, or nothing. */
+function refuseSecret(...texts) {
+  if (texts.flat().some((t) => t && tellsSecret(String(t)))) throw Object.assign(new Error(NO_SECRETS), { code: 'secret', spoken: true });
+}
+const NO_SECRETS = 'I don’t keep passwords, PINs or card numbers. A password manager is the safe place for those.';
+
+module.exports = { tellsSecret, refuseSecret, NO_SECRETS, isSecret, isDelicate, isCard, isIban, blot };

@@ -30,9 +30,14 @@ function isTheirs(fact, said) {
   if (!words.length) return false;
   const known = words.filter((w) => has.has(stem(w)));
   // Not only what is written with a capital: a name is anything that is no everyday word, and nobody can list those.
-  const strong = (fact.match(/\S*(?:[\d@]|\w\.\w)\S*|(?<=\S\s+)\p{Lu}[\p{L}'’-]*/gu) || []).flatMap(split).filter((w) => !EMPTY.has(w));
-  return strong.every((w) => has.has(stem(w))) && known.length / words.length >= 0.6;
+  return namesOf(fact).every((w) => has.has(stem(w))) && known.length / words.length >= 0.6;
 }
+/** Names, numbers and addresses in it, as words. */
+function namesOf(fact) {
+  return (fact.match(/\S*(?:[\d@]|\w\.\w)\S*|(?<=\S\s+)\p{Lu}[\p{L}'’-]*/gu) || []).flatMap(split).filter((w) => !EMPTY.has(w));
+}
+/** Whether every name, number and address in it was said by the user: a page may have put in others. */
+const namesTheirs = (text, said) => { const has = new Set(split(said).map(stem)); return namesOf(text).every((w) => has.has(stem(w))); };
 
 // The word that shows a lasting fact, so that the lines cost nothing otherwise.
 const FITS = /\bi (?:always|never|usually|prefer|hate|can'?t stand|only (?:ever|use|eat|drink|fly))\b|\b(?:my|our) (?:new )?(?:manager|boss|wife|husband|partner|landlord|assistant|doctor|name|address|birthday|favou?rite\b.{1,30}|usual\b.{1,30}) (?:is|are)\b|(?<!^|\b(?:what|who|where|when|how|why|and|or) )is my (?:new )?\w+|\bcall me \w+ (?:from|instead|not)|\bfrom now on\b|\b(?:remember|keep in mind|in the future|you know (?:my|me|how i))\b|\b(?:my|the) usual\b|\bmemor(?:y|ies|i[sz]e|i[sz]ed)\b(?! (?:card|stick|usage|leak|foam|test|game|slot))|\b(?:learn|note|store|save) that\b|\bmake a (?:mental )?note\b|\bdid i (?:tell|mention)\b/i;
@@ -97,5 +102,5 @@ recall WORDS           what you know about them on this`,
       },
     },
   },
-  isTheirs,
+  isTheirs, namesTheirs, theirWords,
 });
