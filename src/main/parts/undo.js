@@ -617,12 +617,17 @@ module.exports = (ctx) => {
     return found;
   };
   /** Takes back a job that is known, for other pages. @returns what came of it, to say */
-  async function undoJob(id) {
-    const target = find(id);
-    if (!some(target)) throw new Error('There is nothing left to take back.');
-    const got = await turn(target);
-    agent.note(`Since then the user took back the job ${named(target)}: ${[...restored(got.does), ...got.notes].join('; ') || 'nothing could be changed'}`);
-    return tell(target, got, false);
+  /** @param ids one job, or several that belong together, such as a folder that was carried over in two goes: they are told of in one sentence */
+  async function undoJob(...ids) {
+    const all = ids.map(find).filter((j) => some(j)), got = { does: [], left: [], notes: [] };
+    if (!all.length) throw new Error('There is nothing left to take back.');
+    for (const target of all) {
+      const one = await turn(target);
+      agent.note(`Since then the user took back the job ${named(target)}: ${[...restored(one.does), ...one.notes].join('; ') || 'nothing could be changed'}`);
+      for (const k of Object.keys(got)) got[k].push(...(one[k] || []));
+    }
+    got.notes = [...new Set(got.notes)];
+    return tell(all[0], got, false);
   }
   home?.page('history', {
     list(options) {

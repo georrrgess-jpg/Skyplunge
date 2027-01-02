@@ -523,7 +523,9 @@ mark { padding: 0 2px; border-radius: 4px; background: color-mix(in srgb, var(--
 .ghost > :nth-child(2) { margin-inline: 10px; }
 .ghost > :nth-child(3) { margin-inline: 22px; }
 .ghost svg { width: 20px; height: 20px; fill: none; stroke: var(--area); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.empty .says { max-width: 620px; margin: var(--gap-5) auto 0; text-align: left; }
+/* Three examples stand in one row, and where there is no room the third takes the whole of the second: never alone beside a gap. */
+.empty .says { display: flex; flex-wrap: wrap; max-width: 720px; margin: var(--gap-5) auto 0; text-align: left; }
+.empty .says > .say { flex: 1 1 calc(190px * var(--text)); }
 .trouble { display: grid; justify-items: center; gap: 6px; padding: 40px 24px; text-align: center; font-size: var(--t-3); line-height: var(--lh); color: var(--dust); }
 .trouble > svg { width: 40px; height: 40px; margin-bottom: var(--gap-2); fill: none; stroke: var(--coral); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .trouble b { font-size: var(--t-4); font-weight: var(--w-2); letter-spacing: -0.018em; line-height: var(--lh-1); color: var(--cream); }
