@@ -46,7 +46,7 @@ export function mannerPart({ ui, ask }) {
     }
     if (mine !== turn) return;
     pick.set({ offers: now.offers, choice: now.always, measured: got?.measured });
-    const grade = got?.measured?.grade, said = !got ? '' : [Number.isFinite(grade) ? `It reads at ${gradeIn(grade)}` : got.measured ? '' : 'I need a little more text to tell its level', ...got.notes].filter(Boolean).join('. ');
+    const grade = got?.measured?.grade, said = !got ? '' : [Number.isFinite(grade) ? `It reads ${gradeIn(grade)}` : got.measured ? '' : 'I need a little more text to tell its level', ...got.notes].filter(Boolean).join('. ');
     reading.textContent = said && `${said}.`;
     other.hidden = !got?.changed;
     if (got?.changed) other.replaceChildren(h('small', {}, now.offers.dialects.find((x) => x.key === d[got.tongue]).name), h('p', {}, ...differs(got.was, got.text).is.map(([s, fresh]) => (fresh ? h('ins', {}, s) : s))));
