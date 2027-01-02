@@ -11,7 +11,7 @@ const { event, range, reminder, colors, at, modes, preferences, defaults } = req
 const { intervals, conflicts, openings, named, upcoming } = require('../calendar/planner');
 const { Whole, between } = require('../calendar/whole');
 const { clock, dayName } = require('../connect/days');
-const { blocks } = require('../calendar/fills');
+const { blocks, away } = require('../calendar/fills');
 const { command, entry } = require('../calendar/voice');
 const { period } = require('../calendar/dates');
 const { respond, find } = require('../calendar/requests');
@@ -307,7 +307,7 @@ module.exports = (ctx) => {
   /** What else is on at that time. On this PC it is known at once; a connected calendar gets a second and a half. @returns names, or a promise of them */
   function beside(start, end, id = null, title = '') {
     const over = (events) => {
-      const hit = events.filter((e) => !e.allDay && e.busy !== false && e.id !== id && e.start < end && e.end > start);
+      const hit = events.filter((e) => (!e.allDay || away(e)) && e.busy !== false && e.id !== id && e.start < end && e.end > start);
       const names = [...new Set(hit.map((e) => String(e.title || 'something').replace(/\s+/g, ' ').slice(0, 60)))];
       names.same = !!title && events.some((e) => e.start === start && String(e.title || '').trim().toLowerCase() === title.trim().toLowerCase());
       return names;

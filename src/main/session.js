@@ -538,6 +538,8 @@ class Session extends EventEmitter {
     // "A timer for twelve minutes for the eggs and another one for forty for the bread", "…, oh and how long is it until Easter?"
     const full = !this.agent.running && inFull(text), two = full && full !== text && this.readAs(full);
     if (two) return two.parts ? { text, parts: two.parts } : two;
+    // "Add butter, no wait, not butter, add cheese to my shopping list": taken apart, its first half would be a wish for somebody else.
+    if (/^(?:(?:and|also|please) )*(?:add|put|and|also) .*\b(?:no|not|wait|forget|scrap|scratch|actually|sorry)\b.* (?:to|on) (?:my|the|our) (?:[\w'-]+ ){0,4}list\W*$/i.test(text) && this.knows(text)) return as;
     const order = this.jobOrder?.(text); // "drop the logo, I don't need it any more", see crew/order.js
     if (order) return Array.isArray(order) ? { text, parts: order } : { text: order };
     // "With eggs and, uh, bread", "can you like merge these". What is to be written down as it stands is known already.
@@ -1301,7 +1303,7 @@ class Session extends EventEmitter {
       return;
     }
     // Checked before joining it to an unfinished sentence: "Send it to the... never mind."
-    if (text && isStop(text) && !this.agent.approval && (this.held || stopped || !this.ofJobs?.(text, { stopping: true, look: true }))) {
+    if (text && isStop(text) && !this.agent.approval && (this.held || stopped || !this.ofJobs?.(text, { stopping: true, look: true, spoken: true, named }))) {
       turn.outcome = 'stopped';
       this.emit('transcript', { text, final: true });
       if (!stopped && !this.answers.letGo(text)) this.stopEverything(text);
@@ -1371,7 +1373,7 @@ class Session extends EventEmitter {
       this.emit('overheard');
       return;
     }
-    const what = { found: this.ears.found, maybe: whose === 'show', text, said, ask: read.ask, during: heard.approval, turn, ended: heard.ended, began: heard.began, how: heard.how, resumed: !!held, paused, direct: direct && text === said ? 'spoken' : null };
+    const what = { found: this.ears.found, maybe: whose === 'show', named, text, said, ask: read.ask, during: heard.approval, turn, ended: heard.ended, began: heard.began, how: heard.how, resumed: !!held, paused, direct: direct && text === said ? 'spoken' : null };
     if (personal) return this.begin(what, true);
     if (heard.how && !this.live?.line) {
       if (!held && this.wentOn(what)) return;
@@ -1409,7 +1411,7 @@ class Session extends EventEmitter {
     else if (this.live?.takes(text, { during, turn })) return;
     if (turn) turn.outcome = 'sent';
     if (ended) this.stops.over();
-    const going = this.submit(text, { spoken: true, during, turn, direct: what.direct });
+    const going = this.submit(text, { spoken: true, during, turn, direct: what.direct, named: what.named });
     this.ears.began();
     this.sent = ended && !personal ? { text, ended, epoch: this.epoch, request: this.request } : null;
     return going;
@@ -1432,7 +1434,7 @@ class Session extends EventEmitter {
     this.early = [];
     this.emit('transcript', { text: '', final: true });
     if (this.agent.approval) return void this.emit('caption', { kind: 'ask', maybe: true, text: 'Was that an answer? Say yes or no.', voice: '' });
-    this.ears.show(text, () => this.begin({ ...what, maybe: false, turn: null, ended: 0, direct: null }, personal));
+    this.ears.show(text, () => this.begin({ ...what, maybe: false, named: true, turn: null, ended: 0, direct: null }, personal));
   }
 
   /** Whether they are done, from all that is known: over.js. */
@@ -1721,7 +1723,7 @@ class Session extends EventEmitter {
     return going;
   }
 
-  async accept(text, { spoken = false, during = null, turn = null, by = null, whole = false, reviewed = false, direct = null, heard = (direct && !whole) || (spoken && !!turn), anchor = null, onDrawing, localOnly = false } = {}, route) {
+  async accept(text, { spoken = false, during = null, turn = null, by = null, whole = false, reviewed = false, direct = null, heard = (direct && !whole) || (spoken && !!turn), anchor = null, onDrawing, localOnly = false, named = false } = {}, route) {
     const submission = this.jobs.submitting(), guarded = !!submission || whole;
     const accepted = this.epoch;
     const lost = () => accepted !== this.epoch || this.fromPreviousAccount() || (submission && this.jobs.starting !== submission);
@@ -1833,7 +1835,7 @@ class Session extends EventEmitter {
     this.lettingGo = false;
     if (gone) return this.say(text, gone);
     // "Drop the lighthouse, and the other one can wait": what is said of jobs beside the one in front, see crew/remarks.js.
-    let ofJobs = !guarded && !by && !reviewed && this.ofJobs?.(text, { stopping });
+    let ofJobs = !guarded && !by && !reviewed && this.ofJobs?.(text, { stopping, spoken, named: named || /\bbob\b/i.test(text) });
     if (ofJobs) ofJobs = await ofJobs;
     if (lost() || !this.active) return interrupted();
     if (ofJobs?.stop) return this.stopEverything();

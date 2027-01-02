@@ -104,6 +104,8 @@ function mended(text) {
   const theirs = DICTATED.test(before);
   // "Saturday was right. Leave it." is a sentence of its own, and nothing that could stand in the place of a word.
   if (/[.!?;]\s+\w|\b(?:was|were|is|are|isn't|wasn't)\b/i.test(after)) return [];
+  // "Buy stamps, no, forget the stamps" takes something back and puts nothing in its place. What is left is for those who know the row: see ../widgets/amended.js.
+  if (/^(?:forget|scrap|scratch|skip|drop|lose|leave|not|never ?mind|don't|do not) (?!(?:it|that|this)\b)/i.test(after)) return [];
   if (WISH.test(after)) return theirs ? [] : [after];
   const all = inPlace(before, after);
   if (all) return add(all), out;

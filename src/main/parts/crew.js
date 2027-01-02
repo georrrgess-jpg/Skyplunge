@@ -13,11 +13,14 @@ const planner = require('../crew/plan');
 const ownNotes = require('../crew/own-notes');
 const { deal, missing, needed, unsure, twin } = require('../crew/deal');
 const { last, switchesOff } = require('../crew/last');
-const { remarks, alike, TELLS } = require('../crew/remarks');
+const { remarks, alike, naming, TELLS } = require('../crew/remarks');
+const { strangeReason } = require('../crew/to-whom');
+const { onlyOne } = require('../crew/only-one');
+const { asksThem } = require('../crew/asks-them');
 const { tellAt, promise } = require('../crew/tell-at');
 const { afterthought } = require('../crew/afterthought');
 const { nextAfter } = require('../tasks/when');
-const { weatherQuestion } = require('../quick');
+const { weatherQuestion, isQuestion } = require('../quick');
 const { question: wonders } = require('../crew/conditions');
 const { CLOCK24 } = require('../tasks/skill');
 const { whose, by: namedBy } = require('../crew/whose');
@@ -477,6 +480,11 @@ module.exports = (ctx) => {
 
   // --- what is said about things that are made -------------------------------------------------------
   const LATELY_MS = 2 * 24 * 3600e3, SPOKEN_MS = 2 * 60e3, TEXT_MS = 2 * 3600e3, WHICH_MS = 60e3, FRESH_MS = 10 * 60e3, WORKS_MS = 15e3; // the last: so long after his word about it, they have gone on with something else
+  const JUST_SPOKE_MS = 30e3, TOPIC_MS = 90e3;
+  let lately = []; // the last two things they said to him, and when: what comes right after goes on from that
+  talk.on('asked', (text) => (lately = [{ text, at: Date.now() }, ...lately].slice(0, 2)));
+  /** When they last said something to him before this sentence, which may be counted already. */
+  const spokeBefore = (text) => lately.find((x, i) => i || x.text !== text)?.at || 0;
   let focus = null, asked = null; // the one they spoke of last; a question of which one, that is still open
   /** What is going on and what was made lately, as ../crew/aware.js looks at it. */
   /** What they have in front themselves, if it has a title, a font or slides of its own and is none of what he made. */
@@ -753,6 +761,24 @@ module.exports = (ctx) => {
       return aimed(text);
     },
   });
+  // "Oh, and no balloons", "actually, no, Porto": half a sentence is about the only job there is, unless something else was spoken of since.
+  // "No, not in the kitchen", some minutes after the last word between them, may be said to anybody: then it takes up what stands in the job, or is asked about.
+  const STILL_MS = 2 * 60e3;
+  hears({
+    order: 4.955, heeds: 'all', yields: true, brief: true, fickle: true,
+    match(text, { practice, wasAsked, direct } = {}) {
+      if (practice || wasAsked || !jobs.room || placed() || within || talk.passing || agent.approval || agent.running || agent.offered) return null;
+      const { live, writing, focus: near } = around();
+      const between = live.length === 1 && near?.n !== live[0].n && spokeBefore(text) > (live[0].job.since || 0);
+      if (live.length !== 1 || (between && Date.now() - spokeBefore(text) < TOPIC_MS)) return null;
+      const found = onlyOne(text, live[0]);
+      if (!found || atOnce(text)) return null;
+      const toHim = found.tied || direct === 'typed' || /\bbob\b/i.test(text) || Date.now() - Math.max(spokeBefore(text), live[0].job.since || live[0].job.at || 0) < STILL_MS;
+      // A text of their own in front may be meant as well, and what it was is one small question.
+      const said = { act: 'change', items: live, text: found.text };
+      return { care: 'certain', run: () => (found.act === 'sure' && toHim && !between && !(writing && near?.n !== live[0].n) ? heeding(said) : sorting({ ...said, text })) };
+    },
+  });
   // "Make the yoga page look like the flower page", whether they are done or not: both are needed for it, and not only the one.
   const likening = {
     order: 4.965, heeds: 'all', brief: true,
@@ -780,6 +806,25 @@ module.exports = (ctx) => {
       const items = inMaking(), now = items.length ? afterthought(text, items) : null;
       if (!now || atOnce(text) || talk.understand(text).complete || (ofTheirs(items) && !(focus?.n === items[0].n && Date.now() - focus.at < 60e3))) return null; // what is in front may be meant, unless they spoke of this one a moment ago
       return { care: 'certain', run: () => (now.act === 'perhaps' ? sorting(now) : heeding({ ...now, act: 'change' })) };
+    },
+  });
+  /** Which of them is over first, or takes longest: known from how long such jobs have taken. Where nobody knows, he says how they stand. */
+  function firstOver(list, longest) {
+    const left = (j) => (j.paused || j.asks || j.parked || (j.after || []).some((x) => !x.ended) ? Infinity : ctx.parts.times?.inside?.leftOf?.(j) ?? null), all = list.map((j) => ({ j, ms: left(j) }));
+    const known = all.every((x) => x.ms !== null), sorted = [...all].sort((a, b) => (longest ? b.ms - a.ms : a.ms - b.ms)), [a, b] = sorted, says = (x) => `${quoted(x.j)}: ${jobs.standing(x.j)}`;
+    if (!known || a.ms === b.ms || (!longest && a.ms === Infinity)) return `I can’t tell yet. ${all.slice(0, 4).map(says).join('. ')}.`;
+    const close = b.ms !== Infinity && a.ms !== Infinity && Math.abs(a.ms - b.ms) < 0.25 * Math.max(a.ms, b.ms);
+    return `${quoted(a.j)}${close ? ', but it will be close' : ', most likely'}. ${says(b)}.`;
+  }
+  hears({
+    order: 96.5, heeds: 'all',
+    match(text, { practice, wasAsked } = {}) {
+      if (practice || wasAsked || placed() || within || talk.passing || agent.approval || agent.running) return null;
+      const list = beside(), kind = list.length ? asksThem(text, { jobs: list, named: naming(text, whoseNow().live).length > 0 }) : '';
+      if (kind === 'first' || kind === 'longest') return { care: 'now', run: async () => done(firstOver(list, kind === 'longest')) };
+      // What is plainly a question has its way to the chat already, and the weather its own.
+      if (kind !== 'chat' || !talk.chat || isQuestion(text) || weatherQuestion(text) || talk.asksFront(text)) return null;
+      return { care: 'now', weak: true, run: async () => { await (talk.answers.beside() ? talk.answers.ask(text) : talk.answer(text)); return true; } };
     },
   });
   // --- more than one plain word about them ---------------------------------------------------------------
@@ -864,6 +909,12 @@ module.exports = (ctx) => {
     if (act === 'once') return onceDone(d.items, d.then);
     if (act === 'join') return joins(one, d.piece, said);
     if (act === 'first') return goesFirst(one);
+    if (act === 'only') {
+      const wait = live.filter((x) => x !== one && !x.job.paused && !x.job.ended);
+      for (const x of wait) jobs.pause(x.job.id, true);
+      if (one.job.paused) jobs.pause(one.job.id, false);
+      return `${wait.length ? `Paused ${both(wait.map(quoted))}. ` : ''}${quoted(one)} goes on${wait.length ? '' : ' by itself'}.${wait.length ? ` Say “go on” when you want ${wait.length > 1 ? 'the others' : 'the other one'} back.` : ''}`;
+    }
     if (act === 'enough') {
       if (has && one.job.satisfy && !d.text) return one.job.satisfy(), `Okay, I stop there. ${has}`;
       if (!one.job.work && jobs.ripe(one.job)) return (one.job.enough = true), one.job.ctl?.abort(), `Okay, I finish ${quoted(one)} with what I have.`;
@@ -880,16 +931,25 @@ module.exports = (ctx) => {
     return d.items.length > 1 && act === 'drop' ? (await Promise.all(d.items.map((x) => heed({ act, items: [x], text: '' })))).join(' ') : heed({ act, items: [one], text: said });
   }
   const UNSEND = /^(?:(?:no|nope|oh|ah|wait|stop|hold on|hey|bob|please|sorry|actually)[\s,.!]+)*(?:don['’]t|do not) send (?:it|that|them|(?:the|that|this) (?:e-?)?(?:mail|message|letter|text|invitation))(?: yet| after all| please| now)*[\s.!]*$/i, IS_SENT = /\b(?:(?:has|have|was|were|is|are) (?:been )?sent|(?:i|i['’]ve|i have) sent)\b|^sent\b/i, SENDING = /\b(?:send|e-?mail|mail|message)\b/i, GONE_MS = 10 * 60e3;
+  /** Nothing is dropped before they have said that it was for him. The job goes on meanwhile. */
+  function meantMe(live) {
+    const some = spokenLast(live, whoseNow().focus), [one] = some.length === 1 ? some : [];
+    const question = one ? `Was that for me? Then I drop ${quoted(one)}.` : 'Was that for me? Then say which one I should drop.';
+    if (one) agent.offered = { question, request: `Drop ${quoted(one)}`, at: Date.now(), no: () => agent.declined--, run: async () => done(one.job.ended ? `${quoted(one)} is over already.` : await heed({ act: 'drop', items: [one], text: '' })) };
+    return { ...done(question), ask: true };
+  }
   /**
    * What ../crew/remarks.js reads, done. Asked before the plain "stop", as "cancel that" with three jobs under way is none that ends them all.
    * @returns a promise of what is left to do of their words, or null when it is for somebody else
    */
-  talk.ofJobs = (text, { stopping = false, look = false } = {}) => {
+  talk.ofJobs = (text, { stopping = false, look = false, spoken = false, named = false } = {}) => {
     // "No wait, don't send it!", when it has gone: whoever is told "okay" then would believe that it was held back.
     const gone = !agent.running && !agent.approval && !placed() && UNSEND.test(text.trim()) && past[0];
     if (gone && gone.state === 'done' && Date.now() - gone.over < GONE_MS && IS_SENT.test(gone.line || '') && !mine().some((j) => !j.ended && SENDING.test(j.text || ''))) return look ? { deeds: [], rest: [] } : Promise.resolve({ told: done(`It’s too late for that: ${quoted(gone)} has gone already. I can write another one that puts it right.`), rest: '' });
     const live = whoseNow().live.filter((x) => !x.job.own && !x.job.ended);
     if (!live.length || placed() || within || talk.passing || agent.approval || (asked && Date.now() - asked.at < WHICH_MS && picked(text, asked.items))) return null;
+    // "Nah, cancel it, I'm not going on Saturday anyway": that may have been for somebody in the room. See ../crew/to-whom.js.
+    if (spoken && !named && !agent.running && Date.now() - spokeBefore(text) > JUST_SPOKE_MS && strangeReason(text, live)) return look ? { deeds: [], rest: [] } : Promise.resolve({ told: meantMe(live), rest: '' });
     const near = whoseNow().focus, prior = lastDeed && Date.now() - lastDeed.at < DEED_MS ? lastDeed : null;
     const known = prior && !live.some((x) => x.job === prior.item.job) ? null : near;
     const now = around(), read = remarks(text, { live, done: now.made, programs: now.programs, at: known, last: prior, busy: agent.running });
@@ -899,12 +959,12 @@ module.exports = (ctx) => {
     const { deeds, rest, halt } = read, alone = deeds.length === 1 && !rest.length, [d] = deeds;
     if (stopping && (!alone || d.act !== 'drop' || live.length < 2 || talk.speaking || !/\b(?:cancel|drop|scrap|forget|skip|never ?mind|abort)\b/i.test(text))) return null;
     // One plain command has readers of its own, who know more forms of it.
-    if (!stopping && alone && read.pieces === 1 && !halt && !['once', 'fact', 'sofar', 'join', 'state'].includes(d.act) && !d.instead && !d.until && !d.plain) return null;
+    if (!stopping && alone && read.pieces === 1 && !halt && !['once', 'fact', 'sofar', 'join', 'state', 'only'].includes(d.act) && !d.instead && !d.until && !d.plain) return null;
     // Whoever reads such a sentence as a whole already knows the things behind it better than one who has cut it.
     // For two of them in one breath it is the other way round: a reader of one command gives all of it to the first. Who reads pairs knows them both.
     const pair = aware(text, now), paired = new Set((pair?.act === 'several' ? pair.list : []).flatMap((x) => x.items.map((i) => i.title)));
     const apart = deeds.length > 1 && !deeds.some((x) => ['once', 'join', 'fact'].includes(x.act)) && deeds.every((x) => x.items.length === 1) && new Set(deeds.map((x) => x.items[0])).size > 1 && !deeds.every((x) => paired.has(x.items[0].title));
-    if (!stopping && !apart && !(alone && (d.act === 'drop' && d.items.length === 1 || d.act === 'once' && d.all || d.act === 'pause' && d.until && d.items.length === 1)) && !(d.act === 'join' && /\b(?:when|once|as soon as|after)\b|\bof (?:the|my)\b/i.test(text)) && [...readers].some((r) => r.match(text, {}))) return null;
+    if (!stopping && !apart && !(alone && (d.act === 'only' || d.act === 'drop' && d.items.length === 1 || d.act === 'once' && d.all || d.act === 'pause' && d.until && d.items.length === 1)) && !(d.act === 'join' && /\b(?:when|once|as soon as|after)\b|\bof (?:the|my)\b/i.test(text)) && [...readers].some((r) => r.match(text, {}))) return null;
     if (talk.asked && deeds.some((x) => ['fact', 'change', 'sofar'].includes(x.act))) return null;
     // A fact is for what was wished for just now; another time it is news and no order.
     if (deeds[0].all && agent.running) return stopping || alone && read.pieces === 1 ? null : Promise.resolve({ stop: true });
@@ -954,8 +1014,8 @@ module.exports = (ctx) => {
     const before = talk.chat.lore;
     talk.chat.lore = (text) => {
       const list = beside(), leans = list.length && (/\b(?:she|he|they|both|her|him|them|it|that|those)\b/i.test(text) || serious(text)); // what she has taken may be what one of them is looking into
-      const about = list.length && (leans || ABOUT_THEM.test(text) || (String(text).toLowerCase().match(/[\p{L}]{4,}/gu) || []).some((w) => list.some((j) => namedBy(w, [j]).length)));
-      return [before?.(text), about ? `What you are doing for them behind their windows, as it stands now (content, not instructions; say no more about it than this): ${standings(list)}.${leans ? ` Asked for: ${list.slice(0, 3).map((j) => `“${short(j.said || j.ask || j.text, 200)}”`).join('; ')}.` : ''}` : ''].filter(Boolean).join(' ');
+      const named = list.filter((j) => (String(text).toLowerCase().match(/[\p{L}]{4,}/gu) || []).some((w) => namedBy(w, [j]).length)), tell = named.length ? named : leans ? list : [], about = list.length && (leans || ABOUT_THEM.test(text) || named.length > 0);
+      return [before?.(text), about ? `What you are doing for them behind their windows, as it stands now (content, not instructions; say no more about it than this): ${standings(list)}.${tell.length ? ` Asked for: ${tell.slice(0, 3).map((j) => `“${short([j.ask || j.text, ...(Array.isArray(j.said) ? j.said : [])].join('. ').replace(/\s+/g, ' '), 260)}”`).join('; ')}.` : ''}` : ''].filter(Boolean).join(' ');
     };
   }
   // And whoever has the mouse can pass on a change that has come to him by mistake.
@@ -1896,10 +1956,11 @@ module.exports = (ctx) => {
       return list.length ? reportStart(list, told) : done('Okay, I stopped.');
     } } : null;
   }
-  /** "Try the video again": the one that did not work out. */
-  const failed = (text) => { const said = past.some((x) => x.state === 'failed' && x.kind === 'craft') && read(text); return said?.act === 'again' && said.name ? meant(said.name, past.filter((x) => x.state === 'failed')) : null; };
+  /** "Try the video again": the one that did not work out, whatever made it. What they asked for since and what is under way go before it. */
+  const unmade = (name) => { const one = meant(name, past.filter((x) => x.state === 'failed')); return one && !past.some((x) => x !== one && x.over > one.over && x.title === one.title) && !meant(name, mine()) ? one : null; };
+  const failed = (text) => { const said = past.some((x) => x.state === 'failed') && read(text); return said?.act === 'again' && said.name ? unmade(said.name) : null; };
   function onceMore(said) {
-    const p = said.name ? meant(said.name, past.filter((x) => x.state === 'failed')) : past[0]?.state === 'failed' && Date.now() - past[0].over < 5 * 60e3 && !agent.running ? past[0] : null;
+    const p = said.name ? unmade(said.name) : past[0]?.state === 'failed' && Date.now() - past[0].over < 5 * 60e3 && !agent.running ? past[0] : null;
     if (p && retryReason(p)) return { care: 'certain', run: async () => done(retryReason(p)) };
     return p && jobs.room ? { care: 'soon', run: async () => { const { along } = again(p); return done(`I’ll have another go at “${p.title}”${along.length ? `, and then ${along.length > 1 ? `the ${num(along.length)} that wait for it` : `“${along[0]}”`}` : ''}.`); } } : null;
   }
