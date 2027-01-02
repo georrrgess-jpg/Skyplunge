@@ -143,6 +143,23 @@ function make(how) {
 }
 
 /**
+ * Some say for whom it is, or what is wrong with it, and leave the wish itself open: "my grandma has to understand this",
+ * "every sentence starts the same way, can you mix it up". The same in the words that the rules below know, or ''.
+ */
+const ASKS_TOO = '(?:(?:,|;| -)? ?(?:so |and |then |please )*(?:(?:can|could|will|would) you )?(?:please )?(?:redo|rewrite|change|fix|adapt|adjust|simplify|help me with|make) (?:it|this|that)(?: (?:for (?:her|him|them|me)|accordingly|please|work))*)?';
+const OTHERWISE = [
+  // "My boss has to read this", "has to get this" say what is to become of it, not how it is to be.
+  [/\b(?:understand|follow|read)\b/i, new RegExp(`^(?!(?:i|we|you|they|he|she|it)\\b)((?:my|our|the|an?|some|even|any|every) [\\w' -]{2,40}?) (?:has to|have to|needs? to|should|must|ought to|is supposed to|are supposed to) (?:also |still )?(?:(?:be able to )?(?:understand|follow)|be able to read) (?:this|these)${ASKS_TOO}$`, 'i'), 'make this understandable for $1'],
+  [/\bsomething\b/i, /^(?:turn|make|change|rewrite|write|put) (this|these|it|that) (?:into |as |to )?something (?:that )?(.{2,50}?) (?:(?:would|will|can|could|might) )?(?:actually )?(?:gets?|understands?|follows?|reads?|enjoys?)$/i, 'make $1 for $2'],
+  [/\bsentences?\b/i, /^(?:break|split|cut|chop|divide) (?:up )?(?:this|that|the|those|these) (?:(?:one|very|really|super|huge|long|endless|giant|enormous|massive|monster|never-?ending|big|crazy|run-?on) )+(sentences?)(?: up)?(?: (?:in the middle|at the (?:start|beginning|end|top|bottom)|(?:in|of) (?:this|it|there|here)|here|there))*$/i, 'split the long sentences in this'],
+  [/\bsame\b/i, /^say (?:exactly )?the same(?: thing)?,? (?:but|only|just) (?:in an? )?(.{3,60})$/i, 'say this $1'],
+];
+const otherwise = (t) => {
+  for (const [gate, rule, same] of OTHERWISE) if (gate.test(t) && rule.test(t)) return t.replace(rule, same);
+  return '';
+};
+
+/**
  * What the sentence says to do with a text, or null. @returns { do: 'change', wish, doing, done, local?, to?, choice?, step?, sentences?, versions?, live? } |
  *   { do: 'ask', about, wish, to? } | { do: 'read' }
  */
@@ -151,6 +168,8 @@ function understand(text) {
   if (!t || t.length > 320) return null;
   // "Write this like a scientist" is for the rewriter, as ../parts/compose.js leaves it alone.
   if (/^write this like an? /i.test(t) && saysHow(t)) return understand(t.replace(/^write this/i, 'make this sound'));
+  const same = otherwise(bare(t)), known = same && (whole(same, same) || beyond(same));
+  if (known?.do === 'change') return { ...known, wish: t };
   const lines = lineWish(t);
   if (lines) return lines;
   const asked = manner.read(bare(t)); // "how hard is this to read" goes to no model
@@ -192,7 +211,7 @@ const REBUILT = re(`(?:restructure|reorgani[sz]e|re-?build|re-?order|rearrange) 
 /** "This sounds clunky", "this reads like a robot wrote it": what is wrong with it is what he is to mend. */
 const COMPLAINT = re(`(?:[\u0001-\u0003\u0005]|this|these|that) (?:(?:still |just |all )?(?:sounds?|reads?|feels?|comes across(?: as)?|is|are)) ((?:${BIT})?(?:clunky|awkward|stilted|choppy|wordy|robotic|repetitive|long-?winded|rambling|wooden|stiff|jumbled|hard to (?:read|follow)|badly (?:written|worded)|poorly (?:written|worded))|like (?:a |an )?(?:(?:\\w+ ){0,2}(?:robot|machine|ai|a\\.i\\.|lawyer|textbook|contract|manual|brochure|advert|telegram|list))\\b.{0,40}|all over the place)(?:,? (?:and |so |please )*(?:fix|change|mend|improve|sort out) (?:this|that|it))?${TAIL}`, '[\u0001-\u0005]|this|these|that');
 /** "They all begin with the same word". */
-const ALIKE = /^(?:(?:all |most of )?(?:these|the|my|those) sentences|they|these|(?:every|each) sentence)(?: all| mostly)? (?:begins?|starts?|sounds?|(?:are|is) (?:built|made)) (?:with the same (?:words?|thing)|the same(?: way)?|alike)(?:,? (?:and |so |please )*(?:fix|change|mend|vary|improve) (?:this|that|it|them))?$/i;
+const ALIKE = /^(?:(?:all |most of )?(?:these|the|my|those) sentences|they|these|(?:every|each) sentence)(?: all| mostly)? (?:begins?|starts?|sounds?|(?:are|is) (?:built|made)) (?:with the same (?:words?|thing)|the same(?: way)?|alike)(?:,? (?:and |so |please )*(?:(?:can|could) you |please )?(?:(?:fix|change|mend|vary|improve) (?:this|that|it|them)|(?:mix|shake|break) (?:this|that|it|them) up))?$/i;
 /** "How else could I put this?" wants to see some, not to have one in the text. */
 const HOW_ELSE = re(`how (?:else )?(?:could|can|would|might|should) (?:i|you|we|one) (?:(?:also|otherwise) )?(?:say|put|phrase|word|write|express) ${THIS}(?: (?:differently|better|instead|another way|in other words))?(?:[?.,;]* (?:give|show) me (?:a few|some|two|three|four|several|\\d)(?: (?:options|versions|ways|ideas|alternatives|suggestions))?)?`, 'how');
 const WHOLE_TEXT = /^(?:the|my|this|that) (?:whole |entire )?(?:text|paragraph|passage|wording|draft|selection|sentences?|lot)$/i;
@@ -369,8 +388,11 @@ const VERSIONS = [
   [-2, new RegExp(`^(?:(?:go |switch |change |take me |return |revert )?(?:back|to|with)(?: to)? (?:the )?(?:previous|last|one before|version before)(?: ${ONES})?|(?:go )?back (?:one|a) (?:version|step)|(?:use |take |i want |i prefer |back to )?the (?:one|version) before(?: that| this| it)?|(?:i (?:like|liked|prefer|preferred|want)|use|take|keep|give me|restore) (?:the )?(?:previous|last|earlier) ${ONES}(?: (?:better|more|back|again|please))*|the (?:previous|last|earlier) ${ONES} (?:was|is) (?:better|nicer|good))$`, 'i')],
   [0, new RegExp(`^(?:(?:go |switch |change |return |revert )?(?:back )?to (?:your |the )?(?:very )?(first|second|third|fourth) ${ONES}|(?:i (?:like|liked|prefer|preferred|want)|use|take|keep|give me|restore|put back|bring back) (?:your |the )?(?:very )?(first|second|third|fourth) ${ONES}(?: (?:better|more|back|again|please|most|best))*|(?:your |the )(?:very )?(first|second|third|fourth) ${ONES} (?:was|is) (?:better|nicer|best|good|the best|perfect|fine))$`, 'i')],
 ];
-const MINE = /^(?:(?:forget (?:it|that)|never ?mind|no)[, ]+(?:go back|put it back|(?:the|my) original)|(?:put|give me|get|bring|i want|restore|use|keep|take)(?: me)? (?:back )?(?:mine|my (?:own )?(?:text|version|words|wording|one))(?: back)?(?: (?:again|please|instead))*|(?:i (?:like|liked|prefer|preferred) )?(?:mine|my (?:own )?(?:text|version|wording|one))(?: (?:was|is))? (?:better|nicer|fine|good|more)|(?:go |change |switch )?back to (?:mine|my (?:own )?(?:text|version|wording|one|words))|i prefer(?:red)? mine)$/i;
+const MINE = /^(?:(?:forget (?:it|that)|never ?mind|no)[, ]+(?:go back|put it back|(?:the|my) original)|(?:put|give me|get|bring|i want|restore|use|keep|take)(?: me)? (?:back )?(?:mine|my (?:own )?(?:text|version|words|wording|one))(?: back)?(?: (?:again|please|instead))*|(?:i (?:like|liked|prefer|preferred) )?(?:mine|my (?:own )?(?:text|version|wording|one))(?: (?:was|is))? (?:better|nicer|fine|good|more)|(?:go |change |switch )?back to (?:mine|my (?:own )?(?:text|version|wording|one|words))|i prefer(?:red)? mine|(?:i (?:like|liked|prefer|preferred) (?:it )?(?:better |more )?(?:what i (?:had|wrote)|how (?:it was|i had it)|the way (?:it was|i had it|i wrote it))|(?:what i (?:had|wrote)|how i had it) (?:was|is))(?: (?:better|nicer|fine|good|more|before))*)$/i;
 const CHANGES = /^(?:(?:what|which) (?:words?|parts?|sentences?|bits?|things?) (?:did you|have you|has|have|was|were|is|are)(?: been)? (?:changed?|fix(?:ed)?|correct(?:ed)?|different|new)|what(?: all)? (?:did you|have you|has|was|got|is|'s)(?: been)? (?:just )?(?:changed?|fix(?:ed)?|correct(?:ed)?|do(?:ne)? to it|different)(?: (?:there|in it|about it|exactly))*|what's (?:changed|different|new)(?: (?:now|in it))?|what(?:'s| is| are| was| were) the (?:differences?|changes|mistakes|errors|typos)|(?:show|tell) me (?:what (?:you(?:'ve| have)? )?(?:changed|fixed|corrected|was wrong)|the (?:changes|differences?|mistakes|corrections))|what was (?:wrong|the mistake)(?: (?:with|in) (?:it|that|this))?|(?:what|which) (?:mistakes|errors|typos) (?:did you (?:find|fix|correct)|were there))$/i;
+// Old and new beside each other. "Put them side by side" is said of windows.
+const TWO = '(?:them|both|the two|it|this|both (?:versions|texts)|(?:the )?(?:old|before) and (?:the )?(?:new|after)(?: (?:one|version|text))?|mine and yours|yours and mine|my (?:text|version) and yours)';
+const SIDE = new RegExp(`^(?:(?:(?:can|could|may) i|let me|i(?:'d| would)? (?:want|like) to) (?:see|compare|read)|show(?: me)?|compare) ${TWO} (?:side by side|next to each other|beside each other|together|(?:with|to|beside|next to) (?:mine|the original|my (?:text|version|original)|what i (?:had|wrote)))$|^(?:(?:can|could) i compare|compare|let me compare|show me) (?:both(?: versions)?|the two(?: versions)?|(?:the )?(?:old|before) and (?:the )?(?:new|after)(?: one)?|mine and yours|yours and mine)$`, 'i');
 const ENDS = '(?:greeting|salutation|sign-?off|closing(?: line)?|ending|signature|title|headline|heading|subject line|thank[- ]you|thanks|apology|call to action|question(?: mark)?|emojis?|smileys?|ps|deadline|date)';
 const SOME_ENDS = new RegExp(`\\b(?:it|this|that)\\b.*\\b${ENDS}\\b`, 'i');
 const SOME_LINE = /^(?:add|include|mention) (?:a |an |one |some )?(?:(?:short|quick|little|more|final|last) )*(?:line|sentence|word|bit|something) (?:about|on|saying|that says) .{2,}/i;
@@ -405,6 +427,9 @@ function later(t, core) {
 }
 /** A level, a dialect or a wish about the sentences by itself: "grade 6", "Canadian instead", "merge the first two". */
 function tweaked(t, core) {
+  // "Not quite that simple": a bit back, and not all the way.
+  const less = /^not (?:(?:quite|that|so|too|as|all that) )+([a-z]{4,14})(?:,? please)?$/i.exec(core);
+  if (less && new RegExp(`^${ADJ}$`, 'i').test(less[1])) return { ...(tweaked(t, `a bit less ${less[1]}`) || { do: 'tweak', demands: {} }), wish: `a bit less ${less[1]} than that`, ...saying('Taking some of that back', `It’s less ${low(less[1])} now`) };
   core = core.replace(/^(?:could it be |can it be )?(?:a (?:bit|little) |much |some(?:what)? )?more (?:grown-?up|mature|adult)$/i, 'one level up');
   const two = /^(?:merge|join|combine|connect) the (?:first|last) (?:two|three)$/i.test(core) ? `${core} sentences` : core;
   const r = manner.read(two);
@@ -431,6 +456,7 @@ function followUp(text) {
   }
   if (MINE.test(t) || MINE.test(core)) return { do: 'original' };
   if (CHANGES.test(t.replace(/^(?:and|so|okay|ok|wait) /i, ''))) return { do: 'changes' };
+  if (SIDE.test(t) || SIDE.test(core)) return { do: 'changes', beside: true };
   if (ORIGINAL.test(t) || ORIGINAL.test(core)) return { do: 'original' };
   if (AGAIN.test(t) || AGAIN.test(core)) return { do: 'again', doing: 'Trying another version', done: 'Here’s another version.' };
   const anew = AFRESH.exec(t);

@@ -135,7 +135,7 @@ const parts = {
     const only = process.argv.slice(3), lane = b.parts.text.inside.lane;
     for (const [name, list] of Object.entries(ways)) {
       if (!Array.isArray(list) || (only.length && !only.some((x) => name.includes(x)))) continue;
-      const others = /^others/.test(name), follow = /follow/.test(name);
+      const others = /^(?:later )?others/.test(name), follow = /follow/.test(name);
       let ok = 0;
       for (const line of list) {
         b.agent.stop?.();

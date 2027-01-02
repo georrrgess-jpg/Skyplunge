@@ -80,7 +80,7 @@ class Lane {
     const go = reader.active || reader.kept ? onReading(text) : null;
     if (go && (reader.active ? reader.fresh || ['on', 'stop', 'start'].includes(go) || /\b(?:sentence|paragraph|read(?:ing)?)\b/i.test(text) : go === 'on' && this.recent(this.reading, 2))) return { care: 'now', run: () => this.steer(go) };
     // "What did you change?" is about his last deed, and that was this one. ../parts/undo.js would only name it.
-    if (this.last && !this.last.offered && this.recent(this.last, 1) && followUp(text)?.do === 'changes' && !this.newer?.(this.last.at)) return { care: 'certain', run: () => this.changed(this.last) };
+    if (this.last && !this.last.offered && this.recent(this.last, 1) && followUp(text)?.do === 'changes' && !this.newer?.(this.last.at)) return { care: 'certain', run: () => this.changed(this.last, followUp(text).beside) };
     const what = card.shown && !card.now.busy && card.now.mode !== 'strip' && this.recent(this.shown, 2) ? onCard(text) : null;
     if (what === 'replace' && this.review) {
       return { care: 'soon', run: () => /\breplace\b/i.test(text) ? this.replaceCard() : { answer: 'Choose Copy or Replace on the preview.' } };
@@ -107,7 +107,7 @@ class Lane {
       last.undone = true;
     } else if (f.do === 'again' && !this.recent(last, 1)) return null; // something else came in between
     if (f.do === 'pick') return { care: 'certain', run: () => this.pick(last, f) };
-    return { care: 'certain', run: () => (f.do === 'changes' ? this.changed(last) : this.goOn(last, f, text)) };
+    return { care: 'certain', run: () => (f.do === 'changes' ? this.changed(last, f.beside) : this.goOn(last, f, text)) };
   }
 
   /** What is clearly said to the versions on the card, or about the facts of the last text, before the numbers on the screen hear "two" or "keep the numbers". */
@@ -636,12 +636,12 @@ class Lane {
     return answer || { answer: '', quiet: true };
   }
 
-  /** "What did you change?" */
-  changed(last) {
+  /** "What did you change?" @param beside they want to see both, however little it is */
+  changed(last, beside = false) {
     last.request = this.talk.request || 0;
     const all = last.changes || differences(unmarked(last.source), unmarked(last.out));
     if (!all.length) return { answer: 'Nothing is different.' };
-    if (all.length > FEW) {
+    if (beside || all.length > FEW) {
       const list = pairs(last.source, last.out).filter((p) => p.words.length), off = list.filter((p) => p.facts.length).length;
       return this.compare(last, { answer: `${counted(list.length, 'sentence')} ${list.length === 1 ? 'is' : 'are'} different.${off ? ` Please look at ${off === 1 ? 'one' : counted(off, 'place')} where a fact reads differently.` : ''} Yours and mine are on the card.`, known: 'The old and the new text are side by side on a card on the screen.' });
     }
