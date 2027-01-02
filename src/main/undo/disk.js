@@ -10,7 +10,7 @@ const hands = require('./hands');
 const bin = require('./bin');
 const { zip } = require('./zip');
 const { tame, legible } = require('../outside');
-const { matching, choices, independent, snapshotFolders, affected } = require('./plan-files');
+const { matching, choices, independent, snapshotFolders, affected, inside: holds } = require('./plan-files');
 
 const ASKS = 25; // more files than this take a yes
 const SHOWN = 60; // names in a listing
@@ -308,11 +308,13 @@ class Disk {
   }
 
   recycling(files) {
+    const only = files.length === 1 && files[0].dir ? holds(files[0]) : null, few = only?.lately.slice(0, 3).map((n) => `“${cut(n)}”`) || [];
+    const held = !only ? '' : !only.count ? ', which is empty,' : ` with ${plural(only.count)}${!few.length ? (only.fresh ? ', all of them changed this month,' : '') : `, ${only.fresh} of them changed this month (${few.join(', ')}${only.fresh > few.length ? ', …' : ''}),`}`;
     const some = files.slice(0, 3).map((f) => `“${cut(f.name)}”`).join(', ');
-    const what = `${files.length === 1 ? (files[0].dir ? `the folder ${some}` : some) : `${files.length} ${files.some((f) => f.dir) ? 'files and folders' : 'files'} from ${this.where.name(path.dirname(files[0].file))} (${some}${files.length > 3 ? ', …' : ''})`}`;
+    const what = `${files.length === 1 ? (files[0].dir ? `the folder ${some}${held}` : some) : `${files.length} ${files.some((f) => f.dir) ? 'files and folders' : 'files'} from ${this.where.name(path.dirname(files[0].file))} (${some}${files.length > 3 ? ', …' : ''})`}`;
     const about = `${plural(files.length)}: ${files.slice(0, 5).map((f) => f.name).join('; ')}${files.length > 5 ? '; …' : ''}.`;
     return {
-      count: affected(files), say: `It would put in the Recycle Bin ${about}`, question: `Put ${what} in the Recycle Bin?`,
+      count: affected(files), say: `It would put in the Recycle Bin ${about}`, question: `Put ${what} in the Recycle Bin?`, bins: files.map((f) => ({ name: f.name, at: f.time || 0, dir: !!f.dir, ...(only?.fresh && { fresh: only.fresh }) })),
       ...choices(files.map((f) => ({ f })), 'Recycle', this.where, (picked) => this.recycling(picked.map((j) => j.f))),
       run: async (signal) => {
         const failed = [];

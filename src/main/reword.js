@@ -79,6 +79,8 @@ async function read(bob) {
 
 /** `change OLD => NEW` in the text that has the cursor. */
 async function change(bob, old, neu, { signal, notes, at, every = false }) {
+  const looks = /^(\*\*|__|\*|_)([^*_]+)\1$/.exec(neu || '');
+  if (looks && even(looks[2]).trim() === even(old).trim()) throw stop(`the signs for bold would be written out as they are; \`mark ${short(old, 60)}\`, then \`key ${looks[1].length > 1 ? 'ctrl+b' : 'ctrl+i'}\``);
   const all = await read(bob), where = places(all, old);
   if (!where.length) throw stop(`the text with the cursor does not have “${short(old, 50)}”; read it, and give the words as they stand there`);
   if (where.length > 1 && !every) {
@@ -93,11 +95,24 @@ async function change(bob, old, neu, { signal, notes, at, every = false }) {
     if (always) bob.granted = true; // that was the question for all of it
     let from = i, n = old.length;
     if (!neu && /[ \t]/.test(text[from - 1] || '') && /^(?:[ \t.,;:!?)]|$)/.test(text.slice(from + n, from + n + 1))) from--, n++; // no two spaces are left behind
-    if (text.slice(from, from + n) === neu) continue;
-    text = await put(bob, text, from, n, neu, { signal, at });
+    const there = text.slice(from, from + n);
+    if (there === neu) continue;
+    // A whole sentence that differs in one word: only that word is touched, so the rest keeps its look, its links and its marks.
+    const part = neu ? apart(there, neu) : { skip: 0, n, neu };
+    text = await put(bob, text, from + part.skip, part.n, part.neu, { signal, at });
   }
   if (always) bob.granted = false;
   notes.push(neu ? `“${short(old, 40)}” is “${short(neu, 40)}” now${where.length > 1 ? `, ${where.length} times` : ''}.` : `“${short(old, 40)}” is out${where.length > 1 ? `, ${where.length} times` : ''}.`);
+}
+
+/** What is left of a change when the words that both begin and end with are taken off. Something is always left to be selected. */
+function apart(old, neu) {
+  const cut = (s) => s.match(/[\p{L}\p{N}_'’]+|\s+|[^\p{L}\p{N}_\s]/gu) || [], a = cut(old), b = cut(neu);
+  let from = 0, to = 0;
+  while (from < a.length - 1 && from < b.length - 1 && a[from] === b[from]) from++;
+  while (to < a.length - from - 1 && to < b.length - from - 1 && a[a.length - 1 - to] === b[b.length - 1 - to]) to++;
+  while (from && (!/[\p{L}\p{N}]/u.test(a[from]) || !/[\p{L}\p{N}]/u.test(b[from]))) from--; // a space or a comma alone is no good handle
+  return { skip: a.slice(0, from).join('').length, n: a.slice(from, a.length - to).join('').length, neu: b.slice(from, b.length - to).join('') };
 }
 
 /** The pieces in which two texts differ, word by word: [{ i, n, neu }] from the front, or null when they are different texts. */
@@ -153,4 +168,21 @@ async function revise(bob, value, neu, { signal, notes, at, name }) {
   return true;
 }
 
-module.exports = { change, revise, differences, places };
+/** `mark WORDS ... WORDS`: selects from the first words to the last in the text that has the cursor, so that the next step is about exactly these. */
+async function mark(bob, first, last, { signal, notes }) {
+  const all = await read(bob), from = places(all, first);
+  if (!from.length) throw stop(`the text with the cursor does not have “${short(first, 50)}”; read it, and give the words as they stand there`);
+  let spans = from.map((i) => ({ i, end: i + first.length }));
+  if (last) spans = from.map((i) => { const to = places(all.slice(i + first.length), last)[0]; return to === undefined ? null : { i, end: i + first.length + to + last.length }; }).filter(Boolean);
+  if (!spans.length) throw stop(`“${short(last, 50)}” does not come after “${short(first, 40)}” there`);
+  if (spans.length > 1) throw stop(`“${short(first, 40)}” is there ${spans.length} times; give a few words more`);
+  const [{ i, end }] = spans, text = all.slice(i, end), around = context(all, i, text.length), window = String(bob.input.foreground());
+  const got = around && await bob.uia.reword({ text, ...around });
+  if (signal.aborted) throw new Aborted();
+  if (got?.password) throw new Error('that is a password field; leave it to the user');
+  const marked = got?.done && String(bob.input.foreground()) === window ? await bob.uia.selection() : null;
+  if (even(marked?.text || '').replace(/\s+/g, ' ').trim() !== even(text).replace(/\s+/g, ' ').trim()) throw stop('these words could not be selected that way; click before the first word, then click after the last one with +shift');
+  notes.push(`Selected: “${short(text.replace(/\s+/g, ' '), 90)}”. Nothing else is.`);
+}
+
+module.exports = { mark, apart, change, revise, differences, places };

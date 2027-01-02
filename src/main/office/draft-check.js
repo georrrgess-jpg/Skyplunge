@@ -4,6 +4,7 @@
 // model is asked. In classic Outlook the draft itself is looked at (./outlook.js), and everywhere else what Bob has
 // written into it (`Drafts`, below). He hears of it first and can put it right; what stays is said in the question.
 const { dayOf } = require('../browser-link/values');
+const { letter, likely } = require('./left-behind');
 
 const SPEAKS_OF_FILES = /\b(?:attach(?:ed|ments?|ing)|enclosed|im anhang|angehängt|anbei|ci-joint|pièce jointe|adjunt[oa]s?|in allegato|em anexo)\b/i;
 const NO_FILE = /\b(?:no|without|not?|kein\w*|ohne|sans|sin|forgot\w*|missing|open|see|get|got|received|your|the last) (?:\w+ ){0,2}attach/i; // about somebody else's file, or that there is none
@@ -42,6 +43,11 @@ function fits(name, to) {
   return plain(name).split(/[\s'’-]+/).some((n) => known.some((k) => k === n || (n.length > 2 && k.length > 2 && (k.startsWith(n) || n.startsWith(k) || k.includes(n))) || (k.length <= 2 && n.startsWith(k)) ||
     SHORT.some((s) => s.includes(n) && s.includes(k))) || known.some((k) => k.length > 3 && k.slice(1) === n)); // jsmith
 }
+/** Those in To one by one. Outlook parts them by ";" and writes one of them as "Huber, Anton". */
+function someone(to) {
+  const all = to.split(';').map((t) => t.trim()).filter(Boolean);
+  return all.flatMap((t) => (/^[^,@<]+,[^,@<]+(?:<[^>]*>|\([^)]*\))?$/.test(t) && t.split(',').some((w) => w.trim().split(/\s+/).length === 1) ? [t.replace(',', ' ')] : t.split(',').map((w) => w.trim()).filter(Boolean)));
+}
 const SLIPS = /@(?:gmial|gmai|gmal|gamil|gnail|gmail\.co(?=$|[\s,;>])|hotmial|hotmal|hotmai|outlok|outloo|yaho|yahooo|iclod|icoud)(?:\.\w+)?(?![\w.])|@[\w-]+(?:\.[\w-]+)*(?:\.con|\.cmo|\.ocm|\.comm)(?![\w.])|@[\w-]+(?=$|[\s,;>])|,com\b/i;
 const SHARP = /\b(?:stupid|idiot\w*|ridiculous|incompeten\w*|pathetic|nonsense|shut up|as i (?:have )?(?:already|clearly) (?:said|told|explained|stated)|how many times|are you (?:serious|kidding)|you (?:always|never) (?:listen|answer|reply|do)|unacceptable|useless|damn|bullshit|wtf|unverschämt|unmöglich von (?:ihnen|dir)|lächerlich)\b/i;
 
@@ -60,7 +66,7 @@ function check({ to, subject, text = '', files = 0, now }) {
   if (to) {
     const slip = SLIPS.exec(to);
     if (slip) out.push(`the address ending in ${slip[0]} looks mistyped`);
-    if (name && !/[,;]/.test(to.trim().replace(/[,;]$/, '')) && !fits(name, to)) out.push(`it greets ${name}, but goes to ${to.trim().slice(0, 60)}`);
+    if (name && someone(to).length <= 3 && !someone(to).some((one) => fits(name, one))) out.push(`it greets ${name}, but goes to ${to.trim().slice(0, 60)}`);
   }
   out.push(...wrongDays(own, now).slice(0, 2));
   const sharp = SHARP.exec(own), loud = own.match(/\b\p{Lu}{4,}(?: \p{Lu}{2,}){2,}/u) || (/!{2,}/.test(own) && ['!!']);
@@ -114,11 +120,22 @@ class Drafts {
     if (u.protocol === 'mailto:') try { to = decodeURIComponent(u.pathname) || to; } catch { to = u.pathname; }
     return { to, subject: of('su', 'subject'), text: of('body'), mail: true };
   }
+  /** A mail that they wrote themselves he has to read first, just before he asks about sending it. @param read for { title, text, items } */
+  async look(question, read) {
+    const d = this.now, mine = d?.mail && d.text && !d.seen && Date.now() - d.at <= OLD;
+    if (mine || !ASKS.test(String(question).replace(/^[^\p{L}]+/u, ''))) return;
+    const got = letter(await Promise.resolve(read()).catch(() => null) || {});
+    if (got) this.now = { ...got, told: d?.told || '', at: Date.now(), mail: true, seen: true };
+  }
   troubles(question) {
     const d = this.now;
     if (!d?.mail || !d.text || Date.now() - d.at > OLD || !ASKS.test(String(question).replace(/^[^\p{L}]+/u, ''))) return [];
     // What he pressed himself can have failed, and what they did he has not seen, so this is what he has done, no more.
-    return check({ to: d.to, subject: d.subject, text: d.text, files: d.files || null });
+    const list = check({ to: d.to, subject: d.subject, text: d.text, files: d.seen ? d.files : d.files || null });
+    return list.map((s) => {
+      const f = /^the text speaks of an attachment/.test(s) && likely(d.text);
+      return f ? `${s}; “${f.name}” in ${f.folder} may be the one` : s;
+    });
   }
   /** Before he asks whether to send: once back to him, so that the person is asked about a mail that is in order. */
   before(question) {

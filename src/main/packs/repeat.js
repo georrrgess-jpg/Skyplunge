@@ -205,12 +205,14 @@ class Rounds {
    * where all of it is moving about, a look every few rounds is enough.
    * @returns what is odd, or ''
    */
-  async check({ agent, signal, acts }) {
+  async check({ agent, signal, acts, already = 0 }) {
     const { screen } = agent, skipped = this.skipping;
     this.skipping = false;
     if (skipped && this.at < this.count && this.left.slice(-IN_A_ROW).join() === Array.from({ length: IN_A_ROW }, (_, i) => this.at - IN_A_ROW + 1 + i).join()) return `The last ${IN_A_ROW} rounds were all left out, so something else may be wrong.`;
     const acted = acts.length > (this.acts || 0) || this.lines.some((l) => /^\s*(?:type|cell)\b/i.test(l)); // copying, looking things up and the like never show
     this.acts = acts.length;
+    const right = already > (this.already || 0); // nothing had to be done there, so nothing shows
+    this.already = already;
     const own = this.lines.some((l) => /^\s*(?:expect|until)\b/i.test(l));
     const moves = this.lines.every((l) => MOVES.test(l)), skip = moves && this.look && this.at % NOW_AND_THEN > 0;
     if (!own && !skip) {
@@ -221,7 +223,7 @@ class Rounds {
     const front = agent.front();
     if (!this.home) this.home = { id: front?.id, kind: kind(front), title: front?.title };
     else if (front && !this.belongs(front)) return `“${clip(front.title, 60)}” came to the front.`;
-    if (own || skip || skipped || this.at === this.count) return '';
+    if (own || skip || skipped || right || this.at === this.count) return '';
     const see = async () => (screen.look ? screen.look() : (await screen.grab()).look); // nobody needs the picture itself
     const same = () => !!(look && this.look?.length === look.length && !differs(this.look, look));
     let look = await see(), still = same();

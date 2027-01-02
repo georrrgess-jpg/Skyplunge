@@ -86,6 +86,21 @@ function phrases(t) {
   return out;
 }
 
+/** "Print it", "print the letter", "send it to the printer": what of his is to be put on paper. */
+const PAPER = /^(?:(?:please|now|then|and|ok(?:ay)?|can you|could you|would you|will you|just|go ahead and|great|good|nice|perfect),? )*(?:(?:print|run off)(?: off| out| me)? (it|that|them|(?:the|my|that) [\w' -]{2,50}?)(?: off| out)?|(?:send|put) (it|that|them|(?:the|my|that) [\w' -]{2,50}?) (?:to (?:the|my) printer|on paper))(?: (?:on|to|with) (?:the|my) printer)?(?: for me| please| now)*$/i;
+const ITS_PARTS = /\b(?:page|email|mail|window|tab|screen|website|web ?page|article|selection|picture of)\b/i;
+/** @returns { act: 'print', items } or null  @param told the thing of which he has just said that it is ready */
+function onPaper(t, { made, live, told }) {
+  const m = PAPER.exec(t), what = m && (m[1] || m[2]);
+  if (!what || ITS_PARTS.test(what)) return null;
+  if (/^(?:it|that)$/i.test(what)) return told ? { act: 'print', items: [told] } : null;
+  if (/^them$/i.test(what)) { const some = told ? made.filter((x) => x === told || (x.wish && x.wish === told.wish)) : []; return some.length ? { act: 'print', items: some, all: true } : null; }
+  const items = fitting(what, made);
+  if (items.length) return { act: 'print', items: [told && items.includes(told) ? told : items.at(-1)] };
+  const soon = fitting(what, live); // not before it is ready
+  return soon.length ? { act: 'print', items: soon.slice(-1) } : null;
+}
+
 /** @param items [{ n, text, title, kind, … }], the newest last  @param programs [{ key, name }]  @returns those that are meant: none, one, or several between which he has to ask */
 function who(phrase, items, programs = []) {
   const p = phrase.trim(), at = programs.filter((x) => new RegExp(`\\b${x.name.replace(/^the /i, '').replace(/[^\w ]/g, '.')}\\b`, 'i').test(p));
@@ -100,10 +115,10 @@ function who(phrase, items, programs = []) {
  *   looked at for "put it into the essay" }. live, made and others: [{ n, kind, text, title }]
  * @returns { act, items: one or more of those, … } or a list of such under { act: 'several', list }, or null
  */
-function aware(text, { live = [], made = [], others = [], programs = [], stray = false, theirs = '', focus = null, fresh = false } = {}) {
+function aware(text, { live = [], made = [], others = [], programs = [], stray = false, theirs = '', focus = null, fresh = false, told = null, filed = made } = {}) {
   const t = tidy(unpraised(tidy(text))).replace(/^i(?:'d| would)? (?:want|need|like|prefer) ((?:the|my) [\w' -]{2,40}?) to (?=(?:be|have|look|sound|get)\b)/i, '$1 should ')
     .replace(/^i (?:don't|do not) (?:really )?like ((?:the|my) [\w' -]{2,40}?)[,.;]? (?:(?:so|please|can you|could you|and)[, ]+)*(make|give|change|turn) it\b/i, '$2 $1'), all = [...made, ...live], crafts = live.filter((j) => /^craft:/.test(j.kind));
-  if (!all.length || t.length > 240) return null;
+  if ((!all.length && !filed.length) || t.length > 240) return null;
   const find = (phrase, list = all) => {
     if (!phrase || /^(?:it|that|this|(?:the|this) (?:one|thing|job))$/i.test(phrase)) return stray ? [] : focus && list.includes(focus) ? [focus] : crafts.length ? crafts : live.length ? live.slice(-1) : list.slice(-1);
     const now = who(phrase, live, programs);
@@ -111,6 +126,14 @@ function aware(text, { live = [], made = [], others = [], programs = [], stray =
   };
   const out = (act, items, more = {}) => (items.length ? { act, items, ...more } : null);
 
+  // "Great, print it. And the other one, make it two pages max."
+  const cut = /^([^.!;]+?)(?:[.!;]+ |, )(?:(?:and|then|also) )*(?=\S)(.{4,})$/i.exec(t), [whole, first] = [t, cut?.[1]].map((s) => s && onPaper(s, { made: filed, live, told })), paper = whole || first;
+  if (paper) {
+    if (whole) return whole;
+    const other = /^(?:(?:for |as for |with )?the other(?: one)?|the second(?: one)?)[,:]? (.{4,})$/i.exec(cut[2]), rest = live.filter((x) => !paper.items.includes(x));
+    const next = other ? (rest.length === 1 ? { act: 'change', items: rest, text: other[1] } : null) : aware(cut[2], { live, made, others, programs, stray, theirs, focus, fresh });
+    return next ? { act: 'several', list: [paper, ...(next.act === 'several' ? next.list : [next])] } : null;
+  }
   for (const r of DOING_IN) {
     const m = r.exec(t), at = m && programs.filter((x) => new RegExp(`\\b${x.name.replace(/^the /i, '').replace(/[^\w ]/g, '.')}\\b`, 'i').test(m[1]));
     if (at?.length) return { act: 'where', name: at[0].name, items: live.filter((j) => at.some((x) => j.kind === `craft:${x.key}`)), last: made.findLast((j) => at.some((x) => j.kind === `craft:${x.key}`)) || null };

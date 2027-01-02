@@ -175,6 +175,8 @@ function slide(text) {
 const broke = (r) => (r.broke?.length ? ` This has broken cells elsewhere: ${r.broke.join(', ')}${r.brokeAll > r.broke.length ? ` and ${r.brokeAll - r.broke.length} more` : ''}. Put it right.` : '');
 
 /** What the model gets to read, or '' when there is nothing to say but that it is done. */
+/** A sum that ends above an amount: it was there before, and is worth a word before the sheet goes out. */
+const missedWords = (all) => (all?.length ? ` Tell them: ${all.map((m) => `${m.at} adds up ${m.adds} only, without ${m.left.map((l) => `${l.at} (${l.name ? `${l.name}, ` : ''}${l.value})`).join(' and ')}`).join('; ')}. Nothing was changed.` : '');
 function report(name, cmd, r) {
   const where = r.name ? `“${r.name}”` : NAMES[name];
   if (cmd.do === 'help') return Object.values(pack.parts[name]).map(([, text]) => text).join('\n');
@@ -191,9 +193,9 @@ function report(name, cmd, r) {
     case 'row': return `Added in ${r.at} of ${where}${r.total ? `, above the total${r.sums.length ? `, which is now ${r.sums.join('; ')}` : ''}` : ''}.${r.results.length ? ` ${r.results.join('; ')}.` : ''}${r.wrong ? ` Errors: ${r.errors.join('; ')}.` : ''}`;
     case 'clean': return `${cleaned(r, cmd.args)} (${r.at})`;
     case 'chart': return `The chart${r.title ? ` “${r.title}”` : ''} of ${r.at} is in ${where}${r.less ? ', without the row of totals' : ''}.`;
-    case 'replace': return `Changed in ${r.count} place${r.count === 1 ? '' : 's'} of ${where}.`;
+    case 'replace': return `Changed in ${r.count} place${r.count === 1 ? '' : 's'} of ${where}.${r.apart ? ` Left alone: ${r.apart} other number${r.apart === 1 ? '' : 's'} with ${cmd.args.find} in ${r.apart === 1 ? 'it' : 'them'}.` : ''}`;
     case 'add': return `Slide ${r.n} is in ${where}.${r.crowded ? ' That is too much to read on one slide: set it shorter, or go on on the next one.' : ''}`;
-    case 'save': case 'pdf': return `Saved as ${r.file}.`;
+    case 'save': case 'pdf': return `Saved as ${r.file}.${missedWords(r.missed)}`;
     case 'create': return `“${r.name}” is open.`;
     case 'use': return `Now working in ${where}.`;
     case 'draft': case 'reply': return `The draft to ${r.to || 'nobody yet'} is in Outlook’s Drafts, not sent${r.files.length ? `, with ${r.files.join(', ')}` : ''}${r.signed ? ', and has their signature' : ''}.${r.unknown ? ' Outlook does not know everybody it is to.' : ''}${r.missing.length ? ` Look again: ${r.missing.join('; ')}.` : ''}`;
@@ -216,13 +218,26 @@ async function run(agent, name, cmd, batch, signal) {
   if (cmd.file) return until(signal, office[cmd.do](key, { ...cmd.args, signal, agreed: yes }));
   if (cmd.do === 'use') return until(signal, office.use(key, cmd.args.name, signal));
   if (cmd.do === 'create') return ask('create', {}, { start: true });
-  if (name === 'outlook') return mail(agent, cmd, ask, yes);
+  if (name === 'outlook') return mail(agent, cmd, ask, yes, signal);
   const got = await ask(cmd.do, cmd.args);
   if (!got.ask) return got;
   return (await yes(`${got.ask.charAt(0).toUpperCase()}${got.ask.slice(1)}?`)) ? ask(cmd.do, { ...cmd.args, sure: true }) : { denied: true };
 }
 
-async function mail(agent, cmd, ask, yes) {
+const OPENS = { word: /\.(?:docx?|docm|rtf)$/i, excel: /\.(?:xlsx?|xlsm|csv)$/i, powerpoint: /\.(?:pptx?|pptm)$/i };
+const even = (f) => String(f).replace(/\//g, '\\').toLowerCase();
+/** A file that is open and has changes which are not in it yet: what would go along is not what they see. */
+async function behind(office, files, signal) {
+  for (const f of files) {
+    const key = Object.keys(OPENS).find((k) => OPENS[k].test(f)), leaf = f.split(/[\\/]/).pop();
+    if (!key || !office.can(key)) continue;
+    const it = await until(signal, office.ask(key, 'state', {}, { signal, doc: leaf })).catch((e) => { if (signal.aborted) throw e; return null; });
+    if (it && it.saved === false && even(it.full) === even(f)) return { leaf, key };
+  }
+  return null;
+}
+
+async function mail(agent, cmd, ask, yes, signal) {
   const office = agent.office || pack.office, m = cmd.n ? office.mails[cmd.n - 1] : null;
   if (cmd.n && !m) throw Object.assign(new Error(`there is no mail ${cmd.n} in the last list; use outlook list first`), { missing: true });
   // It opens on top, so only where they are looking at Outlook anyway.
@@ -240,6 +255,9 @@ async function mail(agent, cmd, ask, yes) {
   if (cmd.do === 'meeting' && cmd.args.to && !(await yes(`Invite ${cmd.args.to} to “${cmd.args.subject}” on ${cmd.args.start.replace('T', ' at ')}?`))) return { denied: true };
   const writes = cmd.do === 'draft' || cmd.do === 'reply', gone = writes && cmd.args.files.find((f) => !fs.existsSync(f));
   if (gone) throw new Error(`there is no file ${gone}, so there is no draft yet; attach needs the whole path`);
+  const old = writes && await behind(office, cmd.args.files, signal);
+  const name = old?.key === 'powerpoint' ? 'slides' : old?.key;
+  if (old) throw new Error(`${old.leaf} is open in ${NAMES[name]} with changes that are not saved, so the older state would go along. There is no draft yet: first \`${name} save\`, then this again`);
   // The same mail once more in one job is a better version, not a second mail.
   const last = writes && office.draft?.is === `${cmd.do} ${cmd.args.to || m?.id || ''}`.toLowerCase() ? { id: office.draft.id, changed: office.draft.undo.changed } : null;
   const got = await ask(cmd.do, { ...cmd.args, ...(m ? { id: m.id } : {}), ...(last ? { instead: last } : {}), show });
@@ -300,7 +318,7 @@ excel save, excel save as NAME, excel pdf, excel new, excel use NAME`,
     slides: `slides read           all in short. slides read 3 or here: every box with its #number, place, size, font
 slides add at 2: TITLE\\n- point\\n  - under it\\nnotes: WORDS\\npicture: FILE     No “at”: last
 slides set 2 title: TEXT       or text: notes: #4:
-slides change OLD => NEW       everywhere
+slides change OLD => NEW       everywhere, or just on one: slides change on 3 OLD => NEW
 slides copy 3, move 3 to 5, delete 3, picture 2 FILE
 slides check, slides repair    overlaps, text out of its box or too small. Check before a deck is finished
 Also chart, table, layout, place, align, look, fonts, sizes, colour, fit, alt, transition: see slides help
@@ -326,11 +344,13 @@ slides table 3:\\nA | B\\n1 | 2       slides layout 3 NAME`],
 });
 
 const SAID = { word: /\b(?:microsoft |ms )?word (?:document|doc|file)\b|\b(?:in|to|with|my|open|the) word\b(?! (?:for|of|that|is|means?)\b)/i, excel: /\bexcel\b/i, slides: /\bpower ?point\b/i, outlook: /\boutlook\b/i };
+/** "Attach the offer to that mail" is work for Outlook where that is open, also when they do not say its name. */
+const HANGS = /\b(?:attach|enclose)\b|\b(?:put|add|stick|send|hang) .{1,60}\b(?:to|in|into|on|onto|with|as) (?:that|this|the|my|an?) (?:e-?mail|mail|attachment|reply|draft)\b/i;
 /** One note for each program, as each is only of use with that one. */
 pack.notes = Object.keys(FORMS).map((name) => ({
   key: `office-${name}`,
   apps: { includes: (app) => app === (KEY[name] || name) && !!pack.office?.can(app) },
-  asked: { test: (text) => !!pack.office?.on && SAID[name].test(text) && !pack.office.helper.missing.has(KEY[name] || name) },
+  asked: { test: (text) => !!pack.office?.on && (SAID[name].test(text) || (name === 'outlook' && HANGS.test(text) && pack.office.can(name))) && !pack.office.helper.missing.has(KEY[name] || name) },
   text: `${NAMES[name]} can be worked from inside: faster and surer than the screen, and nothing has to be in front. End the call to see what these give; use the screen only for what they can’t.\n${pack.lines[name]}`,
 }));
 const OF_SLIDES = /\b(?:slides?|deck|presentation|power ?point)\b/i;

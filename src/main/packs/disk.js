@@ -36,9 +36,10 @@ FILES: Downloads\\*.pdf | a.png, \`here\\*\` in front, +older:30d, +bigger:100mb
         if (signal.aborted) return;
         const mode = agent.settings.get('approval');
         const question = mode === 'never' ? '' : plan.question || (mode === 'always' ? plan.short : '');
-        if (question) {
-          const { yes, why } = await disk.ask(question, batch.going);
+        if (question && !(mode === 'risky' && agent.namedYes?.files(agent, plan.bins))) {
+          const { yes, why, but } = await disk.ask(question, batch.going);
           if (signal.aborted) return;
+          if (but) return void batch.halt(`${agent.allBut(question, but)}.`);
           if (!yes) return void batch.deny(question, why);
         }
         agent.tried++;

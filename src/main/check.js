@@ -50,9 +50,26 @@ function worth(agent, mode) {
   // A form filled in and called done in one breath: nobody has seen what is in it.
   if (turns === 1 && deeds > FORM && !agent.batch?.proof && agent.trail.entries.filter((e) => ENTERED.has(e.op)).length >= FORM) return true;
   // Two replies with a form in them are no small job either: what was entered or picked wrongly shows to nobody else.
-  if (turns >= 2 && deeds >= PICKED && agent.trail.entries.some((e) => ENTERED.has(e.op))) return true;
+  if (turns >= 2 && deeds >= PICKED && agent.trail.entries.some((e) => ENTERED.has(e.op)) && !asSaid(agent)) return true;
   return turns >= TURNS && (deeds >= DEEDS || made > 0);
 }
+
+/**
+ * A small form filled in with their own words, in the order in which they said them, and looked at by him before he called it done.
+ * Nothing in it was chosen or worked out, and it has not gone out: there is nothing that another look could find.
+ */
+function asSaid({ trail, wish, done, stuck, failed }) {
+  const bare = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}@.]+/gu, ' ').trim(), all = ` ${bare(wish)} `, put = trail.entries.filter((e) => ENTERED.has(e.op));
+  if (stuck || failed || done > 2 || trail.mixed || trail.asked || put.length > MOST_SAID || SENDS.test(wish)) return false;
+  if (trail.entries.some((e) => !ENTERED.has(e.op) && (SENDS.test(e.line) || RISKY.test(e.line) || /^(?:confirm|ask|each|fill)\b/.test(e.op)))) return false;
+  let from = 0;
+  return put.every((e) => {
+    const text = bare(e.op === 'set' ? e.line.replace(/^set .*?: /, '') : e.line.replace(/^\S+ /, '').replace(/\\n$/, '')), i = text ? all.indexOf(` ${text} `, from) : -1;
+    if (i >= 0) from = i + text.length;
+    return i >= 0;
+  });
+}
+const MOST_SAID = 3; // boxes
 
 /**
  * Whether his own checks have shown already what the look could find out: every stage of the plan ended with words

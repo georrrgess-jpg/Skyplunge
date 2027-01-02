@@ -20,11 +20,16 @@ const OFF = /^(?:cancel|discard|close|clear|reset|back|abbrechen|annuler|cancela
 const TAKES = /^(?:save|apply|update|submit|confirm)\b|^yes\b|^(?:create|add|publish|pause|finish|continue|done|ok|set|speichern|enregistrer|valider|guardar|salva|opslaan|salvar)(?: now)?$/i;
 const PLAINLY = /^(?:save|confirm|apply|submit|update|yes)\b/i; // enough after a mere choice, where there is no box to go by
 const SENDS = /^(send|post|publish|order|place (?:your |my |the )?order|book|pay|buy|reserve|print)\b/i; // only when they asked for just that
+// A search takes what was filled in as well, and nobody sees from its results that the day had gone back to today.
+const ASKS = /^(?:search|find|show|look up|check|compare|calculate|see|go|suchen?|finden|anzeigen|berechnen|chercher|rechercher|trouver|buscar|encontrar|calcular|cerca|trova|mostra|calcola|zoeken|vind|procurar|pesquisar)\b/i;
 const ASIDE = /\b(?:draft|template|as\b.*\bcopy|as\b.*\bpdf|later|search|filter|for next time)\b/i;
 const SEEKS = /^(?:search|find|filter)\b|\b(?:search|filter)$/i;
 
 // A page that ends in one of these waits for it, whatever led there.
 const LAST = /^(?:confirm\b|yes\b(?=.* )|apply (?:changes|now)$)/i;
+
+// What it is called most often, and what its name holds at least.
+const WHOLE = ['Save', 'Save changes', 'Apply', 'Apply changes', 'Update', 'Submit', 'Confirm', 'Speichern', 'Änderungen speichern', 'Enregistrer', 'Guardar', 'Guardar cambios', 'Salva', 'Opslaan', 'Salvar'], ROOTS = ['Save', 'Apply', 'Update', 'Submit', 'Confirm'];
 
 // They want to do the last step themselves, or it is not to be done at all.
 const HOLDS = /\b(?:do(?:n'?t| not) (?:\w+ )?(?:send|submit|save|post|publish|order|pay|book|buy|place|print|check ?out|confirm)|stop before|without (?:sending|saving|submitting|ordering|paying|booking)|leave .{1,30} to me|up to the|(?:just|only) fill|i(?:'ll| will| want to| would like to|'d like to)\b.{0,40}\b(?:myself|send|submit|save|place|order|pay|check|look)|(?:write|make|prepare)\b.{0,12}\bdraft|have it ready|get it ready)\b/i;
@@ -32,6 +37,7 @@ const HOLDS = /\b(?:do(?:n'?t| not) (?:\w+ )?(?:send|submit|save|post|publish|or
 const PAYS = /\b(?:do(?:n'?t| not) (?:pay|check ?out|order|buy|book)|(?:stop|not) before (?:pay|the pay|order|buy|check)\w*|up to the (?:pay|check|order|last step)\w*|leave (?:the )?(?:pay\w*|order\w*|check\w*) to me|without (?:paying|ordering))\b/i, ONWARD = /^(?:continue|next|weiter|continuer|continuar|avanti)$/i;
 // Words with which he owns up to it himself.
 const OPEN = /\b(?:wait(?:s|ing)?|ready (?:to|for)|check it|for you to|before (?:you|it|i)\b|not (?:been )?(?:sent|saved|submitted|ordered|booked|placed|yet)|still (?:has|have|need)|haven't|hasn't|could ?n.t|could not|cannot|can.t|did ?n.t|stopped)\b/i;
+const CLAIMS = /\b(?:changed|saved|updated|set|done|applied|stored|sent|submitted|booked|ordered|registered|added|entered|is (?:now|at|on)|are (?:now|at|on))\b/i;
 const SEVERAL = /\b(?:all|both|every\w*|each|two|three|four|five|six|seven|eight|nine|ten|\d{1,2})\b/i, BUT = /\b(?:except|but not|apart from|besides|other than|leave out|unless|if)\b/i;
 const DEEDS = /^(?:renew|add|delete|remove|accept|approve|archive|download|follow|unfollow|reserve|mark|enable|disable|install|update|save|cancel|unsubscribe|confirm|extend|share|upload|mute|unmute|clear|send|pin|book|import|export|restore|repeat|reorder|decline|dismiss|return|claim|print)$/; // “Page 3” is no deed
 const NUMBERS = { both: 2, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
@@ -129,7 +135,7 @@ class Unsaved {
    * @param fill (cmd) fills in one box
    */
   async readBack(bob, batch, name, fill) {
-    if (this.busy || !TAKEN.test(name) || !this.fields.length) return;
+    if (this.busy || !(TAKEN.test(name) || ASKS.test(name)) || !this.fields.length) return;
     const odd = (await this.changed(bob)).filter((f) => !this.warned.has(`${f.name}=${f.now}`));
     if (!odd.length) return;
     this.busy = true;
@@ -146,6 +152,11 @@ class Unsaved {
     batch.notes.push(`${odd.map((f) => `“${short(f.name, 40)}” had gone back to “${short(f.now || 'nothing', 60)}”`).join(' and ')}, so I put in ${odd.map((f) => `“${short(f.text, 60)}”`).join(' and ')} again before “${short(name, 40)}”.`);
   }
 
+  /** Which of the boxes that he has been told of still read something else than what was put in. */
+  async odd(bob) {
+    return this.warned.size ? (await this.changed(bob)).filter((f) => this.warned.has(`${f.name}=${f.now}`)) : [];
+  }
+
   /**
    * Before "done": what plainly has not been taken.
    * @param words what he is about to say  @param wish what they asked for, in all their words
@@ -157,13 +168,16 @@ class Unsaved {
     const says = words.replace(/[‘’]/g, "'"), asked = wish.replace(/[‘’]/g, "'");
     const onlyPays = PAYS.test(asked) && fields.length > 0; // "it waits at the payment page for you", and he is still two pages before that
     const owns = OPEN.test(says) && !onlyPays; // of a form it says enough; of three books it may be about just one
+    this.still = ''; // told before, and it is so yet: a box with a “Cancel” does not take anything by itself as a page may, so that goes to the user with his “done”
     if ((owns && pressed.length < 2) || this.told.size > 2 || !(fields.length || picks.length || pressed.length > 1 || this.led === id)) return '';
     // After a mere press there is seldom anything to find, and a page with thousands of things must not hold up the "done" for it.
     const patience = fields.length || picks.length || pressed.length > 1 ? 500 : 180;
     const list = await Promise.resolve(bob.uia.outline?.(bob.input.foreground(), { patience })).catch(() => null), items = list?.items || [];
     const lies = items.some((r) => r.front), top = items.filter((r) => !lies || r.front), program = PROGRAMS.has(appOf(bob.front()));
     const there = (n) => top.some((r) => plain(r.name) === plain(n));
-    const once = (key, text) => (this.told.has(key) ? '' : (this.told.add(key), text));
+    const inBox = () => lies && top.some((r) => r.type === BUTTON && OFF.test(r.name));
+    const sure = fields.length > 0 && CLAIMS.test(says) && !OPEN.test(says); // told of the button, he says once more that it is changed
+    const once = (key, text) => (this.told.has(key) ? ((inBox() || sure) && (this.still = text), '') : (this.told.add(key), text));
     const mine = [...new Set(fields.filter((f) => there(f.name)).map((f) => f.name))], chosen = picks.filter((p) => there(p.name));
     if (owns) return this.leftOver(pressed, top, says, asked, once);
     const holds = HOLDS.test(asked), going = this.led === id && !program;
@@ -172,7 +186,7 @@ class Unsaved {
       if (text) return text;
     }
     // A box with a "Cancel" in which something was put in or chosen, and still there: whatever its other button is called, it takes that.
-    const cancel = lies && top.some((r) => r.type === BUTTON && OFF.test(r.name)), other = cancel && top.filter((r) => r.type === BUTTON && !r.off && !OFF.test(r.name) && !ASIDE.test(r.name) && !this.used.has(plain(r.name)));
+    const cancel = inBox(), other = cancel && top.filter((r) => r.type === BUTTON && !r.off && !OFF.test(r.name) && !ASIDE.test(r.name) && !this.used.has(plain(r.name)));
     if (!holds && other.length === 1 && (mine.length || chosen.length)) {
       const text = once(`button ${other[0].name}`, mine.length ? said(mine, other[0].name) : `“${short(chosen.at(-1).name, 40)}” was chosen, and “${short(other[0].name, 40)}” is there and has not been pressed`);
       if (text) return text;
@@ -184,7 +198,21 @@ class Unsaved {
       const text = b && once(`button ${b.name}`, mine.length ? said(mine, b.name) : `${chosen.length ? `“${short(chosen.at(-1).name, 40)}” was chosen, and ` : ''}“${short(b.name, 40)}” is there and has not been pressed`);
       if (text) return text;
     }
+    // A long form has its Save at the end, and what is out of view is in no list.
+    if (!holds && !program && !lies && fields.length) {
+      const b = await this.further(bob), all = [...new Set(fields.map((f) => f.name))], text = b && once(`button ${b.name}`, said(all, b.name).replace('is there and', 'is further down and'));
+      if (text) return text;
+    }
     return this.leftOver(pressed, top, says, asked, once);
+  }
+
+  /** The button that takes the form, where one has to scroll to get to it. */
+  async further(bob) {
+    for (const names of [WHOLE, ROOTS]) {
+      const hit = await Promise.resolve(bob.uia.find?.(bob.input.foreground(), names, { exact: names === WHOLE, types: new Set([BUTTON]) })).catch(() => null);
+      if (hit?.name && !hit.off && hit.grey !== true && TAKES.test(hit.name) && !ASIDE.test(hit.name) && !this.used.has(plain(hit.name))) return hit;
+    }
+    return null;
   }
 
   /** "Renew all three": two of the same buttons were pressed and a third is still there. */

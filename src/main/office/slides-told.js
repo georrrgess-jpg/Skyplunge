@@ -19,7 +19,7 @@ function told(what, r, args, where) {
     case 'set': return `Changed on ${on(r)}.${r.was ? ` It said: ${r.was.replace(/\n/g, ' / ')}` : ''}${r.over > 2 ? ` It runs ${r.over} pt out of its box now: say it shorter, or slides fit ${r.n}.` : ''}`;
     case 'add': return `${on(r).replace('slide', 'Slide')}, is in ${where}.${r.crowded ? ' That is too much to read on one slide: set it shorter, or go on on the next one.' : ''}`;
     case 'picture': return `The picture is on ${on(r)}.`;
-    case 'replace': return `Changed in ${n(r.count, 'place')} on ${n(r.slides, 'slide')}.`;
+    case 'replace': return `Changed in ${n(r.count, 'place')} on ${r.n ? `slide ${r.n}` : n(r.slides, 'slide')}${r.notes ? `, ${r.notes === r.count ? 'in the notes' : `${r.notes} of them in the notes`}` : ''}.${r.still?.length ? ` “${args.find}” still stands on slide${r.still.length > 1 ? 's' : ''} ${r.still.join(', ')}: tell them.` : ''}${r.apart?.length ? ` Left alone: ${r.apart.join(', ')}.` : ''}`;
     case 'place': return `“${r.shape}” on ${on(r)} is at ${r.box.x},${r.box.y}, ${r.box.w}x${r.box.h} pt.${r.out ? ` That is ${r.out} pt out of the slide.` : ''}`;
     case 'arrange': return r.moved ? `Moved ${r.moved} of ${n(r.all, 'box', 'boxes')} on ${on(r)}.` : `Nothing had to move on ${on(r)}.`;
     case 'look': return `Changed ${n(r.all, 'box', 'boxes')} on ${on(r)}.`;

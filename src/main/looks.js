@@ -15,8 +15,8 @@ const SIGNS = [
   [/^(?:heart)$/, /^(?:like|love|(?:add to )?(?:favou?rites?|wish ?list|saved)|save)\b/],
   [/^(?:star)$/, /^(?:star|(?:add to |mark as )?(?:favou?rites?|bookmarks?)|bookmark|rate)\b/],
   [/^(?:house)$/, /^home\b/],
-  [/^(?:plus|plus sign|cross plus)$/, /^(?:add|new|create|insert|compose|zoom in|increase|more)\b/],
-  [/^(?:minus|minus sign)$/, /^(?:remove|zoom out|decrease|less|collapse)\b/],
+  [/^(?:plus|plus sign|cross plus)$/, /^(?:\+$|(?:add|new|create|insert|compose|zoom in|increase|more)\b)/],
+  [/^(?:minus|minus sign)$/, /^(?:[−–-]$|(?:remove|zoom out|decrease|less|collapse)\b)/],
   [/^(?:funnel)$/, /^(?:filters?|sort and filter)\b/],
   [/^(?:printer)$/, /^print\b/],
   [/^(?:shopping )?(?:cart|trolley|basket|bag)$/, /^(?:(?:shopping |view |open |your |my )?(?:cart|basket|bag|trolley)|\d+ items?)\b/],
@@ -53,6 +53,8 @@ function meaning(label) {
 
 // The same thing in other words. Only where one word may stand for the other on any page.
 const SAME = [
+  'copy|duplicate|make a copy|create a copy',
+  '+|plus|plus sign|increase|increase quantity|increment|one more|add one', '−|-|–|minus|minus sign|decrease|decrease quantity|decrement|one less|one fewer',
   'sign in|log in|login|signin|log on', 'sign up|signup|register|create account|create an account|create your account', 'sign out|log out|logout|signout',
   'settings|preferences|options', 'cart|basket|bag|shopping cart|shopping basket|shopping bag|view cart|view basket|view bag|your cart|your basket', 'add to cart|add to basket|add to bag|add to trolley',
   'checkout|check out|go to checkout|proceed to checkout', 'full screen|fullscreen|enter full screen|enter fullscreen', 'email|e mail|email address|e mail address|your email|your email address|mail address',

@@ -23,7 +23,7 @@ function answered(did) {
 // Whoever clicks on a spot without a name, runs a skill of the user's or lets them do it, may have done anything.
 const OPAQUE = /^(?:(?:click|double)\s*$|(?:click|double)\s+[\d ,.]+$|watch\b|skill\b|tool\b|browse\b|aside\b|gather\b|crew\b|rule\b|live\b|widget\b|undo\b|side\b)/im;
 /** [what it is called, how it is claimed, what shows that it was done] */
-const DEEDS = [
+const DEEDS_KNOWN = [
   ['sent', claim('sent|e-?mailed|mailed|messaged|texted|replied|forwarded|posted|published|submitted|shared|tweeted|invited'), (did) => PRESSED('send|submit|publish|tweet|ok|yes|confirm|senden|envoyer|enviar|invia').test(did) || answered(did) || /ctrl\+enter|alt\+s\b|^(?:mail|message|calendar)\b.*\b(?:send|reply|forward|add|invite)\b/im.test(did) || (ENTER.test(did) && !/\be-?mail/i.test(did))],
   ['saved', claim('saved|exported|downloaded'), (did, told) => /ctrl\+(?:shift\+)?s\b|\bf12\b|\b(?:save|export|download|store)|\b(?:docs|sheets|slides)\.(?:new|google)|^(?:disk|file|docs|picture|draw|diagram|screenshot|sheet|note|task|remember|rule|deck|guide|space|setup|learn|teach)\b/im.test(did) || /\b(?:saved|downloads?|autosave\w*|google (?:docs|sheets|slides)|has arrived)\b/i.test(told)],
   ['printed', claim('printed'), (did) => /ctrl\+p\b|\bprint/i.test(did)],
@@ -32,6 +32,22 @@ const DEEDS = [
   ['cancelled', claim('cancell?ed'), (did) => PRESSED('cancel|end|stop|unsubscribe|confirm|yes|ok|continue|finish|submit|delete|remove|decline').test(did) || ENTER.test(did) || /^(?:calendar|mail|task)\b/im.test(did)],
   ['deleted', claim('deleted|erased|uninstalled|unsubscribed'), (did) => /\b(?:delete|del|remove|erase|clear|trash|bin|backspace|uninstall|unsubscribe|cut|empty)\b|ctrl\+x|^disk\b/im.test(did)],
 ];
+// The same on a button of a program in another language, and the one that says yes to anything there.
+const YES = 'ja|bestätigen|übernehmen|fertigstellen|weiter|oui|confirmer|valider|terminer|continuer|sí|aceptar|confirmar|finalizar|continuar|sì|conferma(?:re)?|fine|continua|bevestigen|voltooien|doorgaan|sim|concluir|tak|potwierdź|zatwierdź';
+const ABROAD_BUTTONS = {
+  sent: '(?:ab|ver)?senden|abschicken|einreichen|antworten|weiterleiten|veröffentlichen|teilen|einladen|posten|envoyer|répondre|transférer|publier|partager|soumettre|inviter|enviar|responder|reenviar|publicar|compartir|invitar|invia(?:re)?|rispondi|inoltra|pubblica|condividi|verzenden|versturen|beantwoorden|doorsturen|plaatsen|delen|indienen|encaminhar|compartilhar|partilhar|wyślij|odpowiedz|opublikuj|udostępnij',
+  saved: '(?:ab)?speichern|sichern|exportieren|herunterladen|enregistrer|sauvegarder|exporter|télécharger|guardar|exportar|descargar|salva(?:re|r)?|esporta|scarica|opslaan|bewaren|exporteren|downloaden|baixar|descarregar|zapisz|eksportuj|pobierz',
+  printed: 'drucken|imprimer|imprimir|stampa(?:re)?|afdrukken|drukuj',
+  ordered: '(?:ver)?buchen|bestellen|kaufen|(?:be)?zahlen|reservieren|eintragen|erfassen|commander|acheter|payer|réserver|comprar|pagar|pedir|reservar|encargar|acquista|compra|paga|ordina|prenota|kopen|betalen|reserveren|boeken|kup|zapłać|zarezerwuj|zamów',
+  moved: 'verschieben|umbenennen|archivieren|déplacer|renommer|archiver|mover|renombrar|archivar|sposta|rinomina|archivia|verplaatsen|hernoemen|archiveren|renomear|arquivar|przenieś|zmień nazwę',
+  cancelled: 'stornieren|kündigen|absagen|abbestellen|löschen|annuler|résilier|cancelar|anular|dar de baja|annulla|disdici|annuleren|opzeggen|anuluj|zrezygnuj',
+  deleted: 'löschen|entfernen|deinstallieren|leeren|supprimer|effacer|désinstaller|vider|eliminar|borrar|desinstalar|vaciar|elimina|cancella|disinstalla|svuota|verwijderen|wissen|leegmaken|excluir|apagar|remover|usuń|odinstaluj|opróżnij',
+};
+const pressedAbroad = (name) => new RegExp(`^(?:press|click|double)\\b.*(?<!\\p{L})(?:${ABROAD_BUTTONS[name]}|${YES})(?!\\p{L})`, 'imu');
+const DEEDS = DEEDS_KNOWN.map(([name, claims, shows]) => {
+  const abroad = pressedAbroad(name);
+  return [name, claims, (did, told) => shows(did, told) || abroad.test(did)];
+});
 // They said yes to it, and then he did something: whatever that button was called.
 const AGREED = { sent: 'send|submit|post|publish|share|reply|forward|invite|e-?mail', saved: 'save|export|download', printed: 'print', ordered: 'order|buy|book|pay|purchase|reserve', deleted: 'delete|remove|erase|clear|uninstall|unsubscribe|empty', moved: 'move|rename|archive', cancelled: 'cancel|end|stop' };
 const agreed = (name, did) => new RegExp(`^confirm\\b.*\\b(?:${AGREED[name]})\\b.*\\n(?:.*\\n)*?(?:press|click|double|key|type)\\b`, 'im').test(did);
@@ -68,6 +84,12 @@ function undone(words, did, told = '', wish = '') {
     return !news && own.some((s) => meant(s, claims));
   }).map(([name]) => name);
 }
+
+/** The word with which he claimed it: what he says was booked is not called ordered a moment later. */
+const calledIt = (words, name) => {
+  const claims = DEEDS.find(([n]) => n === name)?.[1], m = claims && sentences(words).map((s) => claims.exec(s)).find(Boolean);
+  return m?.[0].match(/[\w-]+$/)?.[0].toLowerCase() || name;
+};
 
 const FAILS = /\b(?:(?:could ?n[o']t|cannot|can't|unable to|failed to|was(?: not|n't)|has(?: not|n't)|not) (?:be |been |able to )?(?:sen[dt]|deliver(?:ed)?|sav(?:e|ed)|submit(?:ted)?|upload(?:ed)?|process(?:ed)?|complet(?:e|ed)|print(?:ed)?|delet(?:e|ed)|paid|publish(?:ed)?)|(?:sending|delivery|payment|upload|saving|printing|submission|transaction) (?:has )?(?:failed|was declined)|(?:card|payment) (?:was |has been )?declined|undeliverable|(?:required fields?|field is required|please (?:fill in|correct|enter) (?:the|your|a)))\b/i;
 /** Whether they say that something was sent, saved, paid or the like. */
@@ -284,4 +306,4 @@ function unfounded(words, known, { now = new Date(), own = true } = {}) {
   return [...new Set(out)].slice(0, 3);
 }
 
-module.exports = { Known, undone, claims, refused, unfounded, sentences, readings, timesIn, datesIn };
+module.exports = { NOT_YET: NOT, Known, undone, calledIt, claims, refused, unfounded, sentences, readings, timesIn, datesIn };

@@ -480,7 +480,7 @@ function read(t, raw, c) {
 const widgetNoun = (t) => new RegExp(`\\b${OTHER_NOUN}\\b`, 'i').test(t);
 /** For what goes into a program or takes the model: the plain name of the thing. */
 function kindIn(t) {
-  const names = [['pomodoro', /\bpomodoro/i], ['stopwatch', /\bstop ?-?watch/i], ['countdown', /\bcount ?-?down/i], ['timer', /\btimer/i], ['clock', /\bclock/i], ['cards', /\bflash ?-?cards?/i], ['timetable', /\btime ?-?table|\bschedule|\bplanner/i], ['chart', CHART], ['diagram', DIAGRAM], ['table', /\btable/i], ['list', /\blist/i], ['note', /\bnote|\bsticky/i], ['progress', /\bprogress/i], ['score', /\bscore/i], ['counter', /\bcounter|\btally/i], ['month', /\bcalendar/i]];
+  const names = [['pomodoro', /\bpomodoro/i], ['stopwatch', /\bstop ?-?watch/i], ['countdown', /\bcount ?-?down/i], ['timer', /\btimer/i], ['clock', /\bclock/i], ['cards', /\bflash ?-?cards?/i], ['timetable', /\btime ?-?table|\bschedule|\bplanner/i], ['chart', CHART], ['diagram', DIAGRAM], ['table', /\btable/i], ['list', /\blist/i], ['note', /\bnote|\bsticky/i], ['progress', /\bprogress/i], ['score', /\bscore/i], ['counter', /\bcounter|\btally/i], ['month', /(?<!\b(?:my|the|our) )\bcalendar/i]];
   return names.find(([, re]) => re.test(t))?.[0] || 'command';
 }
 
