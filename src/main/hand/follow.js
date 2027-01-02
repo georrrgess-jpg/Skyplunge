@@ -246,7 +246,8 @@ function follow(text, c) {
     }
     // "And mozzarella too", "put coffee on there as well", "oh and eggs", "don't forget the bin bags"
     const soon = c.now() - now.at < 2 * 60e3;
-    m = /^(?:add|put|stick|write|throw|pop|get) (.+?) (?:on|to|onto|in|down)(?: (?:there|it|that|this|the list))?(?: as well| too| also)*$/i.exec(s);
+    m = /^(?:add|put|stick|write|throw|pop|get) (.+?) (?:on|to|onto|in|down)(?: (there|it|that|this|the list))?(?: as well| too| also)*$/i.exec(s);
+    if (m && !m[2] && (ON_AT_HOME.test(m[1]) || !/ on(?: as well| too| also)*$/i.test(s))) m = null;
     const added = m || (soon && (/^(?:(?:oh|ah|and|also),? )*don't forget (?:the |some )?(.+)$/i.exec(s) || /^(?:(?:oh|ah),? )?(?:and|plus|also)(?: also)? (?:some |the )?(.+)$/i.exec(t) || /^(?:we|i) (?:also|still) need (?:some )?(.+)$/i.exec(s) || (ALSO.test(s) && /^(?:add )?(.+)$/i.exec(s)) || (c.now() - now.at < 60e3 && hand.latest()?.id === now.id && !PROGRAM.test(s) && !/ (?:to|into|onto|in|on|from|at|under|after|before|over|of) /i.test(s) && /^add (?!(?:it|that|this|them|these|those|me|my|your|an?|the|another|one|two|up|in|on|to)\b)((?:[\p{L}'-]+,? ?){1,5})$/iu.exec(s))));
     if (added) {
       const what = added[1].replace(/^(?:the )?other (?:thing|one)[ ,:]+(?:is )?/i, '').replace(ALSO, '').replace(ALSO, '').trim(), texts = thing(what, c, now) && answers(what);
@@ -383,6 +384,8 @@ const level = (s) => { const m = /^(?:it's |on |in |at |the )*([a-z]{3,12}) (\d{
 
 // What begins like this is a wish of its own and no thing for a list.
 // "Add borders", "add a row": what is added to a document or a picture, and not to a list.
+/** “Put the kettle on”, “put some music on”: with no list named, that is done in the house or on the PC, and is no thing to buy. */
+const ON_AT_HOME = /^(?:the|my|your|our|his|her|their|this|that|these|those)\b|\b(?:music|radio|tv|telly|television|lights?|lamp|heating|heater|kettle|oven|stove|washing|dishwasher|film|movie|netflix|spotify|songs?|album|playlist|podcast|video|show|game|news|jazz|rock|coat|jacket|shoes|make-?up|headphones|speakers?|fan|air con\w*|alarm|timer|brakes?|weight|pressure)\b/i;
 const PROGRAM = /\b(?:rows?|columns?|cells?|tables?|borders?|comments?|pages?|numbers?|numbering|headings?|headers?|footers?|footnotes?|titles?|captions?|bullets?|bullet points|lines?|paragraphs?|sections?|slides?|charts?|graphs?|shapes?|pictures?|images?|photos?|links?|hyperlinks?|text|words?|spac(?:es?|ing)|margins?|emphasis|colou?rs?|shadows?|effects?|filters?|layers?|animations?|transitions?|formulas?|people|friends?|contacts?|attendees|guests|guides?|music|songs?|tracks?|events?|tasks?|notes?|widgets?|columns|breaks?|references|citations?|sources?|dates?|times?|tags?|labels?|emojis?|punctuation|commas?|quotes?|details?|more|tests?|files?|folders?|attachments?|signatures?|subtitles?|everything|all)\b/i;
 // What may take the place of the one thing on a list: "shampoo", and not "idea, ask Ana".
 const THING = /^(?!(?:idea|problem|way|thanks|worries|need|chance|clue|matter|it|that|this|fun|good|bad|wrong|right|bigger|smaller|louder|\w+er)\b)[^,;]+$/i;

@@ -7,6 +7,7 @@ const { saved, savedAll, yours, lower, short, aloud, titleOf, isAlarm, money } =
 const { kindOf } = require('./list');
 const WHEN_IT_RINGS = /^((?:please |and )*remind me (?:to|about|of|that) .+?),? (?:when|once|as soon as) (?:it|that|(?:the|my) (alarm|timer)) (?:rings|goes off|is up)$/i;
 const { span } = require('../connect/days');
+const { shut } = require('./shut');
 
 const ASK_MS = 45000; // how long an answer to his question is an answer
 const BACK_MS = 10 * MINUTE; // how long "bring my tasks back" does
@@ -25,12 +26,13 @@ class TaskSkill {
    *   panel            { show(ids), gone(tasks), open(), close(), isOpen(), pin(on) }
    *   request()        the number of the request being handled
    *   event(words)     { title, start, end } the next thing in the calendar with that name, or null; none without a calendar
+   *   choose(question) asks with one or more answers to choose from, see ../hand/choice.js
    *   costs(prompt)    whether doing this takes the model; budget() what may be spent
    *   own()            false when the words may be Bob's: a request out of his line of jobs, which he may have put there after reading a page
    * }
    */
-  constructor({ list, runner, panel, note = () => {}, now = Date.now, request = () => 0, event = null, costs = () => true, budget = () => 1, own = () => true, h24 = CLOCK24(), monthFirst = MONTH_FIRST() }) {
-    Object.assign(this, { list, runner, panel, note, now, request, event, costs, budget, own, h24, monthFirst });
+  constructor({ list, runner, panel, note = () => {}, now = Date.now, request = () => 0, event = null, choose = null, costs = () => true, budget = () => 1, own = () => true, h24 = CLOCK24(), monthFirst = MONTH_FIRST() }) {
+    Object.assign(this, { list, runner, panel, note, now, request, event, choose, costs, budget, own, h24, monthFirst });
     this.order = 10; this.brief = true; this.heeds = 'all'; // for session.use(): what is ringing comes before anything else
     this.touched = null; // { ids, at, request } the tasks "it" stands for
     this.looked = null; // { at, request } when they asked to see the list
@@ -265,7 +267,19 @@ class TaskSkill {
     if (r.guessed) this.ask('', { ask: 'time', soft: true, ids }); // "at 8" is enough to change it
     if (r.offer) this.offer(t.id);
     const told = saved(t, { now: this.now(), h12: !this.h24, guessed: r.guessed }), more = catchIn(t.when, !this.h24);
+    const closed = !r.guessed && shut(t, { now: this.now() });
+    if (closed) return this.beforeHoliday(t, told, closed);
     return { answer: more && !/\bshorter months\b/.test(told) ? `${told} ${more}` : told };
+  }
+
+  /** To the shops on a day when they are shut: it stands as they said it, and one word moves it to the last day before. */
+  beforeHoliday(t, told, { name, when }) {
+    const line = `${told} That’s ${name}, a public holiday, and most shops are closed.`;
+    if (!when || !this.choose) return { answer: line };
+    const label = this.at(when);
+    this.ask('', { ask: 'time', soft: true, ids: [t.id] }); // “Thursday at 5” answers it as well
+    return this.choose({ question: `${line} ${cap(label)} instead?`, options: [{ label, words: ['today', 'the day before', 'earlier', 'instead', 'move it'] }], none: 'Okay, it stays as it is.',
+      then: () => (this.list.get(t.id) && this.list.edit(t.id, { when }) ? (this.touch([t.id]), `Okay, I’ll remind you ${label} instead.`) : null) });
   }
 
   /** "Ten minutes before the dentist" */

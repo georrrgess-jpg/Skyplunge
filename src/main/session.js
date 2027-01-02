@@ -550,6 +550,7 @@ class Session extends EventEmitter {
     if (two) return two.parts ? { text, parts: two.parts } : two;
     // "Add butter, no wait, not butter, add cheese to my shopping list": taken apart, its first half would be a wish for somebody else.
     if (/^(?:(?:and|also|please) )*(?:add|put|and|also) .*\b(?:no|not|wait|forget|scrap|scratch|actually|sorry)\b.* (?:to|on) (?:my|the|our) (?:[\w'-]+ ){0,4}list\W*$/i.test(text) && this.knows(text)) return as;
+    if (/^(?:add|put|write) .* (?:to|on|onto|in) (?:my|the|our) (?:[\w'-]+ ){0,4}list[,;. ]+(?:(?:oh|and|but),? )?(?:no|wait|actually|sorry|scratch|scrap|forget|not|hang on|hold on|never ?mind|leave out|skip|drop)\b/i.test(text) && require('./widgets/phrases').takenBack(text)) return as;
     const order = this.jobOrder?.(text); // "drop the logo, I don't need it any more", see crew/order.js
     if (order) return Array.isArray(order) ? { text, parts: order } : { text: order };
     // "With eggs and, uh, bread", "can you like merge these". What is to be written down as it stands is known already.

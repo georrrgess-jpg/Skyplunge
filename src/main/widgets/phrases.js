@@ -10,7 +10,8 @@ const { rx, rxi } = require('../patterns');
 const { ANOTHER_TIME } = require('../sense/kind');
 const { isShopping, which } = require('./shopping');
 const { named: calledSo } = require('../talk/call-it');
-const { amended } = require('./amended');
+const { amended, corrects } = require('./amended');
+const { ordered } = require('../hand/words');
 
 const BACK_MS = 300000; // and for this long what was taken off a list can be missed there
 const FRESH_MS = 120000; // for this long "it" may be the widget they just talked about
@@ -263,7 +264,32 @@ function shelf(text, c) {
 }
 
 // ------------------------------------------------------------------------ ticking ---
+const LIST_NAME = "(?: (?:off|from|on|in|out of|to)(?: of)? (?:the|my|that|this) ((?:[\\w' ]+ )?(?:check ?list|list)|(?:[\\w']+ )?one))?", THERE = '(?: (?:there|it|that one))?';
+const TRADES = [
+  [new RegExp(`^(tick|check|cross|strike|scratch|mark|take|drop|remove|delete|get rid of) (?:off )?(?:the )?(.+?)(?: off| out)?${LIST_NAME}(?:,? and|,)(?: then)? (?:put|add|write) (?:on )?(.+?)(?: on)?${THERE}${LIST_NAME}( instead)?$`, 'i'), (m) => ({ how: m[1], off: m[2], on: m[4], list: m[3] || m[5], sure: !!m[6] || / off\b/i.test(m[0]) })],
+  [new RegExp(`^()(?:put|add|write|get|buy) (?:down )?(.+?)(?: on)?${THERE}${LIST_NAME} (?:instead of|in place of|rather than|and not) (?:the )?(.+?)${LIST_NAME}$`, 'i'), (m) => ({ how: 'drop', off: m[4], on: m[2], list: m[3] || m[5], sure: true })],
+];
+/**
+ * “Cross milk and eggs off and put oat milk on instead”, “put oat milk on instead of milk”: no list is named, and it is the only one on
+ * which all of that stands. With a second one like it, or when one of them stands nowhere, it is left to whoever can ask.
+ */
+function traded(text, c) {
+  for (const [re, parts] of TRADES) {
+    const m = re.exec(text), got = m && parts(m);
+    if (!got || !got.sure || ordered(got.on) || /\b(?:instead|in the|for the)\b/i.test(got.on)) continue;
+    const named = got.list && !/^(?:check ?list|list)$/i.test(got.list) ? refer(got.list, c, { kinds: ['list'] }) : null;
+    if (got.list && !/^(?:check ?list|list)$/i.test(got.list) && named?.length !== 1) return null;
+    const off = things(got.off), exact = (said, w) => { const want = tokens(said); return want.length && w.data.items.find((i) => !i.done && tokens(i.text).length === want.length && want.every((t) => tokens(i.text).includes(t))); };
+    const fit = c.items.filter((w) => w.kind === 'list' && (!named || named[0] === w.id) && off.length && off.every((x) => exact(x, w)));
+    if (fit.length !== 1) continue;
+    return { act: 'trade', id: fit[0].id, items: off.map((x) => exact(x, fit[0]).id), texts: things(got.on), tick: /^(?:tick|check|cross|strike|scratch|mark)/i.test(got.how), whole: true, care: care.certain };
+  }
+  return null;
+}
+
 function tickOff(text, c) {
+  const both = traded(text, c);
+  if (both) return both;
   const lists = c.shown.filter((w) => w.kind === 'list');
   if (!lists.length) return null;
   text = text.replace(/,? (?:already|again|now)$/i, ''); // "I got the milk already", "take the apples off again"
@@ -515,8 +541,21 @@ const dayAt = ({ day, times }) => {
 
 // ----------------------------------------------------------------------- checklists ---
 /** More for a list that is there. What they take back in the same breath does not get onto it; when that is not clear, it is for the model. */
-const put = (id, said) => { const texts = amended(said, things); return texts && { act: 'put', id, texts }; };
+const put = (id, said) => {
+  if (/ (?:on|instead)(?: too| as well| also| please)?[.!\s]*$/i.test(said)) return null; // “put tea on”, “tea instead”: a half sentence, and no thing that is called “tea on”
+  const texts = amended(said, things);
+  return texts && { act: 'put', id, texts };
+};
+/** “Add bread and butter to my shopping list, oh no leave out the butter”: the second thought comes behind the name of the list. */
+const LATER = /^(?:(?:and|also|please) )*((?:add|put|write) .+?) ((?:to|on|onto|in) (?:the|my|our) (?:[\w'-]+ ){0,4}?(?:check ?list|list))[,;. ]+((?:(?:oh|and|but|um+|uh+),? )?(?:no|nope|wait|actually|sorry|scratch|scrap|forget|not|hang on|hold on|never ?mind|leave out|skip|drop|don't)\b.+)$/i;
+/** @returns the same sentence with the second thought before the name of the list, when it surely is one about the things of it; else '' */
+function takenBack(text) {
+  const m = LATER.exec(text), said = m && `${m[1].replace(/^\S+ /, '')}, ${m[3].replace(/[.!\s]+$/, '')}`, texts = said && corrects(said) ? amended(said, things) : null;
+  return texts && !texts.some((x) => ordered(x)) ? `${/^\S+/.exec(m[1])[0]} ${said} ${m[2]}` : '';
+}
 function list(text, c) {
+  const later = takenBack(text);
+  if (later) return { ...list(later, c), whole: true };
   const looked = lookIn(text);
   const { rest, here } = cutHere(looked.rest.replace(/\bto do (?=(?:check ?)?list\b)/gi, 'to-do '));
   let m;
@@ -718,4 +757,4 @@ function answers(raw) {
   return list?.length && list.every((t) => t.split(' ').length < 12) ? list : null;
 }
 
-module.exports = { understand, answers, refer, named, entry, things, mentions, tokens, FRESH_MS };
+module.exports = { understand, answers, refer, named, entry, things, takenBack, mentions, tokens, FRESH_MS };

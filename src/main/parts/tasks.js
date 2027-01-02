@@ -120,6 +120,7 @@ module.exports = (ctx) => {
     note: (text) => agent.note(text),
     costs, budget: () => settings.get('budget'),
     event: (words) => ctx.parts?.connections?.event?.(words),
+    choose: (q) => (ctx.parts?.hand?.ask ? ctx.parts.hand.ask(q) : { answer: q.question }),
     // What was said while Bob was busy comes with its utterance; what he put in line himself does not.
     own: () => !talk.jobs?.starting || talk.jobs.starting.said,
     panel: {
