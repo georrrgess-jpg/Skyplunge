@@ -64,3 +64,9 @@ test('how many more: only while rounds are running, and bare only for sport', ()
   assert.equal(at('how many more rounds', work)?.how, 'left');
   assert.notEqual(at('how many more?', null)?.how, 'left');
 });
+
+test('"do my invoice" and "have a look" are orders and no questions', () => {
+  const { asking } = require('../src/main/talk/wishes');
+  for (const t of ['do I need a coat', 'have they won', 'do you know the way', 'what’s on today', 'and is it cold', 'do any of my files have a tax number']) assert.equal(asking(t), true, t);
+  for (const t of ['do my weekly invoice', 'do the backup', 'do that again', 'have a look at my mail', 'have him call me']) assert.equal(asking(t), false, t);
+});

@@ -21,7 +21,10 @@ const POLITE = new RegExp(`^(?:(?:just|maybe|also|then|please|kindly|quickly|rea
 const TAIL = new RegExp(`(?:[\\s,]+(?:please|pls|thanks|thank you|cheers|real quick|quickly|${NAMES}))+$`, 'i');
 
 const ORDER = /^(?:(?:at|in|on|every|tomorrow|tonight|after|by)\b.{0,30} (?:remind|wake) me|open|close|start|launch|stop|quit|shut|exit|play|pause|resume|skip|mute|unmute|turn|switch|set|put|add|stick|chuck|pop|throw|remind|remember|note|make|take|create|write|jot|give|get|show|read|tell|find|search|google|look|check|go|pull|bring|cancel|clear|delete|remove|tick|cross|wake|lock|minimi[sz]e|maximi[sz]e|hide|move|snap|copy|paste|save|print|scroll|zoom|press|hit|type|say|send|reply|translate|convert|calculate|re-?format|format|tidy|sort out|summari[sz]e|compare|research|re-?name|draw|design|explain|install|update|fix|finish|edit|rewrite|proofread|work out|flip|roll|toss|run|begin|raise|lower|increase|decrease|dim|enable|disable|connect|disconnect|log|empty|undo|redo|refresh|reload|louder|quieter|next|previous|volume|brightness|dark mode|light mode|night light|wi-?fi|bluetooth|don'?t|an? |(?:[\w'-]+ ){1,2}(?:timer|alarm)s? (?:for |at |of )?(?:\d|an? |half |quarter |(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty)\b))\b|^\d+ (?:second|minute|hour)/i;
-const QUESTION = /^(?:what|how|who|when|where|which|why|is|are|am|do|does|did|any|have|has|will)(?:'s|'re)?\b/i;
+// "Do my weekly invoice" and "have a look" are orders, "do I need a coat" and "have they won" are questions.
+const QUESTION = /^(?:(?:what|how|who|when|where|which|why|is|are|am|does|did|any|has|will)(?:'s|'re)?|(?:do|have)(?= (?:i|you|we|they|any(?:one|body)?|people|these|those)\b))\b/i;
+/** A question is a wish of its own, whoever answers it. */
+const asking = (t) => QUESTION.test(t.replace(/^(?:and|so) /i, ''));
 
 // --- what the second half is ------------------------------------------------------------------------------
 const A_LIST = "(?:to|on|onto|in) (?:the|my|our|that) (?:[\\w'-]+ ){0,3}lists?";
@@ -284,4 +287,4 @@ function off(a, b) {
 
 const inTurn = (text) => IN_ORDER.test(text);
 
-module.exports = { inTurn, holds, some, skips, uncounted, theirWords, wishes, joints, kindOf, sortOf, verdict };
+module.exports = { asking, inTurn, holds, some, skips, uncounted, theirWords, wishes, joints, kindOf, sortOf, verdict };

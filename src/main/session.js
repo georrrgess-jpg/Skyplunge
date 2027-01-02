@@ -47,7 +47,7 @@ const { quieting } = require('./talk/quiet');
 const { numbered } = require('./sense/items');
 const { loses } = require('./sense/kept');
 const { halves, alarms } = require('./talk/halves');
-const { wishes, some, skips, kindOf, theirWords, holds, inTurn } = require('./talk/wishes');
+const { wishes, asking, some, skips, kindOf, theirWords, holds, inTurn } = require('./talk/wishes');
 const { unpraised } = require('./crew/made');
 const { heard: heardAll, all: allOf, here: partsHere, does: hasDeeds } = require('./sense/covers');
 const { spelled } = require('./sense/refs');
@@ -578,7 +578,7 @@ class Session extends EventEmitter {
 
   /** The same for what stands beside something that the model does: a question is answered here whoever else has one. */
   besides(p) {
-    return this.inBrief(p) || (/^(?:and |so )?(?:what|how|who|when|where|which|is|are|do|does|did)\b/i.test(p) && this.knows(p) && !this.skillFor(p)?.hands ? p : '');
+    return this.inBrief(p) || (asking(p) && this.knows(p) && !this.skillFor(p)?.hands ? p : '');
   }
 
   /** A reading that has left out something which he can do as well. */
@@ -605,7 +605,7 @@ class Session extends EventEmitter {
   halves(text) {
     const two = alarms(text);
     if (two?.every((p) => this.knows(p))) return { text, parts: two };
-    const asks = (p) => (/^(?:what|when|where|how|who|which|is|are|do|does|did|have)\b/i.test(p) && this.knows(p) ? p : ''); // a question is a wish of its own, whoever answers it
+    const asks = (p) => (asking(p) && this.knows(p) ? p : '');
     // What takes words of theirs along would swallow the next wish, see talk/wishes.js.
     const both = (p) => { const at = alarms(p); return at?.every((x) => this.knows(x)) ? at : null; }; // "set an alarm for 6:45 and one for 7"
     const own = wishes(text, { known: (p) => this.inBrief(p) || (both(p) ? p : asks(p)) }), takes = own?.parts?.slice(0, -1).some((p) => kindOf(p));
