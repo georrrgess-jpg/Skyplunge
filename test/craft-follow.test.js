@@ -48,7 +48,7 @@ test('the version that they mean is gone on from, and a slide is no version', ()
 
 test('a second one beside the first is told from a change, and by what the two differ', () => {
   const is = (text) => beside(text, { tool: 'picture', title: 'Cover' }, (t) => /cover/.test(t))?.what;
-  for (const [text, what] of [['Ooh, do a second version too, black and white, so I can compare.', 'black and white'], ['Make another cover in black and white', 'black and white'], ['another version in blue', 'blue'], ['do one in blue as well', 'blue'], ['also one in landscape', 'landscape'], ['also one for Instagram', 'Instagram'], ['same thing as a wolf too', 'a wolf'], ['give me a different version', ''], ['same beat but sadder as a second version', 'sadder']]) assert.equal(is(text), what, text);
+  for (const [text, what] of [['Ooh, do a second version too, black and white, so I can compare.', 'black and white'], ['Make another cover in black and white', 'black and white'], ['another version in blue', 'blue'], ['do one in blue as well', 'blue'], ['also one in landscape', 'landscape'], ['also one for Instagram', 'Instagram'], ['same thing as a wolf too', 'a wolf'], ['give me a different version', ''], ['another one for the younger kids, with fewer words', 'the younger kids, with fewer words'], ['same beat but sadder as a second version', 'sadder']]) assert.equal(is(text), what, text);
   for (const text of ['make it black and white', 'add a second verse', 'make a new version of the title', 'Make another cover for my brother Ben', 'make two more versions', 'use the second version', 'keep the first and the second version', 'what is the second version like?']) assert.equal(is(text), undefined, text);
 });
 
