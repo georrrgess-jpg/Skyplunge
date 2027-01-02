@@ -63,8 +63,12 @@ const THE_PC = "(?:(?:the|my|this) )?(?:computer|pc|laptop|machine|windows|syste
 const DEED = `(?:(restart|re-?boot)(?: ${THE_PC}| it)?|(shut ?down|power (?:off|down))(?: ${THE_PC}| it)?|((?:turn|switch|shut) (?:off ${THE_PC}|${THE_PC} (?:off|down)))|(log (?:off|out)|sign out(?: of windows)?)|(install (?:the |these |those |that )?(?:windows )?updates?|update (?:${THE_PC})))`;
 const WHEN = "(?:,? (?:now|right now|already|yet|then|first|really|quickly|for (?:the|an?|this) updates?|to (?:finish|install) (?:the|these|this) updates?|or (?:not|later|wait|should i wait)))*";
 const ASKS = new RegExp(`^(?:(?:so|ok(?:ay)?|hey|bob|well|hmm|windows (?:wants|asks)[^,.?]*|it (?:wants|says|asks)[^,.?]*)[,. ]+)*(?:(?:should|can|could|may|shall|do|must) (?:i|we)(?: have to| need to)?|is it (?:ok(?:ay)?|safe|fine|all right|alright|a good (?:time|idea|moment))(?: for me)? (?:to|if i)|is (?:now|this) a (?:good|bad) (?:time|moment) to|(?:would|will) it (?:hurt|matter) (?:to|if i))(?: (?:just|safely|simply|really|maybe|better|go ahead and|quickly))* ${DEED}${WHEN}$`, 'i');
+// "Windows wants to restart, should I let it?"
+const BIDS = /^(?:(?:so|hey|bob|ok(?:ay)?)[, ]+)*(?:it|windows|my (?:pc|computer|laptop)|the (?:pc|computer|laptop)) (?:wants|needs|says it (?:wants|needs|has)|is asking|asks|has)(?: me)? to (?:restart|re-?boot|update|install (?:an |the |some )?updates?)[^,.;?]{0,40}[,.;?]+ ?(?:so )?(?:should|can|shall|may|do) i(?: (?:just|really|better))? (?:let it|do (?:it|that|so)|allow (?:it|that)|say yes|go ahead|click (?:yes|restart)|restart)(?: now)?$/i;
 /** "Should I just restart now?" @returns 'restart' | 'off' | 'leave' or '' */
 function wonders(text) {
+  const bid = BIDS.exec(straight(String(text)).replace(/[\s.!?]+$/, ''));
+  if (bid) return 'restart';
   const m = ASKS.exec(straight(String(text)).replace(/[\s.!?]+$/, ''));
   return !m ? '' : m[1] || m[5] ? 'restart' : m[4] ? 'leave' : 'off';
 }

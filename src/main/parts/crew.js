@@ -374,7 +374,8 @@ module.exports = (ctx) => {
     const more = dispatch(list, text, own, first, group, text);
     made.push(...more);
     // Its turn at the mouse is no new wish: it would be taken apart again and again, each time for money.
-    if (whole && more.length) more.at(-1).one = true;
+    // So is a plan that names a single job.
+    if ((whole || list.length === 1) && more.length) more.at(-1).one = true;
     changed();
     return over();
   }
