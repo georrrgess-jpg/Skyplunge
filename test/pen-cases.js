@@ -25,8 +25,12 @@ const KINDS = [
   ['a slow program', P, { slow: 120 }],
   ['citations', 'Reading on paper is slower (Smith, 2019, p. 14). “It was the best of times” is quoted on page 3 [2]. See https://doi.org/10.1000/xyz123.'],
 ];
-/** What is to stand there where that is not simply the text without its marks. */
-const WANTS = {};
+/** What is to stand there where that is not simply the text without its marks: lists and tables are made by the program, which then has no signs for them among its letters. */
+const WANTS = {
+  'headings, bold, a list in a list': 'Trip plan\nWe leave on Friday at 7:30.\nTickets\nSnacks\nApples\nNuts\nMaps\nThat is all we need.', 'a numbered list in Google Docs': 'Do this:\nOpen the lid\nPour in 250 ml\nWait\nThen close it.',
+  'a table': 'Prices this week:\nItem\tPrice\nBread\t2.40\nMilk\t1.15They change on Monday.', 'an editor that indents': '- Fruit\n  - Apples\n  - Pears\n- Bread',
+  'a program that makes signs': 'He said “wait...” and left -- nobody knows why. The mark (c) 2024 stays; 1/2 of it -> gone.',
+};
 
 /** Said while he types, as it was collected before anything was built. */
 const SAID = ['make the rest simpler', 'simpler from here', 'shorter from here', 'say that last sentence differently', 'say that sentence differently', 'rephrase the last sentence', 'reword that', 'put that another way', 'in British spelling', 'use British spelling from here', 'British English please', 'write the rest in British English', 'use American spelling', 'in Canadian English', 'in Swiss German from here', 'write the rest in Brazilian Portuguese', 'more academic', 'academic from here on', 'write the rest for a fifth grader', 'at a grade 8 level', 'for a ten year old', 'in plain English', 'make it easier to read', 'use shorter sentences', 'shorter sentences from here', 'no more semicolons', 'vary the sentences', 'too formal', 'too complicated', 'less stiff', 'that was too long', 'simpler words please', 'go back two sentences', 'go back a paragraph', 'delete the last paragraph', 'skip the next sentence', 'leave out the last paragraph', 'stop after this sentence', 'stop after this paragraph', 'add a sentence about parking', 'change library to archive', 'not library, archive', 'go back two sentences and say it simpler', 'start that sentence again', 'change that word', 'start over', 'finish this sentence and stop', 'the rest in bullet points', 'explain that more', 'add an example here', 'keep the rest in the past tense', 'translate the rest into French', 'read what comes next', 'what is still to come', 'how long will it take'];

@@ -244,6 +244,8 @@ class Pen extends EventEmitter {
   /** More text behind the last stroke. He goes on with it as if it had always been there. */
   add(text) {
     const { now } = this;
+    const last = now.list.at(-1);
+    if (last?.paste && last.line) text = text.replace(/^(?:\r?\n){1,2}/, ''); // below a table the cursor is on a new line already
     if (!text) return;
     const state = now.goes || stateAt(now.list, now.list.length, false, now.from);
     now.goes = null;

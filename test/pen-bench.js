@@ -4,7 +4,7 @@
 // of its own, so an hour of typing takes a second. The model is a stand-in that writes 60 tokens a second and changes words
 // by a list: what a real one would write is not measured here.
 //   node test/pen-bench.js            all of it, about a minute     node test/pen-bench.js steering seams
-//   ROOT=../other node test/pen-bench.js …    the same of another copy of Bob
+//   ROOT=../other node test/pen-bench.js …    the same of another copy of Bob, such as the one before a change
 const path = require('node:path');
 const ROOT = path.resolve(process.env.ROOT || path.join(__dirname, '..')), from = (p) => require(path.join(ROOT, p));
 const { rig, until, sleep } = from('test/pen-rig'), { virtually } = from('test/virtual-time'), { dice } = from('test/pen-paper'), { toRich } = from('src/main/markup');
@@ -111,6 +111,26 @@ const MEASURES = {
       else wrong.push(`${name}: ${JSON.stringify(got.slice(0, 120))}`);
     }
     return { said: `${right} of ${sets.KINDS.length} kinds of text letter for letter`, right, of: sets.KINDS.length, wrong };
+  },
+  /** The same while the model still writes them, a few letters at a time. */
+  async streamed() {
+    const { Feed } = has('src/main/pen/feed') || {}, wrong = [];
+    if (!Feed) return { said: 'typed while the model writes: there is no such thing', wrong };
+    let right = 0;
+    for (const [name, text, doc] of sets.KINDS) {
+      const got = await play({ doc, ...(text.length > 4000 && { settings: { liveStyle: 'quick' } }) }, async (r) => {
+        let x = null;
+        const feed = new Feed(), raw = text.replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n');
+        for (let i = 0; i < raw.length; i += 9) await sleep((9 / LETTERS) * TOKEN_MS * 4), feed.add(raw.slice(i, i + 9)), feed.all && (x ||= write(r, '', { feed })); // he begins with the first that is whole, as the parser does
+        feed.end();
+        await (x || write(r, '', { feed }));
+        return r.err || (r.doc.sent?.length ? r.doc.sent.join('\n') : r.doc.text);
+      });
+      const want = sets.WANTS[name] ?? toRich(text).text;
+      if (squash(got) === squash(want)) right++;
+      else wrong.push(`${name}: ${JSON.stringify(got.slice(0, 300))}`);
+    }
+    return { said: `${right} of ${sets.KINDS.length} kinds of text letter for letter while the model still writes them`, right, wrong };
   },
   /** What he understands while he types, and what he leaves to others. */
   async steering() {
