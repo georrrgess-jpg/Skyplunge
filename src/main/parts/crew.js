@@ -24,6 +24,7 @@ const { whose, by: namedBy } = require('../crew/whose');
 const { andAnew, plainOrder, forTheirs, toldApart } = require('../crew/order');
 const { wishes: apartIn, apart, akin, marked, needsWork, onlyNamed, starts, LEANS, FRONT } = require('../crew/wishes');
 const { opening: openingIn } = require('../crew/opening');
+const { some: someOf, swallows } = require('../talk/wishes');
 const { about } = require('../crew/about');
 const { deed } = require('../crew/on-paper');
 const { brought } = require('../crew/given');
@@ -1937,6 +1938,8 @@ module.exports = (ctx) => {
       if (failed(text)) return onceMore(said);
       // Three or more that nobody here does by himself: one who hears a day in it would only do his own.
       if (!p && worthAsking(said?.text || text)) { const { parts, sure } = manyOf(said?.text || text); if (sure && parts.length > 2 && parts.every((x) => ['web', 'think'].includes(x.kind))) return together(text, said); }
+      // "Remind me to water the plants, add eggs to my list and find a bike online": the reminder would have all that follows as its words.
+      if (!p && !said && swallows(text) && someOf(text, { known: (x) => talk.besides(x) }) && worthAsking(text)) return together(text, said);
       return p?.whole && p.parts.length > 1 && p.parts.some((x) => isCraft(x.kind)) && !allOne(said?.text || text, p) ? together(text, said) : null;
     },
   });

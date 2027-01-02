@@ -560,7 +560,8 @@ class Session extends EventEmitter {
     if (half) return { text: half };
     if (this.knows(text)) {
       // The crew takes any sentence with work in it, and would hand out the alarm at its end as well.
-      const out = !this.agent.running && this.skillFor(text)?.hands && some(text, { known: (p) => this.besides(p) });
+      // And a reminder or a note would have all that follows as its words, work and all.
+      const taker = this.agent.running ? null : this.skillFor(text), out = taker && (taker.hands || (!taker.makes && ['reminder', 'note'].includes(kindOf(text)))) && some(text, { known: (p) => this.besides(p) });
       return out ? { text, parts: out } : as;
     }
     const last = this.answered && Date.now() - this.answered.at < ONWARD_MS && this.answered.request === this.request ? this.answered : null;
@@ -591,7 +592,7 @@ class Session extends EventEmitter {
   /** A reading that has left out something which he can do as well. */
   skips(text, reading) {
     // "A handout for my scouts, they're ten or eleven": for whoever makes it, the reason says for whom and with what.
-    const front = openingIn(text, starts), why = (reasoned(text) || reasonFirst(text))?.why || (front.tells && front.said) || inFront(text, reading);
+    const front = openingIn(text, starts), why = (reasoned(text) || reasonFirst(text))?.why || (front.tells && front.said) || inFront(unpraised(text), reading); // what they like about the last thing is no part of the next
     if (why && !reading.toLowerCase().includes(straight(why).toLowerCase()) && this.skillFor(reading)?.makes) return true;
     return skips(text, reading, (p) => this.knows(p, true) && !smallTalk(p) && unpraised(`${p}. so be it`) !== 'so be it'); // "I like the jingle. Now make …": praise is no order
   }
@@ -619,8 +620,8 @@ class Session extends EventEmitter {
     // What takes words of theirs along would swallow the next wish, see talk/wishes.js.
     const both = (p) => { const at = alarms(p); return at?.every((x) => this.knows(x)) ? at : null; }; // "set an alarm for 6:45 and one for 7"
     const own = wishes(text, { known: (p) => this.inBrief(p) || (both(p) ? p : asks(p)) }), takes = own?.parts?.slice(0, -1).some((p) => kindOf(p));
-    if (own?.ask) return { text: own.whole, ask: own.ask };
-    if (own && (takes || (!this.understand(text).complete && !['all', 'sees'].some((k) => this.skillFor(text)?.[k])))) return { text, parts: own.parts.flatMap((p) => both(p) || [p]) };
+    if (own?.ask && !own.parts) return { text: own.whole, ask: own.ask };
+    if (own && (takes || (!this.understand(text).complete && !['all', 'sees'].some((k) => this.skillFor(text)?.[k])))) return { text, parts: own.parts.flatMap((p) => both(p) || [p]), ...(own.ask && { ask: own.ask }) };
     const ways = pieces(text).filter((w) => holds(text, w));
     if (ways.length && this.skillFor(text)?.all) return null; // "move it to the left and make it bigger" is one wish, and is taken back as one
     if (!ways.length || this.understand(text).complete) return null;
@@ -678,9 +679,10 @@ class Session extends EventEmitter {
 
   /** "Remind me at 5 to stretch and open the calculator": the reminder has all of it, and he asks whether to open it now as well. */
   offerNext(request, told) {
-    if (told === true || !told.answer || told.kind === 'ask' || this.agent.approval || this.asked || this.agent.offered) return;
+    const said = told.answer ?? told.text; // from a skill, or what he has shown already
+    if (told === true || !said || told.kind === 'ask' || this.agent.approval || this.asked || this.agent.offered) return;
     const question = `Should I ${request.replace(/[?.!\s]+$/, '')} now as well?`;
-    Object.assign(told, { answer: `${told.answer} ${question}`, ...(told.voice ? { voice: `${told.voice} ${question}` } : {}) });
+    Object.assign(told, { [told.answer === undefined ? 'text' : 'answer']: `${said.replace(/(?<=[\p{L}\d”])$/u, '.')} ${question}`, ...(told.voice ? { voice: `${told.voice} ${question}` } : {}) });
     this.agent.offered = { question, request, at: Date.now() };
   }
 
@@ -718,6 +720,7 @@ class Session extends EventEmitter {
           return;
         }
       }
+      if (options.also && batch.lines?.length) this.offerNext(options.also, batch.lines.at(-1));
     } finally {
       this.tellAll(batch);
     }
@@ -1931,7 +1934,7 @@ class Session extends EventEmitter {
     if (!menu && !whole && !this.early.length) {
       const read = this.reading(text);
       deep = !!read.deep;
-      if (read.parts) return this.together(read.parts, { spoken, during, turn, by, heard, onDrawing, direct: source });
+      if (read.parts) return this.together(read.parts, { spoken, during, turn, by, heard, onDrawing, direct: source, also: read.ask });
       if (read.ask) also = read.ask;
       if (read.text !== text && isStop(read.text)) return this.submit(read.text, { spoken, by, whole: true });
       text = read.text;

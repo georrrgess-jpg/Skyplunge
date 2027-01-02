@@ -108,7 +108,8 @@ function whose(text, { live = [], lately = [], focus = null, busy = null } = {})
   if (like?.length === 1) return { act: 'again', like: like[0], text: t };
   const into = INSTEAD.exec(t), was = into && by(into[1], live);
   if (was?.length === 1 && !theirs(into[1])) return { act: 'change', items: was, text: t };
-  if (ANEW.test(t) || ELSEWHERE.test(t)) return null;
+  // "Add eggs to my list": the one that they keep here, unless a list is being made for them.
+  if (ANEW.test(t) || ELSEWHERE.test(t) || (/ (?:to|on|onto|off|from|in) my list$/i.test(t) && !live.some((j) => headWord(j) === 'list'))) return null;
   const change = (some) => (some.length === 1 ? { act: 'change', items: some, text: t } : some.length ? { act: 'unclear', items: some, text: t } : null);
   for (const r of [SHOULD, FIRST, AT_END]) {
     const m = r.exec(t);

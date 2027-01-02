@@ -80,4 +80,4 @@ function placed(part, said) {
   return trip && !/(?<=\s)\p{Lu}\p{Ll}/u.test(part) && /\b(?:hotels?|flights?|trains?|restaurants?|caf[eé]s?|apartments?|rooms?|museums?|weather|things to do|sights?|bars?|shops?|tours?|parking|beach\w*|places?)\b/i.test(part) ? `${part}, ${/\b(?:flights?|trains?)\b/i.test(part) ? 'to' : 'in'} ${m[1]}${m[2]}` : part;
 }
 
-module.exports = { opening, inFront, placed };
+module.exports = { opening, inFront, placed, WHERE };

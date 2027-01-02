@@ -61,6 +61,8 @@ function about(text, { sides = [], listed = [], past = [], running = false } = {
   for (const [i, r] of ADDS.entries()) {
     const m = r.exec(t);
     if (!m) continue;
+    // "Add eggs to my list" is about the one that they keep here, whatever is being looked for meanwhile.
+    if ((i ? m[2] : m[3]).toLowerCase() === 'my' && /^list$/i.test(i ? m[4] : m[5]) && !(i ? m[3] : m[4])) continue;
     const name = i ? m[3] : m[4], kind = i ? m[4] : m[5], text2 = t.replace(new RegExp(`^${HI}`, 'i'), ''), find = (list) => pick(list, name || '', kind);
     const job = find(sides);
     if (job) return { act: 'tell', job, text: text2 };
