@@ -262,3 +262,49 @@ test('“change it to that one” finds the word, and never a piece of another',
   assert.match(b.doc.text, /dog can’t come/, 'a piece of a word stays as it is');
   assert.ok(!/windthat|wathat|windby|wilt/i.test(b.doc.text), b.doc.text);
 });
+
+test('a word at the door in the middle of a letter stays out of it, in one breath or in several', async (t) => {
+  const { between, closing } = require('../src/main/dictation/between');
+  const clean = (s) => between(s)?.text ?? s;
+  assert.equal(clean('We would like two rooms from the third to the sixth of June and look forward to, hang on, coming! No, put it down there, thanks, yes, I\'ll sign. Okay sorry, where was I, and look forward to seeing your garden again.'),
+    'We would like two rooms from the third to the sixth of June and look forward to seeing your garden again.');
+  assert.equal(clean('The price is, just a second, no, the blue one! Right, where was I? The price is four hundred pounds.'), 'The price is four hundred pounds.');
+  assert.equal(clean('I will pay on Friday. Hold on. Dinner is in the oven! So, where were we, please send me the bill.'), 'I will pay on Friday. please send me the bill.');
+  for (const s of ['Please hang on to the tickets.', 'Hold on tight, it will be a wild ride.', 'Where was I when the lights went out?', 'It took one moment and it was over.', 'Give me a second chance.', 'We hold on to what we have, as ever.']) assert.equal(between(s), null, s);
+  assert.deepEqual(closing('Kind regards, your family. Okay, save it as neighbours.'), { text: 'Kind regards, your family.', then: 'save it as neighbours' });
+  for (const s of ['Okay, save it for a rainy day.', 'Please save it as a draft.', 'All right, send it to me by Friday.', 'We can save it.']) assert.equal(closing(s), null, s);
+
+  const b = desk(t);
+  await b.talk.start();
+  await b.said('Take this down. Dear Ms Lund, we would like to book two rooms and look forward to, hang on, coming!');
+  await sleep(60);
+  assert.match(b.doc.text, /look forward to$/);
+  await b.said('No, put it down there, thanks.', 'Yes, I\'ll sign.', 'Okay sorry, where was I, and look forward to seeing your garden.');
+  assert.equal(b.doc.text.trim(), 'Dear Ms Lund, we would like to book two rooms and look forward to seeing your garden');
+  assert.ok(b.captions.some((c) => /left out what you said/.test(c)));
+  b.script.push({ text: 'done ok\n' });
+  await b.said('Kind regards, the family. Okay, save it as neighbours.');
+  await sleep(60);
+  await b.idle();
+  assert.match(b.doc.text, /garden\. Kind regards, the family\.?$/);
+  assert.equal(b.part.scribe.active, false, 'the letter is done');
+  assert.match(JSON.stringify(b.requests.at(-1)), /save it as neighbours/);
+});
+
+test('"take a letter" begins one, and a line for the shopping does not', async (t) => {
+  for (const s of ['Bob, take a letter.', 'Take this down.', 'Write this down for me.', 'Write this down: Dear Mr Hill, thank you.', 'Take a memo, please.']) {
+    const b = desk(t);
+    await b.talk.start();
+    await b.said(s);
+    assert.equal(b.part.scribe.active, true, s);
+    await b.part.scribe.end();
+  }
+  const b = desk(t);
+  await b.talk.start();
+  for (const s of ['Write this down: buy milk.', 'Take a letter to the post office.', 'Take the note down.']) {
+    b.script.push({ text: 'done ok\n' });
+    await b.said(s);
+    await b.idle();
+    assert.equal(b.part.scribe.active, false, s);
+  }
+});

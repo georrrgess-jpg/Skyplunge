@@ -526,7 +526,7 @@ class Session extends EventEmitter {
     if (this.inked > (this.agent.actedAt || 0) && Date.now() - this.inked < INKED_MS && !this.agent.running && UNDRAW.test(text.trim())) return { text: 'clear the drawings' };
     // "At 7, wait, no, 7:30": what they ended up with comes first, or somebody takes "wait, no" for a part of it.
     // "Draw a dog. No saving." describes a constraint on the drawing.
-    if (this.agent.studio?.paintAsSaid?.(text)) return as;
+    if (this.agent.studio?.paintAsSaid?.(text) || this.scribe?.begins?.(text)) return as; // a letter, which is written down as it is said
     const counted = !this.agent.running && this.counted(text);
     if (counted) return { text, parts: counted };
     const meant = mended(text).find((t) => this.knows(t) && !loses(text, t));
@@ -1405,6 +1405,7 @@ class Session extends EventEmitter {
     if (this.live?.line || (isStop(text) && (this.agent.running || this.agent.approval || this.busy > 0 || heard.overBob))) return 'do'; // a stop from anybody, however far away
     if (this.agent.approval && MURMUR.test(text)) return 'show'; // too little for a yes, and too much to say nothing to
     const whose = this.ears.hear(text, heard, begun);
+    if (whose === 'show' && this.scribe?.begins?.(text)) return 'do'; // what follows "take this down" is a letter, and sounds like talk to somebody else
     // An answer gives nothing away and is no yes, so a question about what he waits for needs less certainty than the yes itself.
     return whose === 'show' && this.agent.approval && asksAbout(text, this.agent.approval.question) ? 'do' : whose;
   }

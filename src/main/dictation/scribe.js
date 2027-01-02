@@ -8,7 +8,9 @@ const { isBrowser } = require('../apps');
 const { handOf } = require('../pen/layout');
 const { isUnfinished } = require('../local');
 const { heard, small, large } = require('./words');
+const { between, closing, onward } = require('./between');
 
+const AWAY_MS = 5 * 60e3; // for so long "where was I" belongs to the "hang on" before it
 const STOP_MS = 2200; // the full stop of a sentence comes when they have been quiet for so long, or go on with a new one
 const HANDS_MS = 350; // while they type themselves
 const BREATH_MS = 380; // a shorter pause is none between two sentences
@@ -55,7 +57,7 @@ class Scribe extends EventEmitter {
   }
 
   begin() {
-    Object.assign(this, { on_: true, pieces: [], tail: '', sureOf: 0, owes: false, caps: false, waiting: [], window: null, moved: false, total: 0, busy: Promise.resolve(), all: '' });
+    Object.assign(this, { on_: true, pieces: [], tail: '', sureOf: 0, owes: false, caps: false, waiting: [], window: null, moved: false, left: null, total: 0, busy: Promise.resolve(), all: '' });
     this.user = (p) => {
       if (!p?.pressed || this.onBob?.(p)) return;
       this.touched = Date.now();
@@ -103,6 +105,13 @@ class Scribe extends EventEmitter {
 
   /** @param said a sentence as it was written down  @param breath how long it was quiet before it, in ms  @returns { aside } for what was said to Bob himself, { stop }, or { done } */
   take(said, breath = Infinity) {
+    const last = closing(said);
+    if (last) {
+      const { done } = last.text ? this.take(last.text, breath) : {};
+      return { then: last.then, done: done || Promise.resolve() };
+    }
+    const gone = this.left && Date.now() - this.left.at < AWAY_MS ? this.left : null, mid = between(said, !!gone);
+    if (mid) return { done: this.turn(() => this.on_ && this.between(mid, gone)) };
     const h = { ...heard(said), runs: breath < BREATH_MS };
     if (h.aside || h.order === 'stop') return { aside: h.aside, stop: h.order === 'stop' };
     if (!h.order && !h.text) return { done: Promise.resolve() }; // "um"
@@ -113,6 +122,30 @@ class Scribe extends EventEmitter {
       if (h.order && this.owes) this.later(this.stopMs); // also after a word was put right
     };
     return { done: this.turn(work) };
+  }
+
+  /** They went off in the middle of it, or are back: what was said meanwhile to somebody else is taken out of the text again. */
+  async between({ text, out, back }, gone) {
+    clearTimeout(this.timer);
+    if (back && gone) {
+      const since = this.all.startsWith(gone.all) ? this.all.slice(gone.all.length) : '';
+      if (since && !(await this.back(since))) return this.lost();
+      if (since) {
+        for (let left = since.length; left > 0 && this.pieces.length; ) {
+          const p = this.pieces.at(-1), cut = Math.min(left, p.text.length);
+          p.text = p.text.slice(0, p.text.length - cut);
+          left -= cut;
+          if (!p.text) this.pieces.pop();
+        }
+        this.total = Math.max(0, this.total - words(since));
+        this.emit('note', 'I left out what you said in between.');
+      }
+      this.owes = gone.owes;
+    }
+    this.left = null;
+    const h = heard(back ? onward(this.tail, text) : text, { whole: true });
+    if (h.text) await this.write({ ...h, runs: !!back });
+    if (out) this.left = { at: Date.now(), all: this.all, owes: this.owes };
   }
 
   /** What it takes to go on from what stands there: a space, a capital, the full stop that was left open. */

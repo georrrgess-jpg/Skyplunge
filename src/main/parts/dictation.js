@@ -5,9 +5,15 @@ const { Scribe } = require('../dictation/scribe');
 const { heard } = require('../dictation/words');
 const { unwrapped } = require('../plainer');
 const { straight } = require('../language');
+const { appOf } = require('../guides');
 
 const WHAT = '(?:what i(?:\'?m| am)? (?:say|saying|tell you|telling you|dictate|dictating)|everything i say|my words|as i (?:talk|speak)|while i (?:talk|speak))';
 const START = new RegExp(`^(?:(?:start|begin|take|turn on|switch on|open|do|use|enable|go (?:in)?to|switch to|i (?:want|need) (?:some )?)(?: the| a| some)? ?dictation(?: mode)?|(?:start|begin) dictating|dictat(?:e|ion)(?: mode)?(?: on)?|(?:let me|i(?:'d like| want| would like) to|can i) dictate(?: (?:something|this|to you|an? (?:e-?mail|letter|text|note|message|paragraph)))?|(?:start )?(?:write|writing|type|typing|take|taking|note|noting)(?: down)? ${WHAT}(?: down)?|write this down for me)(?: (?:now|here|please|word for word))*$`, 'i');
+// "Take a letter", "take this down. Dear neighbours, …": what comes after it is the first of it.
+const LETTER = /^(?:(?:take|write) (?:this|that|it|the following) down|write down the following|take (?:down )?an? (?:letter|memo)|(?:start|take|begin) dictation)(?: (?:for me|please|now))*(?:\s*[.,:;!–—-]+\s*(.+)|\s*[.!?]*)$/is;
+const PAGES = new Set(['word', 'gdocs', 'notepad', 'notepadpp', 'onenote', 'notion', 'lowriter', 'outlook']);
+const NAMED = /^(?:(?:hey |ok |okay )?bob[\s,.!]+|please[\s,]+)+/i;
+const SALUTES = /^(?:dear|hello|hi|good (?:morning|evening|afternoon|day)|to whom|ladies and gentlemen)\b/i;
 const TYPE = /^(?:type|write|enter|put)(?: down| in)?(?: (?:the words|this|the following|exactly))?[\s:,]+(.+)$/is;
 // What is to be made up, looked up or put somewhere else is no text to be written down as it is.
 const WISH = /^(?:an?|some|the|my|our|your|his|her|their|this|that|it|me|him|them|something|everything|anything|out|up|about|down|in|into|to|on|back|for|what|whatever|how|why|who|where|live|like|slowly|faster|slower|quicker|again|please|with|(?:password|username|e-?mail|address|name|date|today's date|number|text|random)$|(?:one|two|three|four|five|\d+) (?:more |short |long )?(?:lines?|sentences?|paragraphs?|words|pages?|ideas|poems|stories)|(?:python|javascript|java|sql|html|css|code))\b/i;
@@ -39,13 +45,21 @@ module.exports = (ctx) => {
     return { answer: words ? `Dictation is off. ${words === 1 ? 'One word' : `${words} words`} written.` : 'Dictation is off.', voice: 'Okay.' };
   }
 
-  async function start() {
+  /** "Take this down. Dear neighbours, …" @returns its first words, '' without any, or null when no letter begins here */
+  function letterOf(text) {
+    const m = LETTER.exec(straight(text).trim().replace(NAMED, '')), first = m?.[1]?.trim() || '';
+    // Of "take this down: buy milk" nobody knows whether it is for the page, unless one is open or it begins as a letter does.
+    return m && (!first || SALUTES.test(first) || (!/^write/i.test(m[0]) && PAGES.has(appOf(agent.front())))) ? first : null;
+  }
+
+  async function start(first = '') {
     scribe.begin();
     const why = await scribe.place();
     const text = why ? 'Click where I should write, then just talk. Say “stop dictation” when you are done.' : 'I’m writing down what you say. “New line”, “comma” and “scratch that” work too. Say “stop dictation” when you are done.';
     tell(text, { voice: why ? 'Click where I should write, then just talk.' : 'Go ahead.', stock: true, acts: [{ label: 'Stop dictation', send: 'island:dictation' }] });
     if (!agent.running) talk.setState('ready');
     sign();
+    if (first) scribe.take(first).done?.catch((e) => tell(`I couldn’t write that: ${e.message}`));
     return true;
   }
 
@@ -54,16 +68,20 @@ module.exports = (ctx) => {
     get on() {
       return scribe.active && !agent.running && !agent.approval;
     },
+    begins: (text) => !agent.running && !!letterOf(text),
     takes(text, breath) {
       if (!this.on) return false;
       talk.lastTalk = Date.now();
-      const { aside, stop, done } = scribe.take(text, breath);
+      const { aside, stop, done, then } = scribe.take(text, breath);
       if (aside) {
         talk.submit(aside, { spoken: true, heard: true }); // said to him, between the words that he writes down
         return true;
       }
       talk.emit('transcript', { text, final: true });
-      if (stop) finish().then((told) => talk.emit('caption', { kind: 'done', text: told.answer, voice: told.voice, stock: true }));
+      if (then) {
+        // "Okay, save it as neighbours": the letter is done, and that is for him.
+        done.catch((e) => tell(`I couldn’t write that: ${e.message}`)).then(() => finish({ quiet: true })).then(() => talk.submit(then, { spoken: true, heard: true }));
+      } else if (stop) finish().then((told) => talk.emit('caption', { kind: 'done', text: told.answer, voice: told.voice, stock: true }));
       else done.catch((e) => tell(`I couldn’t write that: ${e.message}`));
       return true;
     },
@@ -105,7 +123,9 @@ module.exports = (ctx) => {
     match(text, { running, wasAsked } = {}) {
       if (running || wasAsked || agent.approval) return null;
       const t = unwrapped(straight(text)) || '';
-      if (START.test(t.replace(/[.!?\s]+$/, ''))) return { care: 'soon', run: start };
+      if (START.test(t.replace(/[.!?\s]+$/, ''))) return { care: 'soon', run: () => start() };
+      const first = letterOf(text);
+      if (first !== null) return { care: 'soon', whole: true, run: () => start(first) };
       const words = literal(text);
       return words ? { care: 'certain', brief: true, run: () => once(words) } : null;
     },
