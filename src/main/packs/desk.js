@@ -25,7 +25,7 @@ async function told(cmd, r, { batch, signal }) {
 const pack = (module.exports = {
   desk: null, // { find(name), run(r, signal) }, from ../parts/desk
   order: 44,
-  when: /\bother way (?:a)?round\b|\bsee (?:them )?both\b|\bboth windows\b|\bwindow\b.{0,40}\b(?:small|smaller|big|bigger|wide|wider|gone)\b|\b(?:more|bit of) (?:room|space) for\b|\b(?:monitors?|displays?|(?:other|left|right|second|third|main|laptop|big) (?:screen|one)|screens|side by side|split|next to (?:each|it|this|that)|beside|snap|(?:move|arrange|resize|swap|tile|put|drag) .{0,40}\b(?:windows?|tabs?|left|right|corner|half|screen)|(?:windows?|tabs?) .{0,30}(?:move|arrange|next to|beside|bigger|smaller)|compare|multitask|(?:duplicate|other) tabs?|(?:pin|mute|separate|own) .{0,20}(?:tab|window))\b/i,
+  when: /\bother way (?:a)?round\b|\bsee (?:them )?both(?: windows| of them)?[.!]?$|\bboth windows\b|\bwindow\b.{0,40}\b(?:small|smaller|big|bigger|wide|wider|gone)\b|\b(?:more|bit of) (?:room|space) for\b|\b(?:monitors?|displays?|(?:other|left|right|second|third|main|laptop|big) (?:screen|one)|screens|side by side|split|next to (?:each|it|this|that)|beside|snap|(?:move|arrange|resize|swap|tile|put|drag) .{0,40}\b(?:windows?|tabs?|left|right|corner|half|screen)|(?:windows?|tabs?) .{0,30}(?:move|arrange|next to|beside|bigger|smaller)|compare|multitask|(?:duplicate|other) tabs?|(?:pin|mute|separate|own) .{0,20}(?:tab|window))\b/i,
   section: `# Windows, monitors and tabs
 Exact and at once, so never drag a window or tab for these and never use win+arrows.
 open NAME on main                     or left, right, 2, other, cursor (where they were pointing); pages too
