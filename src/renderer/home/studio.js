@@ -279,7 +279,7 @@ export async function mount(el, { call, on, ui, go, ask, detail = () => {}, open
     drawOne();
     front.hidden = true;
     page.hidden = false;
-    goes?.({ x: 14 });
+    goes?.({ x: 14 })();
     detail({ came: !!goes, title: p.title.length > 48 ? `${p.title.slice(0, 47).trimEnd()}…` : p.title, key: p.id, close, open: () => openOne(p.id) });
     page.querySelector('h1')?.focus({ preventScroll: true });
   });

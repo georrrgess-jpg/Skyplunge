@@ -92,8 +92,8 @@
 .emblem { grid-area: 1 / 1; display: grid; place-items: center; color: var(--area); }
 .emblem svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .wash { position: absolute; z-index: -1; top: 0; right: 0; width: min(720px, 80%); height: 220px; opacity: 0.2; pointer-events: none;
-  background: radial-gradient(46% 90% at 96% 0, var(--s2), transparent), radial-gradient(40% 74% at 66% 0, var(--s3), transparent), radial-gradient(26% 50% at 84% 0, var(--s1), transparent);
-  mask: linear-gradient(90deg, transparent, #000 60%), linear-gradient(#000, transparent 92%); mask-composite: intersect; }
+  background: radial-gradient(46% 90% at 84% 0, var(--s2), transparent), radial-gradient(40% 74% at 58% 0, var(--s3), transparent), radial-gradient(26% 50% at 76% 0, var(--s1), transparent);
+  mask: linear-gradient(90deg, transparent, #000 56%, #000 74%, transparent), linear-gradient(#000, transparent 92%); mask-composite: intersect; } /* out before the room for the scrollbar, where it cannot be seen and would end in an edge */
 :root[data-look='light'] .wash { opacity: 0.17; }
 :is([data-page='start'], [data-page='welcome']) .wash { display: none; } /* there Bob stands in his own light */
 
@@ -552,7 +552,8 @@ mark { padding: 0 2px; border-radius: 4px; background: color-mix(in srgb, var(--
 .menu hr { height: 1px; margin: 6px 10px; border: 0; background: var(--line); }
 .dialog { width: min(480px, calc(100vw - 32px)); max-height: calc(100vh - 48px); margin: auto; padding: var(--gap-5); border: 0; border-radius: var(--r-4); background: var(--sheet-face, var(--ink-2)); box-shadow: inset 0 0 0 1px var(--line-2), var(--lift); color: var(--cream); overflow: hidden auto; }
 .dialog.wide { width: min(760px, calc(100vw - 32px)); }
-.dialog::backdrop { background: rgba(6, 7, 10, 0.56); animation: dim var(--d-quick); }
+.dialog::backdrop { background: rgba(6, 7, 10, 0.56); animation: dim var(--d-quick); transition: opacity 120ms; }
+.dialog.going::backdrop { opacity: 0; } /* the dark goes together with what it is for */
 :root[data-look='light'] .dialog::backdrop { background: rgba(40, 42, 52, 0.34); }
 .dialog h2 { font-size: var(--t-4); font-weight: var(--w-2); letter-spacing: -0.018em; line-height: var(--lh-1); }
 .dialog > p { margin-top: var(--gap-2); font-size: var(--t-3); line-height: var(--lh); color: var(--dust); text-wrap: pretty; }

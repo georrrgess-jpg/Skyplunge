@@ -2,7 +2,8 @@
 // background, so the main process tells of every change; a part is drawn again only when it has changed, nothing moves away from
 // under the pointer, and what was typed and folded out stays. What one goal shows is in goals-one.js.
 import { ICONS } from '../icons.js';
-import { flow, held, scene, shared } from '../motion.js';
+import { flow } from '../motion.js';
+import { turn } from './turn.js';
 import { made } from './goals-made.js';
 import { one } from './goals-one.js';
 import { drawPath } from './goals-path.js';
@@ -65,7 +66,7 @@ export async function mount(el, { call, on, ui, go, detail, open: first }) {
     if (to?.dataset.k === hold.k && typeof hold.from === 'number') try { to.setSelectionRange(hold.from, hold.to); } catch {}
   }
   // On an open goal whole parts move, and in them only the steps: rows of two parts would run across one another.
-  const rows = () => every(at ? '[data-block], li[data-row]' : '[data-block], [data-row]'), same = (x) => x.dataset.row || `block/${x.dataset.block}`;
+  const rows = () => every(at ? '[data-block], .gl-how > *, li[data-row]' : '[data-block], [data-row]'), same = (x) => x.dataset.row || (x.dataset.block ? `block/${x.dataset.block}` : x);
   function draw({ still = false } = {}) {
     if (gone) return;
     if (composing) return void (later = true); // a letter that is being put together would be lost
@@ -201,6 +202,8 @@ export async function mount(el, { call, on, ui, go, detail, open: first }) {
   }
 
   // --- opening one, and the way back ---
+  /** One takes the place of all of them like any page that of another: what was there fades as one piece. */
+  const leaves = () => { const goes = page.getClientRects().length && turn({ old: page, next: page, pair: null }); return (x) => goes && goes({ x })(); };
   async function open(id, { told = true } = {}) {
     const g = summary(id), p = coming(id);
     if (!g && !p) return at ? close() : void ui.toast('This goal is gone.');
@@ -210,7 +213,7 @@ export async function mount(el, { call, on, ui, go, detail, open: first }) {
       if (gone) return;
       if (!w) return void load();
     }
-    const from = find(`open/${id}`), was = from && { title: held(from.querySelector('.gl-title')), path: from.querySelector('.gl-path') && held(from.querySelector('.gl-path')) };
+    const goes = leaves();
     at = id;
     solo = false;
     whole = w;
@@ -218,16 +221,13 @@ export async function mount(el, { call, on, ui, go, detail, open: first }) {
     blank();
     draw({ still: true });
     if (room) room.scrollTop = 0;
-    const h1 = page.querySelector('h1'), way = page.querySelector('.gl-path');
-    if (was?.title) shared(was.title, h1);
-    if (was?.path) shared(was.path, way);
-    scene(null, [!was?.title && page.querySelector('.gl-top'), !was?.path && way, ...page.querySelectorAll(':scope > [data-block]:not([data-block=hero], [data-block=back])')].slice(0, 8));
-    h1?.focus({ preventScroll: true });
+    goes(14);
+    page.querySelector('h1')?.focus({ preventScroll: true });
     // The way back is kept as long as the window is open, so the name of a private one does not go into it.
     if (told) detail?.({ title: (g || p).private ? 'Private goal' : (g || p).title || 'New goal', key: id, close: () => home(), open: () => open(id, { told: false }) });
   }
   function home() {
-    const was = at;
+    const was = at, goes = leaves();
     at = '';
     solo = false;
     whole = null;
@@ -235,7 +235,7 @@ export async function mount(el, { call, on, ui, go, detail, open: first }) {
     blank();
     draw({ still: true });
     if (room) room.scrollTop = 0;
-    scene(null, [...page.querySelectorAll(':scope > [data-block]')].slice(0, 6));
+    goes(-14);
     (find(`open/${was}`) || page.querySelector('h1'))?.focus({ preventScroll: true });
   }
   const close = () => (home(), detail?.(null));

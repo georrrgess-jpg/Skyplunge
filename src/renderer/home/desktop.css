@@ -3,8 +3,8 @@
 @media screen {
   /* The list gives its room to the page. Its button stays at the top left and opens it over the page. */
   body.toolbox:not([data-page='welcome']) { grid-template-columns: 0 minmax(0, 1fr); }
-  body.toolbox:not([data-list='open']) #side { position: fixed; inset: 0 auto auto 0; width: 56px; padding: 5px 6px; }
-  body.toolbox:not([data-list='open']) #side > :not(#names) { display: none; }
+  body.toolbox:not([data-list='open']) > #side { position: fixed; inset: 0 auto auto 0; width: 56px; padding: 5px 6px; }
+  body.toolbox:not([data-list='open']) > #side > :not(#names) { display: none; }
   body.toolbox #strip { padding-left: 8px; }
   body.toolbox #strip .where { left: 48px; }
   body.toolbox #page { margin: 0 6px 6px; padding-inline: clamp(12px, 3vw, 28px); }

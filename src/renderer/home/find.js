@@ -4,7 +4,7 @@
 import { easierActs } from './easier.js';
 import { arrive, calm, dialog, flow, h, icon, leave, tell as aloud, toast } from './kit.js';
 import { ICONS } from '../icons.js';
-import { MOVE } from '../motion.js';
+import { MOVE, swapText } from '../motion.js';
 import { COMMANDS } from '../palette.js';
 import { ease } from '../ease.js';
 import { commandIndex } from './start-commands.js';
@@ -152,7 +152,7 @@ export function finder({ pages, openSettings, go, run, ask, state = () => 'off',
         hint.hidden = true;
         hint.textContent = '';
         hint.classList.remove('is-error');
-        enter.textContent = 'Copied';
+        swapText(enter, 'Copied');
         aloud('Result copied.');
       }
     } catch {
@@ -216,14 +216,14 @@ export function finder({ pages, openSettings, go, run, ask, state = () => 'off',
     if (!shown.length) {
       at = -1;
       box.removeAttribute('aria-activedescendant');
-      enter.textContent = loading ? 'Searching…' : 'Keep typing';
+      swapText(enter, loading ? 'Searching…' : 'Keep typing');
       return;
     }
     at = (i + shown.length) % shown.length;
     const all = [...hits.querySelectorAll('.hit-line')];
     all.forEach((b, n) => b.setAttribute('aria-selected', String(n === at)));
     box.setAttribute('aria-activedescendant', `hit-${at}`);
-    enter.textContent = shown[at]?.does || '';
+    swapText(enter, shown[at]?.does || '');
     all[at]?.scrollIntoView({ block: 'nearest' });
   }
   const close = (after) => {

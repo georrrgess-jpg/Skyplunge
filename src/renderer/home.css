@@ -192,10 +192,11 @@ body.sliding.toolbox::before { margin: 0 6px 6px; }
 :root[data-contrast='high'] body.sliding::before { background: linear-gradient(var(--sheet-face), var(--sheet-face)); box-shadow: 0 0 0 2px var(--line); }
 :root body.sliding:not([data-page='welcome']) #page { background: none; box-shadow: none; }
 /* A page that holds something private leaves without a word of it: only its cards are seen going. */
-.parting .more span { display: none; } /* what leaves the narrow list is a sign still, and what leaves the wide one still words */
-.parting #pins button:not(.more) { display: flex !important; justify-content: flex-start; padding: 0 4px 0 12px; }
-.parting #pins button:not(.more) > span { display: block; }
-.parting :is(.me span, #live div) { clip-path: none !important; }
+.parting .more { justify-content: center; padding: 0; } /* what leaves the narrow list is a sign still */
+.parting .more span { display: none; }
+/* The names that are covered lie under the list with its signs, and over the sheet. */
+.parting.names { z-index: 4; }
+.parting > #side:not(.drawer) { background: none !important; }
 .veiled * { visibility: hidden !important; }
 .veiled :is(.card, .emblem, .emblem *) { visibility: visible !important; }
 body[data-page='start'] #page { padding: clamp(14px, 2.15vw, 28px); scroll-padding-block: 12px; }
@@ -535,15 +536,17 @@ button.job-link:hover { background: var(--fill); }
 /* The narrow list: a row of signs, in a small window and beside the settings, which bring a list of their own. */
 body.rail { grid-template-columns: 72px minmax(0, 1fr); }
 body.rail[data-page='welcome'] { grid-template-columns: 0 minmax(0, 1fr); }
-.rail #side { padding: 6px 12px 10px; }
-.rail #names { display: grid; flex: none; align-self: center; width: 44px; height: 34px; margin-bottom: 2px; -webkit-app-region: no-drag; }
-.rail .me { margin-bottom: 6px; }
+/* Said of the list in the page and not of its copy, which still looks as it did before while the edge passes over it (home/turn.js). */
+:is(.rail > #side, #side.drawer) { padding: 6px 12px 10px; }
+:is(.rail > #side, #side.drawer) > #names { display: grid; flex: none; align-self: center; width: 44px; height: 34px; margin-bottom: 2px; -webkit-app-region: no-drag; }
+:is(.rail > #side, #side.drawer) > .me { margin-bottom: 6px; }
 /* The list over the page, with all its names */
-.rail[data-list='open'] #side { position: fixed; inset: 0 auto 0 0; width: 264px; background: var(--sheet-face); box-shadow: var(--lift), inset -1px 0 0 var(--line-2); animation: from-rail var(--d-move) var(--out); }
-.rail[data-list='open'] #names { align-self: flex-start; }
+.rail[data-list='open'] > #side { position: fixed; inset: 0 auto 0 0; width: 248px; } /* as wide as it is beside the page, so that the one becomes the other without a jump */
+:is(.rail[data-list='open'] > #side, #side.drawer) { background: var(--sheet-face); box-shadow: var(--lift), inset -1px 0 0 var(--line-2); }
+:is(.rail[data-list='open'] > #side, #side.drawer) > #names { align-self: flex-start; }
 .rail #page { transition: opacity var(--d-quick); }
 .rail[data-list='open'] #page { opacity: 0.4; }
-.rail:not([data-list='open']) {
+.rail:not([data-list='open']) > #side {
   .me { justify-content: center; padding: 0; }
   .me canvas { margin: 0 -8px; }
   .me span, #live div:not(.path) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -576,9 +579,9 @@ body.rail[data-page='welcome'] { grid-template-columns: 0 minmax(0, 1fr); }
    navigation available as a drawer without narrowing the page further. */
 @media (max-width: 390px) {
   body:not([data-page='welcome']) { grid-template-columns: 0 minmax(0, 1fr); }
-  .rail:not([data-list='open']) #side { position: fixed; inset: 0 auto auto 0; width: 56px; padding: 5px 6px; }
-  .rail:not([data-list='open']) #side > :not(#names) { display: none; }
-  .rail[data-list='open'] #side { width: min(264px, 100%); }
+  .rail:not([data-list='open']) > #side { position: fixed; inset: 0 auto auto 0; width: 56px; padding: 5px 6px; }
+  .rail:not([data-list='open']) > #side > :not(#names) { display: none; }
+  .rail[data-list='open'] > #side { width: min(248px, 100%); }
   body #strip { padding-left: 8px; gap: 0 2px; }
   body:not(.toolbox) #strip .where { margin-left: 48px; font-size: var(--t-2); }
   body #strip :is(.icon-btn, .shortcuts) { min-width: 0; width: min(16vw, 44px); }
@@ -631,7 +634,6 @@ body.rail[data-page='welcome'] { grid-template-columns: 0 minmax(0, 1fr); }
   .stepIn h1 { font-size: var(--t-6); line-height: 38px; }
   .stepIn > p:not(.note) { margin: 8px 0 16px; font-size: var(--t-3); line-height: 23px; }
 }
-@keyframes from-rail { from { clip-path: inset(0 calc(100% - 72px) 0 0); } to { clip-path: inset(0 -80px 0 0); } } /* the signs stay, and their names are uncovered */
 @media (max-height: 740px) {
   #side { padding-top: 8px; }
   :root:not([data-roomy]) { --row: 30px; }

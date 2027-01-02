@@ -7,6 +7,7 @@ import { drawPointer } from '../pointer.js';
 import { frameView } from '../work-frame.js';
 import { Bob } from '../bob.js';
 import { ICONS } from '../icons.js';
+import { rise, shut } from './kit.js';
 
 const presets = {
   Everyday: { window: 'glow', singleColor: false, frame: 'aurora', marker: 'gold', activity: true, accent: '#FFB020', scene: 'horizon', layout: 'cards', work: 'pulse', pointer: 'prism', halo: true, edges: true, rings: true, scale: 'normal' },
@@ -251,7 +252,9 @@ export async function personalize({ ui, api, pages, tab, at }) {
     status.textContent = '';
     paint();
   };
-  const cancel = () => { if (!saving) dialog.close(); };
+  let going = false;
+  const close = () => { if (!going) going = true, shut(dialog, () => dialog.close()); };
+  const cancel = () => { if (!saving) close(); };
   const reset = btn('Reset', () => {
     draft = read({});
     show(tab);
@@ -264,7 +267,7 @@ export async function personalize({ ui, api, pages, tab, at }) {
     for (const key of ['accent', 'look']) if (draft[key] !== saved[key]) patch[key] = draft[key];
     const style = styleOf(draft);
     if (JSON.stringify(style) !== JSON.stringify(styleOf(saved))) patch.styleKit = style;
-    if (!Object.keys(patch).length) return dialog.close();
+    if (!Object.keys(patch).length) return close();
     saving = true;
     next.disabled = save.disabled = fields.inert = nav.inert = reset.disabled = true;
     const r = await api.invoke('settings:set', patch).catch(() => null);
@@ -275,12 +278,12 @@ export async function personalize({ ui, api, pages, tab, at }) {
       return;
     }
     saved = { ...draft };
-    dialog.close();
+    close();
     ui.toast('Done. This is how I look now.');
   }, 'btn main');
   dialog.append(h('header', {}, sign('brush'), h('h2', { id: 'custom-title' }, 'Personalize')), nav, preview, fields,
     h('footer', {}, reset, status, btn('Cancel', cancel, 'btn quiet'), save));
-  dialog.addEventListener('cancel', (e) => { if (saving) e.preventDefault(); });
+  dialog.addEventListener('cancel', (e) => { e.preventDefault(); cancel(); });
   dialog.addEventListener('close', () => {
     // Leave the window exactly as it was on Escape or Cancel.
     applyTheme(saved.accent, saved.look);
@@ -293,7 +296,7 @@ export async function personalize({ ui, api, pages, tab, at }) {
   }, { once: true });
   document.body.append(dialog);
   ui.hush();
-  dialog.showModal();
+  rise(dialog);
   show(tab);
   const lit = at && fields.querySelector('[data-set="' + at + '"]');
   if (!lit) return nav.querySelector('[aria-pressed=true]').focus();
