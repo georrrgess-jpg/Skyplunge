@@ -340,7 +340,7 @@ module.exports = (ctx) => {
   const vague = ({ kind, text, after }) => ['web', 'think'].includes(kind) && !after.length && (/\b(?:his|her|hers|him|she|he|their|theirs|them|they|its|it|there|one|that|those|these)\b/i.test(text) || /^\w+(?: me| us)? the \w/i.test(text) || (/^(?:write|make|draft|create|prepare)\b/i.test(text) && !/ (?:about|on|of|for|to|from|in) \S/i.test(text)));
   let groups = Date.now(); // none of an earlier day is the same
   /** @param whole the wish as it was said, for those who make a part of it in a program and never see the rest */
-  function dispatch(list, text, now, local = new Map(), of = 0, whole = '') {
+  function dispatch(list, text, now, local = new Map(), of = 0, whole = '', one = false) {
     const made = new Map(), group = of || (list.length > 1 ? ++groups : 0);
     const kinds = list.map((p) => ['front', ''].includes(p.kind) || (p.kind === 'pc' && !able()) ? 'hands' : p.kind);
     return jobs.bundle(kinds, () => {
@@ -350,7 +350,10 @@ module.exports = (ctx) => {
         const after = [...new Set(p.after.map((n) => made.get(n) || local.get(n)).filter(Boolean))];
         made.set(p.n, start({ ...p, kind: kinds[i] }, { after, group, now, ...(p.local && { local: true }), ...(p.project && { project: p.project }), ...(p.carry && { carry: p.carry }), ...((crafty && isCraft(kinds[i]) || p.leans || (list.length > 1 && vague(p))) && { context: short(whole || text, 600) }) }));
       }
-      return Object.assign([...new Set(made.values())], { of: made });
+      const begun = [...new Set(made.values())];
+      // Before the first of them has its turn, which may be at once.
+      if (one && begun.length) begun.at(-1).one = true;
+      return Object.assign(begun, { of: made });
     });
   }
 
@@ -414,14 +417,13 @@ module.exports = (ctx) => {
     if (whole) list = leads.length ? [{ n: leads.length + 1, kind: 'hands', title: '', text: left.map((p) => p.text.split('\n')[0]).join('. '), after: left.some((p) => LEANS.test(p.text)) ? [...first.keys()] : [...new Set(left.flatMap((p) => p.after.map((n) => leads.findIndex((l) => l.was === n) + 1)))].filter((n) => first.has(n)) }] : [{ n: 1, kind: own ? 'hands' : planner.kindOf(text), title: '', text, after: [] }];
     if (!talk.active) return [];
     last(list, leads); // a plan may forget that what closes or switches off comes after the rest
-    const more = dispatch(list, text, own, first, group, text);
+    // Its turn at the mouse is no new wish: it would be taken apart again and again, each time for money.
+    // So is a plan that names a single job.
+    const more = dispatch(list, text, own, first, group, text, whole || list.length === 1);
     made.push(...more);
     // A plan has no place for the time at which they want to hear of it.
     const later = ctx.parts.tasks?.inside?.list && !made.some((j) => j.tellAt) && more.length && more.at(-1).kind !== 'hands' ? tellAt(text) : null;
     if (later) Object.assign(more.at(-1), { tellAt: later.when });
-    // Its turn at the mouse is no new wish: it would be taken apart again and again, each time for money.
-    // So is a plan that names a single job.
-    if ((whole || list.length === 1) && more.length) more.at(-1).one = true;
     changed();
     return over();
   }
@@ -1204,6 +1206,8 @@ module.exports = (ctx) => {
     const now = list.filter((j) => j.kind !== 'hands' && !j.after?.length), hands = list.filter((j) => j.kind === 'hands');
     if (list.said?.length || list.some((j) => j.local) || list.some((j) => jobs.blockedBy(j))) return `${toldBeside(list)} Carry on.`;
     if (list.some((j) => j.kind === 'craft')) return `${toldMade(list)} Carry on.`;
+    // Whoever has left the mouse alone for a while sees it begin at once.
+    if (list.length === 1 && hands.length && (!hands[0].polite || hands[0].state !== 'waiting' || agent.input.userIdleFor?.() >= jobs.times.polite)) return 'I’m on it.';
     if (list.length === 1) return hands.length ? 'That one needs the mouse, so I’ll do it when you take a break.' : 'Sure, I’ll do that behind your windows. Carry on.';
     const queued = now.filter((j) => j.state === 'waiting').length;
     const later = queued ? ` ${queued === 1 ? 'One waits' : `${queued} wait`} for a free place.` : '';
