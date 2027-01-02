@@ -218,13 +218,26 @@ async function run(agent, name, cmd, batch, signal) {
   if (cmd.file) return until(signal, office[cmd.do](key, { ...cmd.args, signal, agreed: yes }));
   if (cmd.do === 'use') return until(signal, office.use(key, cmd.args.name, signal));
   if (cmd.do === 'create') return ask('create', {}, { start: true });
-  if (name === 'outlook') return mail(agent, cmd, ask, yes);
+  if (name === 'outlook') return mail(agent, cmd, ask, yes, signal);
   const got = await ask(cmd.do, cmd.args);
   if (!got.ask) return got;
   return (await yes(`${got.ask.charAt(0).toUpperCase()}${got.ask.slice(1)}?`)) ? ask(cmd.do, { ...cmd.args, sure: true }) : { denied: true };
 }
 
-async function mail(agent, cmd, ask, yes) {
+const OPENS = { word: /\.(?:docx?|docm|rtf)$/i, excel: /\.(?:xlsx?|xlsm|csv)$/i, powerpoint: /\.(?:pptx?|pptm)$/i };
+const even = (f) => String(f).replace(/\//g, '\\').toLowerCase();
+/** A file that is open and has changes which are not in it yet: what would go along is not what they see. */
+async function behind(office, files, signal) {
+  for (const f of files) {
+    const key = Object.keys(OPENS).find((k) => OPENS[k].test(f)), leaf = f.split(/[\\/]/).pop();
+    if (!key || !office.can(key)) continue;
+    const it = await until(signal, office.ask(key, 'state', {}, { signal, doc: leaf })).catch((e) => { if (signal.aborted) throw e; return null; });
+    if (it && it.saved === false && even(it.full) === even(f)) return { leaf, key };
+  }
+  return null;
+}
+
+async function mail(agent, cmd, ask, yes, signal) {
   const office = agent.office || pack.office, m = cmd.n ? office.mails[cmd.n - 1] : null;
   if (cmd.n && !m) throw Object.assign(new Error(`there is no mail ${cmd.n} in the last list; use outlook list first`), { missing: true });
   // It opens on top, so only where they are looking at Outlook anyway.
@@ -242,6 +255,9 @@ async function mail(agent, cmd, ask, yes) {
   if (cmd.do === 'meeting' && cmd.args.to && !(await yes(`Invite ${cmd.args.to} to “${cmd.args.subject}” on ${cmd.args.start.replace('T', ' at ')}?`))) return { denied: true };
   const writes = cmd.do === 'draft' || cmd.do === 'reply', gone = writes && cmd.args.files.find((f) => !fs.existsSync(f));
   if (gone) throw new Error(`there is no file ${gone}, so there is no draft yet; attach needs the whole path`);
+  const old = writes && await behind(office, cmd.args.files, signal);
+  const name = old?.key === 'powerpoint' ? 'slides' : old?.key;
+  if (old) throw new Error(`${old.leaf} is open in ${NAMES[name]} with changes that are not saved, so the older state would go along. There is no draft yet: first \`${name} save\`, then this again`);
   // The same mail once more in one job is a better version, not a second mail.
   const last = writes && office.draft?.is === `${cmd.do} ${cmd.args.to || m?.id || ''}`.toLowerCase() ? { id: office.draft.id, changed: office.draft.undo.changed } : null;
   const got = await ask(cmd.do, { ...cmd.args, ...(m ? { id: m.id } : {}), ...(last ? { instead: last } : {}), show });
@@ -328,11 +344,13 @@ slides table 3:\\nA | B\\n1 | 2       slides layout 3 NAME`],
 });
 
 const SAID = { word: /\b(?:microsoft |ms )?word (?:document|doc|file)\b|\b(?:in|to|with|my|open|the) word\b(?! (?:for|of|that|is|means?)\b)/i, excel: /\bexcel\b/i, slides: /\bpower ?point\b/i, outlook: /\boutlook\b/i };
+/** "Attach the offer to that mail" is work for Outlook where that is open, also when they do not say its name. */
+const HANGS = /\b(?:attach|enclose)\b|\b(?:put|add|stick|send|hang) .{1,60}\b(?:to|in|into|on|onto|with|as) (?:that|this|the|my|an?) (?:e-?mail|mail|attachment|reply|draft)\b/i;
 /** One note for each program, as each is only of use with that one. */
 pack.notes = Object.keys(FORMS).map((name) => ({
   key: `office-${name}`,
   apps: { includes: (app) => app === (KEY[name] || name) && !!pack.office?.can(app) },
-  asked: { test: (text) => !!pack.office?.on && SAID[name].test(text) && !pack.office.helper.missing.has(KEY[name] || name) },
+  asked: { test: (text) => !!pack.office?.on && (SAID[name].test(text) || (name === 'outlook' && HANGS.test(text) && pack.office.can(name))) && !pack.office.helper.missing.has(KEY[name] || name) },
   text: `${NAMES[name]} can be worked from inside: faster and surer than the screen, and nothing has to be in front. End the call to see what these give; use the screen only for what they can’t.\n${pack.lines[name]}`,
 }));
 const OF_SLIDES = /\b(?:slides?|deck|presentation|power ?point)\b/i;

@@ -2409,7 +2409,7 @@ class Agent extends EventEmitter {
         await this.goToCell(cmd.range, signal);
         break;
       case 'fill':
-        if (!SHEETS.has(appOf(this.front()))) throw new Error('fill is for spreadsheets, and none is in front');
+        if (!SHEETS.has(appOf(this.front()))) throw new Error('fill is for spreadsheets, and none is in front; in the table of a document click the cell, then `type` with \\t from cell to cell');
         if (cmd.at) await this.goToCell(cmd.at.replace(/:[^:]*$/, ''), signal);
         // LibreOffice asks how to take in a pasted table; typed, the cells go in as they are.
         if (appOf(this.front()) === 'localc') await this.typeCells(toCells(cmd.text), signal);

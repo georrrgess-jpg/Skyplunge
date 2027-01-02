@@ -33,6 +33,32 @@ const TALKS = new Set(['confirm', 'ask', 'say', 'note', 'plan', 'step', 'expect'
 /** What was done, without the words of the commands themselves: a "set" is no trace of "set the text size". */
 const deeds = (trail) => (trail.entries ? trail.entries.filter((e) => !TALKS.has(e.op)).map((e) => e.line.replace(/^\S+ ?/, '')).join('\n') : trail.text()).toLowerCase();
 
+/**
+ * What people call one thing and a button or a key another: "accept the cookies" is “Allow all”, "close the popup" is “No thanks”.
+ * Such a deed is the trace of one piece and not of two.
+ */
+const OTHERWISE = [
+  [/^(?:tick|check|accept|agree to|confirm) (?:the |that |this )?(?:check ?)?(?:box|terms|conditions|agreement)\b/i, /\b(?:agree|accept|terms|i have read|consent|i confirm)\b|: on$/],
+  [/^(?:accept|allow|ok|agree to) (?:the |all |their )*cookies\b/i, /\b(?:allow|accept|agree|got it|ok)\b/],
+  [/^(?:close|dismiss|shut|get rid of|click away) (?:the |that |this |any )?(?:annoying )?(?:pop-?ups?|banner|advert|ad|dialog|notice|message|window|settings|tab|it)\b/i, /\b(?:no,? thanks|not now|close|dismiss|maybe later|skip|later|got it|cancel|alt\+f4|ctrl\+w|esc(?:ape)?)\b/],
+  [/^(?:add|insert|start|make|begin) (?:a |an |one )?(?:new|empty|blank|another|one more)(?: (?:line|one|row|paragraph))?\b/i, /^(?:(?:shift|ctrl)\+)?enter$/],
+  [/^(?:delete|remove|clear|erase) /i, /^(?:(?:ctrl|shift)\+)*(?:delete|del|backspace)$/],
+  [/^copy\b/i, /^ctrl\+(?:c|insert)$/], [/^paste\b/i, /^ctrl\+v$/], [/^save\b/i, /^ctrl\+(?:shift\+)?s$/], [/^(?:undo|take back)\b/i, /^ctrl\+z$/],
+  [/^(?:select|mark|highlight) (?:everything|all|the whole)\b/i, /^ctrl\+a$/], [/^(?:zoom|make it (?:bigger|smaller))\b/i, /^ctrl\+(?:plus|minus|\+|-|=|0)$/],
+  [/^(?:mute|unmute|silence)\b/i, /^(?:m|volumemute)$/], [/^(?:pause|stop|resume|play) /i, /^(?:space|k|playpause)$/], [/^(?:refresh|reload)\b/i, /^(?:f5|ctrl\+r)$/],
+  [/^(?:make|go|put|set) .{0,20}full ?screen\b/i, /^(?:f|f11)$/], [/^go back\b/i, /^(?:alt\+left|browserback)$/], [/^print\b/i, /^ctrl\+p$/],
+  [/^(?:move|drag|pan|shift) /i, /^\d+ \d+(?: |$)/], // what is left of a drag once its first place is off
+];
+const PLACE = /^(?:click |press )?\d+ \d+ \|? ?/; // where it was clicked says nothing
+function otherwise(list, trail) {
+  const left = (trail.entries || []).filter((e) => !TALKS.has(e.op)).map((e) => e.line.replace(/^\S+ ?/, '').replace(PLACE, '').trim().toLowerCase()), found = new Set();
+  for (const s of list) {
+    const known = OTHERWISE.find(([said]) => said.test(s)), i = known ? left.findIndex((l) => known[1].test(l)) : -1;
+    if (i >= 0) found.add(s), left.splice(i, 1);
+  }
+  return found;
+}
+
 /** @param trail see routines.js  @returns the pieces, at most three */
 function traceless(request, trail) {
   const text = String(request || '').replace(/[‘’]/g, "'"), did = deeds(trail);
@@ -46,9 +72,10 @@ function traceless(request, trail) {
   const core = (s) => { const c = s.replace(/ (?:for|from|in|on|at|to|of) (?:my|the|our) \S+(?: \S+){0,2}$/i, ''); return telling(c).length ? c : s; };
   const shows = (s) => numbers(s).some((n) => figures.has(n)) || telling(core(s)).some(there);
   // “A vegetarian meal for my train”, and all that was done was to press “Next: meals”: one common word is no trace of it yet.
-  const faint = (s) => { const own = telling(core(s).replace(VERB, '')); return !numbers(s).length && own.length === 2 && own.filter(there).length === 1; };
-  if (!list.some(shows)) return few ? [few] : []; // what was done does not speak in their words at all
-  return [...(few ? [few] : []), ...list.filter((s) => (telling(s).length || numbers(s).length) && !QUIET.test(s) && (!shows(s) || faint(s)))].slice(0, 3);
+  const faint = (s) => { const own = telling(core(s).replace(VERB, '').replace(/^(?:please )?(?:pick|choose|take|tap|hit|grab)\b/i, '').replace(/\b(?:mode|one|ones|button|option|setting|theme|view)\b/gi, ' ')); return !numbers(s).length && own.length === 2 && own.filter(there).length === 1; };
+  const done = otherwise(list, trail);
+  if (!list.some(shows) && !done.size) return few ? [few] : []; // what was done does not speak in their words at all
+  return [...(few ? [few] : []), ...list.filter((s) => !done.has(s) && (telling(s).length || numbers(s).length) && !QUIET.test(s) && (!shows(s) || faint(s)))].slice(0, 3);
 }
 
 module.exports = { traceless };

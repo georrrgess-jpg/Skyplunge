@@ -77,7 +77,7 @@ class DeskSkill {
     if (opens.length) return `Opening ${opens.map((t) => t.name).join(' and ')}`;
     if (r.act === 'put') return `Moving ${r.things.map((t) => t.name || 'the window').join(' and ')}`;
     if (r.act === 'size') return `Making ${r.what.name || 'the window'} ${r.way}`.replace(/ restore$/, ' its usual size');
-    if (r.act === 'tabs') return { others: 'Closing the other tabs', duplicates: 'Closing tabs that are open twice' }[r.how] || cap(`${r.how.replace(/e$/, '').replace(/n$/, 'nn')}ing the tab`);
+    if (r.act === 'tabs') return { others: 'Closing the other tabs', duplicates: 'Closing tabs that are open twice', move: 'Moving the tab' }[r.how] || cap(`${r.how.replace(/e$/, '').replace(/n$/, 'nn')}ing the tab`);
     return DOING[r.act] || '';
   }
 

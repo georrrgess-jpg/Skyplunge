@@ -263,6 +263,12 @@ class Desk {
           const n = await this.tabs.duplicates(signal);
           return n ? did(`Closed ${count(n, 'duplicate tab')}.`) : says('No tab is open twice in this window.');
         }
+        if (r.how === 'move') {
+          const m = await this.tabs.move(r.name || '', r.place, signal);
+          if (m.there) return did(m.moved ? `The tab is number ${m.at} now.` : 'The tab was there already.');
+          if (r.place === 'first' && m.moved) return did(`The tab is number ${m.at} now, right behind the pinned ones.`);
+          return (m.moved ? did : says)(r.place === 'first' ? 'It is right behind the pinned tabs, and no tab goes in front of those.' : `It goes no further than number ${m.at} in the row.`);
+        }
         await this.tabs.mark(r.how, r.name || '', signal);
         return did({ pin: 'Pinned it.', unpin: 'Unpinned it.', mute: 'Muted it.', unmute: 'It can be heard again.' }[r.how]);
       }

@@ -150,6 +150,10 @@ function tabs(t, got, raw) {
     const how = (m[1] || m[3]).toLowerCase().replace('silence', 'mute'), a = tabOf(`${(m[2] || 'this ').trim()} tab`, { act: 'tabs', how });
     return a;
   }
+  // Its place in the row: "put the timetable tab right at the front, just after the pinned ones".
+  if ((m = exactly`(?:put|move|bring|shift|slide|drag|get) (.+? )?${TAB} (?:to |at |all the way to |all the way at |right at |right to )*(?:the )?(?:very )?(front|start|beginning|first(?: place| spot| position)?|end|back|last(?: place| spot| position)?)(?: of (?:the |my )?(?:row|tabs|tab bar|window|browser))?(?:,? (?:just |right )?(?:after|behind) the pinned (?:ones|tabs))?`.exec(t))) {
+    return tabOf(`${(m[1] || 'this ').trim()} tab`, { act: 'tabs', how: 'move', place: /^(?:end|back|last)/i.test(m[2]) ? 'last' : 'first' });
+  }
   // "go to the tab about flights"
   if ((m = exactly`(?:go (?:back )?to|switch (?:back )?to|find|find me|show me|show|get me|get|bring up|pull up|take me (?:back )?to|jump to|open|where(?:'s| is)|bring me (?:back )?to|look for) (?:the|my|that|(?<!open )a) (?:\\w+ )?tabs? (?:about|with|on|for|where i(?:'m| was| am)?|that (?:says|has|shows|is about|had|was about|i had|talks about)|regarding|of|called|named|titled|containing|i (?:had|have) (?:open )?(?:about|on|for|with)) (.+)`.exec(raw))) {
     // "On the far right" is a position. "Named Far Right" and "about the

@@ -418,6 +418,18 @@ test('a draft: files go with it, a better version takes its place, and what is m
   assert.match(JSON.stringify(b.questions), /The text speaks of an attachment, but nothing is attached\. Send “Report for May” to anna@example\.com anyway\?/);
 });
 
+test('an open file with changes that are not saved does not go along in its older state', async (t) => {
+  const w = word(), o = outlook(), b = office(t, { word: w, outlook: o }), d = w.open('Offer 2,150', 'offer.docx', b.dir), file = path.join(b.dir, 'offer.docx');
+  fs.writeFileSync(file, 'x');
+  assert.match(await b.go('word write: one line more', `outlook draft dana@example.com | Offer | The offer is attached.\\nattach: ${file}`), /offer\.docx is open in Word with changes that are not saved.*word save/);
+  assert.equal(o.drafts.length, 0);
+  await b.go('word save', `outlook draft dana@example.com | Offer | The offer is attached.\\nattach: ${file}`);
+  assert.deepEqual([d.Saved, o.drafts.length], [true, 1]);
+  const hears = (s) => pack.notes.find((n) => n.key === 'office-outlook').asked.test(s);
+  for (const s of ['attach this offer to that mail to Dana', 'put the budget in the reply', 'add the plan to that email']) assert.ok(hears(s), s);
+  for (const s of ['write the offer', 'put the picture in the corner', 'send her a message']) assert.ok(!hears(s), s);
+});
+
 test('the right document: one that is named, the one of the window, and the same all through a job', async (t) => {
   const w = word(), a = w.open('A', 'Alpha.docx', 'C:\\D'), z = w.open('Z', 'Zeta.docx', 'C:\\D'), b = office(t, { word: w });
   b.script.push({ text: 'word write: one\nword read\n' }, { text: 'word write: two\n' }, { text: 'done ok\n' });
