@@ -15,6 +15,7 @@ const { clicksOf } = require('./pace');
 const { menuRoute } = require('./menus/spoken');
 const { open: openOffer, asQuestion } = require('./packs/offer');
 const { answered: toOffer, which } = require('./crew/offers');
+const { inFull } = require('./crew/unfold');
 const { Listener, LISTEN_PER_MINUTE, join, meant, GOES_ON } = require('./listen');
 const { aloud } = require('./spoken');
 const { judge, missing } = require('./over');
@@ -534,6 +535,9 @@ class Session extends EventEmitter {
     if (counted) return { text, parts: counted };
     const meant = mended(text).find((t) => this.knows(t) && !loses(text, t));
     if (meant) return { text: meant };
+    // "A timer for twelve minutes for the eggs and another one for forty for the bread", "…, oh and how long is it until Easter?"
+    const full = !this.agent.running && inFull(text), two = full && full !== text && this.readAs(full);
+    if (two) return two.parts ? { text, parts: two.parts } : two;
     const order = this.jobOrder?.(text); // "drop the logo, I don't need it any more", see crew/order.js
     if (order) return Array.isArray(order) ? { text, parts: order } : { text: order };
     // "With eggs and, uh, bread", "can you like merge these". What is to be written down as it stands is known already.

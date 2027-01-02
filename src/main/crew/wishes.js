@@ -193,7 +193,9 @@ const TILL_THEN = /\bhow long\b[^]*[?.,]? (?:and )?(?:then )?(?:tell me|let me k
 const ONLY_IF = /^(?:give me a (?:shout|call|sign)|let me know|tell me|say something|speak up|ping me|shout|notify me) only (?:if|when)\b|^only (?:tell me|let me know|speak up|say something) (?:if|when)\b/i;
 const LIST = /^(?:add|put|note|write) .+ (?:to|on|onto|in|into) (?:my|the|our) (?:[\w-]+ )?list$/i; // which is one of his own
 const LOOKUP = /^(?:find(?: out)?|look (?:up|for|into)|search|check|compare|research|get me|see (?:if|what|when|how)|investigate|what|who|when|where|which|how)\b/i;
-const BARE = /^\S+(?: (?:up|for|me|out|into))* the \S+(?: \S+)?$/i; // "check the price": of what they have before them
+/** With nothing before it "the best e-readers" speak for themselves. */
+const BEST_OF = /\bthe (?:best|cheapest)(?= (?!ones?\b)\p{L})/giu;
+const BARE = /^\S+(?: (?:up|for|me|out|into))* the (?!(?:best|top|cheapest|latest|newest|safest|fastest|quietest|healthiest|most|least) \S)\S+(?: \S+)?$/i; // "check the price": of what they have before them
 const SENDS = /^(?:(?:e-?)?mail|send|text|message|forward|share|post|print|book|buy|order|reserve|pay|submit|publish|add|put|save) .*\b(?:it|them|that|those|both|one)\b/i;
 const PAPER = /\b(?:(?:spread)?sheet|excel|word|document|power ?point|slides?|file|pdf|notepad|folder)\b/i;
 // What lies on this PC without its place being said: "my last invoice from Staples", "budget.xlsx".
@@ -326,7 +328,7 @@ function wishes(text, { known = () => false, several = false } = {}) {
     // "The reports" are all of those that are written, and not only the last one.
     const all = told.filter((w) => /s$/.test(w)).map((w) => looked.filter((x) => nouns(x.text).includes(w.slice(0, -1))).map((x) => x.n)).find((l) => l.length > 1);
     const own = OWN_LIST.test(instruction) && !LEANS.test(instruction), sums = !own && looked.some((x) => LOOKUP.test(x.text)) && SUMS_UP.test(instruction), makes = (MAKES.test(instruction) && !own) || (looked.some((x) => LOOKUP.test(x.text)) && SHEET_OF.test(instruction));
-    const leans = (!alone && LEANS.test(instruction)) || !!again || sums || WE_FOUND.test(instruction), many = /\b(?:them|both|all|those|these|each|everything|results|which)\b/i.test(instruction) || makes || sums || /^(?:compare them|plan\b.*\b(?:that|it))\b/i.test(instruction);
+    const leans = (!alone && LEANS.test(parts.length ? instruction : instruction.replace(BEST_OF, 'some'))) || !!again || sums || WE_FOUND.test(instruction), many = /\b(?:them|both|all|those|these|each|everything|results|which)\b/i.test(instruction) || makes || sums || /^(?:compare them|plan\b.*\b(?:that|it))\b/i.test(instruction);
     let kind = place(instruction) || (looks ? 'web' : '');
     if (kind === 'front' && before && !/\b(?:this|here)\b/i.test(p) && again) kind = place(p.replace(FRONT, '')) || 'pc';
     if (!kind && again && /^(?:translate|summari[sz]e|shorten|rewrite|proofread)\b/i.test(instruction)) kind = 'think'; // of what an earlier part brings

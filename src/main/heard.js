@@ -89,7 +89,7 @@ const TAKEN = {
 };
 const PROGRAMS = new Set('word excel chrome edge teams zoom slack paint outlook notion figma telegram canva'.split(' ')); // only as what is to be opened
 const FIRSTS = new Set('add set close remind copy paste select undo save refresh lock print scroll mute pause skip next previous what what\'s'.split(' ')); // only at the beginning
-const NEEDS = { timer: /\b(?:minutes?|seconds?|hours?|minuets?|cancel|stop|pause|how|start|show)\b/i }; // "set a dinner for 15 people" is none
+const NEEDS = { timer: /^(?!.*\b(?:after|before|until|till|during|by|at|for|since) (?:the |our |my )?dinner\b).*\b(?:minutes?|seconds?|hours?|minuets?|cancel|stop|pause|how|start|show)\b/i }; // "set a dinner for 15 people" is none, and "pause it until after dinner" is the meal
 const FOR = new Map();
 for (const [to, list] of Object.entries(TAKEN)) for (const w of list.split(' ')) if (w) FOR.set(w, [...(FOR.get(w) || []), to]);
 // Several words for one thing, wherever they come. `slot`: only as the whole of what is to be opened.
