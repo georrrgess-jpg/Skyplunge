@@ -62,7 +62,8 @@ function begun(text) {
 
 /** Takes the "um", "Bob", "could you" and "please" off, and leaves what is asked. */
 const tidy = remembered((text) => {
-  let t = straight(text).replace(NOISES, ' ').replace(/ {2,}/g, ' ').replace(/,\s*(?:like|you know|i guess|basically|honestly|obviously|if (?:that's|it's) (?:ok|okay|possible|alright)|if you don't mind|please)\s*,/gi, ' ').trim();
+  let t = straight(text).replace(NOISES, ' ').replace(/ {2,}/g, ' ').replace(/,\s*(?:like|you know|i guess|basically|honestly|obviously|if (?:that's|it's) (?:ok|okay|possible|alright)|if you don't mind|please)\s*,/gi, ' ')
+    .replace(/,\s*like,? (?=(?:maybe )?(?:around|about|at|in|by) (?:\d|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|half|quarter|an?|noon|midday|midnight|lunch|dinner)\b))/gi, ' ').trim(); // "…, like around ten"
   t = t.replace(/^[\s,.!?-]+/, '').replace(WHY_FIRST, '').replace(WHY_LAST, '');
   const lead = LEAD.exec(t);
   if (lead) {

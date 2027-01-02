@@ -332,9 +332,10 @@ function tickOff(text, c) {
     const e = entry(m[1], c, { sure: true });
     if (e) return { act: 'move', id: e.id, item: e.items[0], top: /top|start|beg/i.test(m[2]) };
   }
-  m = /^(?:change|rename|edit) (.+?) (?:on (?:the|my) (?:[\w' ]+ )?list )?(?:to|into) (.+)$/i.exec(text);
+  m = /^(?:change|rename|edit) (.+?) (?:on (?:the|my) (?:[\w' ]+ )?list )?(?:to|into) (.+?)(?: (?:on|in) ((?:the|my|our) (?:[\w'-]+ ){0,3}(?:check ?list|list)))?$/i.exec(text);
   if (m) {
-    const e = entry(m[1], c, { sure: true });
+    const e = entry(m[1], c, { sure: true }), on = m[3] && !/^\S+ (?:check ?)?list$/i.test(m[3]) ? refer(m[3], c, { kinds: ['list'] }) : null;
+    if (e && m[3] && !/^\S+ (?:check ?)?list$/i.test(m[3]) && !on?.includes(e.id)) return null; // on another list than the one that has it
     if (e) return { act: 'word', id: e.id, item: e.items[0], text: cap(strip(m[2])) };
   }
   if (one && /^(?:what(?:'s| is|'re| are) (?:still )?(?:left|missing|next|open|remaining)(?: (?:on|to do on|from) (?:the|my) (?:[\w' ]+ )?(?:check ?list|list))?|how (?:many|much)(?: (?!time|money|battery|space|storage)\w+)? (?:are |is )?(?:left|to go|remaining)(?: on (?:the|my) (?:[\w' ]+ )?(?:check ?list|list))?|read (?:me )?(?:out )?(?:the|my) (?:[\w' ]+ )?(?:check ?list|list)(?: (?:to me|out|aloud))?|what(?:'s| is) on (?:(?:the|my) (?:[\w' ]+ )?check ?list|(?:the|my) [\w' ]+ list))$/i.test(text)) {
@@ -553,11 +554,14 @@ function takenBack(text) {
   const m = LATER.exec(text), said = m && `${m[1].replace(/^\S+ /, '')}, ${m[3].replace(/[.!\s]+$/, '')}`, texts = said && corrects(said) ? amended(said, things) : null;
   return texts && !texts.some((x) => ordered(x)) ? `${/^\S+/.exec(m[1])[0]} ${said} ${m[2]}` : '';
 }
+/** "The stuff for a lasagne", "whatever we need for pancakes": what that is has to be worked out, and is nothing to be written down like that. */
+const TO_WORK_OUT = /^(?:all |all of )?(?:(?:the|some) )?(?:stuff|ingredients|things|bits(?: and (?:bobs|pieces))?|makings|everything|what(?:ever)?)(?: that)?(?: (?:i|we|you|i'll|we'll|you'll|one)(?: (?:will|would|might|may))?)?(?: needs?)? (?:for|to (?:make|cook|bake)) \S/i;
 function list(text, c) {
   const later = takenBack(text);
   if (later) return { ...list(later, c), whole: true };
   const looked = lookIn(text);
-  const { rest, here } = cutHere(looked.rest.replace(/\bto do (?=(?:check ?)?list\b)/gi, 'to-do '));
+  // "Put the bread back on the list": "back" says that it has been there, and is no part of its name.
+  const { rest, here } = cutHere(looked.rest.replace(/\bto do (?=(?:check ?)?list\b)/gi, 'to-do ').replace(/^((?:put|add|stick) .+?) back (?=(?:on|onto|to|in) (?:the|my|our) (?:[\w'-]+ ){0,4}list$)/i, '$1 '));
   let m;
   // --- more on one that is there ---
   m = /^(?:add|put|write|throw|stick|also add|and add|and)(?: down)?,? (.+?),? (?:to|on|onto|in) (?:the|my|that|this|our) ((?:[\w'-]+ ){0,4}?)(check ?list|list)$/i.exec(rest) || /^(?:add|put) (?:to|on) (?:the|my|that|our) ((?:[\w'-]+ ){0,4}?)(check ?list|list)[:,]? (.+)$/i.exec(rest);
@@ -566,6 +570,7 @@ function list(text, c) {
     const [said, name, noun] = late ? [m[3], m[1], m[2]] : [m[1], m[2], m[3]];
     const what = strip(name).replace(/^(?:to-?do|to do|task|reminders?)$/i, '');
     if (/\b(?:this|these|those|it|them|here|that one)\b/i.test(said) || /^(?:an? |the |another )?(?:new |empty |blank )?(?:column|row|tab|section|table|header|checkbox|bullet|line|link|image|title|cell|filter|label)\b/i.test(said)) return null;
+    if (TO_WORK_OUT.test(said)) return null;
     const ids = refer(`${what} ${noun}`, c, { put: true, kinds: ['list'] });
     if (ids?.length === 1 && (what || /check/i.test(noun) || c.shown.some((w) => w.id === ids[0] && (c.recent?.id === w.id || c.shown.filter((x) => x.kind === 'list').length === 1)))) {
       if (!what && /^(?:my|our)$/i.test(/\b(the|my|that|this|our) (?:check ?)?list$/i.exec(rest)?.[1] || '') && !/check/i.test(noun) && c.recent?.id !== ids[0]) return null; // "my list" is the one with the tasks
@@ -579,7 +584,7 @@ function list(text, c) {
   // "To the agenda", "to the action items": a list that is called just that
   m = /^(?:add|put|write) (.+?),? (?:to|on|onto|in|under) (?:the|my|our) (.{3,40})$/i.exec(rest);
   if (m && !/\b(?:this|these|those|it|them)\b/i.test(m[1])) {
-    const ids = refer(m[2], c, { put: true, kinds: ['list'] });
+    const ids = TO_WORK_OUT.test(m[1]) ? null : refer(m[2], c, { put: true, kinds: ['list'] });
     if (ids?.length === 1 && c.shown.some((w) => w.id === ids[0])) return put(ids[0], m[1]);
   }
   // "Add milk" straight after the list came up

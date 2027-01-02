@@ -374,10 +374,12 @@ const HANDS = [
 ];
 /** What uses, takes or fills the memory, how full it is and how it gets free again: that is the memory of the PC, unless they say “your”. */
 const OF_THE_PC = re("(?=.*\\b(?:memory|ram)\\b)(?!.*\\b(?:your|bob's|remember)\\b)(?:how much .*|.*\\b(?:uses|using|usage|takes|taking|eats?|eating|hogs?|hogging|fills?|filling|full|used|consum\\w+|leak\\w*|left|high|low on|out of|short of|enough|more|gigs?|gigabytes|gb)\\b.*|(?:please |can you |could you )?(?:free|clear|release|save|clean)(?: up| out)? (?:up )?(?:some |more |a bit of )?(?:of )?(?:the |my )?(?:memory|ram)(?: up)?(?: .*)?)");
+// "What have I got to remember?" asks for what they are to remember, and not whether I do.
+const THEIR_OWN = /^(?:what|which|who|when|how)\b(?:(?!\byou(?:r)?\b).)*\b(?:i|we)\b(?:(?!\byou(?:r)?\b).)*\bremember\b/;
 const HIS = /^(.+?),? (?:for (?:yourself|bob)|on yourself|(?:in|on|of) your (?:own )?(?:windows?|interface|app))$/;
 function understand(text, how = {}) {
   let s = flat(String(text).replace(WANTED, 'make yourself '));
-  if (!s || s.length > 220 || OF_THE_PC.test(s)) return null;
+  if (!s || s.length > 220 || OF_THE_PC.test(s) || THEIR_OWN.test(s)) return null;
   for (let i = 0; i < 3; i++) {
     const his = !how.here && HIS.exec(s); // “use high contrast for yourself”: whose it is stands at the end
     const got = meaning(s, how) || (his && meaning(his[1], { ...how, here: true })) || both(s, how), next = got ? s : otherwise(s, how.here || how.talking);

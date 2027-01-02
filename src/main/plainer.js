@@ -167,6 +167,8 @@ const USUAL = [
   [/^((?:(?:please )?(?:set|start|put on)(?: me)? )?(?:an? )?)(?:time or|tie ?mer|time her|time a|taimer|timor) for (.*\b(?:seconds?|minutes?|mins?|hours?)\b.*)$/i, (m) => `${m[1] || 'set a '}timer for ${m[2]}`],
   [/^remind me (?:about|of) (?:this|that)(?: again)? ((?:in|at|on|tomorrow|tonight|next|this) ?.{0,30})$|^remind me ((?:in|at|on|tomorrow|tonight|next|this) ?.{0,30}?) (?:about|of) (?:this|that)$/i, (m, { title }) => (title ? `remind me ${m[1] || m[2]} to look at “${title}” again` : null)],
   [/^(?:an? )?alarm (?:for|at) (.+)$/i, (m) => `set an alarm for ${m[1]}`],
+  // What is to be remembered on a day is what they have told me to remind them of, and no setting of mine.
+  [/^what (?:(?:have i got|do i have|do i need|am i supposed|was i supposed|am i meant) to|should i|must i) remember(?: to do)?(?: (?:for )?((?:later )?today|tonight|tomorrow|this (?:morning|afternoon|evening|week)))?$/i, (m) => (m[1] ? `what do I have to do ${m[1]}` : 'what are my reminders')],
   [/^(?:i(?:'ve| have)? (?:need|got|have) to|i must|i should) remember to (.+)$/i, (m) => `remind me to ${m[1]}`],
   [/^(?:put|write|note|jot) down that i (?:need|have|should|must|ought)(?: to)? (.+)$/i, (m) => `add ${m[1]} to my to-do list`],
   [/^(?:write|make|take|leave|jot|put)(?: me)? (?:down )?a (?:quick |little )?note (?:saying|that says|to say|reading) (.+)$/i, (m) => `make a sticky note that says ${m[1]}`],

@@ -4,7 +4,7 @@
 const { clean } = require('../local');
 const { choice: answersTo } = require('../hand/choice');
 const { rhythm } = require('../hand/words');
-const { pull, settle, readWhen, readSpan, spanIn, spanText, whenText, nextAfter, matchesTime, referenceDay, dayKey, repeats, cap, MINUTE } = require('./when');
+const { pull, settle, readWhen, readSpan, spanIn, spanText, whenText, nextAfter, matchesTime, referenceDay, dayKey, repeats, cap, MINUTE, NUMBER } = require('./when');
 const { amended, corrects } = require('../widgets/amended');
 const { forBob, canDo, atHome, isVerb, commanding, titleOf, isAlarm } = require('./words');
 const { kindOf } = require('./list');
@@ -186,6 +186,7 @@ function cut(text, c, spec = {}, more = {}) {
 function made(content, spec, c, { job = false, ask = false, wake = false, alarm = false, title = '' } = {}) {
   const words = content.replace(/^["“]|["”]$/g, '').trim();
   if (LEFT_OVER.test(words) || HALF.test(words)) return null; // a time that is not understood must not be passed over
+  if (alarm && /^(?:(?:and|then|,) )*(?:an?other|an? (?:second|third)|one(?: more)?|the (?:second|other|next))\b/i.test(words)) return null; // "alarm at 7 and another at 7:10": the first hour was lost
   if (/^(?:the|an?|my|our|this)$/i.test(words)) return null; // "for the 3 o'clock": the hour was the name of it
   if (POINTS.test(words) || (POINTS_BACK.test(words) && !title)) return null;
   if (job && ((!/\s/.test(words) && !ENOUGH.test(words)) || MORE.test(words))) return null; // "check" what?
@@ -454,10 +455,16 @@ function addTo(text, c) {
   return { ...all[0], tasks: all.flatMap((a) => a.tasks) };
 }
 
+/** What they add about it: "six minutes, I like them soft", "for the cake, it looked raw last time". It is no part of the name. */
+const REMARK = /,\s*(?:(?:and|but|so|as|since|because|cause)\s+)?(?:i|i'(?:m|ve|ll|d)|it|it's|they|they're|we|we're|he|she|he's|she's|that|that's|this|there|there's|don't|(?:the|my|our) [\w' ]{2,20}? (?:is|are|was|were|has|have|needs?|likes?|takes?))\b.*$/i;
+/** "12 minutes for the pasta and 20 for the bread": a second length is another timer, and never part of the name of the first. */
+const SECOND_LENGTH = new RegExp(`(?:,|\\band\\b|\\bplus\\b) (?:(?:another|one|a) )?(?:(?:timer )?(?:for|of) )?${NUMBER}(?: (?:minutes?|mins?|hours?|seconds?|secs?)\\b.*| (?:more )?for\\b.*)$`, 'i');
 /** "Set a pasta timer for 8 minutes" */
 function timer(text, c) {
   if (!/\b(?:timer|count ?down)\b/i.test(text) || TRACKER.test(text) || /^(?:i )?(?:do(?:n'?t| not)|didn'?t|did not)\b/i.test(text)) return null;
-  const t = text.replace(/(\w)-(?=(?:minute|second|hour)s?\b)/gi, '$1 ');
+  let t = text.replace(/(\w)-(?=(?:minute|second|hour)s?\b)/gi, '$1 ');
+  const remark = REMARK.exec(t);
+  if (remark && spanIn(t.slice(0, remark.index))) t = t.slice(0, remark.index);
   if (/^(?:add|give me|put) .+ (?:to|on|onto) (?:the|my) /i.test(t)) return null; // more time for one that runs already
   const said = /^(?:set|start|create|make|begin|run|add|give me|put on|i need|i want|new)(?: me)?(?: up)? (?:(an?|another|the|my) )?(.{0,60}?) ?\b(?:timer|count ?down)\b ?(.{0,80})$/i.exec(t);
   const m = said ? [said[0], said[2], said[3], said[1]] : /^(?:an? )?(.{0,30}?) ?\btimer\b ?(.{0,60})$/i.exec(t);
@@ -479,7 +486,7 @@ function timer(text, c) {
   let label = thing && !before ? '' : strip(after).replace(/^(?:for|of|with)(?= |$) ?/, '').replace(/ ?(?:for|of|from)$/, '').trim();
   const link = /^(?:(?:called|named|labell?ed|saying) |(to) |for |(?:the|my) )(.+)$/.exec(label);
   if (label && !link) return null;
-  if (label && PLACE.test(label)) return null;
+  if (label && (PLACE.test(label) || SECOND_LENGTH.test(label))) return null;
   label = link ? link[2].replace(/^(?:the|my) /, '') : thing && !spanIn(thing) && !name ? thing : '';
   const title = link?.[1] ? titleOf(label) : name || label ? `${cap((name || label).slice(0, 40))} timer` : 'Timer';
   return { act: 'add', tasks: [{ title, prompt: '', when: { type: 'timer', ms: span.ms, ends: c.now + span.ms, left: null } }], care: care.certain };

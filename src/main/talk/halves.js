@@ -35,15 +35,36 @@ function halves(text, ways, { known, alone, here, taken }) {
   return null;
 }
 
-const AT = "(?:\\d{1,2}(?:[:. ]\\d{2})?(?: ?(?:[ap]\\.?m\\.?|o'clock))?|(?:half|quarter|ten|five|twenty) (?:past |to )?(?:\\d{1,2}|[a-z]+)|noon|midnight)";
-const TWO = new RegExp(`^(?:(?:please )?(?:set|make|give me|put|i need|i want|create)(?: me)? (?:(?:an|two|2|a couple of|some|my) )?alarms?(?: (?:for|at)|,)?|wake me(?: up)? at) (${AT})(?:,? and (?:then )?|, )(?:(?:set )?(?:an(?:other)?|a second|one)(?: (?:alarm|one))? (?:for|at) |again at |(?:for|at) )?(${AT})((?: (?:tomorrow|today|tonight|every (?:day|morning|weekday|week|\\w+day)|on \\w+days?|in the morning))*)$`, 'i');
+const AT = "(?:\\d{1,2}(?:[:. ]\\d{2})?(?: ?(?:[ap]\\.?m\\.?|o'clock))?|(?:half|quarter|ten|five|twenty) (?:past |to )?(?:\\d{1,2}|[a-z]+)|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?: (?:fifteen|twenty|thirty|forty|forty-five|o'clock))?|noon|midnight)";
+const DAYS = "(?:tomorrow|today|tonight|every (?:day|morning|weekday|week|\\w+day)|(?:on )?(?:(?:mon|tues|wednes|thurs|fri|satur|sun)days?|weekdays|weekends)|in the (?:morning|afternoon|evening)|(?:this|tomorrow) (?:morning|afternoon|evening))";
+const ALARMS = /^(?:(?:please )?(?:(?:set|make|give me|put(?: on)?|i need|i want|create|add)(?: me)? )?(?:(?:an|one|two|three|2|3|a couple of|a few|some|my) )?alarms?(?: clocks?)?(?: on)?(?: (?:for|at)|,|:)?|wake me(?: up)?(?: at)?|get me up(?: at)?) (?:(?:one|the first)(?: one)? (?:for|at) )?/i;
+const NEXT = /^(?:,|,? and|,? then|,? plus|,? and then)(?: then)? (?:(?:set )?(?:an(?:other)?|a (?:second|third)|one|the (?:second|other|next|last))(?: (?:alarm|one))? (?:for|at) |again at |(?:for|at) )?/i;
+const WHEN_AT = new RegExp(`^(${AT})((?: ${DAYS})*)(?=$|,| and | then | plus )`, 'i');
+/** Why there are two: “in case I sleep through the first”. It changes nothing about either. */
+const JUST_IN_CASE = /,? (?:(?:just )?in case|so (?:that )?i|because|as i|since i|cause)\b.*$/i;
 
-/** Two alarms in one sentence: "set two alarms, 7 and 7:15", "wake me at 7 and again at 7:15 tomorrow". */
+/** Several alarms in one sentence: "set two alarms, 7 and 7:15", "wake me at 7 and again at 7:15 tomorrow", "alarm for 7 tomorrow and another for 8 on Thursday". */
 function alarms(text) {
-  const m = TWO.exec(text.trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, ''));
-  if (!m) return null;
-  const half = /[ap]\.?m\.?$/i, late = half.exec(m[2])?.[0], first = late && /^\d/.test(m[1]) && !half.test(m[1]) ? `${m[1]} ${late}` : m[1];
-  return [first, m[2]].map((at) => `set an alarm for ${at}${m[3]}`);
+  const t = text.trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(JUST_IN_CASE, '').replace(/,? please$/i, ''), lead = ALARMS.exec(t);
+  if (!lead) return null;
+  const all = [];
+  for (let rest = t.slice(lead[0].length); ;) {
+    const m = WHEN_AT.exec(rest);
+    if (!m) return null;
+    all.push({ at: m[1], day: m[2] });
+    rest = rest.slice(m[0].length);
+    if (!rest) break;
+    const on = NEXT.exec(rest);
+    if (!on) return null;
+    rest = rest.slice(on[0].length);
+  }
+  const counted = /\b(two|2|three|3)\b(?=.*\balarm)/i.exec(lead[0]), wanted = counted ? (/^(?:two|2)$/i.test(counted[1]) ? 2 : 3) : 0;
+  if (all.length < 2 || all.length > 6 || (wanted && wanted !== all.length)) return null;
+  // “6, 6:15 and half past” needs somebody who knows which hour the half belongs to.
+  if (all.some((x) => /^(?:half|quarter|ten|five|twenty) (?:past|to)?$/i.test(x.at.trim()))) return null;
+  // The day and the half of the day that are said once, at the end, are meant for each; a day with each is its own.
+  const half = /[ap]\.?m\.?$/i, { at: last, day } = all.at(-1), late = half.exec(last)?.[0], own = all.slice(0, -1).some((x) => x.day);
+  return all.map((x) => `set an alarm for ${late && /^\d/.test(x.at) && !half.test(x.at) ? `${x.at} ${late}` : x.at}${x.day || (own ? '' : day)}`);
 }
 
 module.exports = { halves, alarms };
