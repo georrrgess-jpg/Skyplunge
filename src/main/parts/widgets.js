@@ -321,6 +321,9 @@ module.exports = (ctx) => {
     tell: (text, voice) => (tasks()?.tell ? tasks().tell(text, voice) : talk.emit('caption', { kind: 'done', text, voice })),
   }));
   talk.use(skill);
+  // "Create a shopping list … and print it": his list or note is meant then, and the keys would print whatever is in front.
+  const PRINTS = /^(?:(?:and|then|now|please|ok(?:ay)?|can you|could you)[, ]+)*print (?:it|that|this|the (?:list|note))(?: out| off| for me| please)*[.!? ]*$/i;
+  talk.notInFront = (text) => PRINTS.test(text) && !!skill.recent && Date.now() - skill.recent.at < 60e3 && ['list', 'note'].includes(store.get(skill.recent.id)?.kind);
   const lists = listSkill({ skill });
   talk.use(lists);
   talk.use(moneySkill({ rates: live.rates }));

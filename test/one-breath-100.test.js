@@ -9,6 +9,8 @@ const { wishes } = require('../src/main/crew/wishes');
 const { unfold, whenOver } = require('../src/main/crew/unfold');
 const { moreToDo, reasoned } = require('../src/main/talk/reason');
 const { partOf } = require('../src/main/craft/parts');
+const { remarks } = require('../src/main/crew/remarks');
+const { afterthought } = require('../src/main/crew/afterthought');
 
 const REPORT = ['think', 'Write a report about honey bees', 'Report about honey bees'], POSTER = ['craft:picture', 'Make a poster for the school concert', 'Poster for the school concert'], FERRY = ['web', 'Find a cheap ferry from Dover to Calais', 'Cheap ferry from Dover to Calais'];
 const SLIDES = ['craft:slides', 'Make a presentation about volcanoes', 'Presentation about volcanoes'];
@@ -67,4 +69,88 @@ test('a second order with a strange verb is no reason, and a length is a detail'
   assert.ok(!moreToDo('my head aches and it hurts a lot'), 'a reason');
   assert.equal(reasoned('put a meeting in on Tuesday at two, it takes an hour and a half'), null);
   assert.equal(reasoned('add bread to my list, we have run out').order, 'add bread to my list');
+});
+
+test('“print it” behind a list or a note of his means that one, and not the window in front', async (t) => {
+  const keys = (r) => r.log.filter((l) => /ctrl\+p/.test(l));
+  const a = await someone(t);
+  assert.deepEqual(keys(await a.turn('create a shopping list with apples, rice and soap and print it')), []);
+  assert.equal(a.lists().length, 1);
+  const b = await someone(t), r = await b.turn('print it');
+  assert.ok(b.b.talk.understand('print it').complete && r.where === 'here', 'with nothing of his own, the one in front');
+  await b.turn('create a shopping list with rice');
+  assert.ok(!b.b.talk.understand('print it').complete);
+  assert.ok(b.b.talk.understand('print the page').complete);
+});
+
+test('what hangs on the answer is not searched for as well', async (t) => {
+  const { b: { talk } } = await someone(t);
+  assert.ok(!talk.understand('Look up how long salmon keeps in the fridge, and if it is more than two days remind me on Thursday to eat it').complete);
+  for (const s of ['google what to do if it rains in Rome', 'google how to tell if an egg is bad and why']) assert.ok(talk.understand(s).complete, s);
+});
+
+test('a second thought about a list that is not clear goes to the model, and fails nowhere on the way', async (t) => {
+  const { turn, lists } = await someone(t), r = await turn('Add milk to the list, wait, we still have milk, add bread instead');
+  assert.equal(r.where, 'model');
+  assert.ok(!/failed/.test(r.said), r.said);
+  assert.deepEqual(lists(), []);
+  assert.deepEqual((await someone(t)).b.talk.reading('Add bread and butter to my shopping list, oh no leave out the butter').parts, undefined);
+});
+
+test('how many jobs there are is told beside another wish, and who a thing is for is asked about', () => {
+  const live = [['web', 'Look up the best tents', 'Best tents'], ['think', 'Write a story about a lost robot', 'Story about a lost robot']].map(([kind, text, title], i) => ({ n: i + 1, kind, text, title, job: {} }));
+  for (const busy of [false, true]) { const r = remarks('set a timer for 5 minutes, and how many jobs are running?', { live, busy }); assert.deepEqual([r.deeds.map((d) => d.act), r.rest], [['state'], ['set a timer for 5 minutes']]); }
+  assert.equal(remarks('how many things are on the list', { live }), null);
+  const slides = [{ kind: 'craft:slides', text: 'Make a presentation about volcanoes', title: 'Presentation about volcanoes' }];
+  assert.equal(afterthought('it’s for ten year olds so keep it simple, and no more than eight slides', slides)?.act, 'perhaps');
+  assert.equal(afterthought('it’s bin day, so put the bins out', slides)?.act, 'perhaps', 'never without asking');
+  assert.equal(afterthought('we have guests so tell me a joke, and make it short', slides), null);
+});
+
+test('two days in front of two things are two reminders, and a day inside a thing is none', async (t) => {
+  for (const [s, n] of [['Remind me every Monday to water the plants and on Fridays to put the bins out', 2], ['remind me on Monday to call Ben and on Friday to pay the rent', 2], ['remind me tomorrow to call Ben and on Friday at ten to pay the rent', 2], ['remind me on Monday to call Ben and ask him about Friday', 1], ['remind me on Mondays to water the plants and feed the cat', 1]]) {
+    const { turn, b } = await someone(t);
+    await turn(s);
+    const all = (b.list?.items || b.list?.tasks || b.parts.tasks?.list?.items || []).filter((x) => x.title && x.title !== 'Milk'); // there from the start
+    assert.equal(all.length, n, `${s}: ${all.map((x) => x.title)}`);
+    assert.ok(!all.some((x) => n > 1 && /(?:mon|fri)day/i.test(x.title)), s);
+  }
+});
+
+test('what stands on a list is nothing that he does, and buying least of all', () => {
+  for (const s of ['Make a to-do list with call the bank, fix the bike and buy stamps', 'make a checklist: pack the tent, charge the lamp and order gas']) assert.equal(wishes(s).parts.length, 1, s);
+  assert.deepEqual(wishes('make a to-do list with call the bank and buy stamps and print it').parts.map((p) => p.text), ['Make a to-do list with call the bank and buy stamps', 'Print it']);
+  assert.equal(wishes('make a list of the best tents and write a story about a robot').parts.length, 2);
+  assert.equal(wishes('make a packing list for Norway and find a cheap flight').parts.length, 2);
+});
+
+test('an hour that is in the answer waits for the answer', () => {
+  const known = (p) => /calendar|timer/i.test(p), kinds = (s) => wishes(s, { known }).parts.map((p) => p.kind);
+  assert.deepEqual(kinds('Look up when the museum opens on Sunday and put a visit in my calendar for an hour after that'), ['think', 'hands']);
+  assert.deepEqual(kinds('Look up when the museum opens on Sunday and put a dentist visit in my calendar for Friday at three'), ['think', 'now']);
+  const { sort } = require('../src/main/jobs');
+  assert.equal(sort('set a timer for five minutes and remind me an hour after that'), null, 'it says when, and not that it has to wait');
+  assert.equal(sort('open Spotify after that')?.kind, 'later');
+});
+
+test('two orders about jobs in one breath are both done, be one of the jobs over already or not', async (t) => {
+  const b = await midway(t, [POSTER, FERRY]), lists = () => b.widgets.inside.store.items.filter((w) => w.kind === 'list').map((w) => w.data.items.map((i) => i.text));
+  assert.deepEqual((await b.say('put the poster on hold and add sponge and soap to my shopping list')).did, ['pause Poster for the school concert']);
+  assert.deepEqual(lists(), [['Sponge', 'Soap']]);
+  const c = await midway(t, [REPORT, SLIDES, FERRY]);
+  assert.deepEqual((await c.say('the report can be short, the presentation should be green, and forget the ferry')).did, ['change Report about honey bees: The report can be short', 'change Presentation about volcanoes: The presentation should be green', 'drop Cheap ferry from Dover to Calais']);
+  assert.deepEqual((await (await midway(t, [REPORT, SLIDES, FERRY])).say('the presentation should be green, and skip the ferry that leaves at night')).did, ['change Presentation about volcanoes: The presentation should be green', 'change Cheap ferry from Dover to Calais: Skip the ferry that leaves at night'], 'one of them, and not the search');
+});
+
+test('all but one of them', async (t) => {
+  for (const [s, did] of [['drop everything except the presentation', 'drop'], ['forget all but the presentation, please', 'drop'], ['stop everything but the presentation', 'pause']]) {
+    const b = await midway(t, [REPORT, SLIDES, FERRY]);
+    assert.deepEqual((await b.say(s)).did, [`${did} Report about honey bees`, `${did} Cheap ferry from Dover to Calais`], s);
+  }
+});
+
+test('“when the speech is finished read it to me” is no question, and about no video', () => {
+  const { onceOver } = require('../src/main/language'), { isQuestion } = require('../src/main/quick'), video = require('../src/main/video/phrases');
+  for (const s of ['when the speech is finished read it to me slowly', 'once the lecture is over, turn off the lights']) { assert.ok(onceOver(s), s); assert.ok(!isQuestion(s), s); assert.equal(video.read(s), null, s); }
+  for (const s of ['when is the speech over?', 'when the speech is over', 'when the film is over at ten?', 'what do I do when the cake is done?']) assert.ok(!onceOver(s), s);
 });

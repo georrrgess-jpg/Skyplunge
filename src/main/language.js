@@ -142,6 +142,10 @@ function amended(before, after) {
   return cuts.map((k) => `${a.slice(0, -k).join(' ')} ${after}`);
 }
 
+/** "When the speech is finished read it to me": that begins like a question, and is something to be done then. */
+const ONCE_OVER = /^(?:(?:and|ok(?:ay)?|so|bob|please)[, ]+)*(?:when|once|as soon as|after) (?:the|my|our|this|that) [\w' -]{2,40}? (?:is|are|has|have)(?: been)? (?:finished|done|over|ready|ended|through|complete|there),? (?!(?:at|on|in|by|for|or|and|today|tomorrow)\b)\w+ \w/i;
+const onceOver = (t) => ONCE_OVER.test(straight(t).replace(/[‘’]/g, "'")) && !/\?\s*$/.test(t);
+
 // --- numbers --------------------------------------------------------------------
 const ONES = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
 const TENS = { twenty: 20, thirty: 30, forty: 40, fourty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
@@ -322,4 +326,4 @@ class Phrases {
   }
 }
 
-module.exports = { GAPS, straight, apostrophes, noNoise, begun, tidy, loose, repaired, takenBack, secondThought, amended, number, figures, count, level, ORDINALS, ONES, TENS, compile, Phrases, VERBS, PLAIN };
+module.exports = { onceOver, GAPS, straight, apostrophes, noNoise, begun, tidy, loose, repaired, takenBack, secondThought, amended, number, figures, count, level, ORDINALS, ONES, TENS, compile, Phrases, VERBS, PLAIN };

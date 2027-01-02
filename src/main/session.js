@@ -407,7 +407,7 @@ class Session extends EventEmitter {
 
   /** What of it can be done here. "Keep going" with a repetition paused may be about that, whatever has happened since. */
   understand(text) {
-    return this.ponder('plan', text, () => (this.jobs.carriesOn(text) || this.corrected?.(text) ? { steps: [], complete: false } : plan(text, this.env)));
+    return this.ponder('plan', text, () => (this.jobs.carriesOn(text) || this.corrected?.(text) || this.notInFront?.(text) ? { steps: [], complete: false } : plan(text, this.env)));
   }
 
   /** What exists by name here: programs, sites, open windows and tabs, and what the parts add. Kept until one of them changes. */

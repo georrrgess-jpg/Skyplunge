@@ -14,6 +14,7 @@ const { bare, straight } = require('./amid');
 const { pictured, read, DRAWN } = require('./drawn');
 const { ABOUT_NOW } = require('../chat');
 const { telling } = require('../goal');
+const { onceOver } = require('../language');
 const { wordOf } = require('../openai');
 const { tame } = require('../outside');
 const { short, aloud } = require('../tasks/words');
@@ -396,7 +397,7 @@ class Answers {
   /** Whether a sentence asks for something to be told, so that what comes back belongs in the list. */
   asks(text) {
     const { t, asks } = bare(text);
-    return asks || asksOne(t);
+    return !onceOver(t) && (asks || asksOne(t));
   }
 
   /** A question with no word of the job in it: what they once wrote or had open may answer it, and the job is not meant. */

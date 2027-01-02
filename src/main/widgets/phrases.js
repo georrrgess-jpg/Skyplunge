@@ -566,7 +566,7 @@ function takenBack(text) {
 const TO_WORK_OUT = /^(?:all |all of )?(?:(?:the|some) )?(?:stuff|ingredients|things|bits(?: and (?:bobs|pieces))?|makings|everything|what(?:ever)?)(?: that)?(?: (?:i|we|you|i'll|we'll|you'll|one)(?: (?:will|would|might|may))?)?(?: needs?)? (?:for|to (?:make|cook|bake)) \S/i;
 function list(text, c) {
   const later = takenBack(text);
-  if (later) return { ...list(later, c), whole: true };
+  if (later) { const all = list(later, c); return all && { ...all, whole: true }; } // not clear what goes on it: nobody's here, and no quick way that fails aloud
   const looked = lookIn(text);
   // "Put the bread back on the list": "back" says that it has been there, and is no part of its name.
   const { rest, here } = cutHere(looked.rest.replace(/\bto do (?=(?:check ?)?list\b)/gi, 'to-do ').replace(/^((?:put|add|stick) .+?) back (?=(?:on|onto|to|in) (?:the|my|our) (?:[\w'-]+ ){0,4}list$)/i, '$1 '));

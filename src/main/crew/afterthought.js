@@ -37,7 +37,11 @@ function afterthought(text, items) {
   if (!asks && CHANGES.test(rest)) return { act: 'sure', items, text: rest };
   if (asks || TALK.test(rest)) return null;
   const many = rest.split(' ').length;
-  return many > 1 && many < 9 ? { act: 'perhaps', items, text: rest } : null;
+  if (many > 1 && many < 9) return { act: 'perhaps', items, text: rest };
+  // "It's for ten year olds so keep it simple, and no more than eight slides": each piece would do alone, and one of them is surely
+  // a change. "It's bin day, so put the bins out" reads the same, which is why it is asked about.
+  const pieces = many < 40 ? rest.split(/(?:,\s*|\s+)(?:so|and|but)\s+|,\s+|[.;]\s+/i).filter(Boolean) : [], each = pieces.length > 1 ? pieces.map((p) => afterthought(p, items)?.act) : [];
+  return each.length && each.every(Boolean) && each.includes('sure') ? { act: 'perhaps', items, text: rest } : null;
 }
 
 module.exports = { afterthought };

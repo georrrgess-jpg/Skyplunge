@@ -392,6 +392,7 @@ function plan(text, env) {
 
 const LEAVE = { kind: 'nothing', note: 'Left it alone', answer: 'Okay, I’ll leave it.' };
 
+const HANGS_ON_IT = /(?:,|;|\band|\bthen) (?:(?:and|then|but) )?(?:if (?:so|not|it|that|this|they|there|any|none)\b.* \w+ \w+|otherwise \w+ \w+)/i;
 function understand(t, c, depth = 0) {
   if (t.length > 400) return { steps: [], complete: false };
   const told = c.last && !depth && follow(t, c);
@@ -411,6 +412,8 @@ function understand(t, c, depth = 0) {
 
   const whole = matchClause(t, c);
   const parts = t.split(SPLIT).filter((p) => tidy(p));
+  // "Look up how long salmon keeps, and if it is more than two days remind me to eat it": what hangs on the answer is not searched for.
+  if (whole?.[0].query && HANGS_ON_IT.test(t)) return { steps: [], complete: false };
   // "Google the news and open the first result" is two jobs; "look up how to open and close a jar" is one.
   if (whole && !whole.some((s) => s.needsCopy) && (parts.length === 1 || !whole[0].solo || /\bhow (?:to|do|can)\b/i.test(parts[0]) || (whole.length > 1 && !whole[0].query))) return { steps: merged(whole), complete: !whole.at(-1).more };
 
