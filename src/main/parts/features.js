@@ -16,6 +16,8 @@ const SAYS = [
   /^(?:please )?(?:(?:make|create|build|write|give)(?: me)? (?:a |an |the |my )?(?:\w+ ){0,2}(?:study guide|cheat ?-?sheet)|help me (?:study|revise|cram) for|(?:study|revise) for)\b/i,
   /^(?:please )?(?:(?:start|stop|keep)(?: (?:keeping|the|a))* ?scor(?:e|ing)|(?:keep (?:a )?)?tally|(?:give |add |plus )?(?:\w+|\d+) points? (?:for|to)|what(?:'s| is) the score)\b/i,
   /^(?:please )?(?:switch|send|set|change|move|put|play|route|make)\b.{0,40}\b(?:sound|audio)\b.{0,30}\b(?:head(?:phones|set)|speakers?|earbuds?|output|device|tv|monitor)\b/i,
+  /^(?:please )?(?:(?:play|put on) [^.:;]{2,60}|(?:pause|stop|resume|skip|continue)(?: playing)? (?:the |this |that )?(?:music|song|track|playlist|podcast|album|radio)(?: (?:in|after) (?:\w+ ){1,3}(?:minutes?|hours?|hour))?|next (?:song|track)|previous (?:song|track))$/i,
+  /^(?:please )?(?:(?:un)?mute (?:the )?[\w .'-]{2,40}|(?:set|turn) (?:the )?[\w .'-]{2,40}? (?:up |down )?to (?:a )?(?:\d{1,3} ?(?:%|percent)|quarter|half))$/i,
   /^(?:please )?(?:use|switch to) (?:the |my )?(?:head(?:phones|set)|speakers?|earbuds?|tv)\b.{0,20}(?:sound|audio|output)\b/i,
 ];
 // A second wish behind the first, an address, or something that lasts
@@ -95,6 +97,12 @@ module.exports = (ctx) => {
         const line = told === true ? '' : String(told.answer || told.given || '').replace(/\s+/g, ' ').slice(0, 500);
         if (/^Ask me directly/.test(line)) break;
         return line ? `Your own tool did it and says: “${line}”` : 'Your own tool has it now.';
+      }
+      // "Pause the music" is a key and no tool.
+      const plan = talk.understand?.(sentence);
+      if (plan?.complete && plan.steps.length) {
+        const ran = await talk.run(plan.steps);
+        if (!ran?.error) return `Done: ${plan.steps.map((s) => s.note).filter(Boolean).join(', ') || sentence}.`;
       }
     } finally {
       at.busy = false;

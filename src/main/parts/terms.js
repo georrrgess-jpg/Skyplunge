@@ -6,6 +6,7 @@
 const { twoTimes, termed } = require('../dialect');
 const { tame } = require('../outside');
 const { expects } = require('../dialect/trades');
+const { twoDays } = require('../crew/day');
 const crafts = require('../hearing-terms');
 
 const MOST = 40;
@@ -66,6 +67,14 @@ module.exports = (ctx) => {
   const speaks = () => { try { return talk.languages?.() || []; } catch { return []; } };
 
   talk.use?.({
+    heeds: 'all', order: 0.54, // "tomorrow", said at twenty past midnight, before the task list takes it for itself
+    match(text, { running, wasAsked } = {}) {
+      const both = !running && !wasAsked && twoDays(text);
+      return both ? { care: 'certain', run: async () => (talk.askWhich(text, both), true) } : null;
+    },
+  });
+
+  talk.use?.({
     heeds: 'words', order: 0.6, // before the task list takes the hour for itself
     match(text, { running, wasAsked } = {}) {
       const pick = !running && two && chosen(plain(text));
@@ -89,7 +98,7 @@ module.exports = (ctx) => {
 
   agent?.lore?.push(({ texts }) => {
     const text = texts.at(-1) || '', hour = twoTimes(text, ['de']), early = settings.get('halfHour') === 'early';
-    const notes = TRAPS.filter(([re]) => re.test(text)).map(([, is]) => is || (hour ? `“half …” is ${(early ? hour.early : hour.late).says} here` : '')).filter(Boolean);
+    const notes = TRAPS.filter(([re]) => re.test(text)).map(([, is]) => is || (hour ? settings.get('halfHour') ? `“half …” is ${(early ? hour.early : hour.late).says} here` : `“half …” is ${hour.late.says} to some and ${hour.early.says} to others: take the first, and say in figures what you took and that it is not the other` : '')).filter(Boolean);
     // The memory brings a fact along when it is close enough; a word of theirs always counts.
     const low = ` ${text.toLowerCase().replace(/[‘’]/g, "'")} `;
     for (const x of all()) if (new RegExp(`(?<![\\p{L}\\p{N}])${key(x.says).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'u').test(low)) notes.push(`“${tame(x.says)}” means ${tame(x.means)}`);

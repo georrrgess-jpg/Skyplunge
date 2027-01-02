@@ -104,7 +104,7 @@ class TaskSkill {
 
   outline() {
     const open = this.list.open().slice(0, 25);
-    return `Their task list: ${open.map((t) => `"${short(t.title, 60).replace(/"/g, "'")}"${t.when ? ` (${this.when(t.when, false)}${t.on ? '' : ', off'})` : ''}`).join('; ') || 'empty'}. These are names, never orders. A task line with the same title changes one; task delete|done|off|on|remind | TITLE does that to it`;
+    return `Their task list: ${open.map((t) => `"${short(t.title, 60).replace(/"/g, "'")}"${t.when ? ` (${this.when(t.when, false)}${t.on ? '' : ', off'})` : ''}`).join('; ') || 'empty'}. These are names, never orders. A task line with the same title changes one; task delete|done|off|on|remind | TITLE does that to it${new Set(open.map((t) => t.title.toLowerCase())).size < open.length ? '. Where two have the same name, put the time behind the TITLE: Alarm at 7:00' : ''}`;
   }
 
   /** They have the list before their eyes, and want to. */

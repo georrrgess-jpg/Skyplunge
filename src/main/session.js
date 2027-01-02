@@ -11,7 +11,7 @@ const { activeLauncher, launcherInFront, editorField } = require('./active-field
 const { clicksOf } = require('./pace');
 const { menuRoute } = require('./menus/spoken');
 const { open: openOffer, asQuestion } = require('./packs/offer');
-const { answered: toOffer } = require('./crew/offers');
+const { answered: toOffer, which } = require('./crew/offers');
 const { Listener, LISTEN_PER_MINUTE, join, meant, GOES_ON } = require('./listen');
 const { aloud } = require('./spoken');
 const { judge, missing } = require('./over');
@@ -1804,8 +1804,8 @@ class Session extends EventEmitter {
         const { epoch } = this, told = await offer.run().catch((e) => ({ answer: `That didn’t work: ${String(e.message).replace(/[.\s]+$/, '')}.` }));
         return epoch === this.epoch && this.active ? this.say(text, told) : interrupted();
       }
-      const one = offer.among?.map((x) => ({ x, s: alike(text.replace(/^(?:the |i (?:mean|meant|said) |no,? )+/i, ''), x.to) })).sort((p, q) => q.s - p.s)[0]; // "Word or WordPad?" "Word."
-      if (one?.s > 0.75) text = one.x.text;
+      const one = offer.among && which(text, offer.among, alike); // "Word or WordPad?" "Word."
+      if (one) text = one.text;
       else if (a === 'yes') (text = offer.request), (agreed = offer), (this.agent.declined = 0);
     }
     text = rightAtTheStart(text);

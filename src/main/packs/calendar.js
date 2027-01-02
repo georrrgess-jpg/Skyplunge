@@ -6,7 +6,7 @@ const { content, cut } = require('../connect/mail');
 const { readWhen, readGuests, range, lines } = require('../connect/calendar');
 const shared = require('./connections');
 
-const ABOUT = /\b(?:dentist|haircut|(?:dinner|lunch|breakfast|brunch|coffee|drinks) with|calendars?|schedule|agenda|diary|meetings?|appointments?|events?|invit\w+|reschedule|free (?:time|slot)|(?:am|are|is) (?:i|we) (?:free|busy|available)|when (?:am|are) (?:i|we)|what'?s on|book (?:a |an )?(?:slot|time|hour|call)|(?:i|we) have time|my (?:day|week|month|weekend) look|(?:put|add|block|move|cancel|shift) .{2,50} (?:(?:on|to|for|at|until|from) (?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|\d{1,2}(?::\d\d)?(?: ?[ap]m)?$)|tomorrow|o['’ ]?clock))\b/i;
+const ABOUT = /\b(?:(?:job )?interviews?|(?:put|write|add|enter|note) (?:that|it|this|them|those) (?:in|down|on)(?= (?:my|the|there|for)\b|\s*[,.!?]|$)|(?:move|shift|push|cancel|call off|postpone) (?:the |my |our |that )?(?:\w+ ){0,3}(?:thing|one|appointment|lesson|class|party|trip)|dentist|haircut|(?:dinner|lunch|breakfast|brunch|coffee|drinks) with|calendars?|schedule|agenda|diary|meetings?|appointments?|events?|invit\w+|reschedule|free (?:time|slot)|(?:am|are|is) (?:i|we) (?:free|busy|available)|when (?:am|are) (?:i|we)|what'?s on|book (?:a |an )?(?:slot|time|hour|call)|(?:i|we) have time|my (?:day|week|month|weekend) look|(?:put|add|block|move|cancel|shift) .{2,50} (?:(?:on|to|for|at|until|from) (?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|\d{1,2}(?::\d\d)?(?: ?[ap]m)?$)|tomorrow|o['’ ]?clock))\b/i;
 
 /** Whether there is a calendar of Bob’s own to work with. */
 const ownBook = () => !!shared.link?.whole?.book;
