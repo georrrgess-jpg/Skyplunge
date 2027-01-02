@@ -55,6 +55,8 @@ const SMALL = new Set('a an the my our of for and from with about in on to file 
 const OF = new RegExp(`\\b${KIND}\\s+(?:of|from)\\s+(?:(?:my|our|the|his|her|a)\\s+)?((?:\\p{L}+\\s+){0,2}?\\p{Lu}[\\p{L}'’-]{2,})`, 'u'), THERE = new RegExp(`\\b${KIND}\\b[^.!?]*\\bin (?:my|the) (?:pictures?|photos?|downloads?|desktop|folder)\\b|\\bwith (?:my|our|the|some|a) (?:\\p{L}+ )?${KIND} of\\b`, 'iu');
 const DAYS = /^(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day$|^(?:January|February|March|April|May|June|July|August|September|October|November|December|Bob|Make|Create|Design|Please|The|And|For|With|There)$/;
 
+const CAMERA = /^(?:IMG|DSC[FN]?|DCIM|PXL|MVI|VID|WA|P)[-_ ]?\d{3,}/i, BARE = /(?<![\p{L}\d._/\\-])((?:IMG|DSC[FN]?|DCIM|PXL|MVI|VID|WA)[-_]?\d{3,}[\p{L}\d_-]*|[\p{L}\d]+(?:_[\p{L}\d]+)+)(?![\p{L}\d_-]|\.\p{L})|\b(?:logo|photo|picture|image|file|document|one|is|it['’]s|it) (?:is )?(?:called|named) ["“]?([\p{L}\d]+(?:[-_ ][\p{L}\d]+){0,3})["”]?(?=[\s.,;!?]*$|[.,;!?])/giu;
+const LOGO = /\b(?:with|using|use|uses|put|add|include|and|has|have) (?:(?:in|on) )?(?:my|our|the(?= (?:company|club|school|band|shop)['’ ]))(?: [\p{L}'’-]+){0,2} logo\b/iu;
 async function find({ ctx, request, before = [] }) {
   const text = String(request), files = new Map(), missing = [], put = (p, what = '') => p && fs.existsSync(p) && files.set(p, { path: p, what }), where = roots(ctx);
   let list = null;
@@ -70,6 +72,18 @@ async function find({ ctx, request, before = [] }) {
     else if (isSource(text, n)) missing.push(n);
   }
   const album = new RegExp(`\\b${KIND}\\b`, 'i').test(text);
+  // "IMG_2041 and IMG_2042", "our logo, it is called krume-logo": nobody says the ending.
+  for (const n of [...new Set([...text.matchAll(BARE)].map((m) => m[1] || m[2]))].slice(0, MOST)) {
+    if (before.some((p) => given.plain(path.parse(p).name) === given.plain(n)) || [...files.keys()].some((p) => given.plain(path.parse(p).name) === given.plain(n))) continue;
+    const hit = (await all()).find((f) => given.plain(path.parse(f).name) === given.plain(n));
+    if (hit) put(hit);
+    else if (CAMERA.test(n)) missing.push(n);
+  }
+  // "With our logo": the one that is there. Of several nobody can tell which, and the maker says so.
+  if (LOGO.test(text) && ![...files.keys(), ...before].some((f) => /logo/i.test(path.basename(f)))) {
+    const of = (await all()).filter((f) => ALBUM.test(f) && /(?:^| )logo(?: |$)/.test(given.plain(path.parse(f).name)));
+    if (of.length === 1) put(of[0], 'their logo, by its name');
+  }
   if (album) for (const re of FOLDER) {
     const name = re.exec(text)?.[1], dir = name && await folder(where, name);
     if (!dir) continue;
@@ -140,6 +154,6 @@ function today({ country = '', now = new Date(), request = '' } = {}) {
 }
 
 /** Whether a file is named in it at all, so that nobody looks through their folders for nothing. */
-const names = (text) => given.named(text, ANY).length > 0;
+const names = (text) => given.named(text, ANY).length > 0 || /\b(?:IMG|DSC[FN]?|DCIM|PXL|MVI)[-_]?\d{3,}/i.test(text);
 
 module.exports = { find, texts, today, described, isSource, names, PICTURES: ALBUM };

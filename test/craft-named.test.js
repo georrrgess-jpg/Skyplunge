@@ -28,6 +28,10 @@ test('files that are named come along, by name, by folder and by who is on them;
   const rows = {
     'Make an intro for my channel with pixel-logo.png from my desktop': ['pixel-logo.png'],
     'Make a presentation from the Halden offer, eight slides': ['Offer Halden.docx'],
+    'a flyer for Saturday with our logo on it': ['pixel-logo.png'],
+    'a flyer, our logo is called pixel-logo': ['pixel-logo.png'],
+    'a photo card with us-1986, it is called us-1986': ['us-1986.jpg'],
+    'design our logo anew': [],
     'Make a missing poster for our cat Pepper, there are pictures of her in my pictures': ['Pepper1.jpg', 'Pepper2.jpg'],
     'A page for my cake shop with the photos in the folder Cakes': ['cake1.jpg', 'cake10.jpg', 'cake2.jpg'],
     'A gallery with the pictures in my Cakes folder': ['cake1.jpg', 'cake10.jpg', 'cake2.jpg'],
