@@ -35,7 +35,7 @@ module.exports = (ctx) => {
   function put(question, line, acts, known) {
     open = { id: ++count, at: Date.now(), ...question, acts };
     const { id } = open;
-    return { answer: line, known, acts: acts.map((a, i) => ({ label: a.label, send: 'island:lacking', data: { id, n: i }, ...(i && { quiet: true }) })) };
+    return { answer: line, known, acts: acts.map((a, i) => ({ label: a.label, send: 'island:lacking', data: { id, n: i }, ...(i && { quiet: true }) })).filter((a) => a.label) }; // one without a label is only for what they say
   }
   const told = (r) => { if (r?.answer) { agent.remember?.('bob', r.known || r.answer); talk.emit('caption', { kind: 'done', text: r.answer, ...(r.acts && { acts: r.acts }) }); } };
 
@@ -61,6 +61,9 @@ module.exports = (ctx) => {
     }
     return begin(q.tool, q.text);
   }
+
+  /** One thing to settle before it is begun. @param acts [{ label, words, go(said) }]; either: a yes does not say which */
+  const choice = (line, acts, { either = false } = {}) => put({ kind: 'choice', line, either }, line, acts, `(Asked: ${line})`);
 
   // --- a file ---------------------------------------------------------------------------------------------
   const lately = async (kind) => newest(kind, { ...(files()?.where?.known?.() || {}) }).catch(() => '');
@@ -105,9 +108,9 @@ module.exports = (ctx) => {
   }
 
   // --- the answer -----------------------------------------------------------------------------------------
-  async function take(q, n) {
+  async function take(q, n, said = '') {
     if (open === q) open = null;
-    const r = await q.acts[n].go();
+    const r = await q.acts[n].go(said);
     if (r === undefined && q.kind === 'file' && !open) open = q; // the window was closed: the question still stands
     return r;
   }
@@ -121,7 +124,9 @@ module.exports = (ctx) => {
         const which = answered(text, q.acts, q.tool?.name || ''), plain = Date.now() - q.at < PLAIN_MS;
         if (which === 'no' && plain) return { care: 'certain', run: () => { open = null; return { answer: 'Okay.' }; } };
         if (which === 'here') return { care: 'certain', run: () => again(q) };
-        if (typeof which === 'number' && (plain || q.acts[which].words?.test(s))) return { care: 'certain', run: async () => (await take(q, which)) ?? true };
+        // “This one or that one?”, and they say yes: that is no answer yet.
+        if (q.either && which === 0 && !q.acts[0].words?.test(s)) return plain ? { care: 'certain', run: () => choice(q.line, q.acts, q) } : null;
+        if (typeof which === 'number' && (plain || q.acts[which].words?.test(s))) return { care: 'certain', run: async () => (await take(q, which, text)) ?? true };
         if (q.kind === 'file' && NEWEST.test(s)) return { care: 'certain', run: () => ({ answer: `I find no ${FILES[q.wants].one} where such files usually lie. Choose it, or drop it on me.`, acts: [{ label: 'Choose it', send: 'island:lacking', data: { id: q.id, n: q.acts.length - 1 } }] }) };
         if (q.kind === 'file' && THIS.test(s)) return { care: 'certain', run: async () => {
           const rows = await Promise.resolve(files()?.selected?.()).catch(() => []) || [], some = rows.flatMap((r) => r.files || []).filter((p) => suits(p, q.wants));
@@ -158,5 +163,5 @@ module.exports = (ctx) => {
   }
   talk.on?.('stopped', () => (open = null));
 
-  return { before, press, program, file, onPage, dropped, kindFor, took: () => Date.now() - tookAt < DROP_MS, get open() { return fresh(); } };
+  return { before, press, program, file, choice, onPage, dropped, kindFor, took: () => Date.now() - tookAt < DROP_MS, get open() { return fresh(); } };
 };

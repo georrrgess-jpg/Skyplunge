@@ -16,10 +16,11 @@
 const fs = require('fs');
 const path = require('path');
 const { levelOf } = require('../cost-level');
-const { LateMap } = require('../late');
+const { LateMap, late } = require('../late');
 const { Course, LEVELS, best } = require('./course');
 const { pointsOf } = require('./rubrics');
 const verdict = require('./verdict');
+const facts = late(() => require('./facts'));
 
 const dir = path.join(__dirname, 'measures');
 const MEASURES = new LateMap(Object.fromEntries((fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter((f) => f.endsWith('.js')).map((f) => [f.slice(0, -3), () => require(path.join(dir, f))])));
@@ -33,6 +34,8 @@ function measure({ kind, ...rest }) {
   const told = (findings) => ({ findings, score: Math.max(0, 10 - findings.reduce((n, f) => n + (f.grave ? GRAVE : SMALL), 0)) });
   let findings = [];
   try { findings = MEASURES.get(kind)?.measure?.(rest) || []; } catch (e) { no(e); }
+  // What is true or false in the same way on everything that carries words, see ./facts.js.
+  try { const told = facts.measure({ kind, ...rest }); if (told.length && Array.isArray(findings)) findings = [...told, ...findings]; } catch (e) { no(e); }
   // One that has to listen to a whole song may take its time.
   return typeof findings.then === 'function' ? findings.then((f) => f || [], no).then(told) : told(findings);
 }

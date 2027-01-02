@@ -155,7 +155,7 @@ async function prepare({ request, project, signal, step }) {
 
 module.exports = {
   own,
-  key: 'music', name: 'Bob’s studio',
+  key: 'music', finds: true, reads: true, name: 'Bob’s studio',
   makes: 'beats, songs, melodies, loops as WAV, stems, MIDI, projects for FL, Live, Reaper',
   about: /\b(?:beats?|songs?|melod(?:y|ies)|music|midi|drums?|bass ?lines?|chords?|jingles?|instrumentals?|soundtracks?|ringtones?|remix|stems?|hum(?:ming)?)\b/i,
   side: 768, glance: false, asks: '', wants: wishes.wants, follows: wishes.follows, brief, more, critic: 'music',

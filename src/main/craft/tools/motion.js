@@ -77,7 +77,7 @@ x and y are added to where the part stands, turn and size go round its middle, a
 
 module.exports = {
   key: 'motion', name: 'motion', makes: 'animated films and GIFs: explainers, intros, moving logos, chart races', critic: 'motion', asks: '', brief, more, sure: true, side: 1400,
-  wants: (text) => wishes.motion(text),
+  wants: (text) => !require('../music/wishes').onAir(text) && wishes.motion(text), // for the ears, and not for the eyes
   follows: (text, made) => wishes.follows(text, made),
   says: ['Make a short explainer video about how vaccines work', 'Make an intro for my channel', 'Make an animated bar chart race of world population'],
 
