@@ -51,6 +51,7 @@ const { loses } = require('./sense/kept');
 const { halves, alarms } = require('./talk/halves');
 const { wishes, asking, some, skips, kindOf, theirWords, holds, inTurn } = require('./talk/wishes');
 const { reasoned, reasonFirst } = require('./talk/reason'), { straight } = require('./language');
+const { opening: openingIn, inFront } = require('./crew/opening'), { starts } = require('./crew/wishes');
 const unpraised = (t) => require('./crew/made').unpraised(t); // it brings all the workshops along, which a start can do without
 const { heard: heardAll, all: allOf, here: partsHere, does: hasDeeds } = require('./sense/covers');
 const { spelled } = require('./sense/refs');
@@ -389,7 +390,7 @@ class Session extends EventEmitter {
       if (this.passing && s.yields && (s.yields !== 'it' || !THIS_ONE.test(text))) continue;
       const now = { running: this.agent.running, wasAsked: this.asked, beside: () => this.answers.elsewhere(text), ...about }, found = (!about.brief || s.brief || s.briefly) && notes.ask(s, text, now);
       if (!found || (about.brief && !s.brief && !found.brief) || !(now.running || now.wasAsked || heardAll(notes.double(s), text, now, found))) continue;
-      yield s.own || s.spot || s.heeds === 'all' ? { ...found, own: !!s.own, spot: !!s.spot, sees: s.heeds === 'all', makes: !!s.yields } : found; // sees: it takes several things and gives each its place; makes: something new comes of it
+      yield s.own || s.spot || s.heeds === 'all' ? { ...found, own: !!s.own, spot: !!s.spot, sees: s.heeds === 'all', makes: !!(s.yields || found.makes) } : found; // sees: it takes several things and gives each its place; makes: something new comes of it
       notes.close(); // it was tried, and passed on: whatever it has done, the others look anew
     }
   }
@@ -590,7 +591,7 @@ class Session extends EventEmitter {
   /** A reading that has left out something which he can do as well. */
   skips(text, reading) {
     // "A handout for my scouts, they're ten or eleven": for whoever makes it, the reason says for whom and with what.
-    const why = (reasoned(text) || reasonFirst(text))?.why;
+    const front = openingIn(text, starts), why = (reasoned(text) || reasonFirst(text))?.why || (front.tells && front.said) || inFront(text, reading);
     if (why && !reading.toLowerCase().includes(straight(why).toLowerCase()) && this.skillFor(reading)?.makes) return true;
     return skips(text, reading, (p) => this.knows(p, true) && !smallTalk(p) && unpraised(`${p}. so be it`) !== 'so be it'); // "I like the jingle. Now make …": praise is no order
   }
@@ -712,7 +713,8 @@ class Session extends EventEmitter {
         if ((submission && jobs.starting !== submission) || this.agent.approval || this.asked) return interrupted();
         if (helpers.length && i < parts.length - 1) {
           // "I'll look into that" may arrive long before the actual report.
-          jobs.lineUp(parts.slice(i + 1).join(' and '), { after: helpers, group: submission?.group });
+          const rest = parts.slice(i + 1).join(' and '), behind = { after: helpers, group: submission?.group };
+          if (!jobs.onPaper?.(rest, behind)) jobs.lineUp(rest, behind); // "then print it" is no key for whatever is in front by then
           return;
         }
       }

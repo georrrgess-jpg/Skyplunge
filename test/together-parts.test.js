@@ -58,8 +58,10 @@ test('one thing stays one thing, and what is not plain is asked about instead of
   // The show notes may be about the recording or about all of it: whoever writes them has both before him, and nobody has to be asked.
   const notes = made('cut my podcast recording, make a cover for it and write the show notes');
   assert.deepEqual([notes.sure, notes.parts.at(-1).after], [true, [1, 2]]);
-  // A film needs something to show, and a printer is no tool of his.
-  for (const wish of ['make a beat and then a video with it', 'make a logo and print it']) assert.equal(made(wish).sure, false, wish);
+  // A film needs something to show.
+  assert.equal(made('make a beat and then a video with it').sure, false);
+  // A printer is no tool of his, and prints nothing before it is there. See ../src/main/crew/on-paper.js.
+  assert.deepEqual(made('make a logo and print it').parts.map((p) => [p.kind, p.after]), [['craft:picture', []], ['pc', [1]]]);
 });
 
 test('“it” is what was made a moment ago, and an older thing is meant by its name', (t) => {
