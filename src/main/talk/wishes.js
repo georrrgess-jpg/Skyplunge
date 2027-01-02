@@ -158,6 +158,8 @@ const TWICE = /^(?:take (?:that|it) back|undo(?: (?:that|it))?)[\s,.;]+(?:and )?
 
 /** "… and remind me to take the folder when it rings": with the alarm or the timer that they have just spoken of. */
 const WHEN_IT_RINGS = /^(remind me (?:to|about|of|that) .+?),? (?:when|once|as soon as) (?:it|that|(?:the|my) (?:alarm|timer)) (?:rings|goes off|is up)$/i;
+/** Such a reminder knows its moment: it rings with the timer, and nobody has to wait for that. */
+const withRing = (p) => WHEN_IT_RINGS.test(String(p).trim());
 /** "…, and in an hour put the computer to sleep": the order comes behind its time. */
 const WHEN_FIRST = /^(?:in|after) (?:an?|half an|\d+|\w+)(?: and a half)? (?:seconds?|minutes?|mins?|hours?),? (?=\p{L})/iu;
 /** The places where a sentence may be cut, with what is said there. */
@@ -168,6 +170,7 @@ const joints = understood((text) => {
     if (from < 3 || to >= text.length || !/[\s,.;!?…]$/.test(m[0]) || !(ORDER.test(rest) || QUESTION.test(rest) || BOOKS.test(rest))) continue;
     const words = m[0].replace(/[\s,.;!?…:]+/g, ' ').trim().toLowerCase(), stop = /[.;!?…]/.test(m[0]);
     if (!words && !stop && !/,/.test(m[0])) continue;
+    if (/\b(?:an?|one|two|three|four|five|six|\d+) (?:hours?|minutes?|mins?|years?|weeks?|months?|days?|metres?|meters?|miles?|cups?|kilos?)$/i.test(text.slice(0, from)) && /^(?:an? )?(?:half|quarter)\b(?! (?:past|to)\b)/i.test(rest)) continue; // "an hour and a half"
     out.push({ from, to, oh: stop && /\b(?:oh|also|another thing|one more thing|plus)\b/.test(words), strong: stop || !!words.replace(/\b(?:and|um+|uh+)\b/g, '').trim(), stop: stop && !words });
   }
   return out;
@@ -286,7 +289,7 @@ function there(question, scene, known) {
 function sameDay(text, parts, known) {
   const t = straight(text).toLowerCase(), at = (p) => t.indexOf(straight(p).toLowerCase()), out = [];
   for (const q of parts) {
-    const open = (SKY.test(q) || /\b(?:calendar|free|busy|appointments?)\b/i.test(q)) && QUESTION.test(q.replace(POLITE, '')) && !DAY.test(q) && !/\b(?:now|today|outside|at the moment|currently|this (?:morning|afternoon|evening|week))\b/i.test(q);
+    const open = (SKY.test(q) || /\b(?:calendar|free|busy|appointments?|(?:anything|something|much|a lot) (?:on|planned)\W*$)/i.test(q)) && QUESTION.test(q.replace(POLITE, '')) && !DAY.test(q) && !/\b(?:now|today|outside|at the moment|currently|this (?:morning|afternoon|evening|week))\b/i.test(q);
     const before = open && parts.filter((p) => p !== q && at(p) >= 0 && at(p) < at(q) && !kindOf(p) && !/\b(?:alarm|timer|wake me)\b/i.test(p) && DAY.test(p)).sort((a, b) => at(b) - at(a))[0];
     if (!before) { out.push(q); continue; }
     const day = WHICH_DAY.exec(before)?.[0], full = day && `${q.replace(/[?\s]+$/, '')} ${/day$/i.test(day) && !/^(?:on|to|next|this)\b/i.test(day) ? `on ${day}` : day}`;
@@ -296,6 +299,18 @@ function sameDay(text, parts, known) {
   return out;
 }
 const WHICH_DAY = /\b(?:on )?(?:next |this )?(?:mon|tues|wednes|thurs|fri|satur|sun)day\b(?: (?:morning|afternoon|evening))?|\btomorrow(?: (?:morning|afternoon|evening|night))?\b|\btonight\b|\b(?:this |next )?weekend\b|\bnext week\b/i;
+
+const HOW_IS_IT = /^(?:so |and )?(?:what|how)(?:'s| is| does| about)(?: (?:my|the))?(?: (?:day|diary|calendar))?(?: (?:look(?:ing)?|like|shaping up|going))*$/i;
+const FULL = /\b(?:free|busy|appointments?|(?:anything|something|much|a lot) (?:on|planned|going on))$/i;
+/** "What's Thursday like, am I free?": what stands in the calendar for that day answers both, an evening too. @returns the one question, or '' */
+function howsTheDay(text, known) {
+  const two = straight(text).trim().split(/\s*[,.;?!]+\s+(?:and |so )?/).map((s) => s.replace(/[.?!\s]+$/, ''));
+  if (two.length !== 2 || !asking(two[1]) || DAY.test(two[1]) || !FULL.test(two[1])) return '';
+  const day = WHICH_DAY.exec(two[0])?.[0], rest = day && two[0].replace(day, '').replace(/\s+/g, ' ').trim();
+  if (!day || DAY.test(rest) || !HOW_IS_IT.test(rest.replace(/ (?:at )?the$/i, ''))) return '';
+  const full = `what's on my calendar ${/^(?:mon|tues|wednes|thurs|fri|satur|sun)/i.test(day) ? 'on ' : /^weekend/i.test(day) ? 'at the ' : ''}${day}`;
+  return known(full) ? full : '';
+}
 
 /** "… the boiler man comes on Wednesday. And put it in the calendar too": done with the note itself, so it is none of its words, and nobody here does both. */
 const WITH_IT = /^(?:also |then |please )*(?:(?:put|add|enter|stick|write|save|pop|copy) (?:it|this|that) (?:down )?(?:in|on|to|into|onto) (?:the |my |our )?(?:(?:[\w'-]+ ){0,2}(?:calendar|diary|lists?|planner))|remind me (?:of|about) (?:it|this|that)\b.*|(?:e-?mail|send|text) (?:it|this|that) to .+|print (?:it|this|that)(?: out)?)(?: too| as well| also)?$/i;
@@ -406,4 +421,4 @@ function off(a, b) {
 
 const inTurn = (text) => IN_ORDER.test(text);
 
-module.exports = { sameDay, swallows, asking, inTurn, holds, some, skips, uncounted, theirWords, wishes, joints, kindOf, sortOf, verdict };
+module.exports = { howsTheDay, sameDay, swallows, asking, inTurn, holds, some, skips, uncounted, theirWords, wishes, joints, kindOf, sortOf, verdict, withRing };

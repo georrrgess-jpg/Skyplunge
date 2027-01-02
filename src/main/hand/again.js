@@ -56,8 +56,11 @@ function again(text, { last = null, answered = null, set = null, program = () =>
     m = /^(.{2,40}? (?:to|at|for)|make (?:it|that)|at|for|better|rather|no) (half|quarter|a quarter|five|ten|twenty) (past|to)(?: instead| then| please| actually| rather)*$/i.exec(s);
     const bare = !m && /^(half|quarter|a quarter|five|ten|twenty) (past|to)(?:,? (?:instead|then|please|actually|rather|sorry|i mean|i meant))*$/i.exec(s); // "half past, actually"
     if (bare) m = [bare[0], 'make it', bare[1], bare[2]];
-    const less = m && /to/i.test(m[3]), many = m && { half: 30, five: 5, ten: 10, twenty: 20 }[m[2].toLowerCase()] || 15, hour = less ? (set.hour + 23) % 24 : set.hour;
-    if (m && !(less && many === 30)) out.push(`${/^(?:at|for|better|rather|no|make (?:it|that))$/i.test(m[1]) ? 'make it' : m[1].replace(/ (?:at|for)$/i, ' to')} ${hour % 12 || 12}:${String(less ? 60 - many : many).padStart(2, '0')} ${hour < 12 ? 'am' : 'pm'}`);
+    const less = m && /to/i.test(m[3]), many = m && { half: 30, five: 5, ten: 10, twenty: 20 }[m[2].toLowerCase()] || 15;
+    // The one next to what it was: from ten to five, "twenty to" is twenty to five. As far from both, "to" comes before the hour and "past" behind it.
+    const was = set.hour * 60 + (set.minute || 0), past = less ? 60 - many : many, far = (h) => Math.abs(h * 60 + past - was) + (less ? h : -h) / 100;
+    const at = [set.hour - 1, set.hour, set.hour + 1].sort((x, y) => far(x) - far(y))[0], hour = (at + 24) % 24;
+    if (m && !(less && many === 30)) out.push(`${/^(?:at|for|better|rather|no|make (?:it|that))$/i.test(m[1]) ? 'make it' : m[1].replace(/ (?:at|for)$/i, ' to')} ${hour % 12 || 12}:${String(past).padStart(2, '0')} ${hour < 12 ? 'am' : 'pm'}`);
     // "And on Monday too": one more of the same
     m = /^(?:and |also |plus )+(?:add )?((?:on |at |next |every )?.{2,30}?) (?:too|as well|also)$/i.exec(t);
     if (/^(?:and |oh )?(?:every|each) .{3,30}$|^(?:daily|weekly|every ?day)$/i.test(s)) out.push(`make it ${s.replace(/^(?:and|oh) /i, '').replace(/ (?:please|then|instead)$/i, '')}`);
