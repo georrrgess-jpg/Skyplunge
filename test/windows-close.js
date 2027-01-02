@@ -3,6 +3,7 @@
 // buttons aimed at a little beside, dialogs and windows closed by voice, and a browser full of tabs.
 const fs = require('fs');
 const path = require('path');
+const { aside } = require('./small-model');
 const { spawn, execFileSync } = require('child_process');
 const raw = require('../src/main/input/win32');
 
@@ -53,7 +54,7 @@ module.exports = async ({ app, socket, agent, talk, wake, input, eyes, settings,
   let turns = 0;
   socket.ready = async () => {};
   socket.prewarm = null; // what is kept warm for later takes none of the answers below
-  socket.create = async (_body, { onDelta, signal }) => {
+  socket.create = aside(async (_body, { onDelta, signal }) => {
     turns++;
     const text = script.length ? script.shift() : 'done ok\n';
     for (const part of text.match(/[\s\S]{1,9}/g)) {
@@ -62,7 +63,7 @@ module.exports = async ({ app, socket, agent, talk, wake, input, eyes, settings,
       await sleep(2);
     }
     return { id: `r${Math.random()}`, usage: { input_tokens: 1000, output_tokens: 20 }, output: [{ type: 'custom_tool_call', call_id: 'c1' }] };
-  };
+  }, () => turns++); // a question to the small one counts as well where none is to be asked
   talk.on('caption', (c) => ['done', 'error'].includes(c.kind) && captions.push(c.text));
   talk.on('approval', (a) => a && setTimeout(() => agent.answer(true), 100));
   const until = async (what, ms = 6000) => {

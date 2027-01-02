@@ -291,6 +291,22 @@ on('“undo that” right after a change brings back the version before, and pre
   assert.equal(last(w), 'Undone', 'something else came after it, so it is meant as ever');
 });
 
+on('“carry on” for all of them is put right by “no, I meant the logo”, and nothing new is begun', {}, async (w) => {
+  await w.tell('make a beat, a logo and an essay about jazz');
+  await w.tell('pause everything');
+  const held = () => w.agent.jobs.asides.filter((j) => j.paused).map((j) => j.title), all = w.agent.jobs.asides.length;
+  assert.equal(held().length, 3);
+  await w.tell('carry on');
+  assert.deepEqual(held(), []);
+  await w.tell('No, I meant the logo, not you talking.');
+  assert.equal(last(w), '“Logo” goes on, the others stay paused.');
+  assert.deepEqual(held(), ['Beat', 'Essay about jazz']);
+  assert.equal(w.agent.jobs.asides.length, all, 'no second logo');
+  await w.tell('pause everything');
+  await w.tell('just the logo');
+  assert.equal(last(w), 'Only “Logo” is paused.', 'the others were paused before');
+});
+
 on('what was stopped or paused can go on', {}, async (w) => {
   await w.tell('make a beat, a logo and an essay about jazz');
   await w.tell('pause everything');

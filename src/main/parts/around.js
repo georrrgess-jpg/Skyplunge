@@ -160,7 +160,7 @@ module.exports = (ctx) => {
     },
   });
   // "Put it back how it was at the start", right after he turned the sound: that and nothing else is meant.
-  const BACK = /^(?:(?:oh|okay|ok|no|just|please|actually|then|now|can you|could you) )*(?:put|turn|set|make|bring) (?:it|that|the (?:volume|sound)) (?:back )?(?:to )?(?:how|where|what|the way|like) it was(?: (?:before|at the (?:start|beginning)|at first|originally))?(?: please)?$/i;
+  const BACK = /^(?:(?:oh|okay|ok|no|just|please|actually|then|now|can you|could you) )*(?:(?:(?:put|turn|set|make|bring|get|have) (?:it|that|the (?:volume|sound)) |go )(?:back )?(?:to )?|back to )(?:how|where|what|the way|like) (?:it|that|the (?:volume|sound)) was(?: (?:before|at the (?:start|beginning)|at first|originally|to (?:start|begin) with)(?: (?:i|we|you) (?:\w+ ?){1,6})?)?(?: please)?$/i; // "back to how it was before I started moaning"
   talk.use({
     order: -3, // before the history: one step back is not how it was at the start
     match(text, { running = false, wasAsked = false } = {}) {

@@ -88,6 +88,15 @@ const ORDERS = [
   ['read', /^(?:read (?:that|it|this|it all|everything|what (?:i|you|we) (?:have |just )?(?:said|wrote|written|have))(?: back)?(?: to me)?|read (?:me )?back what (?:i|you) (?:have |just )?(?:said|wrote|written)|what (?:have i|did i) (?:said?|write|written|dictated?)(?: so far)?)$/],
   ['enter', /^(?:press|hit) (?:enter|return)$/], ['tab', /^(?:press|hit) tab$|^next (?:field|box)$/],
 ];
+/** "He said, quote, measure twice, unquote, and left" */
+const quoted = (t) => t.replace(/(?<!\b(?:open|opening|close|closing|end|a|the|this|that|my|your) )\bquote\b[,:]?\s+([^"“”]{1,300}?)[,.]?\s+(?:unquote|end (?:of )?quote|close quote)\b(?![\p{L}])/giu, '"$1"');
+/** Something they have him write down: the words for signs become signs, if there are any. */
+const SAID_SIGNS = /\bunquote\b|\b(?:open|close|end) quotes?\b|,\s*(?:comma|colon|semicolon|question mark|exclamation (?:mark|point)|full stop|period|new line|dash)\b|\b(?:question mark|exclamation (?:mark|point)|full stop|new line)[.\s]*$/i;
+function asSaid(text) {
+  if (!SAID_SIGNS.test(text)) return text;
+  const h = heard(text, { whole: true });
+  return h.text ? `${h.text}${h.ends ? '.' : ''}` : text;
+}
 const CHANGE = /^(?:change|replace|correct|swap|switch) (.{1,60}?) (?:to|with|by|for|into) (.{1,60}?)$/i, SPELLS = /^(?:(?:that's|that is|it's|it is|i|spell(?:ed)?(?: that| it)?|spelt)\s+)*(?:spelled|spelt|spell(?: that| it)?)\s+(.+)$/i;
 const FILLERS = /(?:^|(?<=[.!?]\s)|(,)\s)(?:u+[hm]+|e+r+m+|h+m+)(?:,|\.{1,3}|…)(?:\s+|$)/gi; // "I like, um, cake". Without the commas it may be a word of another language
 const NAMED = /^\W*(?:hey |okay |ok )?bob\b[\s,.!:-]+(?=\S)/i; // "Hi Bob, thanks for your letter" is how a letter begins
@@ -111,7 +120,7 @@ function heard(said, { whole = false } = {}) {
     if (word !== spell[1] || !/ /.test(word)) return { order: 'spell', to: word };
   }
   const maybe = change && { from: spelled(change[1]), to: spelled(change[2]) };
-  let text = signed(caps(letters(spelled(mended(raw))))).replace(/[“”]/g, '"'); // programs turn them the right way themselves
+  let text = signed(caps(letters(spelled(mended(quoted(raw)))))).replace(/[“”]/g, '"'); // programs turn them the right way themselves
   // Whoever says a sign at the end has ended the sentence himself.
   const ended = /(?:period|full stop|question mark|exclamation (?:mark|point)|comma|colon|quotes?|unquote|paren(?:thesis)?|brackets?|new (?:line|paragraph)|next (?:line|paragraph)|bullet(?: point)?|dash|hyphen|dot dot dot|ellipsis|slash|sign)[\s.,!?]*$/i.test(raw) && !FORMAT.test(raw);
   const ends = !ended && /[^.]\.$/.test(text);
@@ -119,4 +128,4 @@ function heard(said, { whole = false } = {}) {
   return { text, ends, ...(maybe && { maybe }) };
 }
 
-module.exports = { heard, signed, caps, small, large };
+module.exports = { heard, asSaid, signed, caps, small, large };

@@ -7,6 +7,7 @@ const { execFile } = require('child_process');
 const hands = require('../undo/hands');
 const { saveNew } = require('../save-once');
 const pages = require('./pages');
+const { offSaid } = require('../library/spoken-name');
 const { orientation, carry } = require('./exif');
 const { KINDS, kindOfFile } = require('./kinds');
 const { LETTER, inUse } = require('./letters');
@@ -691,7 +692,7 @@ class Toolkit {
     return out;
   }
 
-  async rename(job, { to }) {
+  async rename(job, { to, off }) {
     if (job.how === 'open') throw Object.assign(no('It is open in a program.'), { pass: true });
     const moved = [], disk = this.disk({ note: (s) => (s.op === 'move' && moved.push(s), job.log.note(s)), mark: job.log.mark });
     const plan = await disk.plan({ act: 'rename', files: job.files.join(' | '), to }).catch((e) => { throw no(`${upper(e.message)}.`); });
@@ -700,7 +701,7 @@ class Toolkit {
     const like = plan.say.replace(/^It would rename /, '').replace(/\.$/, '').replace(/^(\d+ files?): /, '$1 like this: ');
     if (plan.count > 1 && !(await job.ask(`Rename ${like}?`))) return null;
     const said = await plan.run(job.signal), done = moved.filter((s) => !s.failed);
-    if (done.length === 1 && plan.count === 1) return this.told(`It is called “${base(done[0].to)}” now.`, 'Done.', [done[0].to], [this.row(done[0].to, '', { from: base(done[0].from) })]);
+    if (done.length === 1 && plan.count === 1) return this.told(`It is called “${base(done[0].to)}” now.${offSaid(off)}`, off?.length ? `Done.${offSaid(off)}` : 'Done.', [done[0].to], [this.row(done[0].to, '', { from: base(done[0].from) })]);
     return this.told(done.length === plan.count ? `Renamed ${count(done.length, 'file')}. The first is “${base(done[0].to)}”${done.length > 1 ? `, the last “${base(done.at(-1).to)}”` : ''}.` : said, `Done, ${count(done.length, 'file')} renamed.`, done.map((s) => s.to), done.map((s) => this.row(s.to, '', { from: base(s.from) })));
   }
 

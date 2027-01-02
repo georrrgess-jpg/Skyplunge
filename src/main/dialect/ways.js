@@ -27,6 +27,8 @@ const OPEN = "(?:(?:open|launch|start|load|boot|fire|crack|crank|pull|bring|get|
 
 const WAYS = [
   // --- sound
+  [re('(?:just )?(bit|tad|touch|notch|smidge|little) (louder|quieter|softer)'), (m) => `a bit ${m[2].toLowerCase()}`],
+  [re('skip (?:this|that|it|the current)(?: (?:one|song|track|tune))?,? and (?:the )?(?:(?:one|song|track|tune) after(?: (?:it|that|this))?|next(?: (?:one|song|track))?|following(?: (?:one|song|track))?)(?:,? (?:as well|too|also))?'), () => 'skip the next two songs'],
   [re(`(?:turn|put|bring|pop|knock|wind|crank|jack|whack|stick|pump|nudge|notch|tone|take|set|get|make|quieten|bump|dial|ramp|pull|drop|raise|lower|reduce|decrease|increase|cut|hike|up) (?:the |my |this |that |more )?${VOL}(?: volume)? ?(right |all the way |way |wee )?(up|down|loud(?:er)?|quiet(?:er)?|soft(?:er)?|low(?:er)?|high(?:er)?|north|south)(?: (${BIT}))?(?: more)?`), (m) => (m[1] && /right|all the way/i.test(m[1]) && up(m[2]) === 'up' ? 'set the volume to 100' : `turn the volume ${/north/i.test(m[2]) ? 'up' : up(m[2])}${m[3] ? ' a bit' : ''}`)],
   [re(`(?:turn|knock|wind|tone|quieten|take|bring|crank|bump|dial|notch|hush) (down|up) (?:the |my |this |that )?${VOL}(?: volume)?(?: (${BIT}))?`), (m) => `turn the volume ${m[1].toLowerCase()}${m[2] ? ' a bit' : ''}`],
   [re(`(raise|increase|up|crank|boost|pump|hike|lower|reduce|decrease|lessen|drop|quieten|soften) (?:the |my |this |that )?(?:volume|sound|audio|music|noise)(?: (${BIT}))?`), (m) => `turn the volume ${up(m[1])}${m[2] ? ' a bit' : ''}`],
@@ -98,7 +100,14 @@ const WAYS = [
   // --- music
   [re("(?:play|stick|whack|chuck|throw|put|bang|pop|bung|lemme hear|let me hear|i want (?:to|fi) hear|want to hear|spin|give (?:me|us))(?: (?:on|me|us))* (?:some |a few |the )?(?:music|tunes?|choons?|songs?|beats?|wireless,? some radio music|wireless|jams)(?: on)?(?: (?:for (?:me|us)))?"), () => 'play some music'],
   [re('(?:stall|kill|cut|stop|hold|quit|off|knock off|put off|turn off|switch off|halt|shut off|end|cease) (?:the |this |that |all the )?(?:music|tunes?|song|track|playlist)|(?:put|turn|switch|cut|knock|shut) (?:the |this )?(?:music|tunes?|song|track) off'), () => 'pause the music'], [re('(?:(?:skip|jump|move|go|on)(?: (?:me|us|on))* to (?:the )?)?(?:next (?:song|track|tune)(?:,? (?:please|put|on|play))*|(?:put|play) (?:on )?(?:the )?next (?:one|song|tune|track)?)'), () => 'next song'],
+  // "You make free the disc, is all full, computer very slow"
+  [re("(?=.*\\b(?:free|empty|clean|space|place|room)\\b)(?:(?:please|you|can you|could you|i want(?: that)? you),? )*make (?:me )?(?:(?:more )?(?:free|empty|clean)(?: (?:space|place|room))?(?: (?:on|in|of))? |(?:more )?(?:place|space|room) (?:on|in) )?(?:the |my )?(?:disc|disk|hard ?(?:drive|disk|disc)|storage|memory of (?:the |my )?(?:pc|computer|laptop))(?: (?:free|empty))?(?:[,.;]? (?:it |he |she )?(?:is |it's )?(?:all |very |too |so |almost )?full)?(?:[,.;]? (?:the |my )?(?:computer|pc|laptop) (?:is )?(?:very |so |too |all )?slow)?"), () => "what's taking up space on my pc"],
   // --- reminders, alarms, timers, lists
+  // "I need to take my tablets at eight, every single day, weekends too. Can you nag me?"
+  [re("i(?:'ve got| have got|'ve| have| need| want| ought| must)? ?(?:to )?(.{3,110}?)[,;.]? (?:and )?(?:can|could|will|would) you (?:please )?(?:nag|bug|pester|badger|hassle) me(?: about (?:it|that|this|them))?(?: please)?\\??"), (m) => `remind me to ${m[1].replace(/,? (?:(?:and )?(?:on )?(?:the )?weekends? (?:too|as well|included)|including (?:the )?weekends?)$/i, '')}`],
+  [re("(?:(?:can|could|will|would) you )?(?:nag|bug|pester|badger|hassle) me (.*\\b(?:at|in|on|every|until|tomorrow|tonight|when|each|daily)\\b.*)"), (m) => `remind me ${m[1]}`],
+  // "Shopping list: milk, eggs and bread". What is on it, and whether there is one, is no such thing.
+  [re("(?:(?:my|the|our) )?((?:shopping|grocery|groceries|packing|to-?do|party|guest|reading|wish|gift|present|christmas|holiday|camping|diy|hardware) ?list)\\s?[:;–-]\\s?([^?:]{2,300})"), (m) => `add ${m[2].replace(/[.!\\s]+$/, '')} to my ${m[1].toLowerCase()}`],
   [re("(?:holler|shout|ping|nudge|buzz|hit|bell|text|poke|prod|jog|tell|let me know|wake|remember|mind|remind|kindly intimate|intimate|call)(?: up| up on| at| me| us| tae)*(?: (?:me|us|up))? ((?:at|in|on|by|when|tomorrow|tonight|this|next|for) .{1,24}?|directly at .{1,10}?|a .{3,12}?)(?: (to|about) (.+))?"), (m, t) => (/^(?:holler|shout|ping|nudge|buzz|hit (?:me|us)(?: up)?|poke|prod|remember (?:me|us)|mind (?:me|us)|kindly intimate|intimate) /i.test(t) && /\b(?:me|us)\b/i.test(t) ? `remind me ${m[1]}${m[2] ? ` ${m[2]} ${m[3]}` : ''}` : '')],
   [re("(?:remember|mind|remind|nudge|ping) (?:me|us) (to|tae|about) (.+)"), (m) => `remind me ${/about/i.test(m[1]) ? 'about' : 'to'} ${m[2]}`], [re("(?:give|drop|shoot|gimme|send|chuck|ping|set|put|write|make|bung|pop|stick|set up)(?: (?:me|us))? ?(?:a |an |one |the )?(?:wee |quick |little )?(?:shout|bell|buzz|nudge|holler|reminder|remainder|ping|heads[- ]up|poke|bump)(?: on)?(?: in (?:the|my) diary)?(?: for)? ((?:at|in|on|tomorrow|tonight|this|next|for|first) ?.{1,30}?)(?:(?:,| (to|for|about)) (.+?))?(?: only)?"), (m) => `remind me ${m[1].replace(/^for (?=half|quarter|\d|tomorrow|tonight)/i, (x) => 'at ').replace(/^at (?=tomorrow|tonight|in|this|next)/i, '')}${m[3] ? ` ${!m[2] || /to/i.test(m[2]) ? (m[2] ? 'to' : '') : 'about'} ${m[3]}`.replace(/ {2,}/g, ' ') : ''}`],
   [re(`(?:put|bung|stick|chuck|pop|set) (?:a |the )?reminder on for (.+?) at (.+)`), (m) => `remind me at ${m[2]} about ${m[1]}`], [re('(?:chuck|put|stick|whack|bung|pop|set) (?:the |a |my )?([\\w ]{2,20}?) reminder on (?:for|in) (.+)'), (m) => `remind me ${/^(?:\\d+|\\w+) (?:minutes?|mins?|hours?)$/i.test(m[2]) ? 'in ' : 'at '}${m[2]} about the ${m[1]}`], [re('(?:put|get|pencil|jot|stick) me (?:down|in) (?:for|to) (.+?)( (?:today|tomorrow|tonight|on \\w+day)?(?: ?at .+)?)'), (m) => `remind me${m[2].trim() ? ` ${m[2].trim()}` : ''} to ${m[1].replace(/^(\w+?)(?:ing)\b/i, (x, v) => VERB[v.toLowerCase()] || v)}`],
@@ -119,9 +128,9 @@ let compiled = null;
 const all = () => (compiled ||= WAYS.map(([r, to, ends]) => [new RegExp(r.source || r, 'iu'), to, !!ends]));
 /** @returns [{ text, ends }]: what everybody else would say for it, likeliest first */
 function ways(text) {
-  const out = [];
+  const out = [], bare = text.replace(/[.!\s]+$/, ''); // however the transcriber ended it
   for (const [r, to, ends] of all()) {
-    const m = r.exec(text), said = m && to(m, text);
+    const m = r.exec(bare), said = m && to(m, text);
     if (said && said !== text && !out.some((o) => o.text === said)) out.push({ text: said, ends });
     if (out.length > 5) break;
   }

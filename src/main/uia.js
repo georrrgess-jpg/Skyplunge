@@ -17,6 +17,7 @@ const BROWSER = /^(?:chrome|msedge|firefox|brave|opera|vivaldi|arc)$/;
 const OUTLINE_MS = 250; // what a step will wait for the list of things on screen
 const LONG_MS = 1000; // whoever waits this long wants the list even from a program that is slow to give it
 const REST_MS = 8000; // how long such a program is left alone, and twice that when it is slow again
+const HUGE_MS = 8000; // so long a page that was huge a moment ago is taken for huge still
 const TRUTH_MS = 40; // a browser that was asked what lies at a point has gone and looked by then
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -299,6 +300,9 @@ class Uia {
    */
   async outline(hwnd, { max = 120, patience = OUTLINE_MS, words = false } = {}) {
     if (!this.lister.ready || !hwnd || isProtected(hwnd) || (patience < LONG_MS && this.slow(hwnd))) return null;
+    // A page with more than fits into a list takes as long the next time. Whoever would give up before that need not wait at all.
+    const { huge } = this;
+    if (huge?.hwnd === hwnd && patience < Math.min(huge.ms, LONG_MS) && Date.now() - huge.at < HUGE_MS) return null;
     // A queued read may grow before it starts. Once Windows is looking, a
     // 120-item sample cannot answer a 300-item lookup, or supply plain text
     // it wasn't asked for. Never share a document read with a control read.
@@ -344,6 +348,9 @@ class Uia {
     this.heavy = rest ? { hwnd, rest, until: Date.now() + rest } : null;
     if (!Array.isArray(raw)) return null;
     const outline = new Outline(raw, { hwnd, at, box, browser, max, docs: all, onShown: (o) => (this.numbered = o) }).adopt(this.numbered);
+    const ms = Date.now() - at;
+    if (outline.items.length >= max && ms > 400) this.huge = { hwnd, ms, at: Date.now() };
+    else if (this.huge?.hwnd === hwnd) this.huge = null;
     // A browser gets its pages ready for this only once it is asked. Until then there are just its own buttons.
     if (browser && !outline.items.some((r) => !r.frame)) return null;
     if (!(this.seen?.at > at)) this.seen = outline;

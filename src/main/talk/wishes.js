@@ -21,7 +21,10 @@ const POLITE = new RegExp(`^(?:(?:just|maybe|also|then|please|kindly|quickly|rea
 const TAIL = new RegExp(`(?:[\\s,]+(?:please|pls|thanks|thank you|cheers|real quick|quickly|${NAMES}))+$`, 'i');
 
 const ORDER = /^(?:(?:at|in|on|every|tomorrow|tonight|after|by)\b.{0,30} (?:remind|wake) me|open|close|start|launch|stop|quit|shut|exit|play|pause|resume|skip|mute|unmute|turn|switch|set|put|add|stick|chuck|pop|throw|remind|remember|note|make|take|create|write|jot|give|get|show|read|tell|find|search|google|look|check|go|pull|bring|cancel|clear|delete|remove|tick|cross|wake|lock|minimi[sz]e|maximi[sz]e|hide|move|snap|copy|paste|save|print|scroll|zoom|press|hit|type|say|send|reply|translate|convert|calculate|re-?format|format|tidy|sort out|summari[sz]e|compare|research|re-?name|draw|design|explain|install|update|fix|finish|edit|rewrite|proofread|work out|flip|roll|toss|run|begin|raise|lower|increase|decrease|dim|enable|disable|connect|disconnect|log|empty|undo|redo|refresh|reload|louder|quieter|next|previous|volume|brightness|dark mode|light mode|night light|wi-?fi|bluetooth|don'?t|an? |(?:[\w'-]+ ){1,2}(?:timer|alarm)s? (?:for |at |of )?(?:\d|an? |half |quarter |(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty)\b))\b|^\d+ (?:second|minute|hour)/i;
-const QUESTION = /^(?:what|how|who|when|where|which|why|is|are|am|do|does|did|any|have|has|will)(?:'s|'re)?\b/i;
+// "Do my weekly invoice" and "have a look" are orders, "do I need a coat" and "have they won" are questions.
+const QUESTION = /^(?:(?:what|how|who|when|where|which|why|is|are|am|does|did|any|has|will)(?:'s|'re)?|(?:do|have)(?= (?:i|you|we|they|any(?:one|body|thing)?|people|these|those)\b))\b/i;
+/** A question is a wish of its own, whoever answers it. */
+const asking = (t) => QUESTION.test(t.replace(/^(?:and|so) /i, ''));
 
 // --- what the second half is ------------------------------------------------------------------------------
 const A_LIST = "(?:to|on|onto|in) (?:the|my|our|that) (?:[\\w'-]+ ){0,3}lists?";
@@ -35,7 +38,7 @@ const OPENS = /^(?:open|launch|start|go to|switch to|pull up|bring up|show me|cl
 const HARSH = /^(?:close|quit|exit|kill|shut|lock|log|sign|restart|reboot|sleep|delete|remove|clear|empty|cancel|send|reply|e-?mail|buy|order|pay|post|(?:turn|switch) (?:off )?(?:the |my )?(?:pc|computer|laptop|screen|monitor|wi-?fi|bluetooth|internet))\b/i;
 const HANGS = /\b(?:it|that|this(?! (?:week|weekend|morning|afternoon|evening|month|year|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b)|them|these|those|(?<!\b(?:is|are) )there|(?:the|that|this|other|last|first|second) ones?|both|him|her)\b/i;
 /** "What time is it", "is it going to rain": this "it" stands for nothing that was said before. */
-const NO_IT = /\b(?:the (?:same )?way|like|how|as) (?:[\w'-]+ )?[\w'-]+ (?:likes?|wants?|needs?|does|did|had|has|prefers?) (?:it|them|that)\b|\b(?:what (?:time|day|date)|how (?:late|early|cold|warm|hot|windy|wet|humid)) (?:is|was|will) it(?: be)?\b|\b(?:is|was|will|does) it (?:(?:be |going to |gonna )?(?:rain|snow|freez|hail|storm)\w*|(?:be )?(?:cold|warm|hot|sunny|windy|dry|wet|cloudy|icy|late|early|dark|light|morning|safe)\b)/gi;
+const NO_IT = /\b(?:the (?:same )?way|like|how|as) (?:[\w'-]+ )?[\w'-]+ (?:likes?|wants?|needs?|does|did|had|has|prefers?) (?:it|them|that)\b|\b(?:what (?:time|day|date)|how (?:late|early|cold|warm|hot|windy|wet|humid)) (?:is|was|will) it(?: be)?\b|\b(?:is|was|isn't) it (?:really |still )?(?:normal|ok(?:ay)?|possible|safe|true|legal|healthy|allowed|bad|rude|better|worth it|too (?:late|early)) (?:that|to|if|for|when)\b|\bthis (?:loud|noisy|slow|hot|warm|cold|quiet|dark|bright|late|early|long|often|big|small|expensive)\b|\b(?:is|was|will|does) it (?:(?:be |going to |gonna )?(?:rain|snow|freez|hail|storm)\w*|(?:be )?(?:cold|warm|hot|sunny|windy|dry|wet|cloudy|icy|late|early|dark|light|morning|safe)\b)/gi;
 const hangs = (t) => HANGS.test(t.replace(/^(?:remember|note|know|keep in mind|(?:write|note|jot) down|make a note) that /i, '').replace(NO_IT, ' ').replace(/[\s,]*(?:while|since|as) you(?:'re| are) at it$/i, ''));
 const KEY = /^(?:(?:press|hit) (?:the )?(?:enter|return|tab|escape|esc|space(?: ?bar)?|backspace|delete|ctrl|control|alt|shift|f\d+)\b.*|save(?: (?:it|this|that|the (?:file|document)))?)$/i;
 const ASKS = /\b(?:ask|asks|find out|wonder\w*|know|see|figure|tell (?:him|her|them|\p{Lu}\w+)|decide|explain|check)\b/iu;
@@ -286,4 +289,4 @@ function off(a, b) {
 
 const inTurn = (text) => IN_ORDER.test(text);
 
-module.exports = { inTurn, holds, some, skips, uncounted, theirWords, wishes, joints, kindOf, sortOf, verdict };
+module.exports = { asking, inTurn, holds, some, skips, uncounted, theirWords, wishes, joints, kindOf, sortOf, verdict };
