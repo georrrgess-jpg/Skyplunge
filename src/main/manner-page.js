@@ -6,16 +6,16 @@ const { programName } = require('./window-picture');
 
 // The same small story six times, so that one sees what a level does. The words that a dialect changes are in all of them.
 const SAMPLES = {
-  plain: 'The town center has a new library. The rooms have three colors. You can sit and read there. It is free.',
-  simple: 'The new library in the town center is open. Each floor has its own color, so you find your way fast. It is free to read there.',
-  everyday: 'The new library in the town center is open at last. Each floor has its own color, which makes it easy to find your way, and reading there costs nothing.',
-  professional: 'The new library in the town center is now open to the public. Each of its three floors is organized by color, and admission is free of charge.',
-  academic: 'The library recently opened in the town center organizes its collection by color, an arrangement that is intended to help visitors orient themselves. Admission is free of charge.',
-  expert: 'The new central library replaces conventional signage with color-coded zoning of its open stacks, organized by subject across three floors, and levies no admission charge.',
+  plain: 'The town center has a new library. Each floor has its own color. You can sit and read there all day. It is free. It opens at nine and shuts at six. Come and see it.',
+  simple: 'The new library in the town center is open. Each floor has its own color, so you can find your way quickly. You can read there all day, and it does not cost you anything. The library opens at nine in the morning and closes at six.',
+  everyday: 'The new library in the town center has finally opened. Every floor has its own color, which makes it easy to find your way around. Reading there costs nothing, and the library stays open daily from nine in the morning until six in the evening.',
+  professional: 'The new library in the town center is now open to the public, with three floors organized by color so that visitors can easily locate each subject area. Admission is free, and the library is open daily from nine until six.',
+  academic: 'The library recently opened in the town center organizes its collection by color, an arrangement that is intended to help visitors orient themselves within the building. Admission is free of charge, and the library is open to the public daily from nine until six.',
+  expert: 'The new central library replaces conventional signage with color-coded zoning of its open stacks, organized by subject classification across three floors. It levies no admission charge and operates daily from nine until six, pending evaluation of visitor circulation.',
 };
 const NEAR = ['plain', 'plain', 'plain', 'plain', 'simple', 'simple', 'everyday', 'everyday', 'everyday', 'professional', 'professional', 'professional', 'professional']; // for a school grade
 /** Programs that are offered by name; any other one is there once something was chosen for it in front of it. */
-const KNOWN = { word: 'Word', outlook: 'Outlook', gmail: 'Gmail', gdocs: 'Google Docs', outlookweb: 'Outlook in the browser', powerpoint: 'PowerPoint', gslides: 'Google Slides', onenote: 'OneNote', notepad: 'Notepad', lowriter: 'LibreOffice Writer', teams: 'Teams', slack: 'Slack', whatsapp: 'WhatsApp', discord: 'Discord', linkedin: 'LinkedIn', notion: 'Notion' };
+const KNOWN = { word: 'Word', outlook: 'Outlook', gmail: 'Gmail', gdocs: 'Google Docs', powerpoint: 'PowerPoint', gslides: 'Google Slides', onenote: 'OneNote', notepad: 'Notepad', lowriter: 'LibreOffice Writer', teams: 'Teams', slack: 'Slack', whatsapp: 'WhatsApp', discord: 'Discord', linkedin: 'LinkedIn', notion: 'Notion' };
 const LONGEST = 6000; // letters of a text to try
 const FAULTS = {
   long: (n) => (n === 1 ? 'One sentence is very long' : `${n} sentences are very long`), chain: (n) => (n === 1 ? 'One sentence strings several together' : `${n} sentences string several together`),

@@ -362,7 +362,7 @@ test('Writing page: a level, a dialect and a tone for good, each with an example
   await until(() => values.manner.always.tone === 'friendly');
   // The pointer on another step shows that one, and nothing is chosen by it.
   await p.evaluate(() => document.querySelector('.wm-card [data-v=plain]').focus());
-  await p.waitFor(() => /sit and read/.test(document.querySelector('.wm-sample').textContent));
+  await p.waitFor(() => /Come and see it/.test(document.querySelector('.wm-sample').textContent));
   await p.evaluate(() => document.activeElement.blur());
   await p.waitFor(() => /orient themselves/.test(document.querySelector('.wm-sample').textContent));
   assert.equal(values.manner.always.level, 'academic');
@@ -415,6 +415,14 @@ test('what comes from the page is taken only as far as it is known, and nothing 
   for (const bad of [undefined, {}, { text: 5 }, { text: '  ' }, { text: 'Hi.', dialect: 'no' }]) assert.doesNotThrow(() => page.taste(bad));
   page.taste({ text: 'A secret of mine.' });
   assert.ok(!JSON.stringify(values).includes('secret'));
+  // The examples are what they are called: in the band of their level, and no harder than the next one.
+  let last = -9;
+  for (const [key, text] of Object.entries(require('../src/main/manner-page').SAMPLES)) {
+    const { grade } = manner.level(text), { low, high } = manner.levelOf(key);
+    assert.ok(grade >= low && grade <= high && grade > last, `${key}: ${grade}`);
+    assert.deepEqual([manner.faults(text), manner.swap(text, 'en-GB').changes.length >= 2], [[], true], key);
+    last = grade;
+  }
   for (const l of manner.LEVELS) assert.ok(page.sample({ level: l.key, dialect: 'en-GB' }).text.length > 40, l.key);
   assert.deepEqual(require('../src/main/manner-page')({}).view(), null);
 });

@@ -60,6 +60,9 @@ function chips(named, pick, { bare = false } = {}) {
   }, all: () => all };
 }
 
+/** "about grade 9", and no grades that no school has. */
+export const gradeIn = (grade) => (grade > 12.5 ? 'above grade 12' : `about grade ${Math.max(1, Math.round(grade))}`);
+
 /** Where a text lies on the scale, 0 to 5 and between: by its grade where there is one, else by its band. */
 export function placeOn(scale, measured) {
   if (!measured) return null;
@@ -118,7 +121,7 @@ function level(pick, look = () => {}) {
     dot.hidden = here === null;
     if (here !== null) dot.style.setProperty('--at', String(here));
     now.hidden = here === null;
-    if (here !== null) now.replaceChildren(make('i', { attrs: { 'aria-hidden': 'true' } }), `Your text reads at ${Number.isFinite(measured.grade) ? `about grade ${Math.max(1, Math.round(measured.grade))}` : `“${scale[Math.round(here)].name}”`} now`);
+    if (here !== null) now.replaceChildren(make('i', { attrs: { 'aria-hidden': 'true' } }), `Your text reads at ${Number.isFinite(measured.grade) ? gradeIn(measured.grade) : `“${scale[Math.round(here)].name}”`} now`);
     if (!el.contains(document.activeElement) && !el.matches(':hover')) tell(value);
   } };
 }
