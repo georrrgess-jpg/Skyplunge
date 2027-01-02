@@ -63,7 +63,7 @@ test('what was ticked can be put back on the list', async (t) => {
 test('what has to be worked out first is not written down word for word', async (t) => {
   const b = await day(t);
   await b.tell('put milk on my shopping list');
-  for (const said of ['add the stuff for a lasagne to my shopping list', 'put everything we need for pancakes on my shopping list']) {
+  for (const said of ['add the stuff for a lasagne to my shopping list', 'put everything we need for pancakes on my shopping list', 'put the ingredients for a curry on the shopping list']) {
     const r = await b.tell(said);
     assert.equal(shown(b), 'Milk', said);
     assert.ok(r.asked.length, `${said}: the model works it out`);
