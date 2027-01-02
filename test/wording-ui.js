@@ -310,3 +310,119 @@ test('the dot stands where the text is on the scale', async () => {
   assert.equal(placeOn(scale, null), null);
   for (const [key, name] of [['en-GB', 'British'], ['pt-BR', 'Brazilian'], ['es-419', 'Latin American']]) assert.equal(short(manner.dialectOf(key).name, key.slice(0, 2)), name);
 });
+
+// --------------------------------------------------------------------------------- the page "Writing" ---
+/** The page with the real manner page behind it. @param manner the setting, as it is kept */
+function pageLoad({ settings, ease, first }) {
+  const heard = [], waits = new Map();
+  let n = 0;
+  const state = { on: false, active: false, refused: '', broken: false, windows: true, key: true, cheap: false, shortcut: true, revision: 0, prefs: { allowed: ['word'], files: false, cloud: true, learn: false, hold: true, blocked: [], snippets: [], style: '' }, stats: { taken: 0, shown: 0, usd: 0 }, page: { usd: 0, pages: 0 }, frequent: [], manner: first };
+  window.todo = [];
+  window.answer = (all) => all.forEach(([id, v]) => (waits.get(id)(v), waits.delete(id)));
+  window.bobApi = { ease, on: (name, fn) => name === 'home:event' && heard.push(fn), send() {}, async invoke(name, req) {
+    if (name === 'settings:get') return settings;
+    if (req.page === 'home' && req.name === 'start') return { page: 'writing', pages: ['start', 'writing', 'settings'], state: { status: '' } };
+    if (req.page === 'home' && req.name === 'there') window.ready = true;
+    if (req.page !== 'writing') return { ok: true };
+    if (req.name === 'enter') return { ok: true, value: 'here' };
+    if (req.name.startsWith('manner-')) return { ok: true, value: await new Promise((r) => (waits.set(++n, r), window.todo.push([n, req.name, req.data.data]))) };
+    return { ok: true, value: structuredClone(state) };
+  } };
+}
+async function writing(t, kept = {}, { width = 1190, look: seen = 'dark', textSize = 100 } = {}) {
+  const values = { mannerNo: [], ...kept }, ctx = { settings: { get: (k) => values[k], set: (p) => Object.assign(values, p) }, parts: {} }, asked = [];
+  ctx.parts.manner = require('../src/main/parts/manner')(ctx);
+  const back = require('../src/main/manner-page')(ctx), p = await browser.page(t), settings = { ...DEFAULTS, look: seen, textSize, onboarded: true, hasKey: true, motion: 'less' };
+  await p.open('home', width, 900, pageLoad, { settings, ease: easeOf(settings, {}, { zoomed: true }), first: JSON.parse(JSON.stringify(back.view())) });
+  await p.waitFor(() => document.querySelector('.wr-hero'));
+  let on = true;
+  const pump = (async () => {
+    while (on) {
+      const all = await p.evaluate(() => window.todo.splice(0));
+      for (const [id, name, data] of all) {
+        asked.push([name, data]);
+        await p.evaluate((x) => window.answer([x]), [id, JSON.parse(JSON.stringify(back[name.slice(7)](data)))]);
+      }
+      await sleep(15);
+    }
+  })().catch(() => {});
+  t.after(async () => { on = false; await pump; });
+  await p.evaluate(() => [...document.querySelectorAll('.tabs button')].find((b) => /Style/.test(b.textContent)).click());
+  return { p, values, asked, back, click: (s) => p.evaluate((x) => { const el = [...document.querySelectorAll(x)].find((e) => e.checkVisibility() && !e.closest('.parting')); if (!el) throw Error(`Nothing to press: ${x}`); el.click(); }, s) };
+}
+
+test('Writing page: a level, a dialect and a tone for good, each with an example, and for one program', async (t) => {
+  const { p, values, asked, click } = await writing(t);
+  await click('.wm-card [data-v=academic]');
+  await until(() => values.manner?.always.level === 'academic');
+  await p.waitFor(() => /orient themselves/.test(document.querySelector('.wm-sample').textContent));
+  await click('.wm-tongues [data-v=en-GB]');
+  await until(() => values.manner.always.dialect === 'en-GB');
+  await click('.wm-card .mp-style [data-v=friendly]');
+  await until(() => values.manner.always.tone === 'friendly');
+  // The pointer on another step shows that one, and nothing is chosen by it.
+  await p.evaluate(() => document.querySelector('.wm-card [data-v=plain]').focus());
+  await p.waitFor(() => /Come and see it/.test(document.querySelector('.wm-sample').textContent));
+  await p.evaluate(() => document.activeElement.blur());
+  await p.waitFor(() => /orient themselves/.test(document.querySelector('.wm-sample').textContent));
+  assert.equal(values.manner.always.level, 'academic');
+  // Another language has a row of its own.
+  await p.evaluate(() => [...document.querySelectorAll('.wm-others button')].find((b) => b.textContent === 'German').click());
+  await click('.wm-tongues [data-v=de-CH]');
+  await until(() => asked.some(([, d]) => d.choice?.dialect === 'de-CH'));
+  // One program.
+  await p.evaluate(() => { const s = document.querySelector('.wm-add select'); s.value = [...s.options].find((o) => /Gmail/.test(o.textContent)).value; s.dispatchEvent(new Event('change', { bubbles: true })); });
+  await p.waitFor(() => document.querySelector('.wm-program') && document.activeElement.matches('.wm-program .mp-pill'));
+  await click('.wm-program [data-k=level]');
+  await click('.wm-program [data-v=simple]');
+  await until(() => values.manner.programs.gmail?.level === 'simple');
+  await p.waitFor(() => document.querySelector('.wm-program [data-k=level]').getAttribute('aria-label') === 'Level: Simple');
+  await p.evaluate(() => [...document.querySelectorAll('.wm-program .btn')].find((b) => b.textContent === 'Remove').click());
+  await until(() => !values.manner.programs.gmail);
+  await p.waitFor(() => !document.querySelector('.wm-program'));
+  await click('.wm-card .mp-asis');
+  await until(() => !values.manner.always.level);
+  assert.deepEqual(p.errors, []);
+});
+
+test('Writing page: a text of their own is measured and put in their dialect here, and a no can be taken back', async (t) => {
+  const { p, values } = await writing(t, { manner: { always: { dialect: 'en-GB' }, programs: {} }, mannerNo: ['en-US'] });
+  await p.evaluate(() => { const a = document.querySelector('.wm-own textarea'); a.value = 'The color of the new center is gray. My neighbor likes it a lot, and so do I. We will organize a small party there in May, and everybody from our street may come and bring a friend.'; a.dispatchEvent(new Event('input')); });
+  await p.waitFor(() => document.querySelector('.wm-reads').textContent);
+  await p.evaluate(() => [...document.querySelectorAll('.inline-link')].find((b) => b.textContent === 'You may ask again').click());
+  await until(() => !values.mannerNo.length);
+  await p.waitFor(() => !/I no longer ask/.test(document.querySelector('.writing-page').textContent));
+  assert.deepEqual(p.errors, []);
+});
+
+for (const [name, width, o] of [['dark', 1190, {}], ['light and narrow', 560, { look: 'light' }], ['large', 900, { textSize: 200 }]]) test(`Writing page: everything has a name, is whole and large enough · ${name}`, async (t) => {
+  const { p, click } = await writing(t, { manner: { always: { level: 'grade-6' }, programs: { word: { dialect: 'en-AU' } } } }, { width, ...o });
+  await click('.wm-program [data-k=level]');
+  await sleep(150);
+  const { bad } = await nameless(p), seen = await p.evaluate(look);
+  assert.deepEqual([bad, seen.small, seen.cut], [[], [], []]);
+  assert.ok(seen.wide <= 1, 'nothing beside the page');
+});
+
+test('what comes from the page is taken only as far as it is known, and nothing of a text is kept', () => {
+  const values = {}, ctx = { settings: { get: (k) => values[k], set: (p) => Object.assign(values, p) }, parts: {} };
+  ctx.parts.manner = require('../src/main/parts/manner')(ctx);
+  const page = require('../src/main/manner-page')(ctx);
+  page.set({ choice: { level: 'simple', dialect: 'xx-XX', evil: 1 }, app: '../x' });
+  assert.equal(values.manner, undefined, 'a strange program is no "always"');
+  page.set({ choice: { level: 'simple', dialect: 'xx-XX', evil: 1 } });
+  assert.deepEqual(values.manner.always, { level: 'simple' });
+  for (const bad of [undefined, {}, { text: 5 }, { text: '  ' }, { text: 'Hi.', dialect: 'no' }]) assert.doesNotThrow(() => page.taste(bad));
+  page.taste({ text: 'A secret of mine.' });
+  assert.ok(!JSON.stringify(values).includes('secret'));
+  // The examples are what they are called: in the band of their level, and no harder than the next one.
+  let last = -9;
+  for (const [key, text] of Object.entries(require('../src/main/manner-page').SAMPLES)) {
+    const { grade } = manner.level(text), { low, high } = manner.levelOf(key);
+    assert.ok(grade >= low && grade <= high && grade > last, `${key}: ${grade}`);
+    assert.deepEqual([manner.faults(text), manner.swap(text, 'en-GB').changes.length >= 2], [[], true], key);
+    last = grade;
+  }
+  for (const l of manner.LEVELS) assert.ok(page.sample({ level: l.key, dialect: 'en-GB' }).text.length > 40, l.key);
+  assert.deepEqual(require('../src/main/manner-page')({}).view(), null);
+});

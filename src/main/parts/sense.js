@@ -60,7 +60,7 @@ module.exports = (ctx) => {
     return line && (s.sure >= 0.8 || s.make) ? line : '';
   });
   // "Stop it" with nothing going on but the timer they have just set, or the window he keeps an eye on.
-  talk.letGo = (text) => ctx.parts.notice?.stopped(text) || (agent.running || talk.busy > 0 || agent.studio?.job || talk.voice?.talking?.() ? null : ctx.parts.numbers?.stopped() || skill.letGo(text));
+  talk.letGo = (text) => ctx.parts.notice?.stopped(text) || (agent.running || talk.busy > 0 || agent.studio?.job || talk.voice?.talking?.() ? null : ctx.parts.numbers?.stopped() || ctx.parts.manner?.stopped(text) || skill.letGo(text));
   // The first sentence of the day should not wait for the patterns to be made ready.
   // One after the other: all at once they hold everything up for a quarter of a second.
   const first = ['make a timer for my trip', 'count down to my birthday', 'make a table with names and scores', 'no, I meant a timer'];

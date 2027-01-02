@@ -2435,10 +2435,13 @@ class Agent extends EventEmitter {
         break;
       case 'write':
       case 'paste': {
-        const data = { ...(cmd.op === 'write' ? { ...toRich(cmd.text), source: cmd.text } : { text: cmd.text }), sure: true };
+        const words = cmd.op === 'write' ? require('./packs/manner').finish(this, cmd.text, batch.notes) : cmd.text; // in the dialect that was chosen
+        const data = { ...(cmd.op === 'write' ? { ...toRich(words), source: words } : { text: words }), sure: true };
         if (batch.activeField) await verifyField(this, batch.activeField, signal);
         await this.insert(data, signal);
         replay.entered(this, data.text);
+        // From now on it is the last text, so that "simpler" and "in British English" are about it. A name in a box is none.
+        if (cmd.op === 'write' && words.split(/\s+/, 8).length > 7) require('./packs/text').adopt?.({ text: data.text, win: this.front(), choice: require('./packs/manner').wished(this.goal?.text) });
         break;
       }
       case 'read':

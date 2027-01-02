@@ -261,3 +261,13 @@ Other accents and dialects than those in 3.2; mixing versions freely ("a bit of 
 - **After a text was typed** the live typing calls `lane.adopt({ text, source, win: { id, title, exe }, rich, choice })` when it is there.
 - **Panel.** `state().manner` has `held` besides: what is waiting for an answer (`'rest'`, `'over'` or ''). `do('over', { choice })` goes through the lane as the spoken wish does.
 - (FACE) `state().manner` has the lists as well: `offers: { levels, dialects, tones }` out of `parts.manner.view()`; without them the panel shows no choices. For `held` the panel shows one button that sends `do('held', true)`: yes, that too.
+
+**ENGINE, as built** (additions; no shape was taken away):
+- `read`: `sentences` is a list of keys or null (`brief` and `judge` take one key as well). With `off` the keys in `choice` are null and `was` says what is to end. `doubt: 'grade-5'` is "as if a fifth grader had written it": ask, for readers or as a voice. What is about his speaking ("always speak British English") is null.
+- `facts` tells `in`, the place in the old text, beside `at`. Two facts that changed places ("built in 1904 and sold in 1931") count as changed. Also out: `against(level(text), key)` gives `in easier harder`, `moved(before, now, step)`, `keptOf(was, is)` for how much of the wording stayed.
+- `level` for de fr es it pt nl sv da gives `grade: null` and `lix`, which is never said; `LEVELS` holds the twelve grades too, those with `grade`.
+- `swap(text, key, { spelling, oxford, tongue })`: `oxford` leaves -ize. `restore` uses it when the old text has -ize beside British words.
+- `change`, set finally with twelve texts written by hand: lightly under 0.5, clearly over 0.65, wholly over 0.3.
+- `parts/manner.js`: `stopped(text)` besides, asked by `talk.letGo` in `parts/sense.js`, as "stop that" never reaches the skills. "My emails" means Outlook and Gmail. `outlookweb` counts as `outlook`.
+- `packs/manner.js`: from 300 wanted words on the line about the point of each paragraph goes along without a choice too (about 35 tokens), as it is what makes a long text hang together.
+- **The limit of `deceives`**: it knows words and no meaning. Of 50 deceiving wishes that were written after it had been built, ten at a time, it knew 12 at first sight, and then the rules learnt from each ten. So it is a hurdle for the plain ones, no proof. The rule for the model in `packs/live-typing.js` stays beside it.

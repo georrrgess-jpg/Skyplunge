@@ -1,6 +1,7 @@
 // Writing: one switch that stays on, and under it where words are suggested, by whom, and how they sound. Every
 // change counts at once. The picture at the top is one to try: it needs no key, costs nothing and reads nothing.
 import { ICONS } from '../icons.js';
+import { mannerPart } from './writing-manner.js';
 
 const PLACES = [
   ['word', 'Word', 'Your documents.'],
@@ -24,7 +25,7 @@ function cents(usd) {
 }
 const WAIT_MS = 900; // after the last letter in a box
 
-export async function mount(el, { call, on, ui, go }) {
+export async function mount(el, { call, on, ui, go, open: opened }) {
   const { h, icon, section, card, switchRow, note, link, field, area, input, button, letter, notice, sure, row } = ui, id = await call('enter');
   const ask = (name, data) => call(name, { id, data });
   let state = await ask('view'), closed = false, chain = Promise.resolve();
@@ -120,7 +121,9 @@ export async function mount(el, { call, on, ui, go }) {
   const learn = plain('learn', 'Learn sentences you write often', 'Short ones that you finish more than once. I keep up to 40, on this PC.');
   const learned = h('div', {}), picked = row({ title: ' ', sub: learned, acts: [sure('Forget them', 'They are gone from this PC, and I start to learn anew.', 'Forget', async () => { state = await ask('clear', { revision: state.revision }); draw(); })] });
   const hold = plain('hold', 'Hold Ctrl + Shift + F8 and speak', ' ');
+  const reads = mannerPart({ ui, ask });
   const sound = [
+    ...reads.els,
     section('Your words', {}, h('div', { class: 'wr-boxes' }, h('div', {}, toneField, tones), mineField)),
     section('What I pick up', {}, card(learn, picked)),
     section('Speak instead of typing', {}, card(hold), note('For a correction, a list or more than two sentences I send your cleaned words to OpenAI once. For 90 seconds you can still say “make that a list” or “more friendly”.', 'cost')),
@@ -128,7 +131,7 @@ export async function mount(el, { call, on, ui, go }) {
 
   const sides = { where: h('div', {}, ...where), sound: h('div', {}, ...sound) };
   const show = (name) => { for (const [k, side] of Object.entries(sides)) side.hidden = k !== name; };
-  const tabs = ui.tabs('Writing', [['where', 'Suggestions'], ['sound', 'Style and phrases']], 'where', show);
+  const tabs = ui.tabs('Writing', [['where', 'Suggestions'], ['sound', 'Style and phrases']], opened === 'manner' ? 'sound' : 'where', show);
 
   const all = h('div', {}, tabs, sides.where, sides.sound);
 
@@ -149,6 +152,7 @@ export async function mount(el, { call, on, ui, go }) {
   }
   function draw() {
     if (closed) return;
+    reads.set(state.manner);
     const { prefs, page } = state;
     main.knob.setAttribute('aria-checked', String(state.on));
     main.knob.disabled = all.hidden = state.broken;
@@ -172,7 +176,7 @@ export async function mount(el, { call, on, ui, go }) {
   }
 
   el.append(ui.head('Writing help', 'I suggest how your sentence goes on, in the programs you choose.'), hero, standing, keys, all);
-  show('where');
+  show(opened === 'manner' ? 'sound' : 'where');
   fill();
   function leave() {
     if (closed) return;
