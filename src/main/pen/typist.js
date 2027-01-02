@@ -2,6 +2,7 @@
 // Typing that is started or changed without a job of the agent: from the panel, or by "type the rest". It
 // goes to the window that they choose, waits as long as it has to when it is held up, and lets a job that
 // needs the keyboard go first. Also a text that is rewritten where it stands. The new words come from ./reword.js.
+const { unmarked } = require('../text/marks');
 const manner = require('../manner');
 const { Reworder, dialectOnly } = require('./reword');
 const { Over } = require('./over');
@@ -161,6 +162,13 @@ class Typist {
   async stood(was, is, did) {
     const s = { win: { id: did.window, title: did.title }, rich: did.rich, told: true, seen: was, since: Date.now() };
     const made = await this.over(s, { was, is, rich: did.rich }, { after: true });
+    if (made?.now) {
+      // What is done next, and the rewriter, go by what stands there now.
+      const at = did.source.indexOf(was), lane = this.lane?.();
+      if (at >= 0) did.source = did.source.slice(0, at) + made.now + did.source.slice(at + was.length);
+      did.text = unmarked(did.source);
+      if (made.did) lane?.adopt?.({ text: did.text, source: did.source, win: s.win, rich: did.rich, choice: did.choice });
+    }
     this.say?.(made ? made.answer : 'I couldn’t be sure of the place, so what stands there is as it was.');
     return made;
   }
