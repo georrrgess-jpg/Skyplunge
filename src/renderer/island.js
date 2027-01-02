@@ -876,9 +876,11 @@ function render() {
   planFresh = !blocks.plan;
   const by = open && !opened ? SCENE : MOVE, still = resized;
   resized = false;
-  together(glass.measure(), () => {
-    const moves = [onBar.go({ by, still, later: true }), open && inDrawer.go({ by, still, opens: !opened, later: true })]; // all is read before anything is set going, so that it is laid out once
-    for (const move of moves) if (move) move();
+  // All is read before anything is set going, so that it is laid out once. And all begins at one moment: with the keys on their way
+  // already and the glass not yet, they were a picture ahead of it and stood outside its edge.
+  const on = glass.measure(), moves = [onBar.go({ by, still, later: true }), open && inDrawer.go({ by, still, opens: !opened, later: true })].filter(Boolean);
+  together(on || moves.some((move) => move.goesOn), () => {
+    for (const move of moves) move();
     if (!open) inDrawer.close();
     glass.go({ open, opened, by });
   });
