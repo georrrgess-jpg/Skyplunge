@@ -2,7 +2,7 @@
 // What somebody who thinks along would mention: the hour that is taken, the letter that is due tomorrow, the file that a
 // mail speaks of and that is not there, the cheaper row in the list. Found on this PC, from what is known for certain.
 const { clockText } = require('../tasks/when');
-const { AWAY, noDay } = require('../calendar/fills');
+const { away: fills } = require('../calendar/fills');
 const { momentIn } = require('./moment');
 const { amount } = require('../web/result');
 const { serious } = require('../sense/care');
@@ -33,8 +33,6 @@ const dayText = (ms, now) => {
   const n = Math.round((new Date(ms).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86400e3);
   return n === 0 ? 'today' : n === 1 ? 'tomorrow' : `on ${new Date(ms).toLocaleDateString('en-US', { weekday: 'long', ...(n > 6 ? { month: 'long', day: 'numeric' } : {}) })}`;
 };
-/** A birthday fills no day. Being away does, and so does whatever goes on over several. */
-const fills = (e, len = Math.round((e.end - e.start) / 86400e3)) => e.allDay && !noDay(e.title) && (len > 1 || (AWAY.test(e.title || '') || /\bholidays?\b/i.test(e.title || '')));
 
 /**
  * What stands against it in the calendar.
