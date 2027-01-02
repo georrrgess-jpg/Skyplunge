@@ -54,6 +54,17 @@ const NO_LINE = /^(?:it|this|that|these|those|them|here|in|on|to|for|of|from|abo
 const PUT = '(?:pop|get|stick|chuck|whack|bung|have|put|bring|throw|fire|load|give me|let me have|slap|start)';
 // [as it is said, as it is usually said]: the first that anybody understands counts.
 const USUAL = [
+  // When it is to be stands in front as well as behind: "in an hour put the computer to sleep".
+  [/^((?:in|after) (?:an?|half an|\d+|\w+)(?: and a half)? (?:seconds?|minutes?|mins?|hours?)),? (?=(?:put|turn|switch|lock|shut|restart|mute|unmute|pause|stop|open|close|dim)\b)(?!.* (?:in|after|at|for) (?:an?|half|\d+) )(.{4,80})$/i, (m) => `${m[2]} in ${m[1].replace(/^\w+ /, '')}`],
+  // A level stays as it is set until somebody changes it, so "for the night" says nothing more.
+  [/^((?:turn|set|put|bring|lower|raise|dim)\b(?=.*\b(?:volume|sound|brightness|screen)\b).*\b(?:\d+|\w+ty|\w+teen|ten|half|max(?:imum)?|minimum|full|up|down)(?: ?%| percent)?) for (?:now|tonight|the (?:night|evening|moment|time being)|this evening)$/i, (m) => m[1]],
+  // To open a program starts nothing in it: what is not to happen there does not happen.
+  [/^((?:open|launch|bring up|pull up) .{2,80}?),? (?:but|and|just) (?:please )?(?:don't|do not|dont) (?:play|type|write|touch|change|click|do|start|send) (?:anything|any (?:music|songs?|videos?)|a thing)(?: (?:yet|just yet|for now|in (?:it|them|there)|else))*$/i, (m) => m[1]],
+  // Whoever says nothing about a reminder gets none with an appointment.
+  [/^((?:add|put|make|create|schedule|book|set up) .*\b(?:meeting|appointment|call|lunch|dinner|event|calendar)\b.{3,80}?),? (?:but |and )?(?:with )?(?:no|without an?|i don't (?:need|want) an?|don't set an?) (?:reminder|alert|notification)(?: for (?:it|this|that))?$/i, (m) => m[1]],
+  // In the order of another language.
+  [/^(?:you )?(?:please )?make (?:for me |me )?(?:the |my )?([\p{L}\d][\p{L}\d .'&+-]{1,34}?) open$/iu, (m, { named }) => (named?.(m[1]) ? `open ${m[1]}` : null)],
+  [/^(?:you )?(?:please )?(?:say|tell|explain)(?: to)? me what (?:means|does mean|is meaning) (.{2,60})$/i, (m) => `what does ${m[1]} mean`],
   // "Tell me what day the 24th of April is": the question, as it is asked straight out.
   [/^(?:tell me|i(?:'d like| want| need) to know|do you know) (what (?:day|weekday|date|time)|when|how old|how far|how big|how tall) (?!(?:is|are|was)\b)(.{2,50}?) (is|are|was)$/i, (m) => `${m[1]} ${m[3]} ${m[2]}`],
   [new RegExp(`^${PUT}(?: me)? (?:the |my )?${THING} (?:open|up|running|going)$`, 'iu'), (m) => `open ${m[1]}`],
