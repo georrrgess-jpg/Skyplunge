@@ -267,6 +267,7 @@ module.exports = (ctx) => {
 
   const noted = () => ownNotes.written(ctx.parts.widgets?.inside?.store?.items || []);
   planner.notes = (text) => ownNotes.meant(text, noted()).length > 0;
+  planner.noted = (text) => ownNotes.meant(text, noted()).map((n) => n.text).join('\n\n');
   const knew = jobs.knows;
   /** What they have written down on their desktop, for the one who makes something of it. Nothing of it goes to a website. */
   jobs.knows = (job) => [knew?.(job), !['web', 'hands'].includes(job.kind) && ownNotes.told(`${job.text || ''} ${job.context || ''}`, noted())].filter(Boolean).join('\n');
