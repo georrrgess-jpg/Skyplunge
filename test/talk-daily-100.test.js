@@ -38,6 +38,8 @@ test('other ways to say it that are plainly the same', () => {
   assert.equal(one('I have to feed the cat at six every single day, weekends too. Can you nag me?'), 'remind me to feed the cat at six every single day');
   assert.equal(one('Pester me at four to call the vet'), 'remind me at four to call the vet');
   assert.equal(one('Shopping list: mac and cheese, salt and vinegar crisps, and bread.'), 'add mac and cheese, salt and vinegar crisps, and bread to my shopping list');
+  for (const t of ['Bob please, you make free the disc, is all full, computer very slow.', 'Can you make more space on my disk?', 'you make empty the disk']) assert.equal(one(t.replace(/^Bob please, /, '')), 'what\'s taking up space on my pc', t);
+  for (const t of ['Make a disk image', 'make the disk', 'make the disc spin faster', 'format the disk']) assert.ok(!dialect.readings(t).includes('what\'s taking up space on my pc'), t);
   for (const t of ['He always nags me.', 'Don’t bug me until six.', 'Stop nagging me.', "Shopping list: what's on it?"]) assert.ok(!dialect.readings(t).some((r) => /^(?:remind|add)/.test(r)), t);
   assert.ok(readings('The letters are far too small for me here.', { browser: true }).includes('zoom in a lot'));
   assert.ok(!readings('The letters are far too small for me here.', { browser: false }).some((r) => /zoom/.test(r)), 'only a page is made larger like that');
