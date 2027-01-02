@@ -108,6 +108,16 @@ test('names that are near to one another are not taken for slips', () => {
   for (const [r, t] of [['a card for Anna and Hanna', 'Anna and Hanna'], ['a poster for the Green Market', 'The Green Markets'], ['invite Marisa to Lake Garda', 'Marisa, Lago di Garda'], ['a talk about Marx', 'What Marxism wanted'], ['a flyer for the Meyers', 'The Meyer family'], ['a menu for Christmas', 'Christmas dinner']]) assert.deepEqual(facts.misspelt(r, t), [], r);
 });
 
+test('the first word of a wish, the thing itself and an ordinary word are no names', () => {
+  // As the critic asks: what was said before stands in front of it, here nothing.
+  const slips = (r, t) => facts.misspelt(`\n${r}`, t).map((x) => `${x.said}>${x.is}`).join();
+  for (const [r, t] of [['Slides about street food in Vietnam', 'Meat | thin slices'], ['Cards for Spanish verbs', 'Carts and horses'], ['Story about a fox', 'The store was dark'], ['Poster for the cake sale', 'Posted by the school'], ['Report about sleep', 'Repost this'],
+    ['Website for Rosa’s bakery', 'Rose water buns'], ['a poster for Rosa', 'rose water buns'], ['a leaflet on sleep for Carl', 'Card games at night keep you awake'], ['Essay about owls.\nStory about a fox', 'The store'], ['I need some Cards for my verbs', 'Carts'],
+    ['Make A Poster For The Cake Sale In Ghent', 'Posted by us\nCare for cakes'], ['slides about Belgium', 'Belgian beer'], ['a card for Lena', 'Lend me your ears']]) assert.equal(slips(r, t), '', r);
+  for (const [r, t, is] of [['a poster for Rosa’s bakery', 'Rose’s Bakery\nFresh bread daily', 'Rosa>Rose'], ['invite everyone to the Petrakis wedding', 'The Petrarkis wedding', 'Petrakis>Petrarkis'], ['a card for Jonas, he is nine', 'Happy birthday, dear Jones, from all of us', 'Jonas>Jones'],
+    ['a website for the café Morgenrot', 'Morgenrott\nCoffee and cake', 'Morgenrot>Morgenrott'], ['certificate for Mirela Novak', 'Mirella Novak', 'Mirela>Mirella']]) assert.equal(slips(r, t), is, r);
+});
+
 test('shares are added up also when percent is said only once', () => {
   const { shares } = require('../src/main/critic/facts');
   assert.equal(shares('pie chart: 45 percent tea, 40 coffee, 30 water'), 115);

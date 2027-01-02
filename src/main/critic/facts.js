@@ -113,21 +113,42 @@ function apart(a, b) {
   }
   return d[a.length][b.length];
 }
-/** The names in a wish: with a capital within a sentence, or in quotes. */
+// What is to be made, and its parts: these are written with a capital often enough, and never name anybody.
+const A_THING = /^(?:slides?|decks?|presentations?|cards?|posters?|flyers?|leaflets?|brochures?|booklets?|menus?|reports?|stor(?:y|ies)|letters?|essays?|papers?|notes?|plans?|planners?|tables?|lists?|charts?|graphs?|pies?|maps?|signs?|labels?|logos?|badges?|stickers?|banners?|covers?|invit(?:e|es|ations?)|invoices?|forms?|worksheets?|calendars?|schedules?|timelines?|quiz(?:zes)?|games?|websites?|sites?|pages?|apps?|videos?|films?|movies?|clips?|songs?|tunes?|photos?|pictures?|drawings?|titles?|headings?|headlines?|programmes?|programs?|recipes?|articles?|books?|guides?|tickets?|certificates?|diplomas?|thing|summary|today|tomorrow|tonight|hello|dear|love|happy|birthday)$/;
+const FAMILY = /(?:iums?|ians?|iens?|eses?|ish|ans?|ens?|ia|ies?|es?|s|y)$/;
+/**
+ * The names in a wish: with a capital within a sentence, or in quotes. The first word of a sentence and every word of "Make A Poster For
+ * The Cake Sale" have theirs for another reason, so these say nothing. @returns Map(name: in quotes or not)
+ */
 function names(request) {
-  const t = String(request).replace(/\S+\.(?:png|jpe?g|webp|pdf|docx?|pptx?|xlsx|txt)\b|https?:\S+|[a-z]:\\\S*/gi, ' '), out = new Set();
-  for (const m of t.matchAll(/["“]([^"“”]{2,80})["”]/g)) for (const w of wordsIn(m[1])) out.add(w);
-  for (const m of t.matchAll(/(?<=(?:^|[^.!?:\n\s])[,;]?\s+)\p{Lu}\p{Ll}[\p{L}’']{2,}/gu)) out.add(m[0]);
-  return [...out].map((w) => w.replace(/[’']s$/, '')).filter((w) => w.length > 3 && !ALL_KNOW.has(w.toLowerCase()));
+  const t = String(request).replace(/\S+\.(?:png|jpe?g|webp|pdf|docx?|pptx?|xlsx|txt)\b|https?:\S+|[a-z]:\\\S*/gi, ' '), out = new Map(), long = wordsIn(t).filter((w) => w.length > 3);
+  for (const m of t.matchAll(/["“]([^"“”]{2,80})["”]/g)) for (const w of wordsIn(m[1])) out.set(w, true);
+  if (long.length < 4 || long.filter((w) => /^\p{Lu}/u.test(w)).length < long.length * 0.7) for (const m of t.matchAll(/(?<=[\p{L}\p{N}&’')"”][,;]?[ \t]+["“]?)\p{Lu}\p{Ll}[\p{L}’']{2,}/gu)) if (!out.has(m[0])) out.set(m[0], false);
+  return new Map([...out].map(([w, q]) => [w.replace(/[’']s$/, ''), q]).filter(([w]) => w.length > 3 && !ALL_KNOW.has(w.toLowerCase()) && !A_THING.test(w.toLowerCase())));
 }
-/** @returns [{ said, is }] names that stand there nearly as they were given */
+/** Every word with its neighbours: what stands beside a name tells whether another word is meant for it. */
+function placed(text) {
+  return String(text).split(/\n+/).flatMap((line) => {
+    const all = wordsIn(line), small = all.some((w) => w.length > 3 && /^\p{Ll}/u.test(w)), bare = all.map((w) => w.replace(/[’']s$/, ''));
+    return all.map((w, i) => ({ w: bare[i], low: flat(bare[i]), owns: bare[i] !== w, first: !i || !small, beside: [bare[i - 1], bare[i + 1]].filter(Boolean).map(flat).filter((x) => x.length > 3 && !ALL_KNOW.has(x)) }));
+  });
+}
+/**
+ * @returns [{ said, is }] names that stand there nearly as they were given. "Rose water buns" for Rosa's bakery is another word and no
+ *   slip, so it takes more than being alike: a capital wherever it stands, and either the same neighbour as theirs, a place within a
+ *   sentence, or a length that is no chance. What is not sure is left alone: an alarm for nothing costs them another round.
+ */
 function misspelt(request, text) {
-  const given = new Set(wordsIn(request).map(flat)), there = new Map(wordsIn(text).map((w) => [flat(w.replace(/[’']s$/, '')), w]));
-  return names(request).flatMap((said) => {
-    const n = flat(said);
+  const wish = placed(request), given = new Set(wordsIn(request).map(flat)), words = placed(text), there = new Set(words.map((x) => x.low)), plain = new Set(words.filter((x) => /^\p{Ll}/u.test(x.w)).map((x) => x.low));
+  return [...names(request)].flatMap(([said, quoted]) => {
+    const n = flat(said), mine = wish.filter((x) => x.low === n);
     if (there.has(n)) return [];
-    const near = [...there].find(([w]) => w.length > 3 && !given.has(w) && !ALL_KNOW.has(w) && w[0] === n[0] && !(w.startsWith(n) || n.startsWith(w)) && Math.abs(w.length - n.length) < 3 && apart(n, w) <= (n.length > 6 ? 2 : 1));
-    return near ? [{ said, is: near[1] }] : [];
+    const near = words.filter(({ low: w }) => w.length > 3 && !given.has(w) && !ALL_KNOW.has(w) && w[0] === n[0] && !((w.startsWith(n) || n.startsWith(w)) && !(apart(n, w) === 1 && n.length > 6 && /(.)\1$/.test(n.length > w.length ? n : w))) && Math.abs(w.length - n.length) < 3 && apart(n, w) <= (n.length > 6 ? 2 : 1)
+      && !(n.replace(FAMILY, '') === w.replace(FAMILY, '') && n.replace(FAMILY, '').length > 3)) // Belgium and the Belgians
+      .map((x) => ({ x, same: mine.some((m) => m.beside.some((b) => x.beside.includes(b)) || (m.owns && x.owns)) }))
+      .filter(({ x, same }) => (plain.has(x.low) ? quoted && same : true))
+      .filter(({ x, same }) => same || !x.first || (n.length > 6 && apart(n, x.low) === 1));
+    return near.length ? [{ said, is: near[0].x.w }] : [];
   });
 }
 
