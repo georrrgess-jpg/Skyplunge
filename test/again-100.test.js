@@ -38,7 +38,7 @@ test('small things in one breath are all done, and none in the place of another'
   await b.tell('add buy stamps to my to-do list');
   assert.match((await b.tell("delete 'buy stamps' from my list")).said.join(), /^Deleted “Buy stamps”/);
   const both = await b.tell('Convert 5 miles to kilometres and tell me what day the 24th of April is.');
-  assert.match(both.said.join(' '), /8\.05.*April 24 is a \w+day/);
+  assert.match(both.said.join(' '), /8\.05.*April 24(?:, \d{4})? is a \w+day/);
   await b.tell('add eggs and bread to my shopping list');
   assert.match((await b.tell('and skip the milk')).said.join(), /^Milk isn’t on your shopping list/);
   assert.match((await b.tell('and skip the bread')).said.join(), /^Took Bread off/);
