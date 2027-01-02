@@ -13,6 +13,9 @@ const NO = /^(?:no|cancel|don't (?:save|send|replace|delete|overwrite)|skip|keep
 const ASKED = /\b(?:replace|overwrite|already exists|delete|remove|erase|send|save|print|pay|order|buy|book|submit|publish|ersetzen|überschreiben|bereits vorhanden|existiert bereits|löschen|senden|speichern|remplacer|existe déjà|supprimer|enregistrer|reemplazar|ya existe|eliminar|guardar|sostituire|esiste già|vervangen|bestaat al|substituir|já existe)\b/iu;
 const ENDED = /\b(?:replaced|overwritten|updated|renewed|refreshed|changed)\b/i;
 
+/** "The manual is open": what is open is there to see. */
+const saysOpen = (words) => /\b(?:is|are|have|has|'s|'ve|i)(?: been)?(?: now| also)? open(?:ed)?\b/i.test(words.replace(/[‘’]/g, "'")) && !NOT_YET.test(words);
+
 const lines = (list) => [...(list?.notes || []), ...(list?.headings || [])].map((n) => (n.name || '').trim()).filter(Boolean);
 const outline = (bob) => Promise.resolve(bob.uia.outline?.(bob.input.foreground(), { patience: 500 })).catch(() => null);
 
@@ -35,4 +38,4 @@ function turnedDown(bob, words) {
   return ASKED.test(asked) ? `“${short(asked, 120)}” was answered with “${short(p.hit.name, 30)}”` : '';
 }
 
-module.exports = { atWork, turnedDown };
+module.exports = { atWork, turnedDown, saysOpen };

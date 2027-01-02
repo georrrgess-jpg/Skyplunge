@@ -46,7 +46,8 @@ const { outward, trusts, learn } = require('./outward');
 const check = require('./check');
 const worded = require('./worded');
 const privateView = require('./private-view');
-const { atWork, turnedDown } = require('./steps/answer');
+const { atWork, turnedDown, saysOpen } = require('./steps/answer');
+const { openNow, behind } = require('./steps/behind');
 const { refusal, unanswered } = require('./steps/waiting');
 const { between, REFUSES } = require('./steps/between');
 const { stay } = require('./steps/stay');
@@ -1601,7 +1602,16 @@ class Agent extends EventEmitter {
     if (heldBack && still && !circling) return this.sentOff = null, '';
     const { sentOff } = this;
     this.sentOff = null;
-    if (acts.length) this.mute = null;
+    // Something has come after all, only not where the picture shows it.
+    const back = still && acts.some((a) => a !== 'open') ? behind(this, this.windowsThen, sentOff?.name) : '';
+    this.windowsThen = null;
+    if (back) {
+      Object.assign(this, { stuck: 0, mute: null, failed: false });
+      this.ways.clear();
+      return back;
+    }
+    if (acts.length && !this.mute?.fresh) this.mute = null;
+    if (this.mute) this.mute.fresh = false;
     if (still && !this.failed && !circling && sentOff) {
       // A box that came up, was filled in and closed again leaves the picture it was opened from. That is no failure.
       const before = await sentOff.before, now = shot.plain || shot.look;
@@ -1954,6 +1964,7 @@ class Agent extends EventEmitter {
     this.wantsAll = !!batch.wantsAll;
     // “OK” and “Done” send nothing, but they do close a box that was filled in.
     const closes = batch.committed && !batch.sentOff && this.pressed?.hit?.front && this.pressed.hit.name;
+    this.windowsThen = batch.windows || null;
     this.sentOff = (batch.sentOff || closes) && !batch.stopped ? { name: batch.sentOff || closes, before: batch.before?.look, closes: !!closes } : null;
     if (this.wished) learn(this.wished, !this.blind ? 'seen' : this.wantsAll && !batch.acts.length ? 'looked' : 'blind', thrift.goesOn);
     this.wished = '';
@@ -2162,6 +2173,7 @@ class Agent extends EventEmitter {
         batch.touched = true;
         batch.settled = false;
         batch.moves = (batch.moves || 0) + 1;
+        if (!batch.windows && cmd.op !== 'scroll') batch.windows = openNow(this);
         if (!leavesNoTrace(cmd)) batch.acts.push(cmd.op);
         if (BLIND.has(cmd.op)) batch.blind++;
         const box = !/\s[-–—]\s/.test(this.front()?.title || ''); // the "Save As" of a program is no document
@@ -2546,7 +2558,7 @@ class Agent extends EventEmitter {
           }
         }
         if (cmd.op === 'done') this.saidNo(cmd.text);
-        if (cmd.op === 'done') await this.tookEffect(batch, signal);
+        if (cmd.op === 'done') await this.tookEffect(batch, signal, cmd.text);
         if (cmd.op === 'done') await this.wasAccepted(cmd.text, batch, signal);
         if (cmd.op === 'done' && this.steps && !this.refused && !this.proven) this.proven = await this.prove(this.steps.list.length, signal, true);
         if (cmd.op === 'done') this.eachPart(batch);
@@ -2664,11 +2676,11 @@ class Agent extends EventEmitter {
    * "press Save, done Saved": where the button was dead or greyed out, nothing at all has moved since, and that is no
    * success. It takes no time when something has changed already, and is said once in a job, as there are silent buttons.
    */
-  async tookEffect(batch, signal) {
+  async tookEffect(batch, signal, words = '') {
     // He has been told that his press changed nothing, did nothing about it and calls it done: it may be so, but nobody has seen it.
     const { mute } = this;
     if (mute && !batch.acts.length && !this.refused && (await this.unmoved(mute))) this.qualms.raise(`nothing after ${mute.name}`, this.doneSoFar, { sure: true, says: `But I saw nothing happen when I pressed “${short(mute.name, 40)}”, so please check.` });
-    if (this.doubted || this.refused || !this.screen.look || !batch.acts.length || batch.unseen || batch.proof || batch.opened) return;
+    if (this.doubted || this.refused || !this.screen.look || !batch.acts.length || (batch.unseen && !(batch.blind && saysOpen(words))) || batch.proof || batch.opened) return; // a download may well be silent, but what is open shows
     const there = async (ms) => {
       const yes = await this.stirs(batch, () => signal.aborted, ms);
       if (signal.aborted) throw new Aborted();
@@ -2690,6 +2702,8 @@ class Agent extends EventEmitter {
       this.actedAt = Date.now();
     }
     this.doubted = true;
+    const name = this.pressed?.hit?.name;
+    if (name && batch.blind) this.mute = { name, fresh: true, title: this.input.foregroundTitle(), look: this.glimpse().catch(() => null) }; // and when he only says it again, they hear of it
     throw Object.assign(new Error('Not said to the user yet: nothing on the screen has changed since. If what they wanted is there to see, repeat the done.'), { pushedBack: true });
   }
 

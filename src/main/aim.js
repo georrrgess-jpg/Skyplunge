@@ -318,8 +318,15 @@ async function onTop(bob, hit, { x, y } = hit, told = null) {
 }
 
 /** Whether "press 2" means number 2 of the last list. It may also be the 2 of a calculator, or "Page 2". */
-function isNumber(bob, { id, bare }) {
-  const { numbered: list } = bob.uia;
+function isNumber(bob, cmd) {
+  const { id, bare, called } = cmd, { numbered: list } = bob.uia;
+  if (called && id) {
+    // "#51 Taxi 23.40" is what the row is called, unless the last list has a 51 that goes by these words.
+    const words = plain(called).split(' ').filter((w) => w !== String(id)), own = list && String(list.hwnd) === String(workIn(bob)) && numberIn(list, id), has = own && plain(own.name).split(' ');
+    if (own && !plain(own.name).startsWith(plain(called)) && (!words.length || words.some((w) => has.includes(w)))) return true;
+    Object.assign(cmd, { names: [called], id: undefined, called: undefined });
+    return false;
+  }
   if (!id || !bare) return !!id;
   if (!list || String(list.hwnd) !== String(workIn(bob))) return false;
   const said = list.items.filter((r) => plain(r.name).split(' ').includes(String(id)));
