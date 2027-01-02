@@ -70,3 +70,11 @@ test('"do my invoice" and "have a look" are orders and no questions', () => {
   for (const t of ['do I need a coat', 'have they won', 'do you know the way', 'what’s on today', 'and is it cold', 'do any of my files have a tax number']) assert.equal(asking(t), true, t);
   for (const t of ['do my weekly invoice', 'do the backup', 'do that again', 'have a look at my mail', 'have him call me']) assert.equal(asking(t), false, t);
 });
+
+test('three questions in one breath: those that are known here are answered at once, the third goes to the model alone', () => {
+  const { some } = require('../src/main/talk/wishes');
+  const known = (p) => (/weather|umbrella|laptop|time is it/i.test(p) ? p : '');
+  assert.deepEqual(some('Do I need an umbrella today, what do you write in a card for a teacher, and is it normal that the laptop’s this loud?', { known }).length, 3);
+  assert.equal(some('Is it safe to sleep with a fan on, and what time is it in Rome', { known }).at(-1), 'Is it safe to sleep with a fan on');
+  assert.equal(some('What do you write in a card for a teacher, and is it still that loud on the laptop', { known }), null, 'this “it” is something they have spoken of');
+});

@@ -640,6 +640,30 @@ module.exports = (ctx) => {
   }
   /** Whether it is about something that a tool makes, and not only about a search or a text. */
   const aboutMade = (list, now) => list.some((x) => x.act === 'print' || x.act === 'cost' || x.act === 'list' || x.act === 'where' || x.act === 'later' || x.act === 'place' || x.over || x.both || (x.act === 'change' && (now.live.some((l) => isCraft(l.kind)) || x.items.some((i) => i.past))) || x.items.some((i) => isCraft(i.kind)));
+  /** "Carry on" and "pause everything" are for all of them. What it changed is kept: "no, I meant the logo" right after it is about these. */
+  let wide = null;
+  const JUST = /^(?:(?:no|nope|sorry|wait|well|oh|okay)[\s,.!]+)*(?:(?:(i (?:only |just )?(?:mean|meant|was talking about)|only|just)|with|go on with)[\s,]+)*(?:the |my |that )?(.+?)(?:[,\s]+(i mean(?:t)?|only))?([,\s]+(?:and )?(?:not|rather than)\b.*)?[\s.!]*$/i;
+  function everyJob(hold) {
+    const list = [...jobs.asides, ...jobs.queue].filter((j) => !j.own && !j.ended), other = list.filter((j) => !!j.paused !== hold);
+    jobs.pauseAll(hold);
+    wide = { at: Date.now(), hold, other };
+    return hold ? `Paused ${count(list.length, 'job')}.` : other.length === 1 ? `“${other[0].title}” goes on.` : 'All going again.';
+  }
+  function justOne(text) {
+    if (!wide || Date.now() - wide.at > WHICH_MS || text.length > 90) return null;
+    const m = JUST.exec(text), { hold, other } = wide;
+    if (!m || !(m[1] || m[3] || m[4])) return null;
+    const one = meant(m[2], [...new Set([...jobs.asides, ...jobs.queue, ...other])].filter((j) => !j.own));
+    return one && { care: 'certain', run: async () => {
+      wide = null;
+      // The others stand again as they stood before.
+      const back = other.filter((j) => j !== one && !j.ended);
+      for (const j of back) jobs.pause(j.id, !hold);
+      if (!one.ended) jobs.pause(one.id, hold);
+      const others = !back.length ? '' : back.length > 1 ? `, the others ${hold ? 'go on' : 'stay paused'}` : `, the other ${hold ? 'goes on' : 'stays paused'}`;
+      return done(`${one.ended ? `“${one.title}” went on and has ended` : hold ? `Only “${one.title}” is paused` : `“${one.title}” goes on`}${others}.`);
+    } };
+  }
   const readers = new Set(), hears = (skill) => (readers.add(skill), talk.use(skill)); // those who know the jobs, asked first by talk.ofJobs
   const minding = {
     order: 5.95, heeds: 'all', yields: true,
@@ -652,7 +676,9 @@ module.exports = (ctx) => {
         if (items) return { care: 'certain', run: () => heeding(items.length === 1 ? { ...open, items } : { act: 'several', list: items.map((x) => ({ ...open, items: [x] })) }) };
       }
       if ((wasAsked && !open) || !ctx.parts.craft) return null;
-      if (!agent.running && toldToGoOn(text) && jobs.asides.some((j) => !j.own && j.paused)) return { care: 'certain', run: async () => (jobs.pauseAll(false), done('All going again.')) };
+      if (!agent.running && toldToGoOn(text) && jobs.asides.some((j) => !j.own && j.paused)) return { care: 'certain', run: async () => done(everyJob(false)) };
+      const one = justOne(text);
+      if (one) return one;
       const back = jobs.gone.length ? backAgain(text) : null;
       if (back) return back;
       const now = around(), found = (!agent.running && takesBack(text) && changedNow(now)) || aware(text, now);
@@ -1761,11 +1787,7 @@ module.exports = (ctx) => {
     if (all ? !mine().length || said.act === 'drop' : !job) return null; // "stop everything" is dealt with elsewhere
     const name = job && `“${job.title}”`;
     return { care: 'soon', run: async () => {
-      if (all) {
-        const list = mine();
-        jobs.pauseAll(said.act === 'pause');
-        return done(said.act === 'pause' ? `Paused ${count(list.length, 'job')}.` : 'All going again.');
-      }
+      if (all) return done(everyJob(said.act === 'pause'));
       if (said.act === 'drop') return jobs.drop(job.id), done(`Dropped ${name}.`);
       if (said.act === 'first') return jobs.first(job.id), jobs.side(), done(`${name} is next.`);
       if (said.act === 'tell') return jobs.steer(job.id, said.text.charAt(0).toUpperCase() + said.text.slice(1)), done('I’ve passed that on.');
