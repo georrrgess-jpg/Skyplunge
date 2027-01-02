@@ -74,7 +74,7 @@ const more = [
 const need = { mend: true };
 
 module.exports = {
-  side: 768, glance: false, key: 'audio', name: 'sound', makes: 'clean, cut, mixed recordings: podcast, voice memo, lecture; no noise, right loudness, MP3', critic: 'audio', asks: '', brief, more,
+  side: 768, glance: false, key: 'audio', finds: true, reads: true, name: 'sound', makes: 'clean, cut, mixed recordings: podcast, voice memo, lecture; no noise, right loudness, MP3', critic: 'audio', asks: '', brief, more,
   wants: (text) => wishes.audio(text),
   sure: true,
   follows: (text, made) => wishes.followsAudio(text, made),

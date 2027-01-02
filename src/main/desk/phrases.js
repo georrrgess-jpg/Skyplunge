@@ -355,8 +355,8 @@ const SOFT = /^(?:(?:no|nah|hm+|ok(?:ay)?|and|now|actually|please|could you|can 
  */
 function after(t, c) {
   const s = t.replace(SOFT, '').replace(SOFT, '').trim(), { act = '', things = [] } = c.lately || {}, two = act === 'split' || act === 'swap' || things.length === 2, last = things.length === 1 && !things[0].open ? { ...things[0], spot: undefined, to: undefined } : { here: true };
-  if (two && /^(?:(?:it'?s the|(?:do|make|put|have) (?:it|them) the|the) )?(?:other way (?:a)?round|opposite(?: way)?(?: round)?|wrong way (?:a)?round|reverse(?: (?:it|them|that|order))?|vice versa)$/i.test(s)) return { act: 'swap', things: [] };
-  if (/^(?:(?:i|we) )?(?:(?:just )?(?:want|wanna|need|would like|'d like|like) (?:to )?)?(?:see |have |show (?:me )?)?both(?: of them)?(?: (?:at once|at the same time|together|next to each other|side by side|visible|on (?:the )?screen))?$/i.test(s) && s.split(' ').length > 1) return c.lately || (/\bsee|show\b/i.test(s) && (c.windows?.() || []).filter((w) => w.title && !w.minimized).length === 2) ? { act: 'pair' } : null;
+  if (two && /^(?:(?:it'?s the|(?:do|make|put|have) (?:it|them) the|the) )?(?:other way(?: (?:a)?round)?|opposite(?: way)?(?: round)?|wrong way (?:a)?round|reverse(?: (?:it|them|that|order))?|vice versa)$/i.test(s)) return { act: 'swap', things: [] };
+  if (/^(?:(?:i|we) )?(?:(?:just )?(?:want|wanna|need|would like|'d like|like) (?:to )?)?(?:see |have |show (?:me )?)?both(?: of them)?(?: (?:at once|at the same time|together|next to each other|side by side|visible|again|on (?:the )?screen))?$/i.test(s) && (s.includes(' ') || /\bagain\b/i.test(t))) return c.lately || (/\bsee|show\b/i.test(s) && (c.windows?.() || []).filter((w) => w.title && !w.minimized).length === 2) ? { act: 'pair' } : null;
   if (!c.lately) return null;
   let m = /^(?:(?:just|only)(?: the| my)? (.+?)|(.+?) (?:only|alone|on its own|by itself))$/i.exec(s);
   if (m && two) {
@@ -367,6 +367,11 @@ function after(t, c) {
   if ((m = /^(.{2,40}?) (?:to |on |goes |go )?(?:the )?(left|right)(?: side| half)?$/i.exec(s)) && !/^(?:put|move|go|turn|swipe|scroll|to|the|click|look|drag)\b/i.test(s)) {
     const w = thing(m[1], { ...c, opening: null });
     if (w?.id) return { act: 'put', things: [{ ...w, spot: m[2].toLowerCase() }] };
+  }
+  // "Word bigger please": only a window that is open by that name, or it may be a word in the text.
+  if ((m = /^(.{2,30}?) (?:a (?:little |tiny )?(?:bit )?)?(bigger|larger|wider|taller|smaller|narrower)$/i.exec(s)) && !/^(?:make|the|it|this|that|a|an|my)\b/i.test(s)) {
+    const w = thing(m[1], { ...c, opening: null });
+    if (w?.id) return { act: 'size', way: m[2].toLowerCase().replace('larger', 'bigger'), what: w };
   }
   m = /^(?:(?:i |it )?(?:needs?|wants?|give (?:it|me|this)|with|make)? ?)?(?:an? )?(?:(?:tiny |little )?bit |little |lot |some )?(more (?:room|space|width)|bigger|larger|wider|taller|smaller|small|big|less (?:room|space)|narrower)(?: for (.+))?$/i.exec(s);
   if (m) {

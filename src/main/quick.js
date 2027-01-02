@@ -8,6 +8,7 @@ const { confides, reacts, waits, orders, ANYBODY, WONDER, HOLDS_ON } = require('
 const { sense } = require('./sense/kind');
 const { advises } = require('./sense/advice');
 const { judged, replies } = require('./sense/told');
+const { question: asked } = require('./crew/conditions');
 
 /** One of them, and not the one they have just heard. */
 const pick = (list) => {
@@ -207,6 +208,7 @@ const WEATHER = new RegExp(
  */
 function weatherQuestion(text, { forBob = true } = {}) {
   let t = text.trim().replace(/[‘’]/g, "'").replace(/[?.!\s]+$/, '').replace(/^(?:(?:hey|hi|ok|okay)[ ,]+)?(?:bob|skydive)?[ ,]*/i, '').replace(/\s+(?:please|for me|bob)$/i, '');
+  t = asked(t).replace(/\?$/, '') || t; // "check if it's raining tomorrow"
   const m = WEATHER.exec(t);
   const named = m && /weather|forecast|temp/i.test(m[0]);
   if (!m || !(named || forBob)) return null;

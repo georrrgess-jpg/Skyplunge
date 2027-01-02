@@ -48,6 +48,7 @@ const { numbered } = require('./sense/items');
 const { loses } = require('./sense/kept');
 const { halves, alarms } = require('./talk/halves');
 const { wishes, some, skips, kindOf, theirWords, holds, inTurn } = require('./talk/wishes');
+const { unpraised } = require('./crew/made');
 const { heard: heardAll, all: allOf, here: partsHere, does: hasDeeds } = require('./sense/covers');
 const { spelled } = require('./sense/refs');
 const { mendTerms } = require('./hearing-terms');
@@ -582,7 +583,7 @@ class Session extends EventEmitter {
 
   /** A reading that has left out something which he can do as well. */
   skips(text, reading) {
-    return skips(text, reading, (p) => this.knows(p, true) && !smallTalk(p));
+    return skips(text, reading, (p) => this.knows(p, true) && !smallTalk(p) && unpraised(`${p}. so be it`) !== 'so be it'); // "I like the jingle. Now make …": praise is no order
   }
 
   /** The words in which a piece that stands beside others is understood here and over at once, or nothing. */
@@ -960,13 +961,18 @@ class Session extends EventEmitter {
     this.answers.over();
   }
 
-  /** Double Escape, the Stop button, or saying "stop". */
-  /** @param text what they said: "be quiet" and "shh" end what he is saying, and not what he is doing */
+  /**
+   * Double Escape, the Stop button, or saying "stop".
+   * @param text what they have said, if it was said: "be quiet" and "shh" end what he is saying, and not what he is doing; "cancel that" while he is at the mouse ends what he does
+   * there, and not what they have asked for besides
+   */
   stopEverything(text = '') {
     if (!this.active) return void this.emit('stopped', false); // a task may just be about to begin
     const hush = text && !this.agent.approval && (this.agent.running || this.jobs.asides.some((j) => !j.ended) || this.jobs.queue.length) && quieting(text);
     if (hush) return this.hush(hush);
-    const wasBusy = [this.agent.running || this.busy > 0 || !!this.agent.studio?.job, this.jobs.clear()].some(Boolean); // what was waiting is off as well
+    const one = (this.agent.running || this.busy > 0) && /\b(?:cancel|stop|drop|forget|scrap) (?:it|that|this)\b|\bnever ?mind\b/i.test(text) && !/\b(?:everything|all)\b/i.test(text);
+    const wasBusy = [this.agent.running || this.busy > 0 || !!this.agent.studio?.job, this.jobs.clear({ beside: one })].some(Boolean); // what was waiting is off as well
+    const on = one ? this.jobs.asides.filter((j) => !j.own && !j.ended) : [];
     this.giveUp();
     this.last = null;
     this.discardTurn();
@@ -976,7 +982,7 @@ class Session extends EventEmitter {
     this.agent.halt();
     this.agent.studio?.job?.stop.abort();
     this.wipe();
-    if (wasBusy) this.emit('caption', { kind: 'done', text: 'Stopped.', voice: '' });
+    if (wasBusy) this.emit('caption', { kind: 'done', text: `Stopped.${on.length === 1 ? ` “${on[0].title}” goes on.` : on.length ? ` The ${on.length} others go on.` : ''}`, voice: '' });
     this.asked = false; // whatever he wanted to know, it is off as well
     this.emit('stopped', wasBusy);
     this.setState('ready');
@@ -1286,7 +1292,7 @@ class Session extends EventEmitter {
       return;
     }
     // Checked before joining it to an unfinished sentence: "Send it to the... never mind."
-    if (text && isStop(text) && !this.agent.approval) {
+    if (text && isStop(text) && !this.agent.approval && (this.held || stopped || !this.ofJobs?.(text, { stopping: true, look: true }))) {
       turn.outcome = 'stopped';
       this.emit('transcript', { text, final: true });
       if (!stopped && !this.answers.letGo(text)) this.stopEverything(text);
@@ -1817,6 +1823,15 @@ class Session extends EventEmitter {
     const gone = stopping && this.letGo?.(text); // it was only about the timer they have just set
     this.lettingGo = false;
     if (gone) return this.say(text, gone);
+    // "Drop the lighthouse, and the other one can wait": what is said of jobs beside the one in front, see crew/remarks.js.
+    let ofJobs = !guarded && !by && !reviewed && this.ofJobs?.(text, { stopping });
+    if (ofJobs) ofJobs = await ofJobs;
+    if (lost() || !this.active) return interrupted();
+    if (ofJobs?.stop) return this.stopEverything();
+    if (ofJobs) {
+      if (ofJobs.told) this.say(text, ofJobs.told, { aside: this.agent.running });
+      return ofJobs.rest ? this.submit(ofJobs.rest, { spoken, direct: source }) : undefined;
+    }
     if (stopping) return this.answers.letGo(text) ? undefined : this.stopEverything(text);
     const pending = this.pendingPage;
     if (!by && pending && pending.request === this.request && searching(text)) {
@@ -2282,7 +2297,7 @@ class Session extends EventEmitter {
           this.emit('caption', { kind: 'error', text: failure.reason, by });
           return failure;
         }
-        const offer = step && free() && this.agent.offers.may(step) ? { ...asQuestion(step), next: true, at: Date.now() } : null;
+        const offer = step && free() && this.agent.offers.may(step) ? { ...asQuestion(step), next: true, at: Date.now() } : (free() && this.larger?.(text)) || null;
         if (offer) (this.agent.offered = offer), this.agent.offers.made();
         this.told(text, offer ? `${reply} ${offer.question}` : reply);
         this.lastTalk = Date.now();

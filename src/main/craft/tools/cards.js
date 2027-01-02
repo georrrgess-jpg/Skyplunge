@@ -191,7 +191,7 @@ const FAITHFUL = 'Take only what stands in the notes, also in E, even if you kno
 const forQuizlet = (s) => /\bquizlet\b/i.test(s || '') && !/\b(?:anki|apkg)\b/i.test(s || '');
 
 module.exports = {
-  key: 'cards',
+  key: 'cards', finds: true, reads: true,
   name: 'Study decks',
   makes: 'flashcard decks to import into Anki or Quizlet',
   asks: '',

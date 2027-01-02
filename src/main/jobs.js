@@ -272,7 +272,7 @@ class Jobs {
 
   /** Whether this one may begin or go on now. A model in Blender takes no place from an essay, unless one at a time is wanted. */
   roomFor(job) {
-    const under = this.asides.filter((j) => j !== job && j.state === 'background' && !j.parked), made = (j) => j.kind === 'craft';
+    const under = this.asides.filter((j) => j !== job && j.state === 'background' && !j.parked && !(j.paused && j.madeRoom)), made = (j) => j.kind === 'craft';
     if (this.places < 2) return under.length < this.places;
     return under.filter((j) => made(j) === made(job)).length < (made(job) ? Math.max(1, MAKERS - this.lanes + this.places) : this.places);
   }
@@ -589,6 +589,11 @@ class Jobs {
       }));
     }
     return Date.now() - from;
+  }
+
+  /** Whether the one waits for the other, be it through a third: two that wait for each other would never begin. */
+  leadsTo(job, other) {
+    return !!job?.after?.some((x) => x === other || this.leadsTo(x, other));
   }
 
   /** Something the user says about one job. It hears of it before its next step. */
@@ -1025,10 +1030,11 @@ class Jobs {
     const at = Date.now(), mine = list.filter((j) => j?.text && j.kind && !j.own && !j.goal && !this.gone.some((x) => x.job === j));
     this.gone = [...this.gone, ...mine.map((job) => ({ job, at }))].slice(-12);
   }
-  clear() {
-    const had = this.busy;
-    this.remember([...this.asides, ...this.queue]);
-    for (const j of [...this.queue, ...this.asides, this.starting, this.rendering, this.awaiting, this.current?.source]) {
+  /** @param beside what they have asked for besides the job in front goes on: "cancel that" means one thing, and not all */
+  clear({ beside = false } = {}) {
+    const had = this.busy, stays = beside ? this.asides.filter((j) => !j.own && !j.ended && !(j.after || []).some((x) => x === this.current || x === this.current?.source || this.queue.includes(x))) : [], ends = this.asides.filter((j) => !stays.includes(j));
+    this.remember([...ends, ...this.queue]);
+    for (const j of [...this.queue, ...ends, this.starting, this.rendering, this.awaiting, this.current?.source]) {
       if (j) j.ended = 'stopped';
     }
     clearTimeout(this.timer);
@@ -1046,12 +1052,13 @@ class Jobs {
     this.held = [];
     this.out = [];
     this.queue = [];
-    this.asides.forEach((j) => this.leave(j));
-    this.asides = [];
+    ends.forEach((j) => this.leave(j));
+    this.asides = stays;
     this.recent = [];
     this.starting = null;
     this.rendering = null;
     if (had) this.show();
+    if (stays.length) this.side();
     return had;
   }
 
@@ -1358,7 +1365,7 @@ class Jobs {
     if (failed) job.fell = true;
     // A tool writes into a folder of its own, so another try with the same files does no harm, see again() in parts/crew.js.
     if (state === 'failed' && ((job.after?.length && job.kind !== 'craft') || job.changed || job.agreed)) job.retryBlocked = true;
-    const inner = this.waitingFor(job).length > 0;
+    const inner = this.waitingFor(job).some((j) => !j.beside); // another version lies next to it and takes nothing of it away
     this.retire(job, state);
     job.settle(job);
     this.settled(job, state);
@@ -1661,6 +1668,8 @@ class Jobs {
    */
   aloud(jobs) {
     const how = this.talk.settings?.get('ends') || 'answers';
+    // "Tell me tonight at eight": kept until then, see crew/tell-at.js.
+    jobs = jobs.filter((j) => !(j.tellAt && this.tellLater?.(j, telling([j], { all: [j], finished }).text)));
     const say = jobs.filter((j) => worthAWord(j, { how, finished, waited: !!this.waits?.(j) })), still = jobs.filter((j) => !say.includes(j));
     if (still.length) this.agent.remember('bob', `(Not said aloud, as they want no word about each job that ends: ${telling(this.sorted(still), { all: still, finished }).text})`);
     for (const j of still) j.quiet = true;

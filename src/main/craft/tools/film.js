@@ -98,7 +98,7 @@ const need = { mend: true };
 const attach = (seen, media) => Object.assign(seen, { media });
 
 module.exports = {
-  key: 'film', name: 'film', makes: 'edits of the user’s clips: titles, music, captions, shorts; Resolve, Premiere timelines', critic: 'film', asks: '', brief, more,
+  key: 'film', finds: true, reads: true, name: 'film', makes: 'edits of the user’s clips: titles, music, captions, shorts; Resolve, Premiere timelines', critic: 'film', asks: '', brief, more,
   wants: (text) => wishes.film(text),
   sure: true,
   follows: (text, made) => wishes.followsFilm(text, made),

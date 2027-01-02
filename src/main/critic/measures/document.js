@@ -2,15 +2,16 @@
 // What can be counted in a document: its length against what was asked for, pages that are nearly empty, facts, prices and
 // addresses that nobody gave, quotations from nowhere, empty phrases. The sums need no look: Bob reckons them himself.
 const { plain, amount } = require('../../craft/document/build');
+const facts = require('../facts');
 
 const cut = (s, n = 60) => (s.length > n ? `${s.slice(0, n)}…` : s);
 const letters = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '');
 const VAGUE = /^(?:introduction|overview|results?|background|conclusions?|discussion|summary|main part|general)$/i, SAMPLE = /\b(?:example|sample|made[- ]up|fictional|invented|dummy|template|placeholder)\b/i;
 
-function measure({ request = '', made, source = '', ready = {} }) {
+function measure({ request = '', known: before = '', given = '', made, source = '', ready = {} }) {
   const { doc: d, laid, want = {} } = made || {}, out = [], add = (what, fix = '', grave = false, at = '') => out.push({ what, fix, grave, ...(at && { at }) });
   if (!d?.blocks) return out;
-  const { type, blocks } = d, known = `${request}\n${ready.given || ''}`, all = letters(known), body = blocks.map((b) => [b.text, ...(b.paras || []), ...(b.items || []).flatMap((i) => [i.parts.join(' '), ...i.under.map((u) => u.parts.join(' '))])].filter(Boolean).join('\n')).join('\n'), words = (plain(body).match(/\p{L}{2,}/gu) || []).length;
+  const { type, blocks } = d, known = [request, before, given, ready.given].filter(Boolean).join('\n'), all = letters(known), body = blocks.map((b) => [b.text, ...(b.paras || []), ...(b.items || []).flatMap((i) => [i.parts.join(' '), ...i.under.map((u) => u.parts.join(' '))])].filter(Boolean).join('\n')).join('\n'), words = (plain(body).match(/\p{L}{2,}/gu) || []).length;
   // --- length ---
   if (laid) {
     const { pages, last } = laid, most = want.pages || { letter: 1, cv: 2, programme: 2 }[type] || 0;
@@ -27,14 +28,14 @@ function measure({ request = '', made, source = '', ready = {} }) {
   if (!SAMPLE.test(known)) {
     for (const m of closed.matchAll(/[\w.+-]+@[\w-]+\.\w{2,}|\b[A-Z]{2}\d{2}(?: ?[\dA-Z]{4}){3,7}(?: ?[\dA-Z]{1,3})?\b|(?<![\d.,-])(?:\+|00|0)\d[\d /()-]{7,}\d/g)) if (!all.includes(letters(m[0]))) add(`Nobody gave this: ${m[0]}`, 'Write [[…]] in its place', true);
     for (const b of blocks.filter((x) => x.kind === 'items')) {
-      const nums = new Set([...known.replace(/(\d)[ ,](?=\d{3}\b)/g, '$1').matchAll(/\d+(?:[.,]\d+)?/g)].map((m) => amount(m[0])));
-      const lone = pricesOf(source, b).filter((v) => v !== null && v !== 0 && !nums.has(v));
+      // Said in words it counts as well, and so does what follows from it, such as a price with ten percent off.
+      const lone = pricesOf(source, b).filter((v) => v !== null && v !== 0 && !facts.follows(v, known));
       if (lone.length) add(`Prices that nobody gave: ${[...new Set(lone)].slice(0, 4).join(', ')}`, 'Write [[price]] there; the sum stays open until it is known', true);
     }
     for (const b of blocks.filter((x) => x.kind === 'cite')) { const t = b.paras.filter((p) => !/^[—–-]/.test(p)).join(' '); if (b.paras.some((p) => /^[—–-]\s*\p{Lu}/u.test(p)) && !all.includes(letters(t).slice(0, 40)) && !/\bproverb|saying\b/i.test(b.paras.at(-1))) add(`Has anybody said this? “${cut(plain(t))}”`, 'Only words that they gave or that are well known; otherwise say it without a name'); }
   }
   if (type === 'cv') {
-    const years = [...new Set([...closed.matchAll(/\b(?:19|20)\d\d\b/g)].map((m) => m[0]))].filter((y) => !known.includes(y));
+    const years = [...new Set([...closed.matchAll(/\b(?:19|20)\d\d\b/g)].map((m) => m[0]))].filter((y) => !known.includes(y) && !facts.numbers(known).includes(Number(y)));
     if (years.length && !SAMPLE.test(known)) add(`Years that nobody gave: ${years.slice(0, 4).join(', ')}`, 'Write [[year]] there', true);
   }
   // --- how it is written ---

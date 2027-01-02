@@ -115,6 +115,10 @@ function unfold(text) {
   if (!/,| and |:/i.test(said)) return said;
   let t = said.trim().replace(/[.!?\s]+$/, '');
   const was = t;
+  // "..., all at once if you can": how they are to be done, and that is how he does them anyway.
+  t = t.replace(/[.,;]\s+(?:and )?(?:(?:do |run )?(?:(?:it|them) )?all )?(?:at once|at the same time|in parallel|together)(?: if (?:you can|that's possible|possible))?$/i, '');
+  // "One, find a hotel in Rome. Two, write a poem": the numbers are none of it.
+  if (/(?:^|[.;!:]\s+)one[,:]\s/i.test(t) && /[.;!,]\s+(?:and )?two[,:]\s/i.test(t)) t = t.replace(/(^|[.;!:,]\s+(?:and )?)(?:one|two|three|four|five|six)[,:]\s+(?=\p{L})/giu, '$1');
   t = listed(t.replace(BEGIN, '$1$2write '));
   t = pairs(same(elliptic(counted(t))));
   t = each(t);

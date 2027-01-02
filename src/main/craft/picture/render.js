@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { read, html, photo, measureOf } = require('./page');
 const { sizeOf, MM } = require('./sizes');
-const { allowed } = require('./files');
+const { allowed, OWN } = require('./files');
 const png = require('./png');
 const psd = require('./psd');
 const eye = require('./eye');
@@ -101,7 +101,7 @@ async function render({ source, title, options = {}, dir, signal, step = () => {
   const design = read(source), files = [], notes = [], seen = [], shown = [], printed = [];
   if (design.wrong.length) throw bad(design.wrong.join('\n'));
   const photos = design.images.map((src) => {
-    if (!allowed(src, { known })) throw bad(`“${src}” is no picture that they have named. Use only whole paths that were given to you; without one, work with type, colour and drawn shapes.`);
+    if (!allowed(src, { known, dirs: [...OWN, dir] })) throw bad(`“${src}” is no picture that they have named. Use only whole paths that were given to you; without one, work with type, colour and drawn shapes.`);
     if (!fs.existsSync(src)) throw bad(`There is no file “${src}”. Do without it.`);
     return photo(src);
   });

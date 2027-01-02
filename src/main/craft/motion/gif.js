@@ -1,6 +1,10 @@
 'use strict';
 // Writes a GIF that goes round for ever: one palette for the whole film, so that nothing flickers, and of each picture only what
 // has changed. Needs no other program, so a moving picture is a real file on every PC.
+//
+// It is a matter of seconds, in which he could hear nobody and stop for nobody: `beside` does it in a worker of its own.
+const { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
+const png = require('../picture/png');
 
 /** The 255 colours that serve all pictures best (median cut). @param frames [{ data }] RGBA */
 function palette(frames, most = 255) {
@@ -65,4 +69,23 @@ function encode(frames, { fps = 20 } = {}) {
   return Buffer.concat([...parts, Buffer.from([0x3b])]);
 }
 
-module.exports = { encode, palette };
+const MEMORY = 2048; // megabytes; the whole film is unpacked there
+/** The same from pictures as they come from the window, without holding anybody up. @param pngs the PNG files, one for each frame */
+function beside(pngs, { fps = 20, signal = null } = {}) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(new Error('stopped'));
+    const w = new Worker(__filename, { workerData: { bobGif: { pngs, fps } }, resourceLimits: { maxOldGenerationSizeMb: MEMORY } });
+    const off = () => over(new Error('stopped')), over = (error, file) => { signal?.removeEventListener('abort', off); w.terminate(); error ? reject(error) : resolve(file); };
+    signal?.addEventListener('abort', off, { once: true });
+    w.once('message', (m) => (m.error ? over(new Error(m.error)) : over(null, Buffer.from(m.file))));
+    w.once('error', over);
+    w.once('exit', () => over(new Error('the GIF could not be written')));
+  });
+}
+
+if (!isMainThread && workerData?.bobGif) {
+  const { pngs, fps } = workerData.bobGif;
+  try { parentPort.postMessage({ file: encode(pngs.map((p) => png.decode(Buffer.from(p.buffer, p.byteOffset, p.byteLength))), { fps }) }); } catch (e) { parentPort.postMessage({ error: e.message }); }
+}
+
+module.exports = { encode, beside, palette };
