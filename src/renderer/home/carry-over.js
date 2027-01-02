@@ -27,7 +27,8 @@ export async function mount(el, { call, on, ui }) {
   const isCard = (x) => x.parentElement === front && x.classList.contains('card');
   const parts = () => [line, ...line.children, front, ...front.querySelectorAll(':scope > *, :scope > .card > *, .cv-title > *, .cv-table tbody > tr, .cc-notes > *, .cv-rest > *, .cv-acts > *, .acts > *, .cv-last > li'),
     below, ...below.querySelectorAll(':scope > *, .cv-groups, .cv-group, .cv-group > *, .cv-group [role="listitem"], .cv-last > li')].filter((x) => !x.closest('.parting'));
-  const nameOf = (x) => (isCard(x) ? 'card' : !front.contains(x) ? x : isCard(x.parentElement) && /^(?:cv-title|cv-acts|acts)$/.test(x.className) ? x.className.replace('cv-acts', 'acts') : /^(?:H2|BUTTON)$/.test(x.tagName) ? `${x.className} ${x.textContent}` : x);
+  const called = new WeakMap(), nameOf = (x) => { if (!called.has(x)) called.set(x, like(x)); return called.get(x); }; // what stays is the same, also when its words change
+  const like = (x) => (isCard(x) ? 'card' : !front.contains(x) ? x : isCard(x.parentElement) && /^(?:cv-title|cv-acts|acts)$/.test(x.className) ? x.className.replace('cv-acts', 'acts') : /^(?:H2|BUTTON)$/.test(x.tagName) ? `${x.className} ${x.textContent}` : x);
   const lending = () => { for (const x of front.children) if (isCard(x)) lend(x); };
   function flow(box, change, all) {
     if (moving) return change();

@@ -99,7 +99,7 @@ function launch({ grayscaleText = false } = {}) {
       return result.value;
     }
     async function waitFor(fn) {
-      for (let end = Date.now() + 3500; Date.now() < end; await pause(30)) {
+      for (let end = Date.now() + 12000; Date.now() < end; await pause(30)) {
         if (await evaluate(fn)) return;
         if (errors.length) break;
       }

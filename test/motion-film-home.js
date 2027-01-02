@@ -151,23 +151,31 @@ const CASES = {
   'start-lately': ['start', '', fresh("res['start.view'].jobs.unshift({ id: 9, text: 'Rename the photos', said: 'Forty photos', at: Date.now() });")],
 };
 
+/** Until nothing moves and nothing is still being fetched, however busy the computer is. */
+async function settled(p, least = 400) {
+  await wait(least);
+  for (let calm = 0, i = 0; calm < 3 && i < 80; i++, await wait(60)) {
+    const busy = await p.evaluate(() => !!document.querySelector('.parting, .bones') || document.getAnimations().some((a) => { const t = a.effect.getComputedTiming(); return a.playState === 'running' && t.iterations < 99 && t.endTime < 1500; }));
+    calm = busy ? 0 : calm + 1;
+  }
+}
 /** Bob's window on one of its pages. */
 async function home(browser, t, at = 'start', { motion = 'auto', look = 'dark', width = 1160, height = 780, more = [] } = {}) {
   const settings = { ...DEFAULTS, hasKey: true, onboarded: true, motion, accent: '#FFB020', look };
   const p = await filmed(browser, t, 'home', width, height, preload, { settings, ease: easeOf({ motion }, {}, { zoomed: true }), empty: EMPTY, more });
   await p.context().newCDPSession().send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   await p.evaluate(() => { window.film.grounds = true; return document.fonts.ready.then(() => 1); });
-  await wait(500);
+  await settled(p);
   if (at !== 'start') {
     await p.evaluate(tell(at));
     for (let i = 0; i < 60 && !await p.evaluate((n) => document.body.dataset.page === n, at); i++) await wait(100);
-    await wait(700);
+    await settled(p, 500);
   }
   return p;
 }
 async function film(browser, t, what, o = {}) {
   const [at, before, change, more = {}] = Array.isArray(what) ? what : CASES[what], p = await home(browser, t, at, { ...o, more: ['goals', 'carry-over'].filter((x) => `${at} ${before} ${change}`.includes(x)) });
-  if (before) await p.evaluate(before), await wait(900);
+  if (before) await p.evaluate(before), await settled(p, 800);
   return { ...await shoot(p, change, { ignore: 'main#page, .wash, .rays, .orbit, .stars svg, canvas', clip: { x: 0, y: 0, width: o.width || 1160, height: o.height || 780, scale: 0.5 }, ...more, ...o }), errors: p.errors };
 }
 module.exports = { CASES, film, home, wait, sync, async_ };
