@@ -89,8 +89,8 @@ test('a day with events of this PC, from the first sentence to the last', async 
   assert.equal(b.parts.calendar.items()[0].alert, 60);
   assert.match(await told('schedule a call tomorrow at 6:30 pm'), /overlaps with Haircut/);
   assert.match(await told('undo that'), /^Took Call out/);
-  assert.match(await told('how many days until my haircut'), /^One day(?:, then Haircut|\. Haircut is) tomorrow at 6 PM\.$/);
-  assert.match(await told('how long until my haircut'), /^One day, then Haircut tomorrow at 6 PM\.$/);
+  assert.match(await told('how many days until my haircut'), /^(?:One day|1[89] hours[^,.]*)(?:, then Haircut|\. Haircut is) tomorrow at 6 PM\.$/);
+  assert.match(await told('how long until my haircut'), /^(?:One day|1[89] hours[^,.]*), then Haircut tomorrow at 6 PM\.$/); // in hours once it is less than twenty of them, late in the evening
   assert.equal(b.parts.calendar.list().length, 1);
   await told('schedule a haircut tomorrow at 2 pm');
   await told('set a timer for five minutes');

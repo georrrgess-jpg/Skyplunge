@@ -529,7 +529,7 @@ const answers = {
       who: () => (e.others?.length ? `${name}, ${when}: ${and(e.others.slice(0, 5).map(person))}${e.others.length > 5 ? ` and ${count(e.others.length - 5)} more` : ''}.` : `Nobody else is on the invitation for ${name}, ${when}.`),
       about: () => (e.text?.trim() ? `${name}, ${when}: ${e.text.replace(/https?:\/\/\S+/g, '(a link)').replace(/\s+/g, ' ').trim().slice(0, 280)}` : `The calendar only says ${name}, ${when}.`),
       ends: () => (e.allDay ? `${name} takes all day.` : `${name} ends at ${clock(e.end)}${dayName(e.end, now) === 'today' ? '' : ` ${onDay(e.end, now)}`}.`),
-      until: () => (e.start <= now ? `${name} is on already, until ${clock(e.end)}.` : `${cap(e.start - now < 20 * 3600e3 ? length(e.start - now) : daysBetween(now, e.start) < 2 ? 'one day' : `${daysBetween(now, e.start)} days`)}, then ${name}${e.start - now < 20 * 3600e3 ? ` at ${clock(e.start)}` : ` ${when}`}.`),
+      until: () => (e.start <= now ? `${name} is on already, until ${clock(e.end)}.` : `${cap(e.start - now < 20 * 3600e3 ? length(e.start - now) : daysBetween(now, e.start) < 2 ? 'one day' : `${daysBetween(now, e.start)} days`)}, then ${name}${daysBetween(now, e.start) < 1 ? ` at ${clock(e.start)}` : ` ${when}`}.`),
     };
     return { answer: lines[ask]() + this.but(got), known };
   },

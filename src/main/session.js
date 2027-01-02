@@ -69,6 +69,8 @@ const aim = require('./aim');
 const { tabStep, whichTab } = require('./desk/sure-tabs');
 const { searching, siteOf, landing, onSite, stillThere } = require('./talk/search');
 
+// “Do I have anything on?” asks; “do my weekly invoice” is work, and what comes after “then” waits for it.
+const ASKING = /^(?:and |so )?(?:what|how|who|when|where|which|is|are|does|did|(?:do|have) (?:i|you|we|they|these|those|any(?:one|body|thing)?))\b/i;
 const SOFT_MS = 3 * 3600e3; // so long after "the baby is asleep" the end of a job is only shown
 const HOLD_MS = 1500; // how long half a sentence waits for its other half, unless breath.js knows better
 const THINK_MS = 4500; // and how long when they have said that they are thinking
@@ -577,7 +579,7 @@ class Session extends EventEmitter {
 
   /** The same for what stands beside something that the model does: a question is answered here whoever else has one. */
   besides(p) {
-    return this.inBrief(p) || (/^(?:and |so )?(?:what|how|who|when|where|which|is|are|do|does|did)\b/i.test(p) && this.knows(p) && !this.skillFor(p)?.hands ? p : '');
+    return this.inBrief(p) || (ASKING.test(p) && this.knows(p) && !this.skillFor(p)?.hands ? p : '');
   }
 
   /** A reading that has left out something which he can do as well. */
@@ -604,7 +606,7 @@ class Session extends EventEmitter {
   halves(text) {
     const two = alarms(text);
     if (two?.every((p) => this.knows(p))) return { text, parts: two };
-    const asks = (p) => (/^(?:what|when|where|how|who|which|is|are|do|does|did|have)\b/i.test(p) && this.knows(p) ? p : ''); // a question is a wish of its own, whoever answers it
+    const asks = (p) => (ASKING.test(p) && this.knows(p) ? p : ''); // a question is a wish of its own, whoever answers it
     // What takes words of theirs along would swallow the next wish, see talk/wishes.js.
     const both = (p) => { const at = alarms(p); return at?.every((x) => this.knows(x)) ? at : null; }; // "set an alarm for 6:45 and one for 7"
     const own = wishes(text, { known: (p) => this.inBrief(p) || (both(p) ? p : asks(p)) }), takes = own?.parts?.slice(0, -1).some((p) => kindOf(p));
