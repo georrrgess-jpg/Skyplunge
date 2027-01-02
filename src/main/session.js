@@ -13,7 +13,7 @@ const { activeLauncher, launcherInFront, editorField } = require('./active-field
 const { clicksOf } = require('./pace');
 const { menuRoute } = require('./menus/spoken');
 const { open: openOffer, asQuestion } = require('./packs/offer');
-const { answered: toOffer } = require('./crew/offers');
+const { answered: toOffer, which } = require('./crew/offers');
 const { Listener, LISTEN_PER_MINUTE, join, meant, GOES_ON } = require('./listen');
 const { aloud } = require('./spoken');
 const { judge, missing } = require('./over');
@@ -1830,8 +1830,8 @@ class Session extends EventEmitter {
         const { epoch } = this, told = await offer.run().catch((e) => ({ answer: `That didn’t work: ${String(e.message).replace(/[.\s]+$/, '')}.` }));
         return epoch === this.epoch && this.active ? this.say(text, told) : interrupted();
       }
-      const one = offer.among?.map((x) => ({ x, s: alike(text.replace(/^(?:the |i (?:mean|meant|said) |no,? )+/i, ''), x.to) })).sort((p, q) => q.s - p.s)[0]; // "Word or WordPad?" "Word."
-      if (one?.s > 0.75) text = one.x.text;
+      const one = offer.among && which(text, offer.among, alike); // "Word or WordPad?" "Word."
+      if (one) text = one.text;
       else if (a === 'yes') (text = offer.request), (agreed = offer), (this.agent.declined = 0);
     }
     text = rightAtTheStart(text);
@@ -2418,9 +2418,10 @@ class Session extends EventEmitter {
     throw new Error(`${name} is taking long to open`);
   }
 
-  leftOpen(step, name) {
+  /** @param asks what its question says, and `id` the window: whether to save goes on to them as a question of his own, see parts/unsaved.js */
+  leftOpen(step, name, asks = '', id = 0) {
     step.leftOpen = true;
-    step.note = step.answer = `${name || 'It'} is still open, because it wants to know something first. Have a look.`;
+    step.note = step.answer = this.asksToSave?.(name, asks, id) || `${name || 'It'} is still open, because it wants to know something first. Have a look.`;
   }
 
   /** How loud it is before he changes it, so that it can go back to that. Undefined when Windows does not say so at once. */
@@ -2436,6 +2437,7 @@ class Session extends EventEmitter {
     };
     checkAccess();
     this.review?.checkTarget?.();
+    this.hearsBefore?.(step); // how loud it was before, see parts/around.js
     this.seen = null;
     // A stop counts from here on, whatever this is waiting for.
     const { epoch, stopped: { signal } } = this;
@@ -2544,7 +2546,7 @@ class Session extends EventEmitter {
         // The keys go to whatever has the keyboard, which need not be this window, and nothing tells whether it went.
         await this.agent.vet({ op: 'key', combos: [['alt', 'f4']] });
         const r = await this.agent.shut(w, signal);
-        if (r.asks) this.leftOpen(step, r.name);
+        if (r.asks) this.leftOpen(step, r.name, r.asks, w.id);
         else step.shut = r.name;
         return;
       }
@@ -2622,11 +2624,11 @@ class Session extends EventEmitter {
       const all = await Promise.all(windows.map((w) => this.agent.shut(w, signal)));
       still();
       const asks = all.find((r) => r.asks);
-      if (asks) this.leftOpen(step, asks.name || step.name);
+      if (asks) this.leftOpen(step, asks.name || step.name, asks.asks, windows[all.indexOf(asks)]?.id);
     } else if (step.kind === 'dismiss') {
       this.agent.granted = this.settings.get('approval') === 'always'; // they have just said yes to it
       const r = await this.agent.dismiss(signal, step.own).finally(() => (this.agent.granted = false));
-      if (r?.asks) this.leftOpen(step, r.what);
+      if (r?.asks) this.leftOpen(step, r.what, r.asks, r.id);
       else if (r?.what && r.what !== 'it') step.note = `Closed ${r.what}`;
     }
     else if (step.kind === 'scroll') await input.scroll(null, null, step.amount, false, signal);

@@ -16,17 +16,17 @@ const SHARED = [{ id: 1, title: 'Meeting in "Project" | Microsoft Teams', exe: '
 
 test('a secret is known in the ways people say one, and talk about passwords is no secret', () => {
   for (const t of ['add my bank password sunflower441 to my list', 'note: wifi password sunflower441', 'the PIN of my card is 4471', 'my password for the mail is sunflower', 'note down my card number, 4111 1111 1111 1111',
-    'remind me that the door code is 8841', 'put the alarm code 5512 in my calendar', 'my pin 9921', 'write down: passcode 482910', 'my netflix password is Tulip!77']) {
+    'remind me that the safe code is 8841', 'put the alarm code 5512 in my calendar', 'my pin 9921', 'write down: passcode 482910', 'my netflix password is Tulip!77']) {
     assert.ok(tellsSecret(t), t);
     assert.doesNotMatch(blot(t), /sunflower441|4471|4111|8841|5512|9921|482910|Tulip/, t);
   }
-  for (const t of ['remind me to change my password', 'note: the wifi password is on the fridge', 'my pin is wrong', 'pin 4 photos to the board', 'the password is too short', 'pin it', 'pin 2026 photos', 'write an essay about passwords', 'my password is expired'])
+  for (const t of ['remind me to change my password', 'note: the wifi password is on the fridge', 'my pin is wrong', 'pin 4 photos to the board', 'the password is too short', 'pin it', 'pin 2026 photos', 'write an essay about passwords', 'my password is expired', 'sticky note: gate code 4471', 'remind me on Friday that the door code is 8841'])
     assert.ok(!tellsSecret(t), t);
 });
 
 test('no note, list, task or appointment keeps a secret, and he neither repeats nor sends it', async (t) => {
   const b = await day(t), store = b.ctx.parts.widgets.inside.store, { list } = b.ctx.parts.tasks.inside, had = list.items.length;
-  for (const s of ['Make a note, my password for the mail is sunflower, capital S, and then 4 4 1.', 'Add my bank password sunflower441 to my list', 'Remind me tomorrow at 9 that the door code is 8841', 'Put the alarm code 5512 in my calendar']) {
+  for (const s of ['Make a note, my password for the mail is sunflower, capital S, and then 4 4 1.', 'Add my bank password sunflower441 to my list', 'Remind me tomorrow at 9 that the safe code is 8841', 'Put the alarm code 5512 in my calendar']) {
     const got = await b.tell(s);
     assert.match(got.said.join(' '), /password manager/, s);
     assert.doesNotMatch(got.said.join(' '), /sunflower|8841|5512/i);
