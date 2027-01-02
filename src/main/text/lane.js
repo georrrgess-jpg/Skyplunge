@@ -175,6 +175,12 @@ class Lane {
     });
   }
 
+  /** What is selected, rewritten where it stands as he watches: the button on the typing controls. @returns null when nothing is selected */
+  rewrite({ choice } = {}) {
+    const names = manner.clean(choice), some = Object.keys(names), dialectOnly = some.length === 1 && !!names.dialect;
+    return this.start({ do: 'change', live: true, wish: some.length ? `Make it ${manner.inWords(names)}` : 'Say this in other words', choice: some.length ? names : { change: 'clearly' }, demands: {}, ...(dialectOnly ? { dialectOnly } : {}), ...ways.saying({ choice: names }) });
+  }
+
   /** "What level is this?" is counted here and asks nobody. */
   measured(text, about) {
     if (about === 'dialect') {

@@ -275,6 +275,25 @@ test('“live” types the finished and checked text over the old one, and their
   assert.equal(last(b), 'It’s your own text again.');
 });
 
+test('the button on the typing controls: a dialect asks nobody, a level is one request, and nothing selected says so', async (t) => {
+  const b = await open(t, V[0], { text: 'The color of the center is gray. My neighbor likes it.' }), seen = typist(b);
+  const r = await b.lane.rewrite({ choice: { dialect: 'en-GB' } });
+  assert.equal(seen[0].is, 'The colour of the centre is grey. My neighbour likes it.');
+  assert.match(r.answer, /British English/);
+  assert.deepEqual([b.asked.length, b.pasted.length], [0, 0]);
+  const c = await open(t, V[0]), typed = typist(c);
+  await c.lane.rewrite({ choice: { level: 'simple', dialect: 'en-US' } });
+  assert.equal(typed[0].is, V[0]);
+  assert.equal(c.asked.length, 1);
+  const d = await open(t, V[0]), again = typist(d);
+  await d.lane.rewrite();
+  assert.equal(again[0].is, V[0]);
+  const e = await open(t, V[0], { selected: '' });
+  typist(e);
+  assert.equal(await e.lane.rewrite({ choice: { level: 'simple' } }), null);
+  assert.equal(e.asked.length, 0);
+});
+
 test('where it cannot be typed over, the new text comes as always; where he was stopped, he says so', async (t) => {
   const b = await open(t, V[0]);
   b.lane.over = async () => null;
