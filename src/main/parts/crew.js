@@ -15,6 +15,7 @@ const { deal, missing, unsure, twin } = require('../crew/deal');
 const { last, switchesOff } = require('../crew/order');
 const { remarks, TELLS } = require('../crew/remarks');
 const { tellAt, promise } = require('../crew/tell-at');
+const { afterthought } = require('../crew/afterthought');
 const { nextAfter } = require('../tasks/when');
 const { weatherQuestion } = require('../quick');
 const { question: wonders } = require('../crew/conditions');
@@ -679,6 +680,24 @@ module.exports = (ctx) => {
       return aimed(text);
     },
   });
+  // --- what comes to their mind while it is made ---
+  const MIND_MS = 5 * 60e3;
+  /** What is being made behind the windows or, when nothing is, what was made last and a moment ago. */
+  function inMaking() {
+    const { live, made } = around(), on = live.filter((x) => isCraft(x.kind) && x.job.state !== 'done');
+    if (on.length || live.some((x) => x.kind === 'hands')) return on;
+    const p = past[0], one = p?.state === 'done' && p.made && Date.now() - p.over < MIND_MS && made.find((x) => x.entry?.id === p.made);
+    return one ? [one] : [];
+  }
+  hears({
+    order: 96, heeds: 'all', yields: 'it', fickle: true, // last of all: whoever else understands it has it
+    match(text, { practice, wasAsked } = {}) {
+      if (practice || wasAsked || !ctx.parts.craft || placed() || within || talk.passing || agent.approval || (agent.running && !agent.by)) return null;
+      const items = inMaking(), now = items.length ? afterthought(text, items) : null;
+      if (!now || atOnce(text) || talk.understand(text).complete || ofTheirs(items)) return null;
+      return { care: 'certain', run: () => (now.act === 'perhaps' ? sorting(now) : heeding({ ...now, act: 'change' })) };
+    },
+  });
   // --- more than one plain word about them ---------------------------------------------------------------
   const DEED_MS = 60e3;
   let lastDeed = null; // { act, item, at }: what "no, the other one" puts right
@@ -858,7 +877,10 @@ module.exports = (ctx) => {
   /** Whether a sentence is for one of the jobs under way, whatever question is open. */
   talk.aimed = (text) => !!mine().length && ['drop', 'pause', 'resume', 'first', 'change'].includes(whose(text, whoseNow())?.act);
   /** It is about these jobs, and the words do not tell which: one small question to the model, that is only asked while there are such jobs. */
+  let sorted = -1; // the sentence that was asked about: nobody asks twice
   async function sorting({ items, text: said }) {
+    if (sorted === talk.request) return null;
+    sorted = talk.request;
     const { epoch } = talk, now = whoseNow().live, list = now.length ? now : items;
     let reply = '';
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), SPLIT_MS);
