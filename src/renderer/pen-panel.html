@@ -6,6 +6,7 @@
 <title>Bob’s typing controls</title>
 <link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="panel.css">
+<link rel="stylesheet" href="manner-pick.css">
 <link rel="stylesheet" href="pen-panel.css">
 </head>
 <body>
@@ -54,18 +55,20 @@
         <section class="view" id="v-text" role="tabpanel" aria-labelledby="t-text" hidden>
           <div class="box" id="flow"><div class="flow" id="page"><span id="done"></span><span id="text" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="What I still have to type. You can change it" spellcheck="false"></span></div></div>
           <p class="help" id="textHelp">Change what is still to come, and I type it like that.</p>
+          <div class="reads" id="textReads" hidden></div>
           <form class="ask" id="ask"><input class="input" id="wish" maxlength="400" autocomplete="off" aria-label="Tell me how to change the rest" placeholder="Make the rest shorter"><button class="icon-btn" id="askGo" aria-label="Change the rest" title="Change the rest"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18.500v-13M6.500 11L12 5.500 17.500 11"/></svg></button></form>
           <p class="help">This asks OpenAI, and I tell you what it cost.</p>
+          <div class="over-it" id="overIt" hidden><button class="act" id="over">Rewrite what I have selected, live</button><p class="help">Select a text in your document first. Only the sentences that change are typed anew, and “undo” brings yours back.</p></div>
         </section>
 
         <section class="view" id="v-new" role="tabpanel" aria-labelledby="t-new" hidden>
           <div class="box"><textarea class="area" id="fresh" maxlength="200000" aria-label="The text that I should type" placeholder="Paste or write what I should type"></textarea></div>
           <p class="help" id="size"></p>
+          <div class="reads" id="newReads" hidden></div>
           <div class="field"><b id="placesName">Where it goes</b><div class="places" id="places" role="radiogroup" aria-labelledby="placesName"></div></div>
-          <button class="act main" id="start">Start typing</button>
-          <p class="help">Made to be watched. Not for making a teacher, an examiner or an AI detector believe that you typed it.</p>
         </section>
       </div>
+      <div class="honest" id="honest"><button class="act main" id="start">Start typing</button><p class="help">Made to be watched. Not for making a teacher, an examiner or an AI detector believe that you typed it.</p></div>
     </div>
   </section>
   <script type="module" src="pen-panel.js"></script>

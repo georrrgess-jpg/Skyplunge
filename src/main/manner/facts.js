@@ -1,0 +1,235 @@
+'use strict';
+// Whether what a text says is still there in its new version: numbers with their unit, dates, times, money, names, quoted
+// words, code, links, citations, and a "not". Compared by what they mean, so that 3 is three and 3 pm is 15:00.
+const { tongueOf } = require('../text/tongue');
+const { LINK, sentences } = require('../text/demands');
+const { spans, titled } = require('./spans');
+
+const even = (s) => s.replace(/[‘’`]/g, "'").replace(/[“”„«»]/g, '"').replace(/[\u00a0\u202f\t]/g, ' ').replace(/[‐‑–—−]/g, '-');
+const bare = (s) => s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]/gu, '');
+
+// --- numbers ------------------------------------------------------------------------------------------------
+const ONES = Object.fromEntries('zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ').map((w, i) => [w, i]));
+const TENS = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+const BIG = { hundred: 100, thousand: 1e3, million: 1e6, billion: 1e9, trillion: 1e12, mio: 1e6, mrd: 1e9, millionen: 1e6, milliarden: 1e9, millions: 1e6, milliards: 1e9, millones: 1e6, k: 1e3, m: 1e6, bn: 1e9, b: 1e9 };
+/** Small numbers in the other languages: only to find a figure that is written out now. */
+const ELSEWHERE = { zwei: 2, drei: 3, vier: 4, fünf: 5, sechs: 6, sieben: 7, acht: 8, neun: 9, zehn: 10, elf: 11, zwölf: 12, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10, onze: 11, douze: 12, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12, due: 2, tre: 3, quattro: 4, cinque: 5, sei: 6, sette: 7, otto: 8, nove: 9, dieci: 10, dois: 2, duas: 2, três: 3, quatro: 4, sete: 7, oito: 8, dez: 10, doze: 12, twee: 2, drie: 3, vijf: 5, zes: 6, zeven: 7, negen: 9, tien: 10 };
+const LIKE_TWO = /\b(?:both|couple|pair|twice|double[ds]?|second|either|neither|beide\w*|fortnight(?:ly)?)\b/i, HALF = /\b(?:half|halves|halved)\b/i;
+const NTHS = 'zeroth first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth'.split(' ');
+const WORDS = [...Object.keys(ONES), ...Object.keys(TENS)].join('|');
+const WRITTEN = new RegExp(`(?<![\\p{L}\\p{N}-])(?:(?:${WORDS})(?:[- ](?:${WORDS}))?|an?(?= (?:hundred|thousand|million|billion|dozen)))(?:(?: and)?[ ](?:hundred|thousand|million|billion|dozen|(?:${WORDS})(?:-(?:${WORDS}))?(?! (?:of|in|out))))*(?: and a half)?(?![\\p{L}])`, 'giu');
+function worth(words) {
+  let all = 0, now = 0;
+  for (const w of words.toLowerCase().replace(/ and a half$/, '').split(/[- ]+/)) {
+    if (w === 'and') continue;
+    if (w === 'a' || w === 'an') now ||= 1;
+    else if (w in ONES) now += ONES[w];
+    else if (w in TENS) now += TENS[w];
+    else if (w === 'dozen') now = (now || 1) * 12;
+    else if (w === 'hundred') now = (now || 1) * 100;
+    else if (w in BIG) (all += (now || 1) * BIG[w]), (now = 0);
+  }
+  return all + now + (/ and a half$/i.test(words) ? 0.5 : 0);
+}
+/** 1,250.00 and 1.250,00 and 1 250 are the same. @param comma whether the language writes 2,4 for 2.4 */
+function figure(s, comma) {
+  s = s.replace(/[\s'\u00a0\u202f]/g, '');
+  const dot = s.lastIndexOf('.'), com = s.lastIndexOf(',');
+  if (dot >= 0 && com >= 0) s = dot > com ? s.replace(/,/g, '') : s.replace(/\./g, '').replace(',', '.');
+  else if (com >= 0) s = (s.match(/,/g).length > 1 || (/,\d{3}$/.test(s) && !(comma && /^0/.test(s)))) ? s.replace(/,/g, '') : s.replace(',', '.');
+  else if (dot >= 0 && (s.match(/\./g).length > 1 || (comma && /\.\d{3}$/.test(s)))) s = s.replace(/\./g, '');
+  return Number(s);
+}
+const UNITS = [
+  ['%', /^(?:%|percent|per cent|percentage points?|prozent|pour ?cent|por ciento|por cento|per cento|procent)/i], ['‰', /^‰/],
+  ['$', /^(?:\$|usd|dollars?|bucks|dólares)/i], ['€', /^(?:€|eur\b|euros?)/i], ['£', /^(?:£|gbp|pounds? sterling|quid)/i], ['lb', /^(?:lbs?|pounds?)\b/i], ['¢', /^(?:¢|cents?|pence)\b/i], ['CHF', /^(?:chf|francs?|franken)\b/i],
+  ['km/h', /^(?:km\/h|kph|kmh|kilomet(?:er|re)s (?:per|an) hour)/i], ['mph', /^(?:mph|miles (?:per|an) hour)/i], ['km', /^(?:km|kilomet(?:er|re)s?|kilómetros?|quil[oóô]metros?)(?![\p{L}²³])/iu], ['cm', /^(?:cm|centimet(?:er|re)s?)(?!\p{L})/iu], ['mm', /^(?:mm|millimet(?:er|re)s?)(?!\p{L})/iu], ['m²', /^(?:m²|sqm|sq\.? m|square met(?:er|re)s?|quadratmeter)/i], ['m', /^(?:m|met(?:er|re)s?|metern|metros?|mètres?)(?![\p{L}²³])/iu],
+  ['mi', /^(?:mi|miles?)(?!\p{L})/iu], ['ft', /^(?:ft|feet|foot)(?!\p{L})/iu], ['in', /^(?:inch(?:es)?)(?!\p{L})/iu], ['kg', /^(?:kg|kilos?|kilograms?|kilogramm)(?!\p{L})/iu], ['g', /^(?:g|grams?|gramm)(?!\p{L})/iu], ['mg', /^(?:mg|milligrams?)(?!\p{L})/iu], ['t', /^(?:tonnes?|tons?|tonnen)(?!\p{L})/iu], ['oz', /^(?:oz|ounces?)(?!\p{L})/iu],
+  ['l', /^(?:l|lit(?:er|re)s?|litern|litros?)(?!\p{L})/iu], ['ml', /^(?:ml|millilit(?:er|re)s?)(?!\p{L})/iu], ['°C', /^(?:° ?c\b|degrees celsius|grad celsius)/i], ['°F', /^(?:° ?f\b|degrees fahrenheit)/i], ['°', /^(?:°|degrees?|grad)/i],
+  ['GB', /^(?:gb|gigabytes?)\b/i], ['MB', /^(?:mb|megabytes?)\b/i], ['TB', /^(?:tb|terabytes?)\b/i], ['kWh', /^kwh\b/i], ['kW', /^kw\b/i], ['W', /^(?:w|watts?)\b/i],
+  ['s', /^(?:s|secs?|seconds?|sekunden?|secondes?|segundos?)(?!\p{L})/iu], ['min', /^(?:min|mins|minutes?|minuten|minutos?)(?!\p{L})/iu], ['h', /^(?:h|hrs?|hours?|stunden?|heures?|horas?)(?!\p{L})/iu], ['day', /^(?:days?|tage?n?|jours?|d[ií]as?)(?!\p{L})/iu], ['week', /^(?:weeks?|wochen?|semaines?|semanas?)(?!\p{L})/iu], ['month', /^(?:months?|monate?n?|mois|mes(?:es)?)(?!\p{L})/iu], ['year', /^(?:years?|jahren?|ans?|années?|años?|anos?)(?!\p{L})/iu],
+];
+const unitAt = (rest) => UNITS.find(([, r]) => r.test(rest))?.[0] || '';
+const BEFORE = /(US\$|A\$|C\$|\$|€|£|¥|₹|USD|EUR|GBP|CAD|AUD|CHF|Fr\.) ?$/;
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const MONTH_WORDS = [/^(?:jan|jän|ene|gen)/i, /^(?:feb|fév|fev)/i, /^(?:mar|mär|maa|mrt)/i, /^(?:apr|avr|abr)/i, /^(?:may|mai|mag|mei|maj)/i, /^(?:jun|juin|giu)/i, /^(?:jul|juil|lug)/i, /^(?:aug|aoû|ago)/i, /^(?:sep|set)/i, /^(?:oct|okt|ott|out)/i, /^nov/i, /^(?:dec|dez|déc|dic)/i];
+const monthOf = (w) => MONTH_WORDS.findIndex((r) => r.test(w)) + 1;
+const MONTH = '(?:jan(?:uary|uar|vier)?|jänner|feb(?:ruary|ruar)?|février|mar(?:ch|s|zo)?|märz|apr(?:il)?|avril|abril|may|mai|mayo|maio|june?|juni|juin|junio|julho|junho|july?|juli|juillet|julio|aug(?:ust)?|août|agosto|sept?(?:ember|embre|iembre)?|setembro|oct(?:ober|obre|ubre)?|oktober|outubro|nov(?:ember|embre|iembre|embro)?|dec(?:ember)?|dezember|décembre|diciembre|dezembro|enero|janeiro|febrero|fevereiro)(?![\\p{L}])\\.?';
+const DATES = [
+  [new RegExp(`(?<![\\p{L}\\p{N}])(${MONTH}) (?:the )?(\\d{1,2})(?:st|nd|rd|th)?(?![\\d:])(?:,? (\\d{4}))?`, 'giu'), (m) => ({ m: monthOf(m[1]), d: +m[2], y: +m[3] || 0 })],
+  [new RegExp(`(?<![\\p{L}\\p{N}.])(\\d{1,2})(?:st|nd|rd|th|er|\\.)?(?: of| de)? (${MONTH})(?:,? (?:de |del )?(\\d{4}))?`, 'giu'), (m) => ({ m: monthOf(m[2]), d: +m[1], y: +m[3] || 0 })],
+  [/(?<![\d.])(\d{4})-(\d\d)-(\d\d)(?!\d)/g, (m) => ({ m: +m[2], d: +m[3], y: +m[1] })],
+  [/(?<![\d./])(\d{1,2})([./])(\d{1,2})\2(\d{4}|\d{2})(?![\d./]\d)/g, (m) => ({ a: +m[1], b: +m[3], y: +m[4] < 100 ? 2000 + +m[4] : +m[4] })],
+];
+const TIMES = [
+  [/(?<![\d.:])(\d{1,2})(?:[:.](\d\d))?(?::\d\d)? ?([ap])\.? ?m\b\.?/gi, (m) => (+m[1] % 12) * 60 + +(m[2] || 0) + (/p/i.test(m[3]) ? 720 : 0)],
+  [/(?<![\d.:])(\d{1,2})(?:[:.](\d\d))? ?(?:uhr)\b/gi, (m) => +m[1] * 60 + +(m[2] || 0)], [/(?<![\d.:])(\d{1,2}) ?h ?(\d\d)?(?![\w])/gi, (m) => +m[1] * 60 + +(m[2] || 0)],
+  [/(?<![\d.:])([01]?\d|2[0-3]):([0-5]\d)(?::\d\d)?(?![\d:])/g, (m) => +m[1] * 60 + +m[2]],
+  [/\b(?:(half|quarter) (past|to) )(\w+)\b/gi, (m) => { const h = m[3].toLowerCase() in ONES ? ONES[m[3].toLowerCase()] : Number(m[3]); return h > 0 && h < 13 ? (h * 60 + (m[2].toLowerCase() === 'past' ? 1 : -1) * (m[1].toLowerCase() === 'half' ? 30 : 15) + 720) % 720 : NaN; }, true],
+  [/\b(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) (?:o'clock|in the (?:morning|afternoon|evening)|at night)(?: in the (?:morning|afternoon|evening)| at night)?/gi, (m) => { const h = Number(m[1]) || ONES[m[1].toLowerCase()]; return ((h % 12) + (/afternoon|evening|night/i.test(m[0]) && h < 12 ? 12 : 0)) * 60; }, (m) => !/morning|afternoon|evening|night/i.test(m[0])],
+  [/\b(?:noon|midday)\b/gi, () => 720], [/\bmidnight\b/gi, () => 0],
+];
+
+// --- names ------------------------------------------------------------------------------------------------------
+// First names that may stand at the head of a sentence, where a capital says nothing.
+const GIVEN = new Set('adam alan albert alex alexander alexandra alice amanda amelia amy ana andrea andrew angela anna anne anthony antonio arthur ben benjamin bernd bob brian carl carla carlos caroline catherine charles charlotte chris christian christina christine claire clara claudia dan daniel daniela dave david diana diego dora edward elena eli elias elisabeth elizabeth ella ellen emil emily emma eric erik eva felix fiona frank frederick gabriel george greta hannah hans harry heidi helen helena henry hugo ian ida igor ines ingrid irene isaac isabel isabella ivan jack jacob jake james jan jane janet jason jean jennifer jens jeremy jessica jill jim joan joe johan john jonas jonathan jorge jose joseph juan judith julia julian julie karen karl kate katharina katherine kevin klaus lara laura lea lena leo leon leonard lewis liam lily linda lisa louis louise lucas lucia lucy luis luke magda maja marco marcus margaret maria marie mario mark markus marta martha martin mary mateo matt matthew max maya mia michael michelle mike mila miriam nadia nathan nick nicola nicolas nina noah nora oliver olivia omar oscar otto pablo patricia patrick paul paula pedro peter petra philip pierre priya rachel rahul ralph raj rebecca richard rita robert roberto ron rosa rose ryan sam samuel sandra sara sarah scott sebastian simon sofia sophia sophie stefan stella stephen steve steven susan teresa theo thomas tim tina tobias tom tony ursula valentina vera victor victoria vincent walter wendy will william yara yusuf zoe'.split(' '));
+const NO_NAME = new Set('mark will may rose max art bill grace hope frank sandy'.split(' ')); // words as well
+const WHO_TITLE = /(?:^|[^\p{L}])(?:Mr|Mrs|Ms|Miss|Dr|Prof|Professor|Sir|Lady|Herrn?|Frau|Monsieur|Madame|Mme|Señora?|Sra?)\.? $/u;
+const COMMON = /^(?:i|i'\w+|mr|mrs|ms|miss|dr|prof|professor|sir|ok|okay|re|fw|ps|asap|fyi|btw|hi|hello|dear|best|regards|english|internet|god|herrn?|frau|a|an|the|this|that|these|those|my|our|your|his|her|its|their|it|he|she|we|you|they|and|but|or|so|if|in|on|at|to|for|from|with|as|by|of|is|are|was|be|no|not|all|when|while|after|before|however|therefore|moreover|furthermore|also|then|there|here)$/i;
+
+/** @returns everything in a text that is a fact: [{ kind, key, raw, from, to, … }] */
+function found(text, { tongue = tongueOf(text), other = '' } = {}) {
+  const t = even(text), out = [], taken = new Uint8Array(t.length + 1), all = spans(text, { tongue });
+  const free = (a, b) => { for (let i = a; i < b; i++) if (taken[i]) return false; return true; };
+  const add = (kind, key, from, to, more = {}) => { taken.fill(1, from, to); out.push({ kind, key, raw: text.slice(from, to), from, to, ...more }); };
+  const comma = /^(?:de|fr|es|it|pt|nl|sv|da|pl|cs|ro|fi|tr)$/.test(tongue);
+  for (const s of all) {
+    const raw = text.slice(s.from, s.to);
+    if (s.kind === 'quote') add('quote', bare(raw), s.from, s.to);
+    else if (s.kind === 'link') add('link', raw.toLowerCase().replace(/^\(|[)/]$/g, ''), s.from, s.to);
+    else if (s.kind === 'code') add('code', raw.replace(/^`+|`+$/g, '').trim(), s.from, s.to);
+    else if (s.kind === 'citation') add('citation', cited(raw), s.from, s.to);
+  }
+  if (t.length === text.length) {
+    for (const [rule, of] of DATES) for (const m of t.matchAll(rule)) {
+      const d = of(m), ok = d.a ? d.a <= 31 && d.b <= 31 && (d.a <= 12 || d.b <= 12) : d.m && d.d >= 1 && d.d <= 31;
+      if (ok && free(m.index, m.index + m[0].length)) add('date', '', m.index, m.index + m[0].length, d);
+    }
+    for (const [rule, of, loose] of TIMES) for (const m of t.matchAll(rule)) {
+      const at = of(m);
+      if (Number.isFinite(at) && at < 1440 && free(m.index, m.index + m[0].length)) add('time', '', m.index, m.index + m[0].length, { at, loose: typeof loose === 'function' ? loose(m) : !!loose });
+    }
+    // 1.250,00 | 1 250 | 2.4 million | $5 | 20 %
+    for (const m of t.matchAll(/(?<![\p{L}\p{N}_.,])(?:\d{1,3}(?:([.,' ])\d{3})(?:\1\d{3})*(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d])/gu)) {
+      const from = m.index, end = from + m[0].length;
+      if (!free(from, end) || (/^[ \t]*$/.test(t.slice(t.lastIndexOf('\n', from - 1) + 1, from)) && /^[.)]\s/.test(t.slice(end, end + 2)))) continue;
+      let value = figure(m[0], comma), to = end;
+      const big = /^ ?(hundred|thousand|million(?:en|s)?|billions?|trillion|millones|milliarden|milliards?|mio|mrd|bn|[km](?![\p{L}²³]))(?![\p{L}])/iu.exec(t.slice(end));
+      const symbol = BEFORE.exec(t.slice(Math.max(0, from - 5), from));
+      if (big && !(/^ ?m$/i.test(big[0]) && !symbol) && !(/^ k$/i.test(big[0]))) (value *= BIG[big[1].toLowerCase()] || 1), (to += big[0].length);
+      const rest = t.slice(to).replace(/^[ -]/, ''), nth = /^(?:st|nd|rd|th)(?![\p{L}])/iu.test(t.slice(end)), unit = symbol ? unitAt(symbol[1].replace(/^(?:US|A|C)\$/, '$')) || symbol[1] : unitAt(rest);
+      add('number', '', symbol ? from - symbol[0].length : from, to, { value: +value.toPrecision(12), unit, nth, shown: unit && !symbol ? text.slice(from, to + (t[to] === ' ' || t[to] === '-' ? 1 : 0) + UNITS.find(([u]) => u === unit)[1].exec(rest)[0].length) : '' });
+    }
+    if (tongue === 'en' || !tongue) for (const m of t.matchAll(WRITTEN)) {
+      const from = m.index, to = from + m[0].length, value = worth(m[0]), unit = unitAt(t.slice(to).replace(/^[ -]/, ''));
+      if (!free(from, to) || (value <= 1 && !unit)) continue;
+      add('number', '', from, to, { value, unit, written: true });
+    }
+    else for (const m of t.matchAll(/\p{L}+/gu)) if (Object.hasOwn(ELSEWHERE, m[0].toLowerCase()) && free(m.index, m.index + m[0].length)) add('number', '', m.index, m.index + m[0].length, { value: ELSEWHERE[m[0].toLowerCase()], unit: unitAt(t.slice(m.index + m[0].length + 1)), written: true });
+  }
+  // Names word by word: "Dr. Anna Weiss" may be "Anna Weiss" now.
+  const word = (raw, from) => { const own = raw.replace(/['’]s$/, ''); if (own.length > 1 && !COMMON.test(own) && !taken[from]) add('name', bare(own), from, from + own.length); };
+  for (const s of all) if (s.kind === 'name') for (const m of text.slice(s.from, s.to).matchAll(/\p{L}[\p{L}\p{M}\p{N}'’-]*/gu)) if (/^\p{Lu}/u.test(m[0])) word(m[0], s.from + m.index);
+  const known = new Set(out.filter((x) => x.kind === 'name').map((x) => x.key));
+  for (const m of text.matchAll(/\p{Lu}[\p{L}\p{M}]+/gu)) {
+    const low = m[0].toLowerCase(), line = text.slice(text.lastIndexOf('\n', m.index - 1) + 1).split('\n', 1)[0];
+    if (taken[m.index] || /[\p{L}\p{N}'’]/u.test(text[m.index - 1] || '')) continue;
+    if (known.has(bare(m[0])) || (GIVEN.has(low) && !NO_NAME.has(low)) || (other && !COMMON.test(m[0]) && !titled(line) && new RegExp(`(?<=[\\p{L}\\p{N},] )${m[0]}(?![\\p{L}])`, 'u').test(other) && tongue !== 'de') || WHO_TITLE.test(text.slice(Math.max(0, m.index - 12), m.index))) word(m[0], m.index);
+  }
+  return out;
+}
+/** Who, when and on which page, however it is put: "Miller (2019)" is "(Miller, 2019)". */
+function cited(raw) {
+  const t = even(raw);
+  if (/^\[/.test(t) || !/\p{Lu}\p{L}/u.test(t) || /^\\|doi|10\./i.test(t)) return t.replace(/\s+/g, '').toLowerCase();
+  return [...(t.match(/\p{Lu}[\p{L}'-]+/gu) || []).map(bare), ...(t.match(/\d+[a-z]?/g) || [])].sort().join(' ');
+}
+
+const sameDate = (a, b) => {
+  const pair = (x) => (x.a ? [x.a, x.b] : [x.m, x.d]).sort((p, q) => p - q).join('-');
+  return pair(a) === pair(b) && (!a.y || !b.y || a.y === b.y);
+};
+const sameTime = (a, b) => a.at === b.at || ((a.loose || b.loose) && a.at % 720 === b.at % 720);
+const near = (a, b) => Math.abs(a - b) < 1e-9 * Math.max(1, Math.abs(a));
+
+/** How sentences say no. */
+const NOT = /\b(?:not|no|never|none|nothing|nobody|nowhere|neither|nor|without|cannot|hardly|barely|unable|fails?|failed|refus\w+|avoid\w*|lacks?|lacking|instead of|rather than|un(?:til|less)\b(?!)|\w+n't)\b|\b(?:nicht|kein\w*|nie|niemand|nichts|ohne|weder|ne|n'|pas|jamais|rien|sans|nunca|nadie|nada|sin|ni|non|mai|senza|não|sem|niet|geen|nooit|zonder)\b/giu;
+const SMALL = /^(?:a|an|the|of|to|in|on|at|is|are|was|were|be|been|and|or|but|that|this|it|its|do|does|did|has|have|had|will|would|can|could|should|i|we|you|he|she|they|them|us|me|my|our|your|his|her|their|for|with|as|by|from|so|if|then|than|very|really|just|also|not|no|never|there|please|t|s|re|ve|ll|d|m)$/;
+const nots = (s) => (even(s).replace(/\b(?:not only|no doubt|no longer than|why not|whether or not|no matter|if not)\b/gi, ' ').match(NOT) || []).length;
+const stem = (w) => w.replace(/(?:ing|ed|es|s|ly)$/, '').slice(0, 7);
+const core = (s) => new Set((even(s).toLowerCase().replace(/\b\w+n't\b/g, (w) => w.replace("n't", '')).match(/[\p{L}\p{N}]+/gu) || []).filter((w) => !SMALL.test(w)).map(stem));
+function alike(a, b) {
+  let both = 0;
+  for (const w of a) if (b.has(w)) both++;
+  return both / Math.max(1, a.size + b.size - both);
+}
+/** A sentence that says the same in the same words but for the "not". */
+function turned(was, is) {
+  const cut = (t) => sentences(t).flatMap(([a, b]) => { const s = t.slice(a, b); return [{ from: a, s, no: nots(s), core: core(s) }]; }), old = cut(was), now = cut(is), out = [];
+  for (const o of old) {
+    if (o.core.size < 2) continue;
+    const best = now.map((n) => ({ n, like: alike(o.core, n.core) })).sort((x, y) => y.like - x.like)[0];
+    if (best && best.like >= 0.6 && (o.no > 0) !== (best.n.no > 0)) out.push({ kind: 'not', was: o.s, is: best.n.s, at: best.n.from, in: o.from });
+  }
+  return out;
+}
+
+/**
+ * What is not the same any more.
+ * @param o less: what is left out is fine, what was changed or added never is
+ * @returns [{ kind, was, is, at, in }]: `was` is empty for what was added, `is` for what is gone; `at` is its place in the new text, `in` in the old, null without one
+ */
+function facts(was, is, { less = false } = {}) {
+  was = String(was || ''), is = String(is || '');
+  const from = tongueOf(was), to = tongueOf(is), same = !from || !to || from === to;
+  const old = found(was, { tongue: from, other: is }), now = found(is, { tongue: to || from, other: was });
+  const flatOld = bare(was), flatNow = bare(is), plainOld = even(was).toLowerCase(), plainNow = even(is).toLowerCase(), lost = [], added = [];
+  const sets = new Map();
+  const wordsOf = (t) => { if (!sets.has(t)) sets.set(t, new Set((t.match(/[\p{L}\p{M}\p{N}]+/gu) || []).map(bare))); return sets.get(t); };
+  const clock = (x, list) => list.some((n) => (n.kind === 'time' && sameTime(x, n)) || (n.kind === 'number' && !n.unit && x.at % 60 === 0 && (n.value === x.at / 60 || n.value === (x.at / 60 + 11) % 12 + 1)));
+  const is1 = (x, list, flat, plain) => {
+    if (x.kind === 'quote') return !same || !x.key || flat.includes(x.key);
+    if (x.kind === 'link') return plain.includes(x.key);
+    if (x.kind === 'code') return (plain === plainOld ? even(was) : even(is)).includes(even(x.key)) || plain.includes(even(x.key).toLowerCase());
+    if (x.kind === 'citation') return list.some((n) => n.kind === 'citation' && n.key === x.key) || plain.replace(/\s+/g, '').includes(even(x.raw).toLowerCase().replace(/\s+/g, '')) || (/ /.test(x.key) && x.key.split(' ').every((w) => flat.includes(w)));
+    if (x.kind === 'date') return list.some((n) => n.kind === 'date' && sameDate(x, n) && (!x.y || n.y || (plain.includes(String(x.y))))) ;
+    if (x.kind === 'time') return clock(x, list);
+    if (x.kind === 'number') {
+      const fit = list.filter((n) => n.kind === 'number' && near(n.value, x.value));
+      if (fit.some((n) => !x.unit || !n.unit || n.unit === x.unit || !same)) return !(x.unit && same && !fit.some((n) => n.unit === x.unit)) || !UNIT_TELLS.test(x.unit) || fit.some((n) => n.written && !n.unit && x.written);
+      if (fit.length) return false;
+      if (x.unit === 'day' && x.value % 7 === 0 && list.some((n) => n.unit === 'week' && n.value === x.value / 7)) return true;
+      if (x.unit === 'week' && list.some((n) => n.unit === 'day' && n.value === x.value * 7)) return true;
+      if (x.unit === 'min' && list.some((n) => n.unit === 'h' && near(n.value * 60, x.value))) return true;
+      if (x.unit === 'h' && list.some((n) => n.unit === 'min' && near(n.value, x.value * 60))) return true;
+      const said = plain === plainOld ? was : is;
+      if (x.value === 2 && LIKE_TWO.test(said)) return true;
+      if (x.value === 50 && x.unit === '%' && HALF.test(said)) return true;
+      if (x.nth && new RegExp(`\\b${NTHS[x.value] || x.raw}\\b`, 'i').test(said)) return true;
+      if (x.value === 12 && /\bdozen\b/i.test(said)) return true;
+      return list.some((n) => (n.kind === 'time' && (n.at / 60 === x.value || (n.at / 60) % 12 === x.value)) || (n.kind === 'date' && (n.y === x.value || n.d === x.value))) || (x.value >= 1000 && !x.unit && new RegExp(`(?<!\\d)${x.value}(?!\\d)`).test(said));
+    }
+    return (x.key.length > 3 ? flat.includes(x.key) : wordsOf(plain === plainOld ? was : is).has(x.key)) || wordsOf(plain === plainOld ? was : is).has(x.key.replace(/s$/, '')) || (!same && !/^[A-Z\d]{2,}$/.test(x.raw)); // names may be others in another language
+  };
+  const seen = new Set(), once = (x) => { const k = `${x.kind} ${x.key} ${x.value ?? ''} ${x.unit ?? ''} ${x.at ?? ''} ${x.m ?? x.a ?? ''} ${x.d ?? x.b ?? ''} ${x.y ?? ''}`; return seen.has(k) ? false : seen.add(k); };
+  for (const x of old) if (once(x) && !is1(x, now, flatNow, plainNow)) lost.push(x);
+  seen.clear();
+  for (const x of now) if (once(x) && !is1(x, old, flatOld, plainOld)) {
+    if (x.kind === 'number' && x.written && !x.unit && x.value <= 3) continue; // "the two of them"
+    if (x.kind === 'quote' && x.key.length < 3) continue;
+    if (x.kind === 'number' && !same && x.written) continue;
+    added.push(x);
+  }
+  // One gone and one new of the same kind: it was changed.
+  const kin = (a, b) => a.kind === b.kind || (/^(?:number|date|time)$/.test(a.kind) && /^(?:number|date|time)$/.test(b.kind)), show = (x) => (x ? x.shown || x.raw : ''), out = [];
+  for (const x of lost) {
+    const i = added.findIndex((n) => kin(x, n) && (x.kind !== 'name' || close(x.key, n.key)) && (x.kind !== 'number' || n.kind !== 'number' || near(x.value, n.value))), j = i >= 0 ? i : x.kind === 'name' ? -1 : added.findIndex((n) => kin(x, n)), n = j >= 0 ? added.splice(j, 1)[0] : null;
+    if (n || !less) out.push({ kind: x.kind, was: show(x), is: show(n), at: n ? n.from : null, in: x.from });
+  }
+  for (const n of added) out.push({ kind: n.kind, was: '', is: show(n), at: n.from, in: null });
+  if (same) out.push(...turned(was, is));
+  return out;
+}
+const UNIT_TELLS = /^(?:%|‰|\$|€|£|CHF|lb|km\/h|mph|km|cm|mm|m²|m|mi|ft|in|kg|g|mg|t|oz|l|ml|°C|°F|GB|MB|TB|kWh|kW|W|s|min|h|day|week|month|year)$/;
+/** One is the other with a letter or two changed. */
+function close(a, b) {
+  if (Math.abs(a.length - b.length) > 2) return false;
+  let same = 0;
+  while (same < Math.min(a.length, b.length) && a[same] === b[same]) same++;
+  let end = 0;
+  while (end < Math.min(a.length, b.length) - same && a.at(-1 - end) === b.at(-1 - end)) end++;
+  return same + end >= Math.max(a.length, b.length) - 2 && same + end > 1;
+}
+
+module.exports = { facts, found, bare, even, core, alike, LINK, MONTHS };

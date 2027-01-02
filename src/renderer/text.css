@@ -69,6 +69,75 @@ footer .icon-btn { width: max(36px, var(--hit)); height: max(36px, var(--hit)); 
 :root[data-text='large'] footer { flex-wrap: wrap; }
 :root[data-text='large'] .main { flex: 1 0 100%; }
 
+/* --------------------------------------------------- the choices beside a text ---
+   A strip: which text stands there, its level, dialect and style, and comparing. What it opens comes below it, or above when it stands low. */
+.as-strip .panel { width: max-content; max-width: calc(100vw - 48px); }
+.strip { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 9px 10px 9px 6px; touch-action: none; cursor: grab; }
+.strip:active { cursor: grabbing; }
+:is(.as-compare, .as-versions, .as-text) .strip { cursor: default; padding: 10px 18px 10px 20px; }
+.strip .thread { left: 20px; right: 20px; bottom: 0; background: none; }
+.grip { flex: none; width: 4px; height: 20px; margin-left: 6px; border-radius: 4px; background: radial-gradient(circle, var(--edge) 1.2px, transparent 1.6px) 0 0 / 4px 6px; opacity: 0.8; }
+:is(.as-compare, .as-versions, .as-text) .grip { display: none; }
+.which { position: relative; display: flex; flex: none; padding: 2px; border-radius: 99px; background: var(--well); box-shadow: inset 0 0 0 1px var(--line); }
+:root[data-look='light'] .which { background: rgba(20, 21, 26, 0.06); }
+.which button { min-width: 30px; min-height: calc(var(--hit) - 4px); padding: 2px 11px; border-radius: 99px; font-size: var(--t-2); font-weight: var(--w-2); font-variant-numeric: tabular-nums; color: var(--dust); transition: color var(--d-quick); }
+.which button:is(:hover, [aria-checked='true']) { color: var(--cream); }
+.which .marker { border-radius: 99px; background: var(--fill-3); box-shadow: inset 0 1px 0 var(--top); }
+:root[data-look='light'] .which .marker { background: #fff; box-shadow: 0 1px 2px rgba(20, 21, 26, 0.18); }
+.as-strip .mp-pill { max-width: calc(150px * var(--text)); }
+:is(.as-compare, .as-versions) footer { padding-left: 18px; }
+.ends { display: flex; align-items: center; flex: none; margin-left: auto; }
+.tool { display: flex; align-items: center; gap: 6px; min-height: var(--hit); padding: 3px 10px; border-radius: 99px; font-size: var(--t-2); font-weight: var(--w-2); color: var(--dust); transition: background var(--d-quick), color var(--d-quick), scale var(--d-press); }
+.tool:hover { background: var(--fill-2); color: var(--cream); }
+.tool:active { scale: 0.97; }
+.tool svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+.strip .icon-btn { border-radius: 50%; }
+.pills, .which, .tool { flex: none; max-width: 100%; }
+.picks:empty, .mp-sheet:empty { display: none; }
+.mp-sheet { padding: 14px 20px 18px; border-top: 1px solid var(--line); }
+.as-strip .mp-sheet { width: 100%; }
+.up.as-strip .panel { flex-direction: column-reverse; }
+.up .mp-sheet { border-top: 0; border-bottom: 1px solid var(--line); }
+.always { display: flex; align-items: center; gap: 2px; padding: 6px 12px 10px 20px; font-size: var(--t-2); line-height: 1.4; color: var(--dust); }
+.link { min-height: max(26px, calc(var(--hit) - 6px)); padding: 2px 8px; border-radius: var(--r-1); font-size: var(--t-2); font-weight: var(--w-2); color: var(--tint); transition: background var(--d-quick), color var(--d-quick); }
+.link:hover { background: var(--fill-2); }
+.link:disabled { color: var(--dust); background: none; cursor: default; }
+.link.quiet { color: var(--dust); }
+.wait .strip .thread { background: var(--fill-2); }
+.wait .strip .thread::after { content: ''; position: absolute; inset: 0; width: 42%; background: linear-gradient(90deg, transparent, var(--bob), var(--bob-2), transparent); animation: sweep 1.5s ease-in-out infinite; }
+
+/* ------------------------------------------------------------ versions --- */
+.choice { display: grid; grid-template-columns: calc(26px * var(--sign)) minmax(0, 1fr); gap: 4px 10px; }
+#body > .choice + .choice { margin-top: 0; padding-top: 14px; border-top: 1px solid var(--line); }
+#body > .choice:not(:last-child) { padding-bottom: 10px; }
+#body .choice > b { display: grid; place-items: center; align-self: start; width: calc(24px * var(--sign)); height: calc(24px * var(--sign)); border-radius: 50%; background: var(--fill-2); font-size: var(--t-2); font-variant-numeric: tabular-nums; }
+.choice.now > b { background: var(--flow); color: var(--on-bob); }
+.choice .words > * + * { margin-top: 8px; }
+.choice .link { margin: 4px 0 0 -8px; }
+
+/* --------------------------------------------------------- old and new --- */
+.facts { padding: 9px 12px; border-radius: var(--r-2); background: color-mix(in srgb, var(--amber) 14%, transparent); font-size: var(--t-2); line-height: 1.45; }
+.facts p + p { margin-top: 3px; }
+#body > .pair + .pair { margin-top: 0; padding-top: 12px; border-top: 1px solid var(--line); }
+#body > .pair:not(:last-child) { padding-bottom: 8px; }
+.pair.same > p { color: var(--dust); }
+.pair .was { font-size: var(--t-2); line-height: 1.5; color: var(--dust); }
+.pair .is { margin-top: 5px; }
+.pair .none { font-style: italic; color: var(--dust); }
+.pair del { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, var(--coral) 60%, transparent); color: var(--coral); }
+.pair ins { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, var(--mint) 60%, transparent); color: var(--mint); }
+.pair.odd { padding-left: 10px; background: linear-gradient(var(--amber), var(--amber)) 0 100% / 3px calc(100% - 14px) no-repeat; }
+.does { display: flex; flex-wrap: wrap; gap: 4px; margin: 3px 0 0 -8px; }
+.does .link { color: var(--dust); }
+.does .link:hover, .does .link[aria-expanded='true'] { color: var(--cream); }
+.ways { display: grid; gap: 6px; margin-top: 6px; }
+.ways button { padding: 8px 12px; border-radius: var(--r-2); background: var(--fill); box-shadow: inset 0 0 0 1px var(--line); text-align: left; font-size: var(--t-2); line-height: 1.5; transition: background var(--d-quick); }
+.ways button:hover { background: var(--fill-2); }
+.ways .help { font-size: var(--t-2); color: var(--dust); }
+:root[data-motion='less'] .wait .strip .thread::after { transform: translateX(70%); }
+
 @media (forced-colors: active) {
+  .which button[aria-checked='true'] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .tool, .ways button { border: 1px solid ButtonBorder; }
   #body ul > li::before { forced-color-adjust: none; background: CanvasText; }
 }
