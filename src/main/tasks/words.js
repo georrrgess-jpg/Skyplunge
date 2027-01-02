@@ -110,7 +110,9 @@ function saved(t, { now, h12, guessed = false, ask = false }) {
   const when = inline(whenText(t.when, { now, h12, long: true }));
   if (ask) return `Added. When should I remind you?`;
   if (!t.when) return t.prompt ? `Saved. Say “run it” or press play and I’ll ${aloud(yours(lower(t.title)), 70)}.` : `Added “${aloud(t.title, 50)}” to your list.`;
-  const other = guessed ? ' Tell me if you’d like another time.' : '';
+  // The 31st of a month that has none: on the last day, and that is said.
+  const short = (t.when.type === 'month' && t.when.dom > 28) || (t.when.type === 'year' && t.when.month === 1 && t.when.dom === 29);
+  const other = (short ? ` In ${t.when.type === 'year' ? 'other years' : 'shorter months'} it’s on the last day.` : '') + (guessed ? ' Tell me if you’d like another time.' : '');
   if (JUST_TIME.test(t.title)) return `I’ll let you know ${when.replace(/^today /, '')}.`;
   if (isAlarm(t)) return `Alarm set for ${when.replace(/^on /, '')}.${other}`;
   if (!t.prompt) return `I’ll remind you ${when} ${about(aloud(t.title, 70))}.${other}`;

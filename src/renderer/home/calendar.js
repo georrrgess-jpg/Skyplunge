@@ -18,6 +18,10 @@ const shortDay = (day) => label(day, { month: 'short', day: 'numeric' });
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const colors = ['blue', 'teal', 'green', 'gold', 'orange', 'rose', 'purple'];
 const repeats = { once: 'Doesn’t repeat', daily: 'Daily', weekdays: 'Weekdays', weekly: 'Weekly', monthly: 'Monthly', yearly: 'Yearly' };
+// A series may skip weeks: "weekly:2" in the choices is every other week.
+const UNIT = { daily: 'days', weekly: 'weeks', monthly: 'months', yearly: 'years' };
+const rhythm = (item) => (item.every > 1 ? item.repeat + ':' + item.every : item.repeat || 'once');
+const rhythmName = (value) => { const [kind, n] = value.split(':'); return !n ? repeats[kind] : value === 'weekly:2' ? 'Every other week' : 'Every ' + n + ' ' + UNIT[kind]; };
 const alerts = [['', 'No reminder'], [0, 'At the start'], [5, '5 minutes before'], [10, '10 minutes before'], [15, '15 minutes before'],
   [30, '30 minutes before'], [60, '1 hour before'], [1440, '1 day before']];
 const views = ['month', 'week', 'day', 'agenda'];
@@ -234,7 +238,10 @@ export async function mount(el, { call, on, ui, go }) {
     const start = input({ type: 'time', value: item.time || pad(hour) + ':00', required: true, name: 'time' });
     const duration = ui.select('Takes', [...new Set([...LENGTHS, length])].sort((a, b) => a - b).map((n) => [n, inWords(n)]), length, null, { name: 'minutes' });
     const all = h('input', { type: 'checkbox', checked: item.time === '', name: 'all', onchange: update });
-    const repeat = ui.select('Repeats', Object.entries(repeats), item.repeat || 'once', null, { name: 'repeat' });
+    const rhythms = ['once', 'daily', 'weekdays', 'weekly', 'weekly:2', 'monthly', 'yearly'];
+    if (!rhythms.includes(rhythm(item))) rhythms.splice(5, 0, rhythm(item));
+    const repeat = ui.select('Repeats', rhythms.map((value) => [value, rhythmName(value)]), rhythm(item), null, { name: 'repeat' });
+    const left = (item.but || []).filter((day) => day >= today), skips = h('input', { type: 'checkbox', checked: true, name: 'but' });
     const until = input({ type: 'date', value: item.until || '', min: when.value, max: '9998-12-31', name: 'until' });
     const where = input({ value: item.place || '', maxlength: 240, name: 'place', autocomplete: 'off' });
     const notes = area({ value: item.notes || '', rows: 2, maxlength: 4000, name: 'notes' });
@@ -263,7 +270,8 @@ export async function mount(el, { call, on, ui, go }) {
     const form = h('form', { class: 'cal-form', oninput: update, onsubmit: (e) => {
       e.preventDefault();
       const data = { id: item.id, title: title.value, day: when.value, time: all.checked ? '' : start.value, minutes: all.checked ? 1440 : Number(duration.value),
-        repeat: repeat.value, until: until.disabled ? '' : until.value, alert: alert.value === '' ? null : Number(alert.value),
+        repeat: repeat.value.split(':')[0], every: Number(repeat.value.split(':')[1]) || 1,
+        but: skips.checked && repeat.value === rhythm(item) ? item.but || [] : [], until: until.disabled ? '' : until.value, alert: alert.value === '' ? null : Number(alert.value),
         place: where.value, notes: notes.value, color };
       mutate('save', { item: data }, item.id ? 'Saved' : 'Added for ' + plainDay(data.day), { error, revision, undo: (before) => {
         const was = item.id && kept(item.id, before), made = !item.id && state.items.find((i) => !kept(i.id, before));
@@ -271,7 +279,8 @@ export async function mount(el, { call, on, ui, go }) {
       } });
     } }, ui.fields(Object.assign(field('What', title), { className: 'labelled k-whole' }),
       field(series ? 'First day' : 'Day', when), h('label', { class: 'cal-tick' }, all, 'The whole day'), begins, takes, Object.assign(preview, { className: 'cal-preview k-whole' }),
-      field('Repeats', repeat), last, field('Remind me', alert), Object.assign(field('Where (if you like)', where), { className: 'labelled k-whole' }),
+      field('Repeats', repeat), last,
+      ...(left.length ? [h('label', { class: 'cal-tick k-whole' }, skips, 'Leave out ' + left.slice(0, 3).map((day) => new Date(day + 'T00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' })).join(', ') + (left.length > 3 ? ' and ' + (left.length - 3) + ' more' : ''))] : []), field('Remind me', alert), Object.assign(field('Where (if you like)', where), { className: 'labelled k-whole' }),
       Object.assign(field('Notes (if you like)', notes), { className: 'labelled k-whole' }), Object.assign(field('Color', swatches('Color', color, (v) => { color = v; })), { className: 'labelled k-whole' })), hint, error);
     update();
     popup = ui.dialog({ title: item.id ? series ? 'Edit series' : 'Edit event' : 'New event', first: title, body: form, immediate: true, wide: true,
@@ -342,7 +351,7 @@ export async function mount(el, { call, on, ui, go }) {
   }
   const toned = (node, item) => { if (item.tint) node.style.setProperty('--tone', item.tint); return node; };
   function card(item) {
-    const meta = [item.source, item.place, item.repeat && item.repeat !== 'once' && repeats[item.repeat],
+    const meta = [item.source, item.place, item.repeat && item.repeat !== 'once' && rhythmName(rhythm(item)),
       item.alert != null && 'Reminder'].filter(Boolean);
     const children = [h('time', {}, span(item)), h('strong', {}, item.title), item.conflict && h('small', { class: 'cal-warning' }, 'Overlaps another event'),
       meta.length > 0 && h('small', {}, meta.join(' · '))];

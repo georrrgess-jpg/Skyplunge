@@ -81,6 +81,8 @@ function spanOf(text, now = Date.now()) {
   return { days: free && days === 2 && !/\b(?:today|tonight|tomorrow)\b/.test(t) ? 6 : days, ends: free || days > 2 || /\bfit\b/.test(t) };
 }
 const THEIRS = /\b(?:i|i'm|i've|i'd|i'll|me|my|we|we're|us|our)\b/i;
-const aboutDay = (text) => { const t = String(text).replace(/[‘’]/g, "'"); return !ABOUT_WORLD.test(t) && (SEEKS_TIME.test(t) || (THEIRS.test(t) && (ABOUT_DAY.test(t) || ABOUT_TO.test(t)))); };
+/** “Sunday I’m doing this lasagne, nine guests”: what they are up to on a day of its own. */
+const UP_TO = /\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b(?=.*\b(?:i'm|i am|we're|we are|i'll|we'll|i have to|we have to|guests|people coming|coming over|hosting)\b)|\b(?:i'm|i am|we're|we are|i'll|we'll|hosting)\b(?=.*\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b)/i;
+const aboutDay = (text) => { const t = String(text).replace(/[‘’]/g, "'"); return !ABOUT_WORLD.test(t) && (SEEKS_TIME.test(t) || (THEIRS.test(t) && (ABOUT_DAY.test(t) || ABOUT_TO.test(t) || UP_TO.test(t)))); };
 
 module.exports = { Day, aboutDay, spanOf };
