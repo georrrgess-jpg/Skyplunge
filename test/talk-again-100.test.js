@@ -157,3 +157,9 @@ test('the next slide comes at once while a slide show runs', async (t) => {
   }
   assert.deepEqual(keys, ['pagedown']);
 });
+
+test('“not you, I was talking to my brother” costs nothing', () => {
+  const { smallTalk } = require('../src/main/quick');
+  for (const t of ['Bob, not you, I was talking to my brother.', 'That wasn’t for you, sorry.', 'I was talking to Anna.']) assert.equal(smallTalk(t)?.answer, 'Okay.', t);
+  for (const t of ['I was talking to you', 'I’m speaking to the class tomorrow, make slides']) assert.equal(smallTalk(t), null, t);
+});

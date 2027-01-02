@@ -1,6 +1,5 @@
 'use strict';
 // A day with Bob for the tests of what makes him helpful: all his parts, and a model whose answers are written beforehand.
-require('./by-day');
 const { everyone, sleep } = require('./all-parts');
 const { DEFAULTS } = require('../src/main/settings');
 
