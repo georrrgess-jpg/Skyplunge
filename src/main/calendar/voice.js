@@ -168,6 +168,46 @@ function onIt(words, now, { near = true, title = '', raw = words } = {}) {
 }
 
 const VERB = new RegExp('^(?:' + VERBS.filter((v) => !/^(?:call|test|meet|visit)$/i.test(v)).join('|') + '|cancel|remind|wake|get me up|add|move|skip|change|pencil|block|schedule|reschedule|delete|remove|push|rename)\\b', 'i');
+/** What stands before the word for an appointment without being a verb: “team meeting”, “piano lesson”, “eye test”. Whatever is not known here goes on to whoever understands it. */
+const SORT = new RegExp('^(?:' + [
+  'team|board|staff|client|customer|company|office|project|budget|design|sales|marketing|planning|status|progress|strategy|kick-?off|follow-?up|one-on-one|weekly|monthly|daily|quarterly|annual|yearly|regular',
+  'parents?|teachers?|parent-teacher|school|nursery|kindergarten|university|college|kids?|family|birthday|anniversary|wedding|engagement|christmas|easter|halloween|farewell|leaving|retirement|housewarming|garden|dress|opening|closing',
+  'piano|guitar|violin|cello|flute|drum|music|choir|band|orchestra|ballet|tennis|football|soccer|rugby|hockey|basketball|volleyball|handball|baseball|cricket|golf|judo|karate|chess|fencing|badminton|pilates|fitness|yoga|spin|theat(?:re|er)|cinema|jazz|rock|opera',
+  'maths?|english|french|german|spanish|italian|latin|chemistry|physics|biology|history|geography|science|art|language|pottery|cookery',
+  'eye|ear|teeth|dental|medical|health|blood|hearing|vision|mri|ct|x-ray|hospital|prenatal|antenatal|flu|hair|nail|back|job|driving|phone|video|zoom|skype|facetime|house|flat|apartment|business|working|early|late|quick|short|long|big|little|new|first|second|third|final|last|afternoon|morning|evening',
+].join('|') + ')$', 'i');
+const ONLY_KIND = new RegExp(`^${KIND.source}$`, 'i'), ARTICLE = /^(?:an?|the|my|our)$/i, WHOSE = /^\p{L}[\p{L}-]*(?:['’]s|s['’])$/iu, DOING = /^\p{L}+ing$/iu, TAUGHT = /^(?:lesson|class|practice|test|session|party|course|match|workshop|seminar|exam)$/i;
+/** What is an order as well as a word for an appointment: “test call” is one, “visit dentist” and “review presentation” are not. */
+const BOTH = /^(?:call|date|match|play|practice|review|show|sync|test|train|visit|scan|session)$/i, MEETS = /^(?:meetings?|sessions?|calls?|lesson|class|appointments?|event)$/i;
+const SAYS = /\b(?:is|are|was|were|isn['’]t|has|have|had|got|gets?|wants?|needs?|says?|said|thinks?|works?|sounds?|suits?|looks?|seems?|comes?|goes|starts?|begins?|ends?|moved|can(?:['’]t|not)?|could|will|won['’]t|would|should|must|might|does|doesn['’]t|please|that|who|which|no|not|never)\b/i;
+/**
+ * Whether these words are the name of an appointment and not something to be done on that day: “dentist”, “the school concert”, “call with the bank”;
+ * and neither “record the match” nor “tell Sam I can come”, for that is never written down in place of being done.
+ * @param sure it was said that there is one (“I have …”, “my …”), so that any word may stand before it
+ */
+function appointment(name, sure = false) {
+  const words = name.trim().split(/\s+/), headed = ARTICLE.test(words[0]), rest = headed ? words.slice(1) : words;
+  if (SAYS.test(name.replace(/['’]s\b/g, ''))) return false;
+  const at = rest.findIndex((w) => ONLY_KIND.test(w.replace(/,$/, '').replace(/['’]s$/i, '')));
+  if (at < 0) return false;
+  const before = rest.slice(0, at), after = rest.slice(at + 1);
+  // An article in the middle has a verb in front of it, unless it belongs to a “for the”.
+  if (rest.some((w, i) => i <= at && /^(?:an?|the|my|our|your|his|her|their|this|these|those|me|him|them|us|you|i|we|it)$/i.test(w) && !/^(?:for|to|of|at|with|from|in)$/i.test(rest[i - 1] || ''))) return false;
+  if (!headed && !sure && !before.every((w, i) => SORT.test(w) || WHOSE.test(w) || (DOING.test(w) && TAUGHT.test([...before, rest[at]][i + 1])) || (i > 0 && WHOSE.test(before[i - 1])))) return false;
+  if (!headed && !sure && !at && BOTH.test(rest[0]) && after.length && !/^(?:with|at|in|for|from|about|and|on|to)$/i.test(after[0]) && !MEETS.test(after[0])) return false;
+  const next = after.findIndex((w) => !KIND.test(w) && !/^(?:night|evening|day|time|slot|prep)$/i.test(w)), then = next < 0 ? '' : after[next];
+  return sure || !then || /^(?:with|at|in|for|from|about|and|of|near|by|[-–(,].*)$/i.test(then) || /,$/.test(rest[at]) || (/^to$/i.test(then) && /^(?:flight|train|visit)$/i.test(rest[at]));
+}
+/** “The school concert is on Friday at 7”: without the “is”. */
+const placed = (words) => words.replace(/^(.+?) is (?=on |at |tomorrow|today|tonight|next |\w+day)/i, '$1 ');
+/** The same for a whole sentence: what is left of it once the day and the hour are taken out. */
+function appointed(words, now, sure) {
+  const clean = placed(words), article = /^(?:an?|the|my|our) /i.exec(clean)?.[0] || '';
+  let item;
+  try { item = entry(clean, now, 'blue'); } catch {}
+  return !!item && appointment(article + item.title, sure);
+}
+
 /** “I have a haircut Saturday at ten”, “put dinner with Tom on Friday at 7”, “block an hour tomorrow at 3 for deep work”: only when all of it is a day, an hour and a name. */
 function stated(words, now, connected = false, known = () => false) {
   if (words.length > 140 || /[?;]|, (?:can|could|so|but|what|which|please|and)\b| (?:so|because|but|which|if|unless|or) |\b(?:last|yesterday|ago|did|had)\b/i.test(words)) return;
@@ -186,12 +226,14 @@ function stated(words, now, connected = false, known = () => false) {
     const x = new RegExp('^' + d + ' (.+?) (?:for|to) (?!\\d)(.+)$', 'i').exec(m[1]), y = !x && new RegExp('^(.+?) (?:for|to) (?!\\d)(.+)$', 'i').exec(m[1]);
     const said = x ? x[3] + ' ' + x[2] + ' for ' + x[1] : y ? y[2] + ' ' + y[1] : '';
     // “An hour for deep work” is now, and a timer; with a day or an hour of its own it is an event.
-    return said && (/\b(?:tomorrow|\w+day)\b/i.test(x ? x[2] : y[1]) || /\bat \d/i.test(x ? x[2] : y[1])) && sound(said, now, true) ? { words: said } : undefined;
+    // “Keep the door open tomorrow at 3 for the plumber” holds no hour: nothing but the time may stand there.
+    const when = said && pull(x ? x[2] : y[1], options(now));
+    return said && when.found && !when.rest && (/\b(?:tomorrow|\w+day)\b/i.test(x ? x[2] : y[1]) || /\bat \d/i.test(x ? x[2] : y[1])) && sound(said, now, true) ? { words: said } : undefined;
   }
   m = /^(?:i(?:['’]ve got| have got| have| got)|we(?:['’]ve got| have got| have)|there(?:['’]s| is)|my) (?:(?:an?|my|the|our) )?(.+)$/i.exec(words);
   // “I have a test on Monday”: in what, and at what time? The model asks, and offers to study.
   if (m && /^(?:big |final )?(?:test|exam|quiz|midterm|final) (?:on |next |this )?\w+$/i.test(m[1])) return;
-  if (m && KIND.test(m[1]) && sound(m[1].replace(/^(.+?) is (?=on |at |tomorrow|today|tonight|next |\w+day)/i, '$1 '), now)) return { words: m[1].replace(/^(.+?) is (?=on |at |tomorrow|today|tonight|next |\w+day)/i, '$1 ') };
+  if (m && KIND.test(m[1]) && appointed(m[1], now, true) && sound(placed(m[1]), now)) return { words: placed(m[1]) };
   // “I’m seeing the optician on Tuesday at 10”: with a day and an hour, for whom they see may be a film.
   m = /^(?:i(?:['’]m| am)|we(?:['’]re| are)) (seeing|meeting|visiting)( with)? ((?:the |my |our |an? )?)(.+)$/i.exec(words);
   if (m) {
@@ -199,9 +241,9 @@ function stated(words, now, connected = false, known = () => false) {
     return sound(said, now, true) ? { words: said } : undefined;
   }
   // “Dentist Wednesday at quarter past three”: what it is, the day and the hour, and nothing else.
-  if (/^(?:(?:an?|my|the) )?(?:\p{L}[\p{L}'’-]+ ){0,2}?$/iu.test(words.slice(0, KIND.exec(words)?.index ?? 0)) && !/^(?:when|what|who|whose|which|how|why|where|is|are|am|was|were|do|does|did|has|have|had|can|could|will|would|shall|should|may|might|must|if|no|not|i|we|call (?!with\b))\b/i.test(words) && !VERB.test(words) && dateWords.test(words) && words.split(' ').length < 12 && !known(words.replace(/ (?:on |at |next |this |tomorrow|today|tonight|\w+day\b).*$/i, '')) && sound(words, now, true)) return { words };
+  if (KIND.test(words) && !/^(?:when|what|who|whose|which|how|why|where|is|are|am|was|were|do|does|did|has|have|had|can|could|will|would|shall|should|may|might|must|if|no|not|i|we|call (?!with\b))\b/i.test(words) && !VERB.test(words) && dateWords.test(words) && words.split(' ').length < 12 && !known(words.replace(/ (?:on |at |next |this |tomorrow|today|tonight|\w+day\b).*$/i, '')) && sound(placed(words), now, true) && appointed(words, now)) return { words: placed(words) };
   m = /^(?:put|note|pop|stick) (?!(?:me|us|him|her|them|it|this|that) )(?:(?:an?|my|the|our) )?(.+)$/i.exec(words);
-  if (m && !/\b(?:list|note|board|document|page|slide|sheet|table|screen|desktop|folder|volume|light|lights|heating|oven|music|on at|off at|on (?:today|tomorrow|tonight)$)\b/i.test(m[1]) && sound(m[1], now, true)) return { words: m[1] };
+  if (m && !/\b(?:list|note|board|document|page|slide|sheet|table|screen|desktop|folder|volume|light|lights|heating|oven|music|on at|off at|on (?:today|tomorrow|tonight)$)\b/i.test(m[1]) && sound(m[1], now, true) && appointed((/^\w+ ((?:an?|my|the|our) )/i.exec(words)?.[1] || '') + m[1], now)) return { words: m[1] };
 }
 const MADE = /^(?:(?:me|us|an?|the|my|our|some|new|short|quick|nice|\d+|few|couple of) )*(?:\w+ )?(?:slides?|slide ?shows?|decks?|presentations?|posters?|flyers?|leaflets?|documents?|docs?|lists?|check ?lists?|spreadsheets?|tables?|charts?|diagrams?|pictures?|images?|photos?|drawings?|logos?|cards?|invitations?|invites?|videos?|songs?|playlists?|agenda|summar(?:y|ies)|notes?|minutes|reports?|plans?|handouts?|worksheets?|quiz(?:zes)?|templates?|letters?|e-?mails?|scripts?|web ?pages?|folders?|files?|banners?|menus?|budgets?)\b(?! (?:meeting|review|call|day|party|night|club|lesson|class)\b)/i;
 /** Whether it is a whole event: a name of a few words, a day, and the hour where that is needed. */
@@ -248,7 +290,8 @@ function command(text, { connected = false, recent = false, several = null, know
   const before = words;
   words = words.replace(/^((?:can you |could you |please )*(?:put|pencil|stick|pop|slot|squeeze|pen|bung|chuck|get|write)) in (?=\S)/i, '$1 ')
     .replace(/^((?:put|pencil|stick|pop|slot|squeeze|pen|bung|chuck|get|write) .+?(?<!\b(?:check|sign|log|move|drop|sit|stand|sleep|plug|dial|call|stay|clock|tune)))(?:,? back)? in(?=$|,? (?:for|on|at|from|right|straight|just|after|today|tomorrow|tonight|this|next|(?:mon|tues|wednes|thurs|fri|satur|sun)day|the \d)\b)/i, '$1');
-  const penned = words !== before; // it was put in
+  // It was put in; but "put the chicken in on Friday at six" is about the oven: with these verbs it is "in for Friday", or the name of an appointment.
+  const penned = words !== before && (!/^(?:can you |could you |please )*(?:put|stick|pop|bung|chuck|get)\b/i.test(before) || / in,? for /i.test(before) || KIND.test(before));
   // “To Friday as well, right after it”, “put a debrief in after the standup”: when that is over, which is known here.
   const behind = /^(?:(?:and|also|then)[, ]+)*(?:add|put|move|push|shift|schedule|pencil|slot|squeeze|(?:the|my) (?!(?:day|week|morning|evening|month|one)\b))/i.test(words) && /,? (?:(?:as well|too),? )?(?:(?:right|straight|just|directly|immediately) )?after (it|that|that one|(?:the |my )?[\p{L}][\p{L}'’ -]{2,40}?)(,? (?:as well|too))?$/iu.exec(words);
   const ended = behind && !/\b(?:at|from) (?:\d|noon)|\d:\d\d/i.test(words.slice(0, behind.index)) && of(behind[1]);
