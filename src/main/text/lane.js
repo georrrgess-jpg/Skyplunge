@@ -851,9 +851,8 @@ function honest(done, last) {
   // What was asked for now is told as it was measured.
   const now = Object.fromEntries(Object.entries({ level: w.choice?.level, dialect: w.choice?.dialect, step: w.step }).filter(([, v]) => v));
   if (Object.keys(now).length && !w.part && (was ?? source) !== undefined) {
-    const told = manner.tells(now, was ?? source, out) || {};
-    if (told.met === false) return `${told.said && /close|not|still/i.test(told.said) ? told.said : `This is as close as I got.${told.said ? ` ${told.said}` : ''}`}${own}`;
-    if (told.said) return `${last.changes && last.free !== false && now.dialect && !now.level && last.changes.length ? told.said.replace(/\.$/, `: ${counted(last.changes.length, 'word')} changed.`) : told.said}${own}`;
+    const told = manner.tells(now, was ?? source, out, { step: w.step || 0 }) || {};
+    if (told.said) return `${told.said}${own}`;
   }
   if (what.has('grown')) return `${done}${own} It came out longer than yours.`;
   if (what.has('change')) return `${done}${own} Much of it is still as you had it.`;

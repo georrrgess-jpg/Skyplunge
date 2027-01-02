@@ -158,7 +158,7 @@ function understand(text) {
   return whole(t, text) || beyond(t, text);
 }
 function whole(t, text) {
-  const some = signed(bare(t)), several = ways.several(some.t);
+  const some = signed(bare(t)), several = ways.several(some.t) || (HOW_ELSE.test(some.t) && !/^how (?:can|could|should|would|might) (?:i|you|we|one) \w+ [^ ]+$/i.test(some.t) ? { count: ways.many(/\b(?:two|four|2|4)\b/i.exec(some.t)?.[0]) } : null);
   if (several) {
     const one = several.rest ? whole(`make this ${several.rest.replace(/^[ ,;]*(?:that (?:is|are|sounds?)|which are|but|and)?\s*/i, '')}`.trim(), text) : null, part = scopeIn(t);
     return finished({ ...(one?.do === 'change' ? { choice: one.choice, step: one.step, sentences: one.sentences } : {}), do: 'change', wish: t, versions: several.count, ...(part ? { part: part.part } : {}), ...saying('Writing a few versions', 'Here are the versions') }, t);
@@ -186,14 +186,18 @@ const DOING = /^(?:please |can you |could you |let's |now )*(?:make|put|write|us
 const SENTENCES = /\b(?:sentences?|run-?ons?|paragraphs?|transitions?|wording|spelling|phrasing)\b/i;
 const REBUILT = re(`(?:restructure|reorgani[sz]e|re-?build|re-?order|rearrange) ${IT}(?: (?:better|logically|properly|a (?:bit|little)|from scratch|completely))?|break ${IT} up(?: (?:a (?:bit|little)|more))?|(?:restructure|reorgani[sz]e|rearrange|re-?order) (?:the|my) (?:text|paragraph|sentences?|wording)`, 'restructure|reorgani[sz]e|re-?build|re-?order|rearrange|break');
 /** "This sounds clunky", "this reads like a robot wrote it": what is wrong with it is what he is to mend. */
-const COMPLAINT = re(`(?:[\u0001-\u0003\u0005]|this|these|that) (?:(?:still |just |all )?(?:sounds?|reads?|feels?|comes across(?: as)?|is|are)) ((?:${BIT})?(?:clunky|awkward|stilted|choppy|wordy|robotic|repetitive|long-?winded|rambling|wooden|stiff|jumbled|hard to (?:read|follow)|badly (?:written|worded)|poorly (?:written|worded))|like (?:a |an )?(?:robot|machine|ai|a\\.i\\.|lawyer|textbook)\\b.{0,40}|all over the place)${TAIL}`, '[\u0001-\u0005]|this|these|that');
+const COMPLAINT = re(`(?:[\u0001-\u0003\u0005]|this|these|that) (?:(?:still |just |all )?(?:sounds?|reads?|feels?|comes across(?: as)?|is|are)) ((?:${BIT})?(?:clunky|awkward|stilted|choppy|wordy|robotic|repetitive|long-?winded|rambling|wooden|stiff|jumbled|hard to (?:read|follow)|badly (?:written|worded)|poorly (?:written|worded))|like (?:a |an )?(?:(?:\\w+ ){0,2}(?:robot|machine|ai|a\\.i\\.|lawyer|textbook|contract|manual|brochure|advert|telegram|list))\\b.{0,40}|all over the place)(?:,? (?:and |so |please )*(?:fix|change|mend|improve|sort out) (?:this|that|it))?${TAIL}`, '[\u0001-\u0005]|this|these|that');
+/** "They all begin with the same word". */
+const ALIKE = /^(?:(?:all |most of )?(?:these|the|my|those) sentences|they|these|(?:every|each) sentence)(?: all| mostly)? (?:begins?|starts?|sounds?|(?:are|is) (?:built|made)) (?:with the same (?:words?|thing)|the same(?: way)?|alike)(?:,? (?:and |so |please )*(?:fix|change|mend|vary|improve) (?:this|that|it|them))?$/i;
+/** "How else could I put this?" wants to see some, not to have one in the text. */
+const HOW_ELSE = re(`how (?:else )?(?:could|can|would|might|should) (?:i|you|we|one) (?:(?:also|otherwise) )?(?:say|put|phrase|word|write|express) ${THIS}(?: (?:differently|better|instead|another way|in other words))?(?:[?.,;]* (?:give|show) me (?:a few|some|two|three|four|several|\\d)(?: (?:options|versions|ways|ideas|alternatives|suggestions))?)?`, 'how');
 const WHOLE_TEXT = /^(?:the|my|this|that) (?:whole |entire )?(?:text|paragraph|passage|wording|draft|selection|sentences?|lot)$/i;
 /** What is left of a sentence once its manner was taken out: nothing, the text, a part of it, or something that is none of his. */
 function objectOf(left, t) {
   const l = signed(left.trim()).t.trim();
   if (!l) return DOING.test(t) || SENTENCES.test(t) ? { all: true, bare: true } : null;
   if (/^(?:[\u0001-\u0003\u0005]|this|that|these|those|it|them|all(?: of (?:this|that|it))?)$/i.test(l) || WHOLE_TEXT.test(left)) return { all: true };
-  if (/^(?:fix|change|mend|correct|improve|sort) (?:this|that|it)$/i.test(l)) return { all: true };
+  if (/^(?:fix|change|mend|correct|improve|sort) (?:this|that|it)$|^(?:[\u0001-\u0005]|this|that|it)(?: (?:at|for|to|in|about|around|roughly|an?|the|level|more or less|please|now))+$/i.test(l)) return { all: true };
   const some = scopeIn(left);
   return some && !left.replace(some.words, '').replace(/\b(?:only|just|in|of|this|that|it|the|text|make|put|to)\b/gi, '').trim() ? { part: some.part, words: some.words } : null;
 }
@@ -215,6 +219,7 @@ function beyond(t) {
   }
   const s = signed(u);
   if (REBUILT.test(s.t)) return change({ sentences: [/^break/i.test(u) ? 'split' : 'order'] });
+  if (ALIKE.test(u)) return change({ sentences: ['vary'] });
   const m = COMPLAINT.exec(s.t);
   if (m) return change({ sentences: ['flow'], ...saying('Smoothing it out', 'Smoothed it out') });
   return null;
@@ -361,7 +366,7 @@ const VERSIONS = [
   [-2, new RegExp(`^(?:(?:go |switch |change |take me |return |revert )?(?:back|to|with)(?: to)? (?:the )?(?:previous|last|one before|version before)(?: ${ONES})?|(?:go )?back (?:one|a) (?:version|step)|(?:use |take |i want |i prefer |back to )?the (?:one|version) before(?: that| this| it)?|(?:i (?:like|liked|prefer|preferred|want)|use|take|keep|give me|restore) (?:the )?(?:previous|last|earlier) ${ONES}(?: (?:better|more|back|again|please))*|the (?:previous|last|earlier) ${ONES} (?:was|is) (?:better|nicer|good))$`, 'i')],
   [0, new RegExp(`^(?:(?:go |switch |change |return |revert )?(?:back )?to (?:your |the )?(?:very )?(first|second|third|fourth) ${ONES}|(?:i (?:like|liked|prefer|preferred|want)|use|take|keep|give me|restore|put back|bring back) (?:your |the )?(?:very )?(first|second|third|fourth) ${ONES}(?: (?:better|more|back|again|please|most|best))*|(?:your |the )(?:very )?(first|second|third|fourth) ${ONES} (?:was|is) (?:better|nicer|best|good|the best|perfect|fine))$`, 'i')],
 ];
-const MINE = /^(?:(?:forget (?:it|that)|never ?mind|no)[, ]+(?:go back|put it back|(?:the|my) original)|(?:put|give me|get|bring|i want|restore|use|keep|take)(?: me)? (?:back )?(?:mine|my (?:own )?(?:text|version|words|wording|one))(?: back)?(?: (?:again|please|instead))*|(?:i (?:like|liked|prefer|preferred) )?(?:mine|my (?:own )?(?:text|version|wording|one))(?: (?:was|is))? (?:better|nicer|fine|good|more)|i prefer(?:red)? mine)$/i;
+const MINE = /^(?:(?:forget (?:it|that)|never ?mind|no)[, ]+(?:go back|put it back|(?:the|my) original)|(?:put|give me|get|bring|i want|restore|use|keep|take)(?: me)? (?:back )?(?:mine|my (?:own )?(?:text|version|words|wording|one))(?: back)?(?: (?:again|please|instead))*|(?:i (?:like|liked|prefer|preferred) )?(?:mine|my (?:own )?(?:text|version|wording|one))(?: (?:was|is))? (?:better|nicer|fine|good|more)|(?:go |change |switch )?back to (?:mine|my (?:own )?(?:text|version|wording|one|words))|i prefer(?:red)? mine)$/i;
 const CHANGES = /^(?:(?:what|which) (?:words?|parts?|sentences?|bits?|things?) (?:did you|have you|has|have|was|were|is|are)(?: been)? (?:changed?|fix(?:ed)?|correct(?:ed)?|different|new)|what(?: all)? (?:did you|have you|has|was|got|is|'s)(?: been)? (?:just )?(?:changed?|fix(?:ed)?|correct(?:ed)?|do(?:ne)? to it|different)(?: (?:there|in it|about it|exactly))*|what's (?:changed|different|new)(?: (?:now|in it))?|what(?:'s| is| are| was| were) the (?:differences?|changes|mistakes|errors|typos)|(?:show|tell) me (?:what (?:you(?:'ve| have)? )?(?:changed|fixed|corrected|was wrong)|the (?:changes|differences?|mistakes|corrections))|what was (?:wrong|the mistake)(?: (?:with|in) (?:it|that|this))?|(?:what|which) (?:mistakes|errors|typos) (?:did you (?:find|fix|correct)|were there))$/i;
 const ENDS = '(?:greeting|salutation|sign-?off|closing(?: line)?|ending|signature|title|headline|heading|subject line|thank[- ]you|thanks|apology|call to action|question(?: mark)?|emojis?|smileys?|ps|deadline|date)';
 const SOME_ENDS = new RegExp(`\\b(?:it|this|that)\\b.*\\b${ENDS}\\b`, 'i');
@@ -400,12 +405,12 @@ function tweaked(t, core) {
   const two = /^(?:merge|join|combine|connect) the (?:first|last) (?:two|three)$/i.test(core) ? `${core} sentences` : core;
   const r = manner.read(two);
   if (r && !r.hold && !r.off && !r.asks && (r.sentences || r.step || Object.keys(r.choice || {}).length)) {
-    const on = /^(?:that(?:'s| is))?$/i.test(r.left) ? { all: true } : objectOf(r.left, two), some = scopeIn(two)?.part;
+    const on = /^(?:that(?:'s| is))?$|^(?:(?:is |would be |will be |'s )?(?:enough|fine|ok(?:ay)?|plenty|better|right|good)|like an? would (?:say|put|write|word) it)$/i.test(r.left) ? { all: true } : objectOf(r.left, two), some = scopeIn(two)?.part;
     if (!on) return null;
     const how = finished({ do: 'tweak', wish: two, ...(on.part || some ? { part: on.part || some } : {}) }, two);
     return { ...how, ...ways.saying(how) };
   }
-  if (/^(?:it |that |this )?(?:still )?(?:sounds?|reads?) like (?:a |an )?(?:robot|machine|ai|a\.i\.|lawyer|textbook)\b/i.test(core) || COMPLAINT.test(signed(core).t)) return finished({ do: 'tweak', wish: t, sentences: ['flow'], ...saying('Smoothing it out', 'Smoothed it out') }, t);
+  if (/^(?:it |that |this )?(?:still )?(?:sounds?|reads?) (?:like (?:a |an )?(?:\w+ ){0,2}(?:robot|machine|ai|a\.i\.|lawyer|textbook|contract|manual)\b|(?:a (?:bit|little) |very |too |so |rather |quite )?(?:stiff|clunky|awkward|choppy|robotic|wooden|stilted|jumbled|repetitive)$)/i.test(core) || ALIKE.test(core) || COMPLAINT.test(signed(core).t)) return finished({ do: 'tweak', wish: t, sentences: ['flow'], ...saying('Smoothing it out', 'Smoothed it out') }, t);
   if (/^(?:as if|like|so that it's|suitable|fit) (?:it's |it is |it was |meant )?for (?:an? |the |my |our )?[\w -]{2,40}$/i.test(core)) return finished({ do: 'tweak', wish: t, ...saying('Changing it', 'Changed it') }, t);
   return null;
 }

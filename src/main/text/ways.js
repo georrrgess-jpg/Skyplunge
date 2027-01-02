@@ -133,4 +133,4 @@ function mannerOf(t) {
   return out;
 }
 
-module.exports = { several, moreOnes, picks, stays, onlyStays: (t) => (ONLY_STAYS.test(t) ? stays(t) : []), lost, meaning: (t) => MEANING.test(t), partAgain, live, saying, mannerOf, MOST };
+module.exports = { several, many, moreOnes, picks, stays, onlyStays: (t) => (ONLY_STAYS.test(t) ? stays(t) : []), lost, meaning: (t) => MEANING.test(t), partAgain, live, saying, mannerOf, MOST };

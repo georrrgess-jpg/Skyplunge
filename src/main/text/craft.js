@@ -204,7 +204,7 @@ class Craft {
   /** What a reply looks like once the PC has put right what it can: see ../manner. */
   righted(t, text, w, { wants, choice }) {
     let out = settled(t, text, w);
-    if (!w.to) out = manner.restore(text, out, { choice }).text;
+    if (!w.to && !isQuote(text)) out = manner.restore(text, out, { choice }).text;
     else if (choice?.dialect) out = swappedTo(out, choice.dialect);
     if (wants.plain === 'emoji') out = NEAR.emoji(out);
     if (w.titled && lines(out).length === 1 && text.length > out.length * 1.5) out = `${out}\n\n${text}`; // only the title came
@@ -216,12 +216,12 @@ class Craft {
     const source = original && original !== text ? original : text, same = source === text;
     const bad = met(out, source, same ? wants : { ...wants, than: undefined });
     if (!same && wants.than) bad.push(...met(out, text, wants).filter((x) => x.what === 'length'));
-    if (!w.shape && !w.titled && !wants.loses && !wants.free && !FORMS.test(w.wish) && paragraphs(source).length > 1 && paragraphs(out).length < paragraphs(source).length) bad.push({ what: 'paragraphs', say: `The text has ${paragraphs(source).length} paragraphs, yours ${paragraphs(out).length}. Keep them apart as they are.` });
-    const much = countOf(out, 'letter') / Math.max(1, countOf(source, 'letter'));
-    if (!w.to && !w.shape && !w.titled && !wants.than && !wants.size && !wants.free && !FORMS.test(w.wish) && countOf(source, 'word') > 40 && much > (w.step < 0 || /^(?:plain|simple|grade-[1-7])$/.test(choice.level) ? 1.6 : 1.25)) bad.push({ what: 'grown', say: `It is ${Math.round(much * 100)}% as long as the text. Keep it about as long as that is, and add nothing.` });
     if (w.to) return [...checked(out, source, wants), ...bad];
-    const { length, ...how } = choice, less = !!wants.loses, free = !!wants.free;
-    let more = manner.judge(source, out, { choice: how, sentences: w.sentences, less, free });
+    // A shape or a size that they named has its own rules, see ./demands.js.
+    const sized = !!(wants.than || wants.size), formed = !!(w.shape || w.titled || FORMS.test(w.wish)), less = !!wants.loses, free = !!wants.free;
+    const quote = isQuote(source);
+    let more = manner.judge(quote ? bareOf(source) : source, quote ? bareOf(out) : out, { choice: sized ? { ...choice, length: undefined } : choice, sentences: w.sentences, less, free });
+    more = more.filter((x) => !(x.what === 'length' && (sized || formed)) && !(formed && /^(?:paragraphs|missing)$/.test(x.what))).map((x) => (x.what === 'length' && !choice.length ? { ...x, what: 'grown' } : x));
     if (w.step) more = [...more.filter((x) => x.what !== 'level'), ...manner.judge(text, out, { choice: {}, step: w.step, less: true, free: true }).filter((x) => x.what === 'level')];
     if (less && wants.keep) more.push(...manner.judge(source, out, { less: false, free: true }).filter((x) => keeps(wants.keep, x) && !more.some((y) => y.say === x.say)));
     const gone = w.lost ? missing(w.lost, source, out) : null;
@@ -240,9 +240,8 @@ class Craft {
     if (first === null || signal?.aborted) return null;
     const right = (t) => this.righted(t, source, { ...w, wish: w.wish }, all), look = (t) => this.judged(t, text, w, all);
     let out = right(first), bad = look(out), mended = false;
-    const worth = bad.filter((x) => x.grave !== false);
-    if (worth.length) {
-      const second = await this.writer.change(text, w.wish, { ...about, onText: undefined, onPlan: undefined, plan: false, mend: { out: first, bad: worth.slice(0, 6).map((x) => x.say) } }).catch((e) => {
+    if (bad.length) {
+      const second = await this.writer.change(text, w.wish, { ...about, onText: undefined, onPlan: undefined, plan: false, mend: { out: first, bad: bad.slice(0, 6).map((x) => x.say) } }).catch((e) => {
         if (signal?.aborted) throw e;
         return null; // the first one is still something
       });
@@ -410,6 +409,9 @@ function choiceOf(w, before = {}) {
 }
 /** The length is said only when nothing more exact is known about it. */
 const choiceSaid = (choice, wants) => (wants.size || !choice.length ? { ...choice, length: undefined } : choice);
+/** They took the quotation itself to have it reworded, so it is not one that has to stay. */
+const isQuote = (t) => /^["“„«][^"“”„«»]*["”“»][.,]?$/.test(t.trim());
+const bareOf = (t) => t.trim().replace(/^["“„«]|["”“»](?=[.,]?$)/g, '');
 const inTongue = ({ dialect, level }) => [dialect && `Write it as it is written in ${manner.say(dialect)}.`, level && manner.brief({ level }, { text: '' })].filter(Boolean).join('\n');
 const swappedTo = (text, key) => { const made = manner.swap(text, key); return made.how === 'whole' ? text : made.text; };
 
@@ -423,9 +425,10 @@ const OPENING = 10, WAYS = 24; // words of each paragraph, and how many paragrap
 const opening = (text) => paragraphs(text).slice(0, WAYS).map(([a, b]) => text.slice(a, b).split(/\s+/).slice(0, OPENING).join(' ')).join('\n');
 
 /** Which of the findings are about facts, and which of these are sure enough to give a sentence back for. */
-const FACTS = /^(?:facts?|numbers?|names?|quotes?|links?|code|citations?|dates?|money|units?|titles?|not|negations?|added|missing fact)$/;
-const isFact = (x) => x.fact ?? FACTS.test(x.what);
-const keeps = (kinds, x) => isFact(x) && (kinds.includes('all') || kinds.some((k) => x.what.startsWith(k) || x.kind === k || (k === 'number' && /^(?:money|unit|date)/.test(x.what)) || (k === 'date' && /^(?:number|time)/.test(x.what))));
+const FACTS = /^(?:facts?|numbers?|names?|quotes?|links?|code|citations?|dates?|money|units?|titles?|not|meaning|added|missing fact)$/;
+const isFact = (x) => x.fact ?? (!!x.facts || FACTS.test(x.what));
+const KIN = { number: /^(?:number|date|time)$/, date: /^(?:date|time|number)$/ }; // "keep the numbers" means 3 pm as well
+const keeps = (kinds, x) => isFact(x) && (kinds.includes('all') || (x.facts || [{ kind: x.what.replace(/s$/, '') }]).some((f) => kinds.some((k) => f.kind === k || KIN[k]?.test(f.kind))));
 /** These have a shape or a length of their own. */
 const FORMS = /\b(?:e-?mail|mail|letter|memo|post|tweet|poem|haiku|song|rap|story|speech|script|prose|paragraphs?|faqs?|summar\w+|sum up|gist|outline|expand|elaborate|detail\w*|flesh|examples?|explain\w*|bullets?|points|list|table|lines?|merge|combine)\b/i;
 const NOTHING = /^(?:the|a|an|my|our|his|her|their|its|your|and|or|of|in|on|at|to|for|about|with|that|this|all|bit|part|thing|line|sentence|word)$/i;
