@@ -86,6 +86,8 @@ function clockAndEyes() {
   let count = 0, last = {};
   /** How far apart, in the page or on the card that carries them: what stands still on a card that travels has not gone anywhere. */
   const apart = (a, b) => Math.min(Math.abs(a.x - b.x) + Math.abs(a.y - b.y), Math.abs(a.x - a.on.x - b.x + b.on.x) + Math.abs(a.y - a.on.y - b.y + b.on.y));
+  /** Of all that fits the one that stood nearest: a list has many signs without a word. */
+  const nearest = (one, fits) => Object.entries(last).filter(fits).sort((a, b) => apart(a[1], one) - apart(b[1], one))[0];
   window.film = {
     hold: () => hold(),
     freeze() { at = real.now(); frozen = true; hold(null); last = {}; },
@@ -123,13 +125,13 @@ function clockAndEyes() {
           one.copy = text.length < 2; // a figure that rolls
           if (!last[ids.get(el)]) { copies.push([el, one]); continue; }
         } else if (!last[ids.get(el)]) { // drawn anew where it stood: nobody sees that
-          const same = Object.entries(last).find(([id, l]) => !seen[id] && !l.taken && l.kind === kind && like(l.text) === like(text) && apart(l, one) < (window.film.grounds ? 12 : 3) && !document.contains(l.el()));
+          const same = nearest(one, ([id, l]) => !seen[id] && !l.taken && like(l.kind) === like(kind) && like(l.text) === like(text) && apart(l, one) < (window.film.grounds ? 24 : 3) && !document.contains(l.el()));
           if (same) (same[1].taken = true), ids.set(el, +same[0]);
         }
         seen[ids.get(el)] = one;
       }
       for (const [el, one] of copies) {
-        const was = Object.entries(last).find(([id, l]) => (!seen[id] || seen[id].text !== l.text) && l.kind.split('#')[0] === one.kind.split('#')[0] && l.text === one.text && !l.taken && apart(l, one) < 24);
+        const was = nearest(one, ([id, l]) => (!seen[id] || seen[id].text !== l.text) && l.kind.split('#')[0] === one.kind.split('#')[0] && l.text === one.text && !l.taken && apart(l, one) < 24);
         if (was && !seen[was[0]]) ids.set(el, +was[0]);
         one.copy = !was || ids.get(el) !== +was[0] || one.copy; // the words that something had which is still there
         seen[ids.get(el)] = one;

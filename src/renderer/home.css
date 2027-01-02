@@ -254,7 +254,8 @@ body[data-page='start'] #page { padding: clamp(14px, 2.15vw, 28px); scroll-paddi
 .hit-line small { max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
 .hit-line kbd { color: var(--dust); }
 .seekfoot .does { flex: 1; min-width: 0; color: var(--cream); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.seekfoot { display: flex; align-items: center; gap: 6px 18px; flex: none; padding: 11px 20px; border-top: 1px solid var(--line); font-size: var(--t-1); line-height: 20px; color: var(--dust); }
+.seekfoot { position: relative; display: flex; align-items: center; gap: 6px 18px; flex: none; padding: 11px 20px; border-top: 1px solid var(--line); font-size: var(--t-1); line-height: 20px; color: var(--dust); }
+.seekfoot > .parting { position: absolute; } /* the foot goes up and down with the box, and the words that leave go with it */
 .seekfoot kbd { margin-right: 3px; font-size: var(--t-1); line-height: 18px; }
 /* All keys at a glance */
 .key-sheet { columns: 2 280px; column-gap: 32px; margin-top: var(--gap-4); }

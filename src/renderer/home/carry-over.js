@@ -369,7 +369,7 @@ export async function mount(el, { call, on, ui }) {
       text(li.children[2], at || told);
       return li;
     }) : [];
-    flow(last, () => place(last, rows));
+    if (rows.length) flow(last, () => place(last, rows)); // else it goes with what it holds
     last.hidden = !rows.length;
     const wrong = !b.running && b.why ? b.why : '', more = !b.running && b.more ? `${many(b.more, 'more paper')} ${b.more === 1 ? 'is' : 'are'} in the folder. I take ${b.total.toLocaleString('en-US')} at a time.` : '';
     if (oops.dataset.of !== wrong + more) oops.dataset.of = wrong + more, oops.replaceChildren(...[wrong && note(`${wrong} ${b.in ? `The ${b.in} that are in stay in.` : 'Nothing was written.'}`, 'bad'), more && note(more, 'tip')].filter(Boolean));
