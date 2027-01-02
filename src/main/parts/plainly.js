@@ -9,7 +9,7 @@ const { read, writeSync } = require('../safe-file');
 const { isSecret } = require('../memory/secrets');
 const offRecord = require('../off-record');
 
-const RECENT_MS = 3 * 60e3, WRONG_MS = 60e3, REST_MS = 24 * 3600e3;
+const RECENT_MS = 3 * 60e3, WRONG_MS = 60e3, REST_MS = 24 * 3600e3, AHEAD_MS = 5000;
 const MOST = 200, LAST = 12, LEAST = 3; // of the last twelve at least three have to have helped
 
 module.exports = (ctx) => {
@@ -34,11 +34,13 @@ module.exports = (ctx) => {
   const title = (exe) => { const e = String(exe || '').replace(/\.exe$/i, '').toLowerCase(); return NAMES[e] || e.charAt(0).toUpperCase() + e.slice(1); };
   const exact = (text) => String(text).toLowerCase().replace(/[‘’]/g, "'").replace(/[^\p{L}\p{N}']+/gu, ' ').trim();
   const learns = () => settings.get('learning') !== false;
+  // What is to be remembered belongs with what he knows, where codes are locked away, and not in here as well. The same for any long number.
+  const keepable = (...said) => !said.some((s) => isSecret(s) || /^\W*(?:please |can you |could you )?(?:remember|note|memori[sz]e|keep in mind)\b|\d(?:[ -]?\d){3,}(?! ?(?:am|pm)\b)|\b(?:codes?|pins?|passwords?|passcodes?|combinations?)\b/i.test(s));
 
   // "No, that's wrong" right after it: these words are not read like that again.
   talk.on('asked', (text) => {
     if (!latest || Date.now() - latest.at > WRONG_MS || talk.by || latest.lines.includes(text)) return;
-    if (objection(text)) {
+    if (objection(text) && keepable(latest.said)) {
       const { said } = latest;
       state.pairs = [{ id: `p${Date.now().toString(36)}`, text: said, lines: [], wrong: true, at: Date.now(), ...loose() }, ...state.pairs.filter((p) => exact(p.text) !== exact(said))].slice(0, MOST);
       if (learns()) keep();
@@ -48,11 +50,33 @@ module.exports = (ctx) => {
 
   const known = (lines) => lines.every((l) => talk.knows(l));
 
+  // While he waits to be sure that they are done, the question is on its way already: a short wish of theirs then waits for nobody.
+  let ahead = null;
+  talk.wordsAhead = (text) => {
+    if (ahead?.text === text && Date.now() - ahead.at < AHEAD_MS) return;
+    ahead = worth(text, true) && talk.foresee(text, { leans: true }) === 'desk' ? { text, at: Date.now(), found: look(text).catch(() => null) } : null;
+  };
+
   /** @returns the same wish in one to four sentences that are all understood here, or null */
   talk.inPlainWords = async (text, { signal } = {}) => {
+    const early = ahead?.text === text && Date.now() - ahead.at < AHEAD_MS ? ahead : null;
+    ahead = null;
+    const got = await (early ? early.found : look(text, { signal }));
+    if (!got) return null;
+    const { lines, teaches } = got;
+    if (teaches) {
+      state.pairs = [{ id: `p${Date.now().toString(36)}`, text: String(text).slice(0, 200), lines, at: Date.now(), ...loose() }, ...state.pairs].slice(0, MOST);
+      keep();
+    }
+    latest = { said: text, lines, at: Date.now() };
+    return lines;
+  };
+
+  /** @returns { lines, teaches: whether it means the same tomorrow }, or null. Nothing of it is kept here. */
+  async function look(text, { signal } = {}) {
     const now = Date.now(), had = state.pairs.find((p) => exact(p.text) === exact(text));
     if (had?.wrong) return null;
-    if (had && known(had.lines)) return (latest = { said: text, lines: had.lines, at: now }), had.lines;
+    if (had && known(had.lines)) return { lines: had.lines };
     const { thrift, history = [] } = agent, near = !!history.length && now - Math.max(talk.lastTalk || 0, agent.repliedAt || 0) < RECENT_MS;
     if (!thrift || thrift.refused.has('luna') || settings.pace().tier === 'fast' || state.rest > now || agent.spent >= agent.limit || !worth(text, near)) return null;
     // Only what is still fresh is what "it" could mean.
@@ -62,15 +86,13 @@ module.exports = (ctx) => {
     const on = [open.length ? `Programs that are open, the front one first: ${open.join(', ')}` : '', ...(near ? [].concat(ctx.parts.hand?.lines?.(6) || []) : [])].filter(Boolean).join('\n').slice(0, 700);
     const lines = await ask(agent, text, { before, on, signal }), good = !!lines && keeps(text, lines, `${before} ${on}`) && known(lines);
     state.tally = [...state.tally, good ? 1 : 0].slice(-LAST);
-    let news = false;
-    if (state.tally.length === LAST && state.tally.reduce((a, b) => a + b, 0) < LEAST) news = !!Object.assign(state, { rest: now + REST_MS, tally: [] });
+    if (state.tally.length === LAST && state.tally.reduce((a, b) => a + b, 0) < LEAST) {
+      Object.assign(state, { rest: now + REST_MS, tally: [] });
+      keep();
+    }
     // What leans on what was said before means something else tomorrow.
-    if (good && learns() && !isSecret(text) && !leansOn(text) && keeps(text, lines)) news = !!(state.pairs = [{ id: `p${now.toString(36)}`, text: String(text).slice(0, 200), lines, at: now, ...loose() }, ...state.pairs].slice(0, MOST));
-    if (news) keep();
-    if (!good) return null;
-    latest = { said: text, lines, at: Date.now() };
-    return lines;
-  };
+    return good ? { lines, teaches: learns() && keepable(text, ...lines) && !leansOn(text) && keeps(text, lines) } : null;
+  }
 
   return {
     list: () => state.pairs.map((p) => ({ id: p.id, name: p.wrong ? `not to read “${p.text}” my own way` : `“${p.text}” means “${p.lines.join('” and “')}”`, at: p.at })),

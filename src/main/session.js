@@ -1365,7 +1365,11 @@ class Session extends EventEmitter {
       if (says.wait && (left > 15 || (this.speaking && this.heard.began - heard.ended < Math.max(says.wait, 1500)))) {
         turn.outcome = 'held';
         this.listens(true);
-        if (whose === 'do' && !says.must && !read.ask) this.head.come(text, { sure: SURELY.has(says.why) && says.wait < MAYBE_MS });
+        if (whose === 'do' && !says.must && !read.ask) {
+          const sure = SURELY.has(says.why) && says.wait < MAYBE_MS;
+          this.head.come(text, { sure });
+          if (sure) this.wordsAhead?.(text);
+        }
         return this.waitForMore({ ...what, must: says.must }, Math.max(left, 15));
       }
       if (says.must) return this.noMore({ ...what, must: true });
@@ -2073,6 +2077,8 @@ class Session extends EventEmitter {
     // The same wish in words that are known here costs a twentieth of a picture and an answer, see parts/plainly.js.
     if (this.inPlainWords && !done.length && !early.length && !ran.error && !guarded && !wasAsked && !unanswered && !taught && !menu && !this.agent.running && !this.agent.approval && !this.by && !this.jobs.carriesOn(text) && !this.agent.routines.ready(text, { place: placeOf(this.agent.front()), title: this.input.foregroundTitle() })) {
       this.setState('thinking', 'Thinking');
+      this.head.come(text, { sure: false }); // the picture is taken meanwhile, for when the words are of no use
+      this.head.meant(text);
       const { request } = this, lines = await this.inPlainWords(text);
       if (epoch !== this.epoch || request !== this.request || !this.active || lost()) return interrupted();
       if (lines) return this.together(lines, { spoken });
@@ -2097,9 +2103,10 @@ class Session extends EventEmitter {
 
   /**
    * Where a sentence will go once they are certainly done, by the same questions as in accept(), of which none changes anything.
+   * @param leans also what only means something after what was said before
    * @returns 'ask' for the model's knowledge, 'desk' for the model with the screen, or '' for all that is done here or needs a closer look
    */
-  foresee(text) {
+  foresee(text, { leans = false } = {}) {
     return this.weigh(() => {
       const { agent, jobs } = this;
       if (agent.running || agent.approval || agent.offered || this.asked || this.early.length || this.busy > 0 || this.scribe?.on || this.live?.line || this.pendingPage || this.wrong.open || this.missing.open) return '';
@@ -2108,7 +2115,7 @@ class Session extends EventEmitter {
       if (read.parts || read.deep || read.text !== text || this.skillFor(text) || this.understand(text).steps.length) return '';
       if (smallTalk(text) || sums(text) || facts(text) || pardon(text) || (this.weather && weatherQuestion(text)) || refused(text)) return '';
       if (this.chat && (!hasDeeds(text) || isTold(text)) && isQuestion(text, { after: this.chatted })) return 'ask';
-      if (LEANS.test(text) || clicksOf(text).length || agent.routines.list.length && this.knownRoute(text) || doubtful(text, Date.now() - Math.max(this.lastTalk || 0, agent.repliedAt || 0), TALKING_MS)) return '';
+      if ((!leans && LEANS.test(text)) || clicksOf(text).length || agent.routines.list.length && this.knownRoute(text) || doubtful(text, Date.now() - Math.max(this.lastTalk || 0, agent.repliedAt || 0), TALKING_MS)) return '';
       return 'desk';
     });
   }

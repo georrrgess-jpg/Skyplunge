@@ -6,6 +6,7 @@
 const { LUNA } = require('../thrift');
 const { wordOf } = require('../openai');
 const { number } = require('../language');
+const { tame } = require('../outside');
 
 const PATIENCE_MS = 1200;
 
@@ -126,7 +127,8 @@ function keeps(text, lines, before = '') {
 async function ask(agent, text, { before = '', on = '', signal } = {}) {
   const { thrift, socket } = agent, ctl = new AbortController(), stop = () => ctl.abort(), timer = setTimeout(stop, PATIENCE_MS);
   signal?.addEventListener('abort', stop, { once: true });
-  const own = `${before ? `Said before, the latest last:\n<<<\n${before}\n>>>\n` : ''}${on ? `On hand:\n<<<\n${on}\n>>>\n` : ''}The user now says:\n<<<\n${text.slice(0, 300)}\n>>>`;
+  const held = (s) => `<<<\n${s.split('\n').map((l) => tame(l).replace(/[<>]{2,}/g, ' ')).join('\n')}\n>>>`; // an answer of his may quote a page, and nothing in it may end the fence
+  const own = `${before ? `Said before, the latest last:\n${held(before)}\n` : ''}${on ? `On hand:\n${held(on)}\n` : ''}The user now says:\n${held(text.slice(0, 300))}`;
   const body = { model: LUNA, store: false, instructions: BRIEF, reasoning: { effort: 'none' }, service_tier: 'default', max_output_tokens: 90, input: [{ role: 'user', content: [{ type: 'input_text', text: own }] }] };
   try {
     const late = new Promise((_, no) => ctl.signal.addEventListener('abort', () => no(Object.assign(new Error('late'), { code: 'aborted' })), { once: true }));
