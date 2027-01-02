@@ -505,7 +505,8 @@ module.exports = (ctx) => {
   /** "Delete the last paragraph", with a document of their own in front: that one, unless they name a job, or spoke of it, asked for it or got it just now. */
   function meansTheirs(text, now = around()) {
     const { live, made, writing, focus: last } = now;
-    return !!writing && !last && !live.some((x) => Date.now() - (x.job.at || x.job.since || 0) < 20e3) && !made.some((x) => Date.now() - (x.entry?.at || x.past?.over || 0) < FRESH_MS) && (!/\bslides?\b/i.test(text) || writing === 'slides') && forTheirs(text, [...live, ...made]);
+    return !!writing && !last && !live.some((x) => Date.now() - (x.job.at || x.job.since || 0) < 20e3) && !made.some((x) => Date.now() - (x.entry?.at || x.past?.over || 0) < FRESH_MS) && (!/\bslides?\b/i.test(text) || writing === 'slides') && forTheirs(text, [...live, ...made])
+      && !planner.maker?.wanted?.(text); // “make reversed Anki cards for these words” is something new, made of their text
   }
   const filesOf = (x) => (x.entry ? x.entry.files || [] : x.past?.show?.files || []).map((f) => f.path || f).filter((f) => typeof f === 'string');
   /** What he has just told of as ready: "print it" is that, unless they have gone on with a document of their own since. */
