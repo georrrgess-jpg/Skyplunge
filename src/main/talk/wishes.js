@@ -9,6 +9,7 @@
 // so that no word is lost, and he asks whether to do the second as well.
 const { straight } = require('../language');
 const { unquoted } = require('../crew/clauses');
+const { WHERE: SCENE } = require('../crew/opening');
 const { NAMES } = require('../plainer');
 
 const LONGEST = 300, MOST = 8;
@@ -169,7 +170,7 @@ function wishes(text, { known }) {
       const rest = from(ends[i].to, !kind || kind === 'timer' || kind === 'play' || (ends[i].strong && !ASKS.test(head))) || ((ends[i].oh || (TO_HIM.test(next) && !start)) && kind && !hangs(last) && last.split(' ').length > 1 ? [last] : null); // "..., and can you open the second tab": whoever that is for, it is no part of the reminder
       if (!rest) continue;
       if (says === 'ask') {
-        if (rest.length === 1 && !start) asks.push(rest[0]);
+        if (rest.length === 1) asks.push(rest[0]);
         continue;
       }
       return [it, ...rest];
@@ -178,7 +179,9 @@ function wishes(text, { known }) {
   };
   const found = from(0), parts = found && [...found.filter((p) => !ofTheWorld(p)), ...found.filter(ofTheWorld)]; // the deed at once, and the answer when it is there
   // Music takes a while to begin, and a timer does not wait for that, unless they say "then".
-  if (parts?.length > 1) return { parts: PLAYS.test(parts[0]) && !/\bthen\b/i.test(t) ? [...parts.filter((p) => /\btimer\b/i.test(p)), ...parts.filter((p) => !/\btimer\b/i.test(p))] : parts };
+  // "Set a timer, remind me to call mum and look up the trains": the reminder has both, and he asks about the second here as well.
+  const also = parts?.length > 1 && asks.find((a) => parts.at(-1).endsWith(a) && parts.at(-1) !== a);
+  if (parts?.length > 1) return { ...(also && { ask: also }), parts: PLAYS.test(parts[0]) && !/\bthen\b/i.test(t) ? [...parts.filter((p) => /\btimer\b/i.test(p)), ...parts.filter((p) => !/\btimer\b/i.test(p))] : parts };
   if (parts && asks.length) return { whole: parts[0], ask: asks[0] };
   return null;
 }
@@ -197,6 +200,24 @@ function uncounted(text) {
   return cuts.map((c, i) => text.slice(c.to, cuts[i + 1]?.from ?? text.length).replace(/[\s,.;:!]+$/, '').trim()).filter(Boolean).join('. ');
 }
 
+/** What the sky does depends on where and when, the time on where, and what is on on when. */
+const SKY = /\b(?:weather|forecast|temperature|rain\w*|snow\w*|sunny|windy|warm|cold|hot|degrees|umbrella|coat|jacket)\b/i, CLOCK = /\b(?:sunrise|sunset|time)\b/i, DIARY = /\b(?:calendar|plans?|free|busy|appointments?|meetings?)\b/i;
+const DAY = /\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|tonight|weekend|next (?:week|month|year|summer|winter|spring|autumn|fall)|(?:in|until|till|from|of) (?:january|february|march|april|may|june|july|august|september|october|november|december))\b/i;
+/**
+ * "I'm in Ghent on Saturday, what's the weather doing, …": there and then, and not here and now.
+ * @returns the question with that in it, '' when nobody here can say it, or null when it stands by itself
+ */
+function there(question, scene, known) {
+  if (!scene || ORDER.test(scene) || QUESTION.test(scene) || SCENE.test(question) || DAY.test(question)) return null;
+  const near = SCENE.exec(scene), where = near && !/^(?:for|at)\b/i.test(near[0]) ? near : null, when = DAY.test(scene);
+  if (!(SKY.test(question) ? where || when : CLOCK.test(question) ? where : DIARY.test(question) && when)) return null;
+  const full = where && SKY.test(question) ? `${question.replace(/ there\b/i, '')} in ${where[1]}${where[2]}` : '';
+  return full && known(full) ? full : '';
+}
+
+/** A reminder and a note have all that follows as their words, and "set an alarm for seven and look for flights" an alarm of that name. */
+const swallows = (t) => ['reminder', 'note'].includes(kindOf(t)) || /^(?:please )?(?:set|start|make|put on)(?: me)? (?:an?|the|my) (?:[\w-]+ ){0,3}(?:alarm|timer)\b/i.test(t);
+
 const IN_ORDER = /\b(?:then|after that|afterwards?|when (?:you|that|it)|once|first(?! thing)|until (?:you|that|it)|before (?:you|that|it|doing))\b/i;
 /**
  * "Dim the screen a bit, put on Slow Sunday and stop the music in half an hour": nobody here knows one of them, and the others need
@@ -213,6 +234,11 @@ function some(text, { known }) {
     const said = t.slice(start, ends[i].from).trim(), p = plain(said), kind = kindOf(p), sort = sortOf(p);
     const does = !hangs(p) && (['clock', 'sound', 'question'].includes(sort) || ['list', 'reminder', 'note', 'fact'].includes(kind) || /^(?:the )?(?:volume|brightness)\b|^dim\b/i.test(p) || SOUND.test(p.replace(/ (?:in|for|after) (?:an?|half an?|\d+|\w+)(?: and a half)? (?:seconds?|minutes?|mins?|hours?)$/i, ''))) && known(p);
     pieces.push({ said, kind, sort, tail: p, does: does || '', joint: ends[i], own: TO_HIM.test(said) });
+  }
+  for (const x of pieces.slice(1)) {
+    const full = x.sort === 'question' ? there(x.tail, pieces[0].does ? '' : pieces[0].said, known) : null;
+    if (full === '') return null; // here and now would be the wrong answer
+    if (full) x.does = full;
   }
   const rest = pieces.filter((x) => !x.does);
   if (!rest.length || rest.length === pieces.length || rest.some((x) => !/\s/.test(x.tail))) return null; // "done, what's next" is no two wishes
@@ -289,4 +315,4 @@ function off(a, b) {
 
 const inTurn = (text) => IN_ORDER.test(text);
 
-module.exports = { asking, inTurn, holds, some, skips, uncounted, theirWords, wishes, joints, kindOf, sortOf, verdict };
+module.exports = { swallows, asking, inTurn, holds, some, skips, uncounted, theirWords, wishes, joints, kindOf, sortOf, verdict };

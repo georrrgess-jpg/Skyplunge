@@ -6,6 +6,7 @@
 const { unpraised, fitting, isCraft, JOIN, WHEN } = require('./made');
 const { clauses } = require('./clauses');
 const { begins } = require('./wishes');
+const { deed } = require('./on-paper');
 
 const HI = '(?:(?:ok(?:ay)?|hey|and|so|now|oh|alright|bob|please|wait|actually|then|can you|could you|would you|just|also|hmm)[, ]+)*';
 const tidy = (t) => String(t).trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(/(?<!\b(?:say|says|saying|read|reads|write|with|a|an|big|add|the words?)),? (?:please|bob|thanks|thank you|for me|right now|now|yet|by now)$/i, '').replace(new RegExp(`^${HI}`, 'i'), '');
@@ -90,8 +91,12 @@ function phrases(t) {
 const PAPER = /^(?:(?:please|now|then|and|ok(?:ay)?|can you|could you|would you|will you|just|go ahead and|great|good|nice|perfect),? )*(?:(?:print|run off)(?: off| out| me)? (it|that|them|(?:the|my|that) [\w' -]{2,50}?)(?: off| out)?|(?:send|put) (it|that|them|(?:the|my|that) [\w' -]{2,50}?) (?:to (?:the|my) printer|on paper))(?: (?:on|to|with) (?:the|my) printer)?(?: for me| please| now)*$/i;
 const ITS_PARTS = /\b(?:page|email|mail|window|tab|screen|website|web ?page|article|selection|picture of)\b/i;
 /** @returns { act: 'print', items } or null  @param told the thing of which he has just said that it is ready */
-function onPaper(t, { made, live, told }) {
-  const m = PAPER.exec(t), what = m && (m[1] || m[2]);
+function onPaper(t, about) {
+  const m = PAPER.exec(t), put = m ? null : deed(t), many = put?.act === 'print' && (put.copies > 1 || !put.what); // "print two copies"
+  const found = m || many ? forPaper(m ? m[1] || m[2] : put.what || 'it', about) : null;
+  return found && { ...found, ...(many && { copies: put.copies }) };
+}
+function forPaper(what, { made, live, told }) {
   if (!what || ITS_PARTS.test(what)) return null;
   if (/^(?:it|that)$/i.test(what)) return told ? { act: 'print', items: [told] } : null;
   if (/^them$/i.test(what)) { const some = told ? made.filter((x) => x === told || (x.wish && x.wish === told.wish)) : []; return some.length ? { act: 'print', items: some, all: true } : null; }
