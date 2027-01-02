@@ -175,6 +175,8 @@ function slide(text) {
 const broke = (r) => (r.broke?.length ? ` This has broken cells elsewhere: ${r.broke.join(', ')}${r.brokeAll > r.broke.length ? ` and ${r.brokeAll - r.broke.length} more` : ''}. Put it right.` : '');
 
 /** What the model gets to read, or '' when there is nothing to say but that it is done. */
+/** A sum that ends above an amount: it was there before, and is worth a word before the sheet goes out. */
+const missedWords = (all) => (all?.length ? ` Tell them: ${all.map((m) => `${m.at} adds up ${m.adds} only, without ${m.left.map((l) => `${l.at} (${l.name ? `${l.name}, ` : ''}${l.value})`).join(' and ')}`).join('; ')}. Nothing was changed.` : '');
 function report(name, cmd, r) {
   const where = r.name ? `“${r.name}”` : NAMES[name];
   if (cmd.do === 'help') return Object.values(pack.parts[name]).map(([, text]) => text).join('\n');
@@ -191,9 +193,9 @@ function report(name, cmd, r) {
     case 'row': return `Added in ${r.at} of ${where}${r.total ? `, above the total${r.sums.length ? `, which is now ${r.sums.join('; ')}` : ''}` : ''}.${r.results.length ? ` ${r.results.join('; ')}.` : ''}${r.wrong ? ` Errors: ${r.errors.join('; ')}.` : ''}`;
     case 'clean': return `${cleaned(r, cmd.args)} (${r.at})`;
     case 'chart': return `The chart${r.title ? ` “${r.title}”` : ''} of ${r.at} is in ${where}${r.less ? ', without the row of totals' : ''}.`;
-    case 'replace': return `Changed in ${r.count} place${r.count === 1 ? '' : 's'} of ${where}.`;
+    case 'replace': return `Changed in ${r.count} place${r.count === 1 ? '' : 's'} of ${where}.${r.apart ? ` Left alone: ${r.apart} other number${r.apart === 1 ? '' : 's'} with ${cmd.args.find} in ${r.apart === 1 ? 'it' : 'them'}.` : ''}`;
     case 'add': return `Slide ${r.n} is in ${where}.${r.crowded ? ' That is too much to read on one slide: set it shorter, or go on on the next one.' : ''}`;
-    case 'save': case 'pdf': return `Saved as ${r.file}.`;
+    case 'save': case 'pdf': return `Saved as ${r.file}.${missedWords(r.missed)}`;
     case 'create': return `“${r.name}” is open.`;
     case 'use': return `Now working in ${where}.`;
     case 'draft': case 'reply': return `The draft to ${r.to || 'nobody yet'} is in Outlook’s Drafts, not sent${r.files.length ? `, with ${r.files.join(', ')}` : ''}${r.signed ? ', and has their signature' : ''}.${r.unknown ? ' Outlook does not know everybody it is to.' : ''}${r.missing.length ? ` Look again: ${r.missing.join('; ')}.` : ''}`;
@@ -300,7 +302,7 @@ excel save, excel save as NAME, excel pdf, excel new, excel use NAME`,
     slides: `slides read           all in short. slides read 3 or here: every box with its #number, place, size, font
 slides add at 2: TITLE\\n- point\\n  - under it\\nnotes: WORDS\\npicture: FILE     No “at”: last
 slides set 2 title: TEXT       or text: notes: #4:
-slides change OLD => NEW       everywhere
+slides change OLD => NEW       everywhere, or just on one: slides change on 3 OLD => NEW
 slides copy 3, move 3 to 5, delete 3, picture 2 FILE
 slides check, slides repair    overlaps, text out of its box or too small. Check before a deck is finished
 Also chart, table, layout, place, align, look, fonts, sizes, colour, fit, alt, transition: see slides help

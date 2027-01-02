@@ -102,7 +102,7 @@ module.exports = (ctx) => {
     if (hand && !target.file(hand.file)) return [hand];
     if (own) {
       for (const w of order.slice(1, 6)) {
-        if (await target.window(w)) continue;
+        if (screen.talks(w) || (await target.window(w))) continue;
         const refs = isExplorer(w) ? usable(((await picked(w))?.files || []).filter(File.reads).map(File.refOf)) : await look(w);
         signal?.throwIfAborted();
         if (refs.length) return refs;

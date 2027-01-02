@@ -41,7 +41,7 @@ module.exports = (ctx, more = {}) => {
     if (what === 'pdf') {
       await agent.vet('Saving it as a PDF');
       const r = await office.pdf(key, { agreed });
-      return done(r.denied ? 'I left the old file.' : `Saved as ${path.win32.basename(r.file)}, in ${path.win32.basename(path.win32.dirname(r.file)) || 'your documents'}.`);
+      return done(r.denied ? 'I left the old file.' : `Saved as ${path.win32.basename(r.file)}, in ${path.win32.basename(path.win32.dirname(r.file)) || 'your documents'}.${r.missed?.length ? ` One thing: the total in ${r.missed[0].at} leaves out ${list(r.missed[0].left.map((l) => l.name || l.at))}, ${list(r.missed[0].left.map((l) => amount(l.value)))}.` : ''}`);
     }
     if (what === 'total') {
       const r = await office.ask(key, 'total', args), column = args.column === 'this column' ? 'This column' : args.column.length < 4 ? `Column ${args.column.toUpperCase()}` : short(args.column);

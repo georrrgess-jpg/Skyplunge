@@ -4,7 +4,7 @@
 //   make(source, found, target, { way, now, only, blank }) -> Plan      found: what values.find gave; blank: with a row even if nothing fits
 //   bare(plan) -> whether nothing at all fits
 //   change(plan, change) -> { plan, changed, said }              change as follow.js gives it. `id` names the row where there are several;
-//                                                                `n` of a pick counts from 1, as on the card. said: what came of it, without values
+//                                                                `n` of a pick counts from 1, as on the card. said: what came of it; only a value that they have just said is named
 //   card(plan, { stage }) -> Card                                the only thing that leaves the main process
 //   open(plan) -> the cells that a yes would leave empty, though the paper has something for them
 //   counts(plan) -> { rows, cells, sure, doubt, empty, yours, twins }      of the rows that are on
@@ -109,6 +109,8 @@ function readAs(text, field, cell, now) {
   return { value: s };
 }
 
+/** So they hear which box it went into: a word that was misheard is noticed before the yes. */
+const now = (c) => (c.show && c.show.length <= 40 ? `${c.label} is ${c.show} now.` : `${c.label} is changed.`);
 function change(plan, what) {
   const old = inner(plan), none = (said = '') => ({ plan, changed: false, said });
   if (!old || !what || !['look', 'ready'].includes(plan.state)) return none();
@@ -135,7 +137,7 @@ function change(plan, what) {
         return done('That can be read in two ways.');
       }
       set(i, got.value, { currency: got.currency, over: cell.was ? true : undefined });
-      return done(got.value ? 'Changed.' : `“${cell.label}” stays empty.`);
+      return done(got.value ? now(row.base[i]) : `“${cell.label}” stays empty.`);
     }
     case 'pick': {
       const option = cell?.options[what.n - 1];
@@ -144,7 +146,7 @@ function change(plan, what) {
       set(i, option.value, { from: option.from });
       // One paper writes all of its dates in one order.
       if (other) order(p, other);
-      return done('Changed.');
+      return done(now(row.base[i]));
     }
     case 'order': return order(p, what.order) ? done(what.order === 'dmy' ? 'Day first.' : 'Month first.') : none('No date here can be read in two ways.');
     // "Without the minus", and back again: all of the amounts of a paper that gives money back, as they belong together.

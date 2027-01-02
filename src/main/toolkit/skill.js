@@ -24,7 +24,7 @@ const BACK = /^(?:undo|revert|reverse|take back)(?: (?:that|it|this|the last (?:
 const THING = '(?:it|that|them|(?:the|that|this)(?: new| finished)? (?:file|files|result|copy|pdfs?|pictures?|photos?|images?|spreadsheet|workbook|excel file|zip|document))';
 const OPEN = new RegExp(`^(?:open|show(?: me)?|view|pull up|bring up|let me see|let’?'?s see)(?: up)? ${THING}(?: up)?(?: now| for me)?$`, 'i');
 const WHERE = new RegExp(`^(?:(?:show|open|reveal)(?: me)? (?:${THING} in (?:the |its |a |their )?(?:folder|file explorer|explorer)|(?:the|that|its) (?:new )?folder|where (?:it|that|they)(?:’s|'s| is| are| went)?)|where(?:’s|'s| is| are| did you (?:save|put)| did) ${THING}(?: go| saved| now)*)$`, 'i');
-const RUNS = /\.(?:exe|msi|msix|bat|cmd|com|ps1|vbs|js|jar|reg|scr|lnk|url)$/i; // is shown and never started like this
+const { runs } = require('../craft/opened'); // these are shown and never started like this
 const DRAWN = /^(?:toword|straighten|searchable|topics|smaller|convert|resize|tables|text)$/; // needs the hidden page
 const LATER = /^(?:(?:ok(?:ay)?|so|oh)[, ]+)*(?:and )?(?:then|next|after that|afterwards)\b/i;
 const DOING = { toword: 'Making a Word document', straighten: 'Laying it straight', searchable: 'Reading the scan', merge: 'Putting them together', topdf: 'Making a PDF', split: 'Splitting it', keep: 'Taking the pages out', drop: 'Taking the pages out', turn: 'Turning it', order: 'Putting the pages in order', stamp: 'Writing on the pages', gather: 'Putting them together', topics: 'Making pictures of the pages', smaller: 'Making it smaller', resize: 'Changing the size', convert: 'Converting', text: 'Reading it', folder: 'Making a folder', shift: 'Moving files', months: 'Putting them in folders', double: 'Making a copy', bin: 'To the Recycle Bin', restore: 'Looking in the Recycle Bin', zipto: 'Zipping', arrange: 'Sorting the folder', nosize: 'Looking', where: 'Looking', count: 'Counting', newest: 'Looking', find: 'Looking through your folders', open: 'Looking for the folder', tables: 'Looking for tables', sheet: 'Converting', zip: 'Zipping', unzip: 'Unpacking', twins: 'Comparing your files', room: 'Measuring your files', rename: 'Renaming', tidy: 'Tidying', about: 'Looking at it' };
@@ -196,7 +196,7 @@ class ToolSkill {
   open(folder) {
     const { last, talk } = this;
     if (!last || last.given || !(talk.request - last.request <= 1) || this.agent.running) return null;
-    const { files, show } = last, one = files[0], bare = files.length > 1 && show, reveal = !bare && (folder || RUNS.test(one) || files.length > 1);
+    const { files, show } = last, one = files[0], bare = files.length > 1 && show, reveal = !bare && (folder || runs(one) || files.length > 1);
     return { care: 'certain', run: async () => {
       if (!(await fs.promises.stat(bare || one).catch(() => null))) return { answer: `“${path.basename(bare || one)}” isn’t there any more.`, mood: 'sad' };
       if (reveal) this.shell.showItemInFolder(one);

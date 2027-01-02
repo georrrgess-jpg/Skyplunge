@@ -9,10 +9,10 @@ const { split, stem } = require('../memory/words');
 const { inside } = require('../undo/pick');
 const { pick, look, title } = require('./find');
 const { thing: kindOf } = require('../toolkit/errands');
+const { runs } = require('../craft/opened'); // these are shown and never started like this
 
 const no = (message) => Object.assign(new Error(message), { said: true });
 const LOOK_MS = 1200, PEEK_MS = 60, DEEP = 4, MADE_MS = 10 * 60e3;
-const RUNS = /\.(?:exe|msi|msix|bat|cmd|com|ps1|vbs|js|jar|reg|scr|lnk|url)$/i; // is shown and never started like this
 const COMING = /\.(?:crdownload|part|tmp|partial|opdownload)$/i;
 const FOLDERS = '(?:desktop|documents|downloads?|pictures|photos|music|videos)', OWN = '(?:(?:the|my|our|that|this) )*';
 const KINDS = [
@@ -190,7 +190,7 @@ function namedSkills({ library, source, tools, journal, talk, open, reveal }) {
       if (!got) return { answer: 'Your Downloads folder has no file in it.' };
       const back = tool.told(await errands.do_newest({ kind: kindOf('files'), in: 'downloads' }));
       if (!wish.open) return back;
-      if (RUNS.test(got.name)) return await reveal(got.file), { ...back, answer: `The newest is “${got.name}”. It’s a program, so I only show you where it is.`, voice: 'It’s a program, so I only show you where it is.' };
+      if (runs(got.name)) return await reveal(got.file), { ...back, answer: `The newest is “${got.name}”. It’s a program, so I only show you where it is.`, voice: 'It’s a program, so I only show you where it is.' };
       await open(got.file);
       return { ...back, answer: `Here is “${got.name}”, your newest download.`, voice: 'Here you go.' };
     }
@@ -227,7 +227,7 @@ function namedSkills({ library, source, tools, journal, talk, open, reveal }) {
     if (!file) return null; // the model can look at the screen
     const name = path.basename(file), pickOf = async () => ({ files: [file], names: `“${name}”`, folder: path.dirname(file) }), hands = as(errands, { picked: pickOf });
     if (wish.do === 'open') {
-      if (RUNS.test(name)) await reveal(file);
+      if (runs(name)) await reveal(file);
       else await open(file);
       return { ...tool.told(toolkit.told('.', undefined, [file], [toolkit.row(file, '')])), answer: `Here is “${name}”.`, voice: 'Here you go.' };
     }
