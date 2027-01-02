@@ -257,7 +257,9 @@ class TaskSkill {
   async do_byEvent({ words, after, spans, title, otherwise, found }) {
     const e = found || await Promise.race([Promise.resolve(this.event(words)).catch(() => null), new Promise((r) => setTimeout(r, 6000, null).unref?.())]);
     if (!e) return otherwise ? this.act(otherwise) : null;
-    const now = this.now(), say = (t) => this.at({ type: 'at', at: t }), name = aloud(e.title, 50), from = after ? e.end : e.start;
+    const now = this.now(), name = aloud(e.title, 50), from = after ? e.end : e.start, d0 = new Date(e.start);
+    const whole = !d0.getHours() && !d0.getMinutes() && e.end - e.start >= 23 * 3600e3; // a birthday is on a day, and not at midnight
+    const say = (t) => { const on = this.at({ type: 'at', at: t }); return whole ? on.replace(/ at .*$/, '') : on; };
     /** Days by the clock on the wall, so that an hour lost in spring moves nothing. Before something that lasts all day it is nine in the morning. */
     const moment = ({ ms = 0, days = 0, months = 0, at }) => {
       if (!days && !months) return after ? from + ms : from - ms;

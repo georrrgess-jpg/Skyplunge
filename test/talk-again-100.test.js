@@ -45,6 +45,11 @@ test('what is said on from an event is about the event', async (t) => {
   assert.equal(here(), `Dentist ${inDays(5)} 14:00 once`);
   assert.match((await b.tell('Remind me two days before to ring them.')).said.join(' '), /ring them\. Dentist is/, 'further ahead than an event rings by itself');
   assert.equal(iso(new Date(tasks.inside.list.open()[0].when.at)), inDays(3));
+  calendar.add({ title: 'Mia’s birthday', day: inDays(20), allDay: true });
+  await b.tell("When's Mia's birthday?");
+  const birthday = (await b.tell('Remind me two days before to get her something.')).said.join(' ');
+  assert.match(birthday, /get her something\. Mia’s birthday is /i);
+  assert.doesNotMatch(birthday, /midnight/, 'a whole day has no hour');
   await b.tell(`put yoga in my calendar on ${weekday(2)} at 6 pm`);
   await b.tell('Every week, actually.');
   assert.match(here(), /Yoga \S+ 18:00 weekly/);
