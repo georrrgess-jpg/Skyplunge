@@ -11,7 +11,8 @@ const HALTS = /^(?:stop|cancel|drop|forget(?: about)?|abort|scrap|skip|pause|hol
 /** "Everything you're working on", "all that stuff": all of his jobs. */
 const ALL = "(?:everything|all(?: of)?(?: (?:it|that|this|them|these|those|the jobs|your jobs|the work|your work))?|whatever|anything|what|the (?:jobs|tasks|work)|all the (?:jobs|tasks|work|stuff)|all (?:that|your) (?:jobs|tasks|work|stuff))";
 const YOURS = "(?:that |which )?(?:you(?:'re| are)|you've got|you have)(?: (?:currently|still|now|just))?(?: (?:working on|doing|busy with|making|running|going|up to|at))?(?: (?:right now|at the moment|now|there))?";
-const WHOLE = new RegExp(`^(stop|cancel|drop|abort|pause|hold|halt)(?: with)? (?:${ALL} ${YOURS}|(?:all of (?:it|that|this|them|these|those)|all (?:that|your|the) (?:jobs|tasks|work|stuff)))$`, 'i');
+// "Stop with what you have" wants what is there by now, see crew/time-words.js, and that is the opposite of all being dropped.
+const WHOLE = new RegExp(`^(?!\\w+ with what(?:ever)? you(?:'ve got| have)(?: (?:currently|still|now|just|right now|at the moment|there))*$)(stop|cancel|drop|abort|pause|hold|halt)(?: with)? (?:${ALL} ${YOURS}|(?:all of (?:it|that|this|them|these|those)|all (?:that|your|the) (?:jobs|tasks|work|stuff)))$`, 'i');
 const A_WHILE = /^(?:stop|pause|rest)(?: (?:working|your work|the work|all work))?(?: (?:for (?:a (?:while|moment|minute|bit|second)|now|the moment)))$/i;
 const FIRST = [
   /^(?:i|we)(?:'ll| will| do)? (?:really |badly |urgently )?need (the .{2,50}?|my .{2,50}?)(?: (?:before|by|until|till|at|in|for|today|tonight|this|soon|urgently|really|asap)\b[^,.;]*)?[,.;]+ (?:so |and |please )*(?:do|make|start|finish|begin with|take) (?:that|it|this|those|them)(?: one)?(?: (?:first|now|next|before the rest))$/i,
