@@ -54,7 +54,7 @@ function asked(text) {
   if (/^alarms? (?:for|at|in) /i.test(text)) return `set an ${text.replace(/^alarms/i, 'alarm')}`;
   if (/^(?:set|create|make|add) (?:two|three|four|2|3|4|a couple of|some|my) alarms (?:for|at) /i.test(text)) return text.replace(/^\w+ (?:two|three|four|\d|a couple of|some|my) alarms/i, 'set an alarm');
   // “What else have I got you reminding me of tomorrow?”
-  m = /^(?:and |so )?what(?: else| other things?| all)? (?:have i got you|have i asked you to be|are you|will you be|do i have you|did i have you|am i having you) remind(?:ing)? me (?:of|about)(?: (today|tonight|tomorrow|this \w+|next \w+|(?:on )?(?:mon|tues|wednes|thurs|fri|satur|sun)day))?\??$/i.exec(text);
+  m = /^(?:and |so )?what(?: else| other things?| all)? (?:have i got you|have i asked you to be|are you(?: going to)?|will you(?: be)?|do i have you|did i have you|am i having you) remind(?:ing)? me (?:of|about)(?: (today|tonight|tomorrow|this \w+|next \w+|(?:on )?(?:mon|tues|wednes|thurs|fri|satur|sun)day))?\??$/i.exec(text);
   if (m) return `what are my reminders${m[1] ? ` for ${m[1].replace(/^on /i, '')}` : ''}`;
   // "Ten minutes before my 3 o'clock meeting"
   m = BEFORE_ONE.exec(text);

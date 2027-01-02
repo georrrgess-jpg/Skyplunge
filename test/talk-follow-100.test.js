@@ -26,6 +26,9 @@ test('one more timer with a bare number, and all of them but one', async (t) => 
   assert.deepEqual(names(b), ['Rice timer']);
   quiet(await b.tell('Give it three more minutes.'));
   assert.equal(Math.round((open(b).find((x) => x.when?.type === 'timer').when.ends - Date.now()) / 60e3), 43);
+  quiet(await all(b, 'set a timer for 50 minutes for the cake', 'give them both five more minutes'));
+  assert.deepEqual(open(b).filter((x) => x.when?.type === 'timer').map((x) => Math.round((x.when.ends - Date.now()) / 60e3)).sort(), [48, 55]);
+  await b.tell('cancel the cake timer');
   await b.tell('cancel all my timers except the lasagna');
   assert.deepEqual(names(b), ['Rice timer'], 'when the one to stay is not there, nothing goes');
 });
@@ -51,6 +54,9 @@ test('only the last one: of what was put on the list, before and after the undo'
   assert.deepEqual(on(), ['milk', 'eggs', 'candles']);
   quiet(await b.tell('No, only the last one.'));
   assert.deepEqual(on(), ['milk', 'eggs', 'candles', 'bread']);
+  const other = await day(t);
+  await all(other, 'put cheese, ham and bread on the shopping list', 'undo that, no, just the last one');
+  assert.deepEqual(other.ctx.parts.widgets.inside.skill.store.items.find((w) => w.kind === 'list').data.items.map((i) => i.text.toLowerCase()), ['cheese', 'ham'], 'the list itself stays');
 });
 
 test('a sum goes on with what it was about', () => {
