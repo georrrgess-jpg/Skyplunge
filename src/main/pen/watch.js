@@ -56,6 +56,13 @@ class Watch {
     if (look) this.lookedAt = 0;
     if (look || this.steps - this.askedAt >= (this.often ? 2 : LETTERS) || /[\s.,;:!?)]$/.test(real)) this.glance();
   }
+  /** So much of it is left while a sentence is being taken back: it counts from here on, and is looked at only once he is done or held up. */
+  back(real) {
+    const was = this.now.real;
+    if (real.length < was.length && was.startsWith(real)) this.slip = { at: real, gone: was.slice(real.length) + (this.slip?.at === was ? this.slip.gone : '') };
+    this.now.real = real;
+    this.cut();
+  }
   /** Some of what he has seen there is taken back since. What stands behind his place is the same as before. */
   cut() {
     const { good, now: { real } } = this;
@@ -617,9 +624,9 @@ class Watch {
   /**
    * Takes away the letters `more` that stand behind `keep` before the cursor. Each key goes out only when the place is seen to be
    * the right one and the letter before it is gone, so that the cursor may jump at any moment without costing them a letter.
-   * @param pause what comes before each of them  @returns what is still there
+   * @param pause what comes before each of them, and gets what is still there  @param says is told that as well when a key went out just before they stepped in  @returns what is still there
    */
-  async clears(keep, more, after, signal, pause) {
+  async clears(keep, more, after, signal, pause, says) {
     const { now, pen } = this, letters = Math.min(4000, more.length + 60);
     for (let left = more, pressed = null, waited = false, since = Date.now(); ; ) {
       const at = await this.look(letters), same = !!at && (at.after === after || typeof after !== 'string'), is = same ? remains(at.text, keep, left) : null;
@@ -629,13 +636,17 @@ class Watch {
         let lost = 0;
         if (same && is === null && pressed !== null) for (let n = 1; n <= 12 && n < keep.length && !lost; n++) if (remains(at.text, keep.slice(0, -n), '') === '') lost = n;
         if (lost) return (await this.step(signal, () => pen.input.type(keep.slice(-lost)))) ? '' : left;
-        if (Date.now() - since > TAKES_MS || now.touched) return left;
+        if (Date.now() - since > TAKES_MS || now.touched) {
+          // The last key was still in time, most likely. Where it was not, its letter is found behind his place.
+          if (pressed !== null && now.touched) says?.(left = graphemes(left).slice(0, -1).join(''));
+          return left;
+        }
         await sleep(15);
         continue;
       }
       left = is;
       if (pause && !waited) {
-        await pause();
+        await pause(left);
         [waited, pressed, since] = [true, null, Date.now()]; // and it is looked at once more, right before the key
         continue;
       }

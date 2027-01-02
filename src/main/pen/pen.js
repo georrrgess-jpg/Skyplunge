@@ -41,20 +41,15 @@ const wordsIn = (text) => text.split(/\s+/).filter(Boolean).length;
 const elsewhere = (letters) => `The cursor had jumped, so “${letters.trim().slice(0, 40)}” may stand somewhere else in the document, where it has to go.`;
 /** A key of his took a letter of theirs as the cursor jumped, and he does not know which. */
 const bitten = (where) => `The cursor jumped just as a letter was taken back, so one letter of the document may be missing right after “${where}”.`;
-const SENTENCE = /[.!?…]["”’')\]]*\*{0,3}(?=\s)|\n+/g;
 
 /** How long it will take, in ms, without having made a plan of it. */
 const lasts = (text, speed) => (Array.from(text).length * 12000) / speed;
 
 /** Where the last sentence of a text begins; the one before it when there is hardly anything of the last. */
 function sentenceStart(text, least = 3) {
-  const body = text.replace(/\s+$/, ''), starts = [0];
-  for (const m of body.matchAll(SENTENCE)) {
-    const from = m.index + m[0].length, to = from + /^\s*/.exec(body.slice(from))[0].length;
-    if (to < body.length) starts.push(to);
-  }
+  const starts = units(text.replace(/\s+$/, '')).map((u) => u.from);
   while (starts.length > 1 && text.length - starts.at(-1) < least) starts.pop();
-  return starts.at(-1);
+  return starts.at(-1) ?? 0;
 }
 
 /** Which points of a list are typed one by one; the others go in all at once, so they have to be there all at once. */
@@ -361,7 +356,7 @@ class Pen extends EventEmitter {
     if (!text) return;
     now.fed += text.length;
     if (!now.held) this.add(text);
-    else if (now.held.open) (now.held.text += text), now.held.grows?.();
+    else if (now.held.open) (now.held.text += text), now.held.grows?.(text);
     else now.held.tail += text;
     this.tell();
   }
@@ -850,44 +845,53 @@ class Pen extends EventEmitter {
     return this.backwards().map((x) => x.text).join('').split('\n').at(-1);
   }
 
-  /** Back to the beginning of this sentence, or of the one before when it has only just begun. */
-  async backTo(signal, { least = 4, unit = 'sentence', turn = 0 } = {}) {
-    const { now, input } = this;
+  /** Back to the beginning of this sentence, or of the one before when it has only just begun. When they step in, he does the rest of it once they are done. */
+  async backTo(signal, { least = 4, unit = 'sentence' } = {}) {
     await this.mend(signal);
-    const parts = this.backwards(), text = parts.map((x) => x.text).join('');
-    let gone = text.slice(Math.max(unit === 'paragraph' ? lineStart(text, least) : sentenceStart(text, least), text.length - MOST_BACK));
-    if (!gone) return;
-    const pause = () => this.rest(BACKWARDS_MS * now.pace, signal, { always: true }), shown = await now.eye.ending(gone);
-    if (shown?.elsewhere) {
-      now.eye.trouble = true;
+    const text = this.backwards().map((x) => x.text).join('');
+    if (!text) return;
+    const start = Math.max(unit === 'paragraph' ? lineStart(text, least) : sentenceStart(text, least), text.length - MOST_BACK);
+    for (let turn = 0; turn < 4 && !(await this.takesBack(start, signal)); turn++) {
+      this.now.eye.trouble = true;
       await this.rest(0, signal, { always: true });
-      return turn < 2 ? this.backTo(signal, { least, unit, turn: turn + 1 }) : undefined;
     }
+  }
+  /** Takes back what stands behind so many letters. At every moment he knows how much of it is still there, as a stop or a click may come between any two keys. @returns whether all of it is gone */
+  async takesBack(start, signal) {
+    const { now, input } = this, text = this.backwards().map((x) => x.text).join(''), gone = text.slice(start);
+    if (!gone) return true;
+    const pause = () => this.rest(BACKWARDS_MS * now.pace, signal, { always: true }), shown = await now.eye.ending(gone);
+    if (shown?.elsewhere) return false;
+    const keep = now.real.slice(0, Math.max(0, now.real.length - now.eye.lengthOf(gone))), own = now.real.endsWith(gone), stands = (left) => {
+      const some = gone.slice(0, left.length);
+      this.goesBack(start + some.length);
+      now.eye.back(keep + (own ? some : left));
+    };
     if (shown) {
-      const left = await now.eye.clears(shown.keep, shown.more, shown.after, signal, pause);
-      // The cursor went elsewhere in the middle of it. What is not taken back stays, and he goes on behind that.
-      if (left) {
-        if (left === shown.more) return void (now.fresh = true);
-        gone = gone.slice(Math.min(gone.length - 1, left.length));
-        now.fresh = true;
-      }
-    } else for (let i = graphemes(gone).length; i > 0; i--) await pause(), await input.combo(['backspace']);
-    const target = now.real.length - now.eye.lengthOf(gone), start = text.length - gone.length;
-    // Of what counts as typed, whole strokes go: the one that he was in was not part of it yet, and neither is the one that he goes back into.
+      // The cursor may go elsewhere in the middle of it. What is not taken back stays then.
+      if (await now.eye.clears(shown.keep, shown.more, shown.after, signal, (left) => (stands(left), pause()), stands)) return !(now.fresh = true);
+    } else for (const all = graphemes(gone); all.length; stands(all.join(''))) await pause(), await input.combo(['backspace']), all.pop();
+    this.goesBack(start);
+    now.eye.stands(keep, true);
+    now.carry = { ended: true };
+    now.fresh = true; // right where that sentence began, or not at all
+    return true;
+  }
+  /** Of what can be taken back letter by letter, only so many letters stand there now. */
+  goesBack(length) {
+    const { now } = this, parts = this.backwards(), whole = parts.filter((p) => p.i < now.at);
     let at = 0;
-    const whole = parts.filter((p) => p.i < now.at);
+    // Of what counts as typed, whole strokes go: the one that he was in was not part of it yet, and neither is the one that he goes back into.
     for (const p of parts) {
-      if (start < at + p.text.length || p === parts.at(-1)) {
+      if (length < at + p.text.length || p === parts.at(-1)) {
+        if (length >= at + p.text.length) return;
         const again = whole.filter((x) => x.i >= p.i).reduce((n, x) => n + x.text.length, 0);
         now.solid = now.solid.slice(0, Math.max(0, now.solid.length - again));
-        [now.at, now.done] = [p.i, now.list[p.i].text !== undefined ? Math.max(0, start - at) : 0];
-        break;
+        [now.at, now.done] = [p.i, now.list[p.i].text !== undefined ? Math.max(0, length - at) : 0];
+        return;
       }
       at += p.text.length;
     }
-    now.eye.stands(now.real.slice(0, Math.max(0, target)), true);
-    now.carry = { ended: true };
-    now.fresh = true; // right where that sentence began, or not at all
   }
 
   // --- at the end ---------------------------------------------------------------------------------
