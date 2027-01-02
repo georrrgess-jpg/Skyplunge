@@ -31,6 +31,7 @@ const pointer = require('./pointer');
 const { dismiss, isCloser, shutWindow } = require('./closing');
 const { toEditor } = require('./office/editor');
 const { Drafts } = require('./office/draft-check');
+const { pictured, note: onPicture } = require('./pictured');
 const landed = require('./office/landed');
 const { Trail, Routines, placeOf } = require('./routines');
 const { Lessons } = require('./lessons');
@@ -2466,9 +2467,9 @@ class Agent extends EventEmitter {
         this.wasFront = String(input.foreground() || ''); // his own choice stands
         break;
       case 'screenshot': {
-        const file = await this.saveScreenshot();
+        const on = pictured(input.listWindows?.()), file = await this.saveScreenshot();
         this.clip?.keep();
-        batch.notes.push(`Saved to ${file} and copied to the clipboard.`);
+        batch.notes.push(`Saved to ${file} and copied to the clipboard.${onPicture(on)}`);
         break;
       }
       case 'plan':

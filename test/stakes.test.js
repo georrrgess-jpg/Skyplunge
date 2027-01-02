@@ -123,3 +123,11 @@ test('the closing words of a reply that went wrong are only said when nothing wa
     else assert.ok(!r.captions.some((c) => /All five/.test(c)), answer);
   }
 });
+
+test('the question before a payment says when the sum is another one than they have said, also without a coin', () => {
+  const ask = (wish, label = 'Pay now') => stakes.tell(`Click “${label}”?`, { label, words: 'Fare 64.00\nTotal 70.00', wish });
+  assert.match(ask('buy one train ticket to Lakeford on Friday at 9:12 for 39'), /It is 70\.00, and not 39/);
+  assert.match(ask('buy one train ticket for 39', 'Pay 70.00'), /That is not 39/);
+  assert.match(ask('get it for under 50 please'), /not 50/);
+  for (const s of ['a table for 4 on Friday', 'a table for 12 on Friday', 'book it at 19', 'buy it for 70', 'book it for 12 o’clock', 'a room for 2 nights', 'buy it for 2026-03-04']) assert.doesNotMatch(ask(s), /not \d/, s);
+});

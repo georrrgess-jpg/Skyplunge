@@ -99,7 +99,7 @@ function price(words, items = []) {
   const sums = [...new Set(all.flatMap((l) => l.match(new RegExp(MONEY, 'gu')) || []).map((s) => s.trim()))];
   return sums.length === 1 ? sums[0] : '';
 }
-const sums = (text) => (clean(text).match(new RegExp(`${MONEY.source}|\\b(?:pay|it|ticket|one|that) for \\d+\\b|\\b\\d+ one\\b`, 'gu')) || []).map(number).filter(Boolean);
+const sums = (text) => (clean(text).match(new RegExp(`${MONEY.source}|\\b(?:pay|it|ticket|one|that) for \\d+\\b(?![-–:/.]\\d| ?(?:o.?clock|[ap]m\\b|people|persons|nights?|days?|guests))|\\b\\d+ one\\b`, 'gu')) || []).map(number).filter(Boolean);
 
 const EXTRAS = /\d[.,]\d{2}\b|[€$£]|\b(?:a|per|each) (?:month|year|week)\b|\bmonthly\b|\bnews(?:letter)?\b|\binsurance\b|\bdonat\w*|\bsupport (?:us|the)\b|\boffers\b|\bpartners?\b|\bversicherung\b|\bspende\b/i;
 /** A tick is no deed yet, the button under the form is. Taking one off gives nothing away at all. */
@@ -119,6 +119,9 @@ const when = (name) => { const n = clean(name); return n.length <= 24 && WHEN.te
 
 const BUYS = /^(?:buy|purchase|pay|order|place|check ?out|checkout|book|reserve|subscribe|donate|transfer|complete|finish|confirm|submit|send|register|sign (?:me )?up|(?:jetzt |zahlungspflichtig |kostenpflichtig )?(?:buchen|kaufen|bestellen|bezahlen|senden|überweisen)|acheter|payer|commander|comprar|pagar|acquista|paga|betalen|kopen)\b/iu;
 
+/** "a ticket for 39": a price said without its coin. People, nights and hours are none. */
+const bare = (wish) => [...String(wish || '').matchAll(/(?<!\b(?:table|room|seats?|dinner|lunch|breakfast|reservation|booking|tickets|party|group) )\b(?:for|under|below|up to|at most|max(?:imum)?) (?:about |around |only )?(\d{1,5}(?:[.,]\d{2})?)(?![\d:.,]*\d)(?! ?(?:%|[ap]m\b|o.?clock|h\b|st\b|nd\b|rd\b|th\b))(?=$|[.,!?;]| (?:and|or|if|please|on|from|with|at|to|max\w*|in total|altogether|each)\b)/gi)].map((m) => Number(m[1].replace(',', '.'))).filter((n) => n >= 10); // less than that is mostly people
+
 /**
  * The question with what belongs to it. @param question what risk.js asks, such as Click “Book now”?
  * @param about { label, words, items, wish, choices: what was chosen on the way, agreed: an earlier sum that they said yes to, kind }
@@ -128,9 +131,11 @@ function tell(question, { label = '', words = '', items = [], wish = '', choices
   const name = clean(mnemonic(label)), more = [], buys = BUYS.test(name) || kind === 'register' || kind === 'book';
   const say = (s) => s && !clean(question).includes(s.replace(/^.*?“|”.*$/g, '')) && more.push(s);
   if (buys) {
-    const sum = price(words, items), now = number(sum), before = agreed.length ? agreed : sums(wish);
+    const sum = price(words, items), now = number(sum), before = agreed.length ? agreed : sums(wish).length ? sums(wish) : bare(wish);
     if (choices.length) say(`For ${choices.join(', ')}.`);
-    if (sum && !clean(question).includes(sum)) say(`It is ${sum}${before.length && !before.some((n) => Math.abs(n - now) < 0.005) ? `, and not ${before.at(-1)} as we had it` : ''}.`);
+    const other = sum && before.length && !before.some((n) => Math.abs(n - now) < 0.005);
+    if (other && clean(question).includes(sum)) say(`That is not ${before.at(-1)} as we had it.`);
+    if (sum && !clean(question).includes(sum)) say(`It is ${sum}${other ? `, and not ${before.at(-1)} as we had it` : ''}.`);
     const extras = ticked(items);
     if (extras.length) say(`Ticked there: ${extras.join(' and ')}.`);
   }
