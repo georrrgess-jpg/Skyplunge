@@ -15,19 +15,29 @@ test.before(() => {
 test.after(() => browser?.close());
 
 // "covered" is what an edge runs over on its way, as it should. `but`: what is meant to be so.
+const BADGE = { but: /^button$/, kick: 1 };
 const CALM = {
   page: {}, 'page-up': {}, 'page-inside': {}, 'page-again': {}, chapter: {}, look: {},
   'settings-find': {}, 'job-picked': {}, 'job-asks': {}, 'job-answered': {}, 'job-step': {}, 'results-open': {}, 'studio-tabs': {}, 'studio-gone': {},
   'finder-open': {}, 'finder-close': {}, 'fold-opens': {}, 'fold-closes': {}, 'fold-both': {}, 'row-gone': {}, 'row-new': {}, 'rows-few': {}, 'row-undone': {},
   sure: {}, 'menu-opens': {}, 'menu-closes': {}, 'toast-next': {}, 'dialog-opens': {}, 'dialog-closes': {},
+  // The list at the side and the sheet beside it. While the names come and go the badge of Tasks changes its place, and it is measured with its button.
+  settings: { but: /^button$/ }, 'settings-left': BADGE, 'chapter-up': {}, switch: {}, names: BADGE, 'names-close': BADGE, 'names-outside': BADGE, 'names-crew': BADGE, 'settings-and-back': BADGE, 'settings-and-back-late': BADGE,
+  'page-back': { but: /./ }, // its words have to be gone at once: see the test of pages that no picture may show
+  'job-added': {}, 'job-done': {}, 'job-last': {}, 'job-first': {}, 'job-two': {}, 'result-ready': {}, 'result-removed': {}, 'studio-open': {}, 'studio-back': {},
+  'finder-types': {}, 'finder-types-on': {}, toast: {}, 'row-other': {}, 'history-search': {}, 'start-answer-away': {},
+  personalize: {}, 'personalize-close': {}, keys: {}, around: {}, 'around-next': {}, 'around-end': {},
+  'goals-open': {}, 'goals-back': {}, 'goals-tick': {}, 'goals-steps': {}, 'goals-pause': {}, 'goals-begin': {},
+  'carry-in': {}, 'carry-reads': {}, 'carry-ready': {}, 'carry-doubt': {}, 'carry-writes': {}, 'carry-done': {}, 'carry-undone': {}, 'carry-batch': {}, 'carry-stopped': {}, 'carry-trouble': {}, 'carry-away': {},
+  'settings-to-history': { but: /^button$/ }, 'names-turned': BADGE, 'names-closing-turned': BADGE, 'two-pages': {}, 'finder-clears': {}, 'finder-math': {}, 'personalize-tab': {}, 'keys-close': {}, 'carry-other': {}, 'carry-again': {},
   'start-answer': {}, 'start-answer-shut': {}, 'start-ticked': {}, 'start-job': {}, 'start-needs': {}, 'start-task': {}, 'start-lately': {},
 };
-for (const [name, { but = /$^/ } = {}] of Object.entries(CALM)) test(`the window is calm: ${name}`, async (t) => {
+for (const [name, { but = /$^/, kick = 0.25 } = {}] of Object.entries(CALM)) test(`the window is calm: ${name}`, async (t) => {
   if (!browser) return t.skip(why);
-  const r = await film(browser, t, name), told = (l) => l.filter((x) => x.way !== 'covered' && !but.test(x.name)).slice(0, 4).map((x) => `${x.at} ms ${x.name} ${x.way || ''}`);
+  const r = await film(browser, t, name), told = (l) => l.filter((x) => x.way !== 'covered' && !but.test(x.name)).slice(0, 8).map((x) => `${x.at} ms ${x.name} ${x.way || ''}`);
   assert.deepEqual(r.errors, []);
   for (const k of ['popIn', 'popOut', 'jumps', 'cuts']) assert.deepEqual(told(r[k]), [], `${name} ${k}`);
-  assert.ok(r.kick <= 0.25, `${name}: in the middle ${r.kick} of the way in one picture`);
+  assert.ok(r.kick <= kick, `${name}: in the middle ${r.kick} of the way in one picture`);
 });
 
 test('less motion: pages, folds and jobs only fade', async (t) => {

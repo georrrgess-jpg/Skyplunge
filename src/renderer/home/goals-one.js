@@ -282,7 +282,7 @@ export function one(c) {
       needs && ['need', [w.id, w.need, w.limit], () => need(w)],
       !done && !draft && (w.next.yours || w.next.mine.length > 0) && ['next', [w.id, w.next, w.span?.day], () => next(w), (el) => el.querySelectorAll('[data-now]').forEach((p) => { swapText(p, w.now?.[p.dataset.now] || ''); })],
       w.made.length > 0 && ['made', [w.id, w.made, all], () => brought(w)],
-      ['steps', [w.id, w.steps, w.cut, w.state, foldsIn('step/'), w.made.map((m) => m.id)], () => steps(w)],
+      [w.state === 'draft' ? 'plan' : 'steps', [w.id, w.steps, w.cut, w.state, foldsIn('step/'), w.made.map((m) => m.id)], () => steps(w)],
       !done && ['facts', [w.id, w.facts, w.state, editing?.key], () => facts(w)],
       editing && editing.key !== 'due' && ['edit', [w.id, editing.key, w.facts.find((f) => f.key === editing.key)], () => editor(w)],
       !done && ['say', [w.id, c.say.get(w.id)], () => tellMe(w)],

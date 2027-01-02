@@ -13,7 +13,7 @@ const SWITCH = '(blue ?tooth|wi-?fi|wireless|night light|dark mode|dark theme|li
 const DAYPART = '((?:today|tomorrow|tonight|this (?:morning|afternoon|evening|week|weekend)|tomorrow (?:morning|afternoon|evening|night)|(?:on )?(?:mon|tues|wednes|thurs|fri|satur|sun)day))';
 const SPAN = '((?:\\d+|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|twenty[- ]five|thirty|forty|forty[- ]five|fifty|sixty|ninety|half an|a quarter of an|couple of|a couple of)(?: and a half)?[ -]?(?:seconds?|secs?|minutes?|mins?|hours?))';
 const up = (m) => (/up|loud|rais|increas|more|high|big|crank|bright/i.test(m) ? 'up' : 'down');
-const re = (s) => new RegExp(`^(?:${s})$`, 'i');
+const re = (s) => `^(?:${s})$`; // made into a pattern when one is first needed, see all()
 
 const APPS = [
   ['the calculator', '(?:calculator|number cruncher|adding machine|calc|calculating (?:thing|app|machine)|sums? (?:thing|app|machine)|thing (?:where you do|for(?: doing)?|that does|to do) (?:the |my )?(?:sums|maths?|sums and that|adding up|arithmetic)|calculator (?:thing|app|program(?:me)?))'],
@@ -77,7 +77,7 @@ const WAYS = [
   // --- time and sky
   [re("(?:what|which|how much|how late)(?:['’]?s| is)? ?(?:the )?(?:time|hours?|late)?(?: (?:is|it|you|do|have|has|we|got|be|does|did|dey|the|time|now|right|at|on|all|there|gone))*|time(?: check)?(?: now)?|have you (?:got )?the time(?: (?:on you|there))?|(?:give|tell)(?: (?:me|us))? (?:what )?(?:the )?time(?: (?:it is|is it|there|now))*|(?:got|have) the time|what['’]?s the (?:time|hour)(?: (?:like|there|now|at all))*|a? ?what time (?:it|is it|it is)(?: is| now)*"), (m, t) => (/\b(?:time|hours?|late)\b/i.test(t) && !/how much time|how long|time (?:do|have|has|did) (?:we|you|i) (?!got|have)|how many/i.test(t) ? 'what time is it' : '')],
   [re("(?:what(?:['’]?s| is| will be| be)?|how(?:['’]?s| is| will be| about| be)?) (?:is |the |be |it |will )*(?:craic|story|crack|deal|scenes?|sky)? ?(?:with |about |on )?(?:the )?(?:weather|forecast)(?: (?:like|doing|looking|looking like|is|be|will be|going to be|to be|gonna be|saying|at|out|there|out there|outside))*(?: (?:for|of|on|like))? ?(?:the )?" + DAYPART + '?(?: (?:like|be|going to be|looking like|is))?'), (m) => `what's the weather${m[1] ? ` ${m[1].replace(/^on /i, 'on ')}` : ''}`],
-  [re("(?:tell|give|show)(?: (?:me|us))? (?:about )?(?:the )?(?:weather|forecast)(?: report)? (?:of|in|for|at) (?:the )?([\\p{L}][\\p{L} '-]{1,30})").source.replace(/^/, ''), (m) => `what's the weather in ${m[1]}`],
+  [re("(?:tell|give|show)(?: (?:me|us))? (?:about )?(?:the )?(?:weather|forecast)(?: report)? (?:of|in|for|at) (?:the )?([\\p{L}][\\p{L} '-]{1,30})"), (m) => `what's the weather in ${m[1]}`],
   [re("(?:what|how)(?:['’]?s| is) (?:it|she|the sky|the day)(?: (?:fixing|fixin['’]?|going|gonna|looking|look))?(?: to)? (?:do|doing|be|looking|like)(?: (?:to do|like))? ?(?:outside|outdoors|out there|out)? ?" + DAYPART + '?'), (m, t) => (/outside|outdoors|out there|\bout\b/i.test(t) ? `what's the weather${m[1] ? ` ${m[1]}` : ''}` : '')],
   [re("(?:(?:(?:is |will )?(?:it )?(?:fixing|fixin['’]?|finna|gonna|going) to (?=rain|snow))|(?:is |will |does |do you (?:reckon|think) |you (?:reckon|think) |i? ?reckon |think )?(?:it|she|there)?(?:['’]?ll| will|['’]?s)?(?: ?(?:be|is|going|gonna|gonnae|fixing|fixin['’]?|finna|about|to|gon) )*(?: ?(?:be|is|going|gonna|gonnae|fixing|fixin['’]?|finna|about|to|gon))? ?)" + `(?:${DAYPART} )?` + "(?:it |will |got |have |is |be |going |to |any )*(rain|snow|raining|snowing|bucket(?:ing)?(?: it)? ?down|piss(?:ing)?(?: it)? ?down|pour(?:ing)?(?: it)?(?: down)?|chuck(?:ing)? it down|tip(?:ping)? (?:it )?down|raining cats and dogs|lash(?:ing)?|pelt(?:ing)?(?: down)?|wet|hosing down)(?: (?:come|coming|down|fall|on us))?(?: ?" + DAYPART + ')?(?: (?:or (?:no|not|what)|at all|today))*'), (m) => `will it ${/snow/i.test(m[2]) ? 'snow' : 'rain'}${m[1] || m[3] ? ` ${(m[1] || m[3]).trim()}` : ' today'}`],
   // --- diary and post
@@ -124,11 +124,12 @@ const WAYS = [
 ];
 const VERB = { call: 'call', phon: 'phone', ring: 'ring', pay: 'pay', tak: 'take', mak: 'make', writ: 'write', gett: 'get', giv: 'give', leav: 'leave', driv: 'drive' };
 
-const COMPILED = WAYS.map(([r, to, ends]) => [typeof r === 'string' ? new RegExp(r, 'iu') : new RegExp(r.source, 'iu'), to, !!ends]);
+let compiled = null;
+const all = () => (compiled ||= WAYS.map(([r, to, ends]) => [new RegExp(r.source || r, 'iu'), to, !!ends]));
 /** @returns [{ text, ends }]: what everybody else would say for it, likeliest first */
 function ways(text) {
   const out = [], bare = text.replace(/[.!\s]+$/, ''); // however the transcriber ended it
-  for (const [r, to, ends] of COMPILED) {
+  for (const [r, to, ends] of all()) {
     const m = r.exec(bare), said = m && to(m, text);
     if (said && said !== text && !out.some((o) => o.text === said)) out.push({ text: said, ends });
     if (out.length > 5) break;

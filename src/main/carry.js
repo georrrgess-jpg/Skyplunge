@@ -49,7 +49,7 @@ async function closeNote(bob, batch) {
 }
 
 /** Whatever is in the way and can be waved off. */
-const clear = async (bob, batch) => (await clearTheWay(bob, batch)) || closeNote(bob, batch);
+const clear = async (bob, batch, how) => (await clearTheWay(bob, batch, how)) || closeNote(bob, batch);
 
 /** Whether there is anything of that kind, for whoever goes on waiting meanwhile. */
 async function lies(bob) {

@@ -14,6 +14,9 @@
 //   play(el, frames)             anything else that runs once
 //   part(held(old))              what is gone already leaves by itself
 //
+// arrive, part, shared and go() take { later: true }: then they only read the page, and return what sets it going. Whoever moves
+// several things at once asks each of them first and sets them going after: read in between, the page is laid out for each of them.
+//
 // What all of them keep to:
 // - `change` has done its work when the call returns. Focus, clicks and keys count from the first frame; nothing waits.
 // - Only transform, opacity and clip-path move, on springs that have 90 % of the way behind them within 0.2 s.
@@ -152,6 +155,15 @@ function fade(el, from, to = null, { time = TIME.quick, delay = 0 } = {}) {
   return a;
 }
 
+/** Fades to an opacity, or to the one it has at rest when `to` is null, and does nothing else. @param o.from where it begins, when that is not where it is */
+export const fadeTo = (el, to = null, { from = stateOf(el)?.o ?? 1, time } = {}) => void (can(el) && fade(el, from, to, { time }));
+
+/** Takes something along to { x, y } from its place, and leaves it there: a copy that goes with what it stood for. */
+export const lead = (el, { x = 0, y = 0 }, { by = MOVE } = {}) => void (can(el) && !calm() && (x || y) && travel(el, AT_REST, { to: { x, y, s: 0 }, by }));
+
+/** Keeps something where it is seen while what it lies in goes on its way: a word that stays while the row under it glides into place. @param on stateOf() of that, just set going */
+export const keepStill = (el, on, { by = MOVE } = {}) => void (can(el) && !calm() && on && travel(el, { x: -on.x, y: -on.y, s: 0 }, { v: { x: -on.vx, y: -on.vy, s: 0 }, by }));
+
 /** Plays frames once. @returns a promise for when it has ended or was overtaken. Less motion: only what the frames say of opacity */
 export function play(el, frames, { time = TIME.move, curve = CURVE.out, delay = 0 } = {}) {
   if (!can(el)) return Promise.resolve();
@@ -168,14 +180,17 @@ export function play(el, frames, { time = TIME.move, curve = CURVE.out, delay = 
 }
 
 /** It comes in, from a little below, or from { x, y } pixels away; when it was on its way out, from where it is. */
-export function arrive(el, { x = 0, y = 8, scale = 1, time = TIME.move, delay = 0 } = {}) {
-  if (!can(el)) return Promise.resolve();
+export function arrive(el, { x = 0, y = 8, scale = 1, time = TIME.move, delay = 0, later = false } = {}) {
+  if (!can(el)) return later ? () => Promise.resolve() : Promise.resolve();
   const on = stateOf(el), less = calm(), by = time > TIME.move ? SCENE : MOVE;
   halt(el);
   if (on || less) delay = 0;
-  if (!less) travel(el, on || { x, y, s: scale - 1 }, { v: speedOf(on), by, delay, base: baseOf(el) });
-  const a = fade(el, on?.o ?? 0, null, { time: 160, delay });
-  return a ? ended(a, 160 + delay) : Promise.resolve();
+  const base = less ? '' : baseOf(el), write = () => {
+    if (!less) travel(el, on || { x, y, s: scale - 1 }, { v: speedOf(on), by, delay, base });
+    const a = fade(el, on?.o ?? 0, null, { time: 160, delay });
+    return a ? ended(a, 160 + delay) : Promise.resolve();
+  };
+  return later ? write : write();
 }
 /** It goes, faster than it came; then `gone` takes it away, unless it has been called back meanwhile. */
 export async function leave(el, gone, { x = 0, y = 6, scale = 1, time = TIME.quick } = {}) {
@@ -221,8 +236,8 @@ export function pop(el, { delay = 0, from = 0.6 } = {}) {
 /** Something opens. @param container comes in by itself, or null when it is there already
  *  @param parts in the order of their weight, some may be missing  @param o.y how far below its place each part begins */
 export function scene(container, parts = [], { y = 8 } = {}) {
-  if (container) arrive(container, { y: 10, scale: 0.985, time: TIME.scene });
-  parts.filter(Boolean).forEach((el, i) => arrive(el, { y, delay: 40 + Math.min(120, i * 25) }));
+  const all = [container && arrive(container, { y: 10, scale: 0.985, time: TIME.scene, later: true }), ...parts.filter(Boolean).map((el, i) => arrive(el, { y, delay: 40 + Math.min(120, i * 25), later: true }))];
+  for (const go of all) go?.();
 }
 
 // --- what leaves: a copy that nobody can touch ----------------------------------------------------------
@@ -238,11 +253,15 @@ function holderOf(el) {
   for (let e = el; e && e !== document.body && e !== document.documentElement; e = e.parentElement) if (cuts(e)) return e.parentElement;
   return document.body;
 }
+/** How wide the cells of a table's row are, and how what is in them stands; null for all else. */
+const colsOf = (el) => (el.localName === 'tr' && el.isConnected ? [...el.children].map((c) => [rectOf(c).w, getComputedStyle(c).verticalAlign]) : null);
 /** What it looks like just now, to be shown while it goes. @param o.rect where it is seen  @param o.bare its words without its ground
- *  @param o.up its parent, when it has been taken out already  @param o.display what it was shown as  @param o.at where what it lies in was seen */
-function copyOf(el, { rect = rectOf(el), bare = false, up = el.parentElement, display = '', at = rectOf, opacity = stateOf(el)?.o ?? Number(getComputedStyle(el).opacity || 1) } = {}) {
+ *  @param o.up its parent, when it has been taken out already  @param o.lost what it lay in until then, when that is out of the page as well: its look may go by it
+ *  @param o.over what it is shown over, when that is more than its own place: what it lies in will be gone
+ *  @param o.display what it was shown as  @param o.cols as colsOf() gave them while it stood there  @param o.at where what it lies in was seen */
+function copyOf(el, { rect = rectOf(el), bare = false, up = el.parentElement, lost = [], over = up, display = '', cols = colsOf(el), at = rectOf, opacity = stateOf(el)?.o ?? Number(getComputedStyle(el).opacity || 1) } = {}) {
   if (!can(el) || !up?.isConnected || rect.w < 1 || rect.h < 1 || !inView(rect)) return null;
-  const host = hostOf(up), chain = [];
+  const host = hostOf(over), chain = [];
   for (let e = up; e && e !== host; e = e.parentElement) chain.push(e);
   let [x0, y0, x1, y1] = [-1e4, -1e4, 1e4, 1e4];
   for (let e = up; e && e !== document.body; e = e.parentElement) if (cuts(e)) {
@@ -263,14 +282,20 @@ function copyOf(el, { rect = rectOf(el), bare = false, up = el.parentElement, di
   });
   for (let i = 1; i < old.length; i++) { // what was on its way in it is seen where it had got to
     const on = stateOf(old[i]);
-    if (on) all[i].style.cssText += `;transform:${stopped.has(old[i]) ? `translate(${px(on.x)}, ${px(on.y)}) scale(${(1 + on.s).toFixed(4)}) ${baseOf(old[i])}` : getComputedStyle(old[i]).transform}${on.o === undefined ? '' : `;opacity:${on.o.toFixed(3)}`}`;
+    if (on) all[i].style.cssText += `;${others.has(old[i]) ? ['translate', 'scale', 'rotate'].map((k) => `${k}:${getComputedStyle(old[i])[k]};`).join('') : ''}transform:${stopped.has(old[i]) ? `translate(${px(on.x)}, ${px(on.y)}) scale(${(1 + on.s).toFixed(4)}) ${baseOf(old[i])}` : getComputedStyle(old[i]).transform}${on.o === undefined ? '' : `;opacity:${on.o.toFixed(3)}`}`;
   }
   node.hidden = false;
+  if (cols) { // the row of a table knows nothing of its columns alone
+    display = 'grid';
+    node.style.gridTemplateColumns = cols.map(([w]) => px(w)).join(' ');
+    cols.forEach(([, v], i) => (node.children[i].style.cssText += `;display:block;box-sizing:border-box;width:auto;min-width:0;align-content:${v === 'middle' ? 'center' : 'start'}`));
+  }
   if (display) node.style.setProperty('display', display, 'important'); // it may wear by now what hides it
   if (bare) node.classList.remove('ground');
   const cut = [y0 - rect.y, rect.x + rect.w - x1, rect.y + rect.h - y1, x0 - rect.x].map((n) => px(Math.max(0, n)));
   node.style.cssText += `;position:absolute;inset:auto;margin:0;box-sizing:border-box;width:${px(rect.w)};height:${px(rect.h)};min-width:0;min-height:0;max-width:none;max-height:none;translate:none;transform:none;visibility:visible;pointer-events:none;${bare ? 'background:none;box-shadow:none;border-color:transparent;' : ''}${cut.some((n) => n !== '0px') ? `clip-path:inset(${cut.join(' ')});` : ''}`;
   const lay = new Map([[el, rect], ...[...chain, host].map((e) => [e, at(e)])]); // what it lay on, and where that was at this moment
+  chain.unshift(...lost);
   const shells = chain.map((e) => e.cloneNode(false)); // as they are now: what it stands in may look otherwise by the time it is shown
   return { node, el, rect, host, chain, shells, lay, opacity, scrolled: old.map((e, i) => (e.scrollTop ? [all[i], e.scrollTop] : null)).filter(Boolean) };
 }
@@ -293,10 +318,17 @@ function goesAlong(g) {
   shown.push(g);
   queueMicrotask(() => (shown = shown.filter((x) => x !== g)));
 }
+/** Finds out for copies that are about to be shown where their layers begin, all in one reading. */
+function floors(copies) {
+  const all = copies.filter(Boolean), at = new Map(all.map(({ host }) => [host, layerOf(host)]));
+  for (const [host, layer] of at) at.set(host, rectOf(layer));
+  for (const c of all) c.base = at.get(c.host);
+}
 /** Shows a copy and lets it fade. @param y how far it goes meanwhile */
 function away(copy, { time = 130, y = 0 } = {}) {
   if (!copy) return null;
-  const { node, rect, host, chain, shells } = copy, layer = layerOf(host), base = rectOf(layer);
+  const { node, rect, host, chain, shells } = copy, layer = layerOf(host), base = copy.base || rectOf(layer);
+  copy.base = null; // the next time it may begin somewhere else
   Object.assign(node.style, { left: px(rect.x - base.x), top: px(rect.y - base.y) });
   let top = node; // in empty shells of what it stood in, so that it keeps its look
   for (const [i, e] of chain.entries()) {
@@ -445,13 +477,14 @@ export function cornersOf(el, pseudo = '') {
 /** Draws a box from another place and size into its own by transform, with corners that stay round. Its transform-origin has to be 0 0.
  *  @param size { w, h } it has now  @param off { x, y, w, h } how far it is seen from that  @param speeds as stretched() gives them  @param o.base what its transform is at rest
  *  @param o.steady things in it that keep their own size meanwhile, such as light that falls on it; each from its transform-origin.
- *  @param o.corners as cornersOf() gave them before, when it had others
+ *  @param o.corners as cornersOf() gave them before, when it had others  @param o.rest as it gives them now, when that has been read already
  *  With the class "rim" its bright edge stays as thin as it is */
-export function stretch(el, size, off, speeds, { pseudo = '', by = MOVE, base = '', steady = [], corners = speeds?.corners } = {}) {
+export function stretch(el, size, off, speeds, { pseudo = '', by = MOVE, base = '', steady = [], corners = speeds?.corners, rest } = {}) {
   unstretch(el, pseudo);
   const v = Object.fromEntries(SIDES.map((k) => [k, speeds?.[`v${k}`] || 0])), goesOn = SIDES.some((k) => !small(v[k], 8));
   if (calm() || !can(el) || !size.w || !size.h || (!goesOn && SIDES.every((k) => small(off[k])))) return null;
-  const rest = cornersOf(el, pseudo), first = (rest && corners) || rest, round = (part) => rest?.map((r, i) => first[i] + (r - first[i]) * Math.min(1, part));
+  if (rest === undefined) rest = cornersOf(el, pseudo);
+  const first = (rest && corners) || rest, round = (part) => rest?.map((r, i) => first[i] + (r - first[i]) * Math.min(1, part));
   const drawn = (part, sx, sy) => (rest?.some((r, i) => r || first[i]) ? { borderRadius: [sx, sy].map((by) => round(part).map((r) => `${(r / by).toFixed(1)}px`).join(' ')).join(' / ') } : {});
   const a = run(el, steps(by.time, (t, last) => {
     if (last) return { transform: base || 'none', ...drawn(1, 1, 1) };
@@ -544,24 +577,32 @@ const rectOfRest = (k, now, off) => { const r = rectOf(k); return { ...r, x: r.x
  * Call it once both places are laid out. @param from an element that is still there, or what held() gave before it was taken away
  * @param o.grows it takes the other size on the way as well: for pictures and signs, never for words
  */
-export function shared(from, to, { grows = false, by = SCENE, delay = 0 } = {}) {
-  const old = from?.rect ? from : from && visible(from) ? held(from) : null;
-  if (!can(to) || !old) return void (can(to) && arrive(to));
+export function shared(from, to, { grows = false, by = SCENE, delay = 0, later = false } = {}) {
+  const old = from?.rect ? from : from && visible(from) ? held(from) : null, done = (write) => (later ? () => void write() : void write());
+  if (!can(to)) return done(() => {});
+  if (!old) return done(arrive(to, { later: true }));
   halt(to);
-  const now = rectOf(to), s = grows ? old.rect.w / Math.max(1, now.w) - 1 : 0;
-  if (calm()) return void (away(old.copy), fade(to, 0));
-  if (!inView(old.rect, 100) || !inView(now, 100)) return void (away(old.copy), arrive(to, { y: 0 })); // too far to follow with the eye
+  const now = rectOf(to), s = grows ? old.rect.w / Math.max(1, now.w) - 1 : 0, less = calm(), far = !inView(old.rect, 100) || !inView(now, 100); // too far to follow with the eye
+  const comes = !less && far && arrive(to, { y: 0, later: true });
   const base = baseOf(to), origin = getComputedStyle(to).transformOrigin.split(' ').map(parseFloat); // a size is taken on round its middle
-  const x = old.rect.x - now.x - origin[0] * -s, y = old.rect.y - now.y - origin[1] * -s;
-  travel(to, { x, y, s }, { by, delay, base });
-  fade(to, 0.2, null, { time: 160, delay });
-  if (away(old.copy, { time: 130 })) travel(old.copy.node, AT_REST, { to: { x: now.x - old.rect.x, y: now.y - old.rect.y, s: 0 }, by });
+  floors([old.copy]);
+  return done(() => {
+    if (less) return away(old.copy), fade(to, 0);
+    if (far) return away(old.copy), comes();
+    const x = old.rect.x - now.x - origin[0] * -s, y = old.rect.y - now.y - origin[1] * -s;
+    travel(to, { x, y, s }, { by, delay, base });
+    fade(to, 0.2, null, { time: 160, delay });
+    if (away(old.copy, { time: 130 })) travel(old.copy.node, AT_REST, { to: { x: now.x - old.rect.x, y: now.y - old.rect.y, s: 0 }, by });
+  });
 }
-/** Remembers where something is and what it looks like, for shared(), before it is taken away. */
-export const held = (el) => (can(el) && visible(el) ? { rect: rectOf(el), copy: copyOf(el) } : null);
+/** Remembers where something is and what it looks like, for shared(), before it is taken away. @param o.over what will be taken away with it, all of it */
+export const held = (el, { over } = {}) => (can(el) && visible(el) ? { rect: rectOf(el), copy: copyOf(el, over && { over }) } : null);
 /** What held() has kept of something that is gone by now leaves by itself: a page that another one takes the place of. */
-export function part(old, { x = 0, y = 0, time = 110 } = {}) {
-  if (away(old?.copy, { time }) && !calm() && (x || y)) travel(old.copy.node, AT_REST, { to: { x, y, s: 0 } });
+export function part(old, { x = 0, y = 0, time = 110, later = false } = {}) {
+  const write = () => void (away(old?.copy, { time }) && !calm() && (x || y) && travel(old.copy.node, AT_REST, { to: { x, y, s: 0 } }));
+  if (!later) return write();
+  floors([old?.copy]);
+  return write;
 }
 
 // --- lists ------------------------------------------------------------------------------------------------------
@@ -591,10 +632,11 @@ const stills = new WeakMap(); // a box that scrolls -> what keeps its bar from f
  * To measure anything in it while it may be moving, call hold() first; go() sets all of it going again.
  * @param root scrolling in it is followed  @param o.rows () => the elements, parents before children. A child moves with its parent, and on its own only by the rest
  * @param o.frame (el) => whether it only carries the others: it never comes or goes itself
+ * @param o.spot (el) => what says where it stands, when that is not its own edge: the sign of a row
  * @param o.loose boxes that cut off what is in them, while something else sees to that when it moves (grow.js)
  * @param o.hangs (el) => where it hangs when its size changes: 0 at its left edge, 1 at its right, 0.5 at its middle  @param o.row (el) => whether it is one of many, which cross-fade when more than `many` are new or gone, or while somebody types
  */
-export function flows(root, { rows, key = (el) => el, hangs = () => 0, frame = () => false, row = () => true, many = 12, typed = true, once = false, loose = [] } = {}) {
+export function flows(root, { rows, key = (el) => el, hangs = () => 0, frame = () => false, row = () => true, many = 12, typed = true, once = false, loose = [], spot = (el) => el } = {}) {
   let was = null, caught = null, scrolls = new Map();
   const stays = new Set(); // what close() keeps where it was
   const works = can(root);
@@ -606,7 +648,7 @@ export function flows(root, { rows, key = (el) => el, hangs = () => 0, frame = (
       let id = key(el), up = el.parentElement;
       if (now.has(id)) twice.set(id, (twice.get(id) || 1) + 1), (id = `${id}#${twice.get(id)}`); // two steps with the same words
       while (up && up !== root && !of.has(up)) up = up.parentElement;
-      now.set(id, { el, id, up: of.get(up), ...rectOf(el), display: getComputedStyle(el).display, parent: el.parentElement, ground: el.classList.contains('ground') });
+      now.set(id, { el, id, up: of.get(up), ...rectOf(spot(el)), display: getComputedStyle(el).display, cols: colsOf(el), parent: el.parentElement, ground: el.classList.contains('ground') });
       of.set(el, id);
       wide.set(el, now.get(id).w);
     }
@@ -635,14 +677,14 @@ export function flows(root, { rows, key = (el) => el, hangs = () => 0, frame = (
   if (works && !once) root.addEventListener('scroll', (e) => scrolled(e.target), { capture: true, passive: true });
   const hold = () => {
     if (!works || caught) return;
-    for (const s of scrolls.keys()) scrolled(s); // the page may not have told of it yet
+    for (const s of scrolls.keys()) scrolled(s), stills.get(s)?.cancel(); // the page may not have told of it yet; and with its bar away everything in it is measured too wide
     grab([...(was?.values() || [])].map((r) => r.el));
     for (const el of stays) halt(el);
     stays.clear();
   };
 
   /** Boxes that have room for all that is in them: they neither cut off what is still on its way, nor show their bar for a moment. */
-  const roomy = () => [...scrolls.keys()].filter((s) => s.scrollHeight <= s.clientHeight + 1 && (loose.includes(s) || ['auto', 'scroll'].includes(getComputedStyle(s).overflowY) || ['running', 'paused'].includes(stills.get(s)?.playState)));
+  const roomy = () => [...scrolls.keys()].filter((s) => s.scrollHeight <= s.clientHeight + 1 && (loose.includes(s) || ['auto', 'scroll'].includes(getComputedStyle(s).overflowY)));
   const quieten = (boxes, time) => {
     for (const s of boxes) {
       stills.get(s)?.cancel();
@@ -654,13 +696,14 @@ export function flows(root, { rows, key = (el) => el, hangs = () => 0, frame = (
   /** @param o.still only remembers where things are  @param o.opens what is new comes as a scene, one after the other  @param o.by the spring
    *  @param o.later only reads the page, and returns what sets it all going: two places can be read before either is written */
   function go({ still = false, opens = false, by = MOVE, later = false } = {}) {
-    if (!works) return;
+    const nothing = later ? () => {} : undefined;
+    if (!works) return nothing;
     hold();
     const at = caught, old = was, rooms = scrolls, now = measure(), less = calm();
     was = now;
     caught = null;
     const free = () => { for (const el of at.keys()) stopped.delete(el); };
-    if (still || !old) return free();
+    if (still || !old) return free(), nothing;
     /** Where it was seen, with all that carried it */
     const seen = (id) => { let { x, y } = old.get(id); for (let i = id; i !== undefined; i = old.get(i)?.up) { const on = at.get(old.get(i)?.el)?.on; x += on?.x || 0; y += on?.y || 0; } return { x, y }; };
     const fresh = [...now.values()].filter((n) => !old.has(n.id) && !frame(n.el) && (n.up === undefined || old.has(n.up) || frame(now.get(n.up).el)));
@@ -678,10 +721,17 @@ export function flows(root, { rows, key = (el) => el, hangs = () => 0, frame = (
     const stood = new Map([...old.values()].map((o) => [o.el, o])), where = (e) => { const o = stood.get(e); return o ? { ...seen(o.id), w: o.w, h: o.h } : rooms.get(e)?.[2] || rectOf(e); };
     const leaving = gone.slice(0, many).map((o) => {
       const rect = { ...seen(o.id), w: o.w, h: o.h }, on = at.get(o.el)?.on, before = kept.get(o.el), up = o.parent?.isConnected ? o.parent : now.get(o.up)?.el;
-      return before ? { ...before, rect } : copyOf(o.el, { rect, up, display: o.display, at: where, opacity: on?.o ?? 1 });
+      const lost = [];
+      if (!before && up !== o.parent) for (let e = o.parent; e; e = e.parentElement) lost.push(e);
+      return before ? { ...before, rect } : copyOf(o.el, { rect, up, lost, display: o.display, cols: o.cols, at: where, opacity: on?.o ?? 1 });
     });
     free();
+    const grounds = [...now.values()].filter((n) => n.ground && old.has(n.id) && inView(n, 200)).map((n) => {
+      const o = old.get(n.id), box = at.get(o.el)?.box, off = { x: 0, y: 0, w: o.w - n.w + (box?.w || 0), h: o.h - n.h + (box?.h || 0) };
+      return (box || !small(off.w) || !small(off.h)) && [n, off, box, cornersOf(n.el, '::before')];
+    }).filter(Boolean);
     const calmed = !less && (moves.length || fresh.length) ? roomy() : [];
+    floors(leaving.filter((g) => g && !moves.some(([n]) => n.el.contains(g.host)))); // on something that moves it is measured once that is on its way
     // Everything has been read. From here on it is only written, so that the page is laid out once.
     const write = () => {
       together(at.size > 0, () => {
@@ -691,10 +741,7 @@ export function flows(root, { rows, key = (el) => el, hangs = () => 0, frame = (
           if (n.on?.o < 0.99 && !fades.has(n.el)) fade(n.el, n.on.o, null, { time: 130 });
           else if (!less && still) fade(n.el, 0.3, null, { time: 130 });
         }
-        for (const n of now.values()) {
-          const o = n.ground && old.get(n.id), box = o && at.get(o.el)?.box;
-          if (o && inView(n, 200)) stretch(n.el, n, { x: 0, y: 0, w: o.w - n.w + (box?.w || 0), h: o.h - n.h + (box?.h || 0) }, box, { pseudo: '::before', by });
-        }
+        for (const [n, off, box, rest] of grounds) stretch(n.el, n, off, box, { pseudo: '::before', by, rest });
       });
       const pushed = moves.filter(([n]) => n.off.y < -4 && !less && !(cross && row(n.el))).map(([n]) => n);
       const under = (n) => {

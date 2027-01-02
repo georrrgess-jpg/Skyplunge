@@ -3,7 +3,7 @@
 // stand in the strip over the sheet.
 import { h, icon } from './kit.js';
 import { ICONS } from '../icons.js';
-import { renew } from '../motion.js';
+import { arrive, held, part, renew } from '../motion.js';
 
 const MOST = 40;
 const FIELDS = 'button, input, select, textarea, a[href], [tabindex]';
@@ -72,6 +72,8 @@ export function strip(el, { trail, step, title, up }) {
     say(back, -1, 'Back', 'Alt+Left');
     say(on, 1, 'Forward', 'Alt+Right');
     el.classList.toggle('deep', deep);
+    // With a third name the first has no room in a narrow window: it is there still, and goes out of sight like one that is not.
+    const had = parts.length > 2 || path.children.length > 3 ? [...path.children].map((x) => [x, held(x)]) : [];
     renew(path, parts.flatMap((words, i) => [
       i > 0 && icon(...ICONS.chevron),
       i < parts.length - 1
@@ -79,5 +81,6 @@ export function strip(el, { trail, step, title, up }) {
           icon(...ICONS.up), h('span', {}, words))
         : h('b', { 'aria-current': 'page', title: deep && words }, words),
     ]).filter(Boolean));
+    for (const [x, was] of had) if (x.isConnected && !!was !== x.checkVisibility()) was ? part(was) : arrive(x, { y: 0 });
   };
 }
