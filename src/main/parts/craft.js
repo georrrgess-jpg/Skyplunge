@@ -544,7 +544,7 @@ module.exports = (ctx) => {
       return `Ready: ${(inner.data?.files || []).join(', ') || inner.line}`;
     } } : null;
   }
-  require('../packs/craft').craft = { here: () => craft.here(), fits, start, last, unknown: require('../craft/parts').unknown };
+  require('../packs/craft').craft = { here: () => craft.here(), fits, start, last, unknown: (text) => { const { unknown } = require('../craft/parts'); return unknown(text) || require('../craft/wish').orders(text).some((o) => o.sure && unknown(o.text, { named: true })); } };
   // "What can you make?", "which programs can you use?": what is here is known on this PC, and a model would have to guess.
   const canMake = () => {
     const here = craft.here(), away = [...craft.tools.values()].filter((t) => !here.includes(t)).map((t) => t.name), list = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a.at(-1)}` : a[0]);

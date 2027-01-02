@@ -17,7 +17,7 @@ const SAY = "(?:hey|hi|ok|okay|so|well|now|and|also|then|please|alright|right|gr
 const LEADS = new RegExp(`^(?:${SAY}\\b[,.!:]?\\s+)+`, 'i');
 const PLEASE = /(?:,?\s*\b(?:please|for me|thanks|thank you|bob)\b)+(?=[\s.,!?]*$)/i;
 /** Asking, and how it goes on: the clause may begin anywhere in the sentence. */
-const ASK = new RegExp(`(?:^|[,;:–—-]\\s*|\\b(?:and|so|but|because|that['’]?s why)\\s+)(?:(?:and|so|but|then|now|please|bob|maybe|also)[, ]+)*(?:(?:can|could|would|will) you (?:please |maybe |perhaps |quickly |just |kindly |also )*(${DO})|(?:please |kindly )(${DO})|(?:let['’]?s |i(?:['’]d| would) like you to |i want you to |i need you to )(${DO})|((?:i|we)(?:['’]d| would) (?:like|love|need)(?: to have)?|(?:i|we) (?:also |really |still |just |urgently )?(?:need|want|could use|could do with)|(?:can|could|may) (?:i|we) (?:please )?(?:have|get)|(?<=\\band )(?:want|need|would like)|(?:(?:the|my|our) [\\w'’-]+|she|he|they) (?:wants?|needs?|would like)))\\s+(?:me |us |my \\w+ |him |her |them )?(.+)$`, 'i');
+const ASK = new RegExp(`(?:^|[,;:–—-]\\s*|\\b(?:and|so|but|because|that['’]?s why)\\s+)(?:(?:and|so|but|then|now|please|bob|maybe|also)[, ]+)*(?:(?:can|could|would|will) you (?:please |maybe |perhaps |quickly |just |kindly |also )*(${DO})|(?:please |kindly )(${DO})|(?:let['’]?s |i(?:['’]d| would) like you to |i want you to |i need you to )(${DO})|((?:i|we)(?:['’]d| would) (?:like|love|need)(?: to have)?|(?:i|we) (?:also |really |still |just |urgently )?(?:need|want|could use|could do with)|(?<=^|[,.;] )could (?:do with|use)|(?:can|could|may) (?:i|we) (?:please )?(?:have|get)|(?<=\\band )(?:want|need|would like)|(?:(?:the|my|our) [\\w'’-]+|she|he|they) (?:wants?|needs?|would like)))\\s+(?:me |us |my \\w+ |him |her |them )?(.+)$`, 'i');
 /** Out of something of theirs: the makers may fit, but what it is made of has to be found first, so none begins by itself. */
 const OUT_OF = /\b(?:turn|make|convert|change) (?:it|this|that|them|these|those|(?:the|my|our)(?: [\w'’-]+){1,4}?) (?:all )?into (.+)$/i, AND_MAKE = new RegExp(`(?:,|\\band\\b|\\bthen\\b) ?(?:then |also )?${DO} (?:me |us )?(${ARTICLE} .+)$`, 'i');
 const IN_BLENDER = /^(?:in|with|using) blender[,:]?\s+(?:please\s+)?(.+)$/i;
@@ -48,7 +48,7 @@ const GIVEN = /,?\s*\b(?:with|using|from|out of|like|same as|based on|on the bas
 const settled = (text) => String(text).replace(PHOTOS, '').replace(GIVEN, '');
 
 function orders(given) {
-  const text = settled(given), all = sentences(text), out = [], put = (t, sure) => { for (const s of shorter(t)) if (!out.some((o) => o.text === s)) out.push({ text: s, sure }); };
+  const text = settled(given).replace(/\b(want|need|like|love) to have (?=(?:an?|some|two|three|\d+)\b)/gi, '$1 '), all = sentences(text), out = [], put = (t, sure) => { for (const s of shorter(t)) if (!out.some((o) => o.text === s)) out.push({ text: s, sure }); };
   if (!all.length || String(text).length > 1500) return out;
   for (const [at, raw] of all.entries()) {
     let s = raw.replace(/[.!?\s]+$/, '');
@@ -56,6 +56,9 @@ function orders(given) {
     if (!s || (/\?$/.test(raw) && !/\b(?:can|could|would|will) you\b|\b(?:can|could|may) (?:i|we)\b/i.test(s))) continue;
     const ask = ASK.exec(s), blender = IN_BLENDER.exec(s);
     if (blender && !THERE.test(blender[1]) && !QUESTION.test(blender[1])) { const t = blender[1].replace(LEADS, ''); put(`${new RegExp(`^${DO}\\b`, 'i').test(t) ? '' : 'Make '}${t.split(/\s*,\s*/)[0]} in Blender`, new RegExp(`^(?:${ARTICLE}\\b|${DO}\\b)`, 'i').test(t)); continue; }
+    // "Dad retires on Friday and I haven't got a card": nobody has asked for it yet, and the one who answers should know that it can be made.
+    const lacks = /\b(?:i|we) (?:have|['’]ve|still have) ?(?:not got|no|n['’]t got) (?:an?|any)? ?(.+)$|\b(?:i|we) (?:haven['’]?t (?:got )?|don['’]?t have )(?:an?|any) (.+)$/i.exec(s);
+    if (lacks) { put(`Make a ${lacks[1] || lacks[2]}`, false); continue; }
     const other = OUT_OF.exec(s) || (!ask && AND_MAKE.exec(s));
     if (other) put(`Make ${new RegExp(`^(?:${ARTICLE}|the)\\b`, 'i').test(other[1]) ? '' : 'some '}${other[1]}`, false);
     if (ask) {
@@ -83,7 +86,7 @@ const NAMELESS = [
   ['program', /\b(?:something|a way|an? (?:little |small |simple )?(?:thing|tool|page|app)) (?:to|that|for|where|which) (?:[\w-]+ ){0,4}?(?:keep(?:s|ing)? (?:the )?scores?|count(?:s|ing)?|track(?:s|ing)?|order|book|sign up|vote|choose|pick|calculate|convert|remember|time|click)\b|\bkeep(?:ing)? (?:the )?scores?\b|\bpages? where (?:people|guests|customers|everyone|they|we)\b/i],
   ['music', /\b(?:seconds?|minutes?) of (?:[\w-]+ ){0,3}?(?:music|piano|guitar|strings|drums|beats?|jazz|ambient|lo-?fi|techno|melody)\b|\b(?:a (?:bit|piece|little) of|some|own) music\b.*\b(?:for|then|intro|start|podcast|video|film|show)\b|\b(?:for|at the start of) (?:my|our|the) (?:podcast|show|channel|stream)\b.*\b(?:music|tune|sound)\b|\b(?:music|tune|sound)\b.*\b(?:for|at the start of) (?:my|our|the) (?:podcast|show|channel|stream)\b/i],
   ['blender', /\b(?:see|show|look at|have) (?:me )?(?:my|the|our|a) (?:[\w-]+ ){0,3}?in 3-?d\b|\bin blender\b/i],
-  ['picture', /\b(?:pictures?|images?|graphics?|drawings?|posters?) (?:that|which|to) (?:shows?|explains?|compares?|tells?) (?:where|how|what|who|when|which)\b|\b(?:charts?|graphs?)\b(?=.*(?:\d.*\b\d|\b(?:for the (?:board|notice ?board|wall|class|meeting)|to print|on paper|a[345])\b))|\bsomething (?:[\w-]+ ){0,3}?(?:to hang up|for the (?:notice ?board|wall|fridge|door|window))\b/i],
+  ['picture', /\b(?:pictures?|images?|graphics?|drawings?|posters?) (?:that|which|to) (?:shows?|explains?|compares?|tells?) (?:where|how|what|who|when|which)\b|\b(?:charts?|graphs?)\b(?=.*(?:\d.*\b\d|\b(?:for the (?:board|notice ?board|wall|class|meeting)|to print|on paper|a[345])\b))|\bsomething (?:[\w-]+ ){0,6}?(?:to hang up|to (?:stick|pin|put|tape|post|hang) (?:up|on|through|onto) |for (?:the|my|our) (?:[\w'’-]+ )?(?:notice ?board|wall|fridge|door|window))\b/i],
 ];
 const PAPERS = /\b(?:make|write|draft|do|need|want|type|have)\b.*\b(?:notes?|lists?|check ?lists?|plans?|tables?|rotas?)\b/i;
 const described = (text) => [...NAMELESS.filter(([, re]) => re.test(text)).map(([key]) => key), ...(PAPERS.test(text) && handed(text) ? ['document'] : [])];

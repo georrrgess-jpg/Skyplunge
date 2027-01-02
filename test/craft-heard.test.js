@@ -96,3 +96,12 @@ test('a name, a date or figures are for the design desk, never for the painter',
   for (const s of ['Make an invitation for Milo’s birthday', 'Design a logo for my bakery called Krume', 'Make a picture that shows where our water goes, shower 46 litres, toilet 34', 'Create a banner for the sale, 20% off']) { assert.ok(designed(s), s); assert.equal(newPicture(s), null, s); }
   for (const s of ['Make a picture of a fox in the snow', 'Make a poster of a tiger', 'Paint a sunset at seven']) { assert.ok(!designed(s), s); assert.ok(newPicture(s), s); }
 });
+
+test('what is wished for in passing is at least known to the one who answers', () => {
+  const { orders, described } = require('../src/main/craft/wish'), { Craft } = require('../src/main/craft'), craft = new Craft({});
+  assert.equal(craft.wanted('I want to have an invitation for my daughter’s sixth birthday, pirates, 14 March at 3.')?.key, 'picture');
+  for (const text of ['My dad retires on Friday and I haven’t got a card.', 'something nice with our logo for the shop window, closed over Easter', 'something to stick on the bins so that people sort properly']) assert.ok(craft.hinted(text).includes('picture'), text);
+  for (const text of ['I want to have a break.', 'I haven’t got a clue', 'I don’t have a printer']) assert.deepEqual([craft.wanted(text), craft.hinted(text)], [null, []], text);
+  assert.equal(orders('My dad retires on Friday and I haven’t got a card.').some((o) => o.sure), false, 'nothing begins by itself');
+  assert.deepEqual(described('open the window'), []);
+});
