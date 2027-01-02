@@ -174,3 +174,12 @@ test('“bit quieter” is quieter each time, and “I need to …, remind me”
   assert.equal(Math.round((bread[1] - bread[0]) / 60e3), 10);
   assert.equal(b.asked.length, 0);
 });
+
+test('“… remind me to ring back. Oh, and shut the browser.”: the second wish is done and is no part of the reminder', async (t) => {
+  for (const said of ['Remind me at ten past four to ring back. Oh, and shut the browser.', 'remind me at 4 to ring back, oh and close the browser']) {
+    const b = await day(t);
+    await b.tell(said);
+    assert.deepEqual(b.ctx.parts.tasks.inside.list.open().map((x) => x.title).filter((x) => /ring/i.test(x)), ['Ring back'], said);
+    assert.equal(b.asked.length, 1, 'the browser is for the model');
+  }
+});
