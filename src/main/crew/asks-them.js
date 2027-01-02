@@ -18,7 +18,8 @@ const FIRST = /^(?:which|what|who)(?:'s| (?:one|job|of (?:those|these|them|the (
 /** @param jobs [{ title, text }] under way  @param named whether the sentence names one of them
  *  @returns 'first' | 'longest' | 'chat' or '' */
 function asksThem(text, { jobs, named = false } = {}) {
-  const t = straight(String(text || '')).trim().replace(HI, '').replace(/[.?!\s]+$/, '');
+  // "Which one is done first? I have to leave in ten minutes": why they ask is no part of the question, unless it asks for something as well.
+  const t = straight(String(text || '')).trim().replace(HI, '').replace(/^([^?]{8,}\?)\s+(?:because |cause )?(?:i|we)(?:'m|'re|'ve|'ll)? (?!(?:want|need|would|'d|like) )[^?,;]{3,80}$/i, '$1').replace(/[.?!\s]+$/, '');
   if (!jobs.length || !ASKS.test(t) || ORDER.test(t) || t.length > 160 || /["“]/.test(t)) return '';
   if (jobs.length > 1 && FIRST.test(t)) return /\blongest\b/i.test(t) ? 'longest' : 'first';
   if (SCREEN.test(t)) return '';
