@@ -6,6 +6,7 @@ const { execFile } = require('child_process');
 const { wish, spells } = require('../easier/wishes');
 const { flat } = require('../easier/numbers');
 const { quieting } = require('../talk/quiet');
+const { isStop } = require('../local');
 const { EASE } = require('../ease');
 
 const DONE = /(?:^|[\s,.;!?])(?:that(?:'s| is) (?:all|it)(?: bob)?|(?:okay |ok )?bob,? go|go(?: ahead)?,? bob|i(?:'m| am) (?:done|finished))[\s.!]*$/i, SCRAP = /^(?:never ?mind|forget it|scrap that|start over|cancel)[\s.!]*$/i;
@@ -55,7 +56,7 @@ module.exports = (ctx) => {
         return soft?.softer && /\b(?:sh+|hush|quiet|silent|asleep|sleep\w*|whisper)\b/i.test(text) ? { ...done(w), voice: '' } : done(w);
       } };
       if (w) return { care: 'soon', run: async () => done(w) };
-      const quiet = quieting(text);
+      const quiet = !isStop(text) && quieting(text); // "be quiet" alone is a stop, which session.js has heard before this
       if (quiet) return { care: 'soon', run: async () => (talk.hush?.(quiet), { answer: 'Okay.', voice: '' }) };
       const s = /^(?:please )?spell (?:that|it|this|the (?:word|name|address|last word))\b/i.test(flat(text)) ? spells(text, last) : null;
       return s && { care: 'soon', run: async () => (s.none ? { answer: 'Which word shall I spell?' } : { answer: `${s.word}: ${s.says}`, voice: `${s.voice}.` }) };
