@@ -264,6 +264,9 @@ function command(text, { connected = false, recent = false, several = null, know
     const side = m?.[1].replace(/^(?:in the|that) /i, '').replace(/^around /i, 'at ');
     const then = side && !DATED.test(side) && [side + ' ' + listed, listed + ' ' + side].find((w) => period(w, now)?.window);
     if (then) return { kind: /\bam i free\b/i.test(words) ? 'free' : 'follow', when: then, on: listed };
+    // “And the day after?”
+    const next = /^(?:(?:and|so|ok|okay|but|then)[, ]+)*(?:(?:what about|how about|what(?:['’]s| is) on|what do i have) )?(?:on )?the (?:day after|next day|following day|day before)(?: that)?$/i.exec(words), told = next && period(listed, now);
+    if (told) return { kind: 'follow', when: dayKey(/before/i.test(next[0]) ? new Date(told.from - 12 * 36e5) : new Date(told.to)), whole: true };
   }
   const after = recent && onIt(words, now, { near, title, raw: String(text).trim() });
   if (after) return after;
