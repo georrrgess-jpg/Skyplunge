@@ -94,3 +94,12 @@ test('he tells what was measured, and nothing when nobody can tell', () => {
   assert.deepEqual(manner.tells({ tone: 'friendly' }, HARD, EASY), { said: '', met: null });
   assert.deepEqual(manner.tells({ level: 'grade-6' }, 'Hello there.', 'Hi there.'), { said: '', met: null });
 });
+
+test('the model is told each thing once, and a text that is easy already is not sent back to be made easier still', () => {
+  const list = manner.judge(HARD, HARD, { choice: { change: 'lightly' }, step: -1 }), said = list.map((b) => b.say).join(' ');
+  assert.equal(said.split('Hardest:').length, 2, said);
+  assert.match(said, /before at [\d.]+; about [\d.]+ is wanted/);
+  const easy = 'The pool is shut. It is too cold. Come back on Monday. You can get your money back at the door. Bring your ticket with you. We will open at ten. The cafe is open all week, and you can sit there for free.';
+  assert.deepEqual(manner.judge(easy, easy.replace('too cold', 'very cold'), { step: -1 }).filter((b) => b.what === 'level'), []);
+  assert.match(manner.judge(easy, HARD, { step: -1 }).map((b) => b.say).join(' '), /no more than that is wanted/);
+});

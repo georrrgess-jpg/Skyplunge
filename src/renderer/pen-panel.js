@@ -155,9 +155,9 @@ const fresh = reads('newReads', ['tone'], (patch) => {
 });
 function manner() {
   const on = !!state.typing, choice = on ? state.manner?.choice || {} : wished;
-  ahead.set(choice, on ? 'For what is still to come. What stands there already stays.' : '');
+  ahead.set(choice, on ? (state.manner?.held === 'rest' ? 'I’m writing the rest anew…' : 'For what is still to come. What stands there already stays.') : '');
   fresh.set(wished, costs(wished));
-  $('held').hidden = !on || !state.manner?.held;
+  $('held').hidden = state.manner?.held !== 'over'; // he has asked that, and a press is a yes
   $('overIt').hidden = on || !!state.left || !state.manner?.offers;
   $('over').disabled = !!state.starting;
 }

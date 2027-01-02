@@ -426,3 +426,51 @@ test('what comes from the page is taken only as far as it is known, and nothing 
   for (const l of manner.LEVELS) assert.ok(page.sample({ level: l.key, dialect: 'en-GB' }).text.length > 40, l.key);
   assert.deepEqual(require('../src/main/manner-page')({}).view(), null);
 });
+
+// --------------------------------------------------------------------- with the rewriter behind the card ---
+test('all of it together: reworded, the level from the strip, compared, one sentence in other words, one theirs, and their own text back', async (t) => {
+  const { desk, given } = require('./text-bench');
+  const S = ['They start in March, for 2.4 million dollars.', 'In March the work begins; 2.4 million dollars is the price.', 'March sees the first work, worth 2.4 million dollars.'];
+  const TEXT = 'The council approved the new library on Tuesday. Work begins in March and will cost 2.4 million dollars. Dr. Okafor thanked 312 volunteers for their help. The old building stays open until then.';
+  const FIRST = 'On Tuesday the council said yes to the new library. Work starts in March, at a cost of 2.4 million dollars. Dr. Okafor thanked the 312 volunteers who helped. Until then the old building stays open.';
+  const WARM = 'Good news came on Tuesday: the council wants the new library. In March they start, for 2.4 million dollars. All 312 volunteers were thanked by Dr. Okafor. The old one is open as long as it takes.';
+  const b = await desk({ t, text: TEXT, times: {}, answer: (body) => (given(body).length < 80 ? S.map((v, i) => `=== ${i + 1}\n${v}`).join('\n') : /friendl|warm/i.test(JSON.stringify(body.input)) ? WARM : FIRST) });
+  // The strip comes from the wish that was spoken, with the real card in place of the stand-in of the bench.
+  const real = {};
+  b.lane.card = { get shown() { return real.a ? real.a.card.shown : false; }, get now() { return real.a?.card.now || null; }, show: (about) => (real.a ? real.a.card.show(about) : (real.first = about)), hide: () => real.a?.card.hide(), send: (...x) => real.a?.card.send(...x), reset: () => real.a?.card.reset() };
+  await b.ask('Say this differently');
+  assert.equal(b.e.text, FIRST);
+  assert.equal(real.first.mode, 'strip');
+  const it = await open(t, real.first, { act: (what, value) => b.lane.act(what, value) }), { p, click, text, a } = it;
+  real.a = a;
+  const stands = (want) => until(() => b.e.text === want, 8000);
+  await click('[data-k=style]');
+  await click('[data-v=friendly]');
+  await stands(WARM);
+  await p.waitFor(() => document.querySelector('[data-k=style]').getAttribute('aria-label') === 'Style: Friendly');
+  assert.equal(b.asked.length, 2, 'one request for one choice');
+  await click('#compare');
+  await p.waitFor(() => document.querySelectorAll('.pair').length >= 4);
+  const at = await p.evaluate(() => [...document.querySelectorAll('.pair')].findIndex((x) => /2\.4 million/.test(x.textContent)));
+  await p.evaluate((i) => [...document.querySelectorAll('.pair')[i].querySelectorAll('.link')].find((x) => x.textContent === 'Other ways').click(), at);
+  await p.waitFor(() => document.querySelectorAll('.ways button').length === 3);
+  assert.equal(b.e.text, WARM, 'nothing is changed by looking');
+  await p.evaluate(() => document.querySelectorAll('.ways button')[1].click());
+  await stands(WARM.replace('In March they start, for 2.4 million dollars.', S[1]));
+  assert.equal(b.asked.length, 3);
+  await until(() => !a.card.doing);
+  // It stays open for the next one, and the first is theirs again.
+  await p.waitFor(() => !document.querySelector('.ways') && /In March the work begins/.test(document.body.textContent));
+  await p.evaluate(() => [...document.querySelectorAll('.pair')[0].querySelectorAll('.link')].find((x) => x.textContent === 'Keep mine').click());
+  await until(() => b.e.text.startsWith('The council approved the new library on Tuesday. In March the work begins'), 8000);
+  await until(() => !a.card.doing);
+  assert.equal(b.asked.length, 3, 'keeping theirs costs nothing');
+  assert.equal(await text('#title'), 'Before and after');
+  await click('#back');
+  await p.waitFor(() => document.body.classList.contains('as-strip'));
+  await p.evaluate(() => [...document.querySelectorAll('#which button')][0].click());
+  await stands(TEXT);
+  assert.ok(b.e.past.length <= 1, 'one undo takes all of it back');
+  assert.match(await text('#which [aria-checked=true], #which [aria-pressed=true]') ?? 'Mine', /Mine/);
+  assert.deepEqual(p.errors, []);
+});

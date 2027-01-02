@@ -184,7 +184,7 @@ class Lane {
       return { answer: `It’s ${manner.say(d.key)}${d.signs?.length ? `, by ${some(d.signs)}` : ''}.${d.mixed?.length ? ` But ${some(d.mixed)} ${d.mixed.length === 1 ? 'is' : 'are'} from another one.` : ''}` };
     }
     const l = manner.level(text);
-    if (!l) return { answer: tongueOf(text) && tongueOf(text) !== 'en' ? 'I can only measure that in English.' : 'It’s too short to tell. About two or three sentences are enough.' };
+    if (!l) return { answer: tongueOf(text) && tongueOf(text) !== 'en' ? 'I can only measure that in English.' : 'It’s too short to tell. I need about 30 words.' };
     return { answer: Number.isFinite(l.grade) ? `It reads at about ${gradeOf(l.grade)}${l.band ? `, so it’s ${manner.say(l.band)}` : ''}.` : `It’s ${manner.say(l.band)}.`, known: 'Measured how hard the text is to read.' };
   }
 
@@ -437,8 +437,13 @@ class Lane {
     const { w = {} } = last;
     if (w.fix || w.local || w.swap || last.s.cell) return this.card.hide();
     this.dismissReview();
+    this.card.show({ ...this.beside(last), mode: 'strip', title: nameOf(last), text: last.out.replace(/<\/?u>|~~/g, ''), replace: false });
+  }
+
+  /** What the strip and the comparison both show: one leads to the other and back. */
+  beside(last) {
     const l = manner.level(last.out);
-    this.card.show({ mode: 'strip', title: nameOf(last), text: last.out.replace(/<\/?u>|~~/g, ''), old: last.source, replace: false, versions: last.versions.map((t) => ({ text: t, now: t === last.out })), choice: last.choice || {}, measured: l ? { grade: l.grade, band: l.band } : null, tongue: tongueOf(last.out) || undefined });
+    return { old: last.source, versions: last.versions.map((t) => ({ text: t, now: t === last.out })), choice: last.choice || {}, measured: l ? { grade: l.grade, band: l.band } : null, tongue: tongueOf(last.out) || undefined };
   }
 
   /** Whether Bob himself has done something else since, which where nothing can be told may have moved the selection. */
@@ -478,6 +483,8 @@ class Lane {
         }
       }
       if (f.do === 'live') return this.live(last, signal).then((r) => r || { answer: 'I can’t type over it here, so it stays as it is.' });
+      // They took their own text back: a new wish is about that one, not about what they did not want.
+      if (last.undone && !f.mend && !['again', 'version', 'versions', 'original', 'set'].includes(f.do)) last = { ...last, out: last.source, versions: [last.source], offered: false, wishes: [], choice: {} };
       const versions = last.versions || [last.out], here = versions.lastIndexOf(last.out);
       const which = f.do === 'version' ? (f.which < 0 ? (here < 0 ? versions.length : here) - 1 : f.which - 1) : null;
       if (f.do === 'original' || (which !== null && (which < 0 || (which === 0 && versions.length === 1)))) return this.original(last, signal);
@@ -584,7 +591,11 @@ class Lane {
     const last = this.last && Date.now() - this.last.at < FRESH_MS ? this.last : null;
     if (!last) return { answer: 'That was too long ago. Select the text once more.' };
     last.request = this.talk.request || 0;
-    const made = () => pairs(last.source, last.out), i = Number(value?.i ?? value), set = (out, done) => this.goOn(last, { do: 'set', out, done }, '');
+    const made = () => pairs(last.source, last.out), i = Number(value?.i ?? value), set = async (out, done) => {
+      // The comparison stays open: there may be another sentence that they want to see to.
+      const open = this.card.shown && this.card.now?.mode === 'compare', r = await this.goOn(last, { do: 'set', out, done }, '');
+      return open && this.last?.out === out && this.last.inPlace ? this.compare(this.last, r) : r;
+    };
     const put = (p, words) => `${last.out.slice(0, p.is[0])}${words}${last.out.slice(p.is[1])}`.replace(/[ \t]{2,}/g, ' ').trim();
     switch (what) {
       case 'version': return Number(value) ? this.goOn(last, { do: 'version', which: Number(value), picked: !!last.offered }, '') : this.goOn(last, { do: 'original' }, '');
@@ -632,7 +643,7 @@ class Lane {
 
   /** Old and new, sentence by sentence. */
   compare(last, answer) {
-    this.openCard({ title: 'Yours and mine', mode: 'compare', old: last.source, text: last.out, pairs: pairs(last.source, last.out), choice: last.choice || {}, replace: false, ...(last.ways ? { ways: last.ways } : {}) });
+    this.openCard({ ...this.beside(last), title: 'Before and after', mode: 'compare', text: last.out, pairs: pairs(last.source, last.out), replace: (!last.inPlace && this.card.now?.replace) || undefined, ...(last.ways ? { ways: last.ways } : {}) });
     return answer || { answer: '', quiet: true };
   }
 

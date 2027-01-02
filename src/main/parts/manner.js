@@ -15,6 +15,11 @@ const MAIL = ['outlook', 'gmail'];
 const THEIRS = /^(?:(?:(?:all|everything|any)(?: of)? )?(?:my |the )?(?:texts?|writing|documents?|letters?|papers?|notes?|posts?|replies)|this|)$/i, MAILS = /^(?:(?:all|any)(?: of)? )?(?:my |the )?(?:e-?mails?|mails?)$/i;
 const ABOUT = /\b(?:writ\w*|texts?|spelling|english|dialect|level|tone|style|choices?)\b/i;
 
+/** All that is set for one program ends: "write normally in Word again", "forget how you write in Word". */
+const THERE = /^(?:(?:please|now|ok(?:ay)?) )*(?:write normally|write (?:as|how|the way) you (?:like|want)|forget (?:how|the way)\b(?=.*\b(?:writ\w*|texts?|mails?|letters?)\b).*?) (in \S+(?: \S+){0,2}?)(?: again| any ?more)?[.!]*$/i;
+/** "What do you know about how I want my texts?": only when something is set, otherwise his memory answers. */
+const KNOWN = /^what do you (?:remember|know) about (?:how|the way) (?:i write|(?:i want |you write )?(?:my |for me|the )?(?:texts|mails|letters)?.{0,20})[?.!]*$/i;
+
 module.exports = (ctx) => {
   const { agent, settings, talk } = ctx;
   let ended = null; // what was ended last, for "bring it back"
@@ -136,7 +141,11 @@ module.exports = (ctx) => {
     order: 8.06, // behind the live typing, which has the first word while it types, and before the numbers on the screen ("grade 6")
     match(text, { running, wasAsked } = {}) {
       if (wasAsked) return null;
-      const r = manner.read(text), care = running ? 'certain' : 'soon', does = (run) => ({ care, run: async () => ({ answer: run() }) });
+      const care = running ? 'certain' : 'soon', does = (run) => ({ care, run: async () => ({ answer: run() }) });
+      if (held() && KNOWN.test(text) && /\b(?:i write|you write|texts|mails|letters)\b/i.test(text)) return does(told);
+      const there = held() && THERE.exec(text), app = there && manner.read(`stop writing at grade 6 ${there[1]}`)?.program, at = app === 'this' ? appNow() : app;
+      if (there) return at && kept().programs[at] ? does(() => (drop(`program:${at}`), held() ? `Done. Still set: ${told()}` : 'Done. Each text keeps its own level and dialect again.')) : null;
+      const r = manner.read(text);
       if (!r || r.doubt || manner.deceives(text)) return null;
       if (r.asks) return r.asks === 'manner' ? does(told) : null;
       const soon = fresh && Date.now() - fresh.at < SOON_MS;
