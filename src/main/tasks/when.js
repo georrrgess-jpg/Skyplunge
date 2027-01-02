@@ -489,8 +489,9 @@ function interval(s, o) {
   o.every = { ms: span.ms, sharp: /on the hour/.test(t), days: o.rec?.unit === 'week' ? o.rec.days : undefined };
 }
 
-const FRONT = PIECES.map(([p, add, how]) => [new RegExp(`^(?:${p})(?=[\\s,.;:!?]|$)`), add, how, startsOf(p)]);
-const BACK = PIECES.map(([p, add, how]) => [new RegExp(`(?:^|[\\s,(])(?:${p})$`), add, how, startsOf(p)]);
+// Nearly three hundred patterns, so they are made when a time is first looked for, and not while he starts.
+const EDGE = { front: (p) => `^(?:${p})(?=[\\s,.;:!?]|$)`, back: (p) => `(?:^|[\\s,(])(?:${p})$` }, made = {};
+const pieces = (end) => (made[end] ||= PIECES.map(([p, add, how]) => [new RegExp(EDGE[end](p)), add, how, startsOf(p)]));
 
 /** What the words of a pattern begin with. No piece holds a wildcard for letters, so its first and its last word are among them. */
 function startsOf(p) {
@@ -501,7 +502,7 @@ function startsOf(p) {
 }
 const byWord = { front: new Map(), back: new Map() }; // a word at that end -> the pieces it may belong to, as this is asked with every word they say
 function piecesFor(text, end) {
-  const all = end === 'front' ? FRONT : BACK, word = (end === 'front' ? /^[a-z]+/ : /[a-z]+$/).exec(text)?.[0], known = byWord[end];
+  const all = pieces(end), word = (end === 'front' ? /^[a-z]+/ : /[a-z]+$/).exec(text)?.[0], known = byWord[end];
   if (!word) return all;
   if (!known.has(word)) {
     if (known.size > 3000) known.clear();

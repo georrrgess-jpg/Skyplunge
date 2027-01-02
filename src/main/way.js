@@ -9,6 +9,8 @@ const { hitIt } = require('./aim');
 const { isBrowser } = require('./apps');
 
 const MOST = 6; // boxes in one job; more than that is not a detour but the way
+const LIST_MS = 700; // what a step that failed waits for the list of what is there
+const NEW_MS = 2200; // and for a box that has only just come up: many programs need a second before they can say what is in it, and the model takes longer
 
 const OFFERS = [
   {
@@ -71,13 +73,13 @@ function inTheWay(items, wish = '', { browser = true } = {}) {
 
 /**
  * Waves off a box that is in the way, with the same checks as any other click.
- * @returns true when one was there and has been dealt with
+ * @param came whether it has come to the front by itself, just now  @returns true when one was there and has been dealt with
  */
-async function clearTheWay(bob, batch) {
+async function clearTheWay(bob, batch, { came = false } = {}) {
   const { uia, input, settings } = bob, { signal } = batch;
   if (settings.get('approval') === 'always' || (bob.cleared || 0) >= MOST) return false;
   const hwnd = input.foreground();
-  const list = await uia.outline?.(hwnd, { patience: 700 });
+  const list = await uia.outline?.(hwnd, { patience: came ? NEW_MS : LIST_MS });
   let found = null;
   for (const one of list?.items ? inTheWay(list.items, bob.wish, { browser: isBrowser(bob.front() || {}) }) : []) {
     if (!found && (!one.offer.fits || one.offer.fits(list, bob.wish, input.foregroundTitle())) && (!one.offer.words || (await uia.sees(hwnd, one.offer.words)))) found = one;

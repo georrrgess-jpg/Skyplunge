@@ -9,13 +9,15 @@ const SOON_MS = 1500, MOST = 12;
 module.exports = (ctx) => {
   const { agent, talk } = ctx, found = () => ctx.parts.toolkit?.inside?.found;
   const inFolder = () => /^explorer$/i.test(found()?.front()?.exe || '');
+  let left = null; // what Explorer was asked for the sentence before
   /** What is selected in the window of files in front. Explorer takes half a second, so nobody waits longer than three times that. */
   async function selected() {
     const f = found();
     if (!f) return [];
     let timer;
-    f.ahead(); // and left there, for the tool that may need it next
-    const rows = await Promise.race([f.early.rows, new Promise((r) => { timer = setTimeout(r, SOON_MS, []); timer.unref?.(); })]), w = f.front();
+    f.ahead(); // and left there, for the tool that may need it for the same sentence
+    left = f.early;
+    const rows = await Promise.race([left.rows, new Promise((r) => { timer = setTimeout(r, SOON_MS, []); timer.unref?.(); })]), w = f.front();
     clearTimeout(timer);
     const mine = rows.filter((r) => r.files.length && r.id === String(w?.id)), tab = mine.length > 1 ? mine.filter((r) => r.name && String(w.title).toLowerCase().startsWith(r.name.toLowerCase())) : mine;
     return (tab[0] || mine[0])?.files || [];
@@ -41,7 +43,9 @@ module.exports = (ctx) => {
   // --- for a model ------------------------------------------------------------------------------------
   let these = { text: '', files: [] };
   talk.on('asked', (text = '', { by } = {}) => {
-    const mine = (these = { text, files: [] });
+    const mine = (these = { text, files: [] }), f = found();
+    // After "undo that" they may select the next file at once: what was selected before is nothing for the next sentence.
+    if (left && f?.early === left) f.early = null;
     if (by || !THESE.test(text) || !inFolder()) return;
     selected().then((files) => (mine.files = files)).catch(() => {});
   });
