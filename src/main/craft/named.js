@@ -57,6 +57,8 @@ const DAYS = /^(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day$|^(?:January|February|
 
 const CAMERA = /^(?:IMG|DSC[FN]?|DCIM|PXL|MVI|VID|WA|P)[-_ ]?\d{3,}/i, BARE = /(?<![\p{L}\d._/\\-])((?:IMG|DSC[FN]?|DCIM|PXL|MVI|VID|WA)[-_]?\d{3,}[\p{L}\d_-]*|[\p{L}\d]+(?:_[\p{L}\d]+)+)(?![\p{L}\d_-]|\.\p{L})|\b(?:logo|photo|picture|image|file|document|one|is|it['’]s|it) (?:is )?(?:called|named) ["“]?([\p{L}\d]+(?:[-_ ][\p{L}\d]+){0,3})["”]?(?=[\s.,;!?]*$|[.,;!?])/giu;
 const LOGO = /\b(?:with|using|use|uses|put|add|include|and|has|have) (?:(?:in|on) )?(?:my|our|the(?= (?:company|club|school|band|shop)['’ ]))(?: [\p{L}'’-]+){0,2} logo\b/iu;
+/** Whether there is anything to look for at all. Nearly every wish names nothing, and begins without a look at the disk. */
+const may = (text) => { const t = String(text); return given.named(t, ANY).length > 0 || LOGO.test(t) || new RegExp(`\\b${KIND}\\b`, 'i').test(t) || [BARE, FROM].some((re) => t.search(re) >= 0); };
 async function find({ ctx, request, before = [] }) {
   const text = String(request), files = new Map(), missing = [], put = (p, what = '') => p && fs.existsSync(p) && files.set(p, { path: p, what }), where = roots(ctx);
   let list = null;
@@ -156,4 +158,4 @@ function today({ country = '', now = new Date(), request = '' } = {}) {
 /** Whether a file is named in it at all, so that nobody looks through their folders for nothing. */
 const names = (text) => given.named(text, ANY).length > 0 || /\b(?:IMG|DSC[FN]?|DCIM|PXL|MVI)[-_]?\d{3,}/i.test(text);
 
-module.exports = { find, texts, today, described, isSource, names, PICTURES: ALBUM };
+module.exports = { may, find, texts, today, described, isSource, names, PICTURES: ALBUM };

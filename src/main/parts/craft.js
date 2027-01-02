@@ -179,10 +179,10 @@ module.exports = (ctx) => {
     try {
       // What others have made, what they named, and what lay beside it the last time.
       // What lay there keeps its name, as the source calls it by that.
-      const had = [...(entryOf?.inputs || []), ...jobs.handed(job), ...files], theirs = await theirFiles(tool, job.text, had);
+      const had = [...(entryOf?.inputs || []), ...jobs.handed(job), ...files], theirs = named_.may(job.text) ? await theirFiles(tool, job.text, had) : { files: [], missing: [] };
       // Said before anything is thought about or paid for: without it the whole would be made up.
       if (theirs.missing.length) throw Object.assign(new Error(`I couldn’t find “${theirs.missing[0]}” on your desktop or in your documents, downloads and pictures. Tell me where it is, and I’ll make it.`), { cannot: true, said: true });
-      const inputs = collect([...had, ...theirs.files], path.join(into, 'in')), read = tool.reads ? { given: '', tells: [] } : await named_.texts([...files, ...theirs.files].filter((f) => f?.path), { step: (text) => step(job, text) });
+      const inputs = collect([...had, ...theirs.files], path.join(into, 'in')), lies = [...files, ...theirs.files].filter((f) => f?.path), read = tool.reads || !lies.length ? { given: '', tells: [] } : await named_.texts(lies, { step: (text) => step(job, text) });
       // A film with “my beat” finds the file by itself, so in doubt every song counts as used.
       for (const i of [...jobs.handed(job), ...files]) if (i?.path) shelf.use(i.path);
       for (const p of shelf.list()) if (p.tool !== tool.key && (job.text.toLowerCase().includes(p.title.toLowerCase()) || (p.tool === 'music' && /\b(?:beats?|songs?|music|tracks?|stems?|tunes?|melod(?:y|ies)|soundtrack|audio|wav)\b/i.test(job.text)))) shelf.use(p.id);
