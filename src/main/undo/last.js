@@ -44,7 +44,7 @@ class Last {
   /**
    * @param deps { now, request() the number of the request that is being answered, others() → more entries, kept elsewhere }
    * An entry: { at, request, label: "take milk off your shopping list", back() → what he says, again() likewise or null, adds: it put something on a list,
-   *   only: what to say when there is nothing in it to take back, keys: it was done in the program in front, closed: nobody can take it back }
+   *   only: what to say when there is nothing in it to take back, keys: it was done in the program in front, still: it is meant also after a question that has changed nothing, closed: nobody can take it back }
    */
   constructor({ now = Date.now, request = () => 0, others = () => [] } = {}) {
     Object.assign(this, { now, request, others, own: [], undone: null });
@@ -87,7 +87,7 @@ function decide(want, last, { typedAt = 0, writing = false } = {}) {
   // All of his is taken back, and what they wrote themselves is not to go next.
   if (!top && chain && !(writing && typedAt > last.undone.at + 1500)) return { tell: 'There’s nothing before that, from me.' };
   if (!top || top.keys || top.closed) return null;
-  const near = last.since(top) <= 1, typed = writing && typedAt > (last.undone?.at > top.at ? last.undone.at : top.at) + 1500 && now - top.at > TYPED_MS, own = want.kind === 'mine' || want.sure;
+  const near = last.since(top) <= 1 || !!top.still, typed = writing && typedAt > (last.undone?.at > top.at ? last.undone.at : top.at) + 1500 && now - top.at > TYPED_MS, own = want.kind === 'mine' || want.sure;
   if (top.only) return near && !typed ? { tell: top.only, top } : null;
   if (want.kind === 'n') {
     const back = [];

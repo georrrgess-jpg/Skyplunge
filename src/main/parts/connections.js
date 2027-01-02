@@ -451,6 +451,7 @@ function connections({ app, home, shell, agent, talk, onQuit, parts, electron = 
     },
     chatting: () => CHATS.has(appOf(agent.front?.())),
     reminders: (from, to) => parts?.tasks?.inside?.skill?.during?.(from, to),
+    born: (...a) => parts?.memory?.born?.(...a),
     busy: (what) => agent.running || talk.setState('thinking', what),
     many: () => {
       const { request, epoch } = talk;

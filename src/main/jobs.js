@@ -1288,6 +1288,8 @@ class Jobs {
       } else if (!job.work && this.polish) text = await this.polish(job, text, ctl.signal); // a longer text is read once more, see parts/critic.js
     } catch (e) {
       job.problem = ctl.signal.aborted ? 'it took too long' : e?.message || 'no answer came';
+      // A fault of his own and not of the line: nobody could find it by the few words on the card.
+      if (/^(?:Type|Reference|Range|Syntax)Error$/.test(e?.name)) (this.fault || console.error)(`Job, ${job.kind}: ${e.stack}`);
       job.code = String(e?.code || '');
       if (e?.cancelled) job.cancelled = true;
       if (e?.refused) job.refused = true;

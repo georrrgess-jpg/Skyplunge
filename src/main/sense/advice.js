@@ -3,6 +3,9 @@
 // from a question about the PC, and says which shape the answer should have. What names a thing that lives on a computer, or
 // points at something without saying what it is, stays with those who can see.
 
+const { asksOf, sentences, told } = require('./told');
+const { serious } = require('./care');
+
 /** What lives on a PC. One such word, and the question may be about what is in front of them. */
 const ON_PC = new RegExp(`\\b(?:${[
   'screens?|monitors?|displays?|desktop|taskbar|wallpapers?|clipboard|cursor|mouse|keyboard|laptop|computer|pc|chromebook|macbook|printers?|scanner|webcam|microphone|mic|headset|usb|router|modem',
@@ -12,7 +15,7 @@ const ON_PC = new RegExp(`\\b(?:${[
   '(?:my|the|our) (?:sub-?totals?|totals?|sum|average|percentages?)',
   'excel|powerpoint|outlook|gmail|onedrive|dropbox|notepad|photoshop|illustrator|premiere|after effects|blender|figma|canva|discord|spotify|youtube|netflix|steam|vs ?code|notion|whatsapp|zoom|slack|chrome|edge|firefox|safari|onenote|fl studio|audacity|capcut|teams|microsoft|google|windows 1[01]|tiktok|instagram|facebook|linkedin|roblox|minecraft|obs',
   '(?:in|ms) word|word (?:doc\\w*|file)|(?:my|the|this|user|admin|google|microsoft|e-?mail) account|(?:my|the|our) (?:\\w+ )?(?:letter|essay|report|paper|presentation|table|chart|notes?|draft|cv|resume|cover letter|project|photos?|pictures?|videos?|images?|text|messages?|chats?|homework|assignment|list|schedule|agenda|appointments?|meetings?|events?|game|deck|poster|song|track|beat|film|recording|font|heading|paragraph|sentence|order|invoice|receipt|subscriptions?)',
-  'click\\w*|double-?click|scroll\\w*|copy|paste|select(?:ed)?|highlight(?:ed)?|install\\w*|uninstall\\w*|log ?(?:in|out)|sign (?:in|out)|download\\w*|upload\\w*|crop|resize|unmute|error|crash\\w*|freez\\w*|loading|buttons?|menus?|icons?|on (?:the |my )?screen',
+  'click\\w*|double-?click|scroll\\w*|copy|paste|select(?:ed)?|highlight(?:ed)?|install\\w*|uninstall\\w*|log ?(?:in|out)|sign (?:in|out)|download\\w*|upload\\w*|crop|resize|unmute|error|crash\\w*|freez\\w*|loading|buttons?|menus?|icons?|on (?:the |my )?screen|restart|reboot',
 ].join('|')})\\b`, 'i');
 
 /** Points at something that can only be in front of them. "This weekend", "that I am quitting" and "stay here" point at nothing there. */
@@ -56,10 +59,22 @@ function advises(text) {
 
 /** A choice, a plan or a worry wants a recommendation with its reason; "how long do I boil eggs" is still a fact. */
 const WEIGHS = /\b(?:do you (?:think|reckon)|(?<!\bhow (?:long|much|many|often|early|late|far|big|hot|warm) )should (?:i|we)|which\b.*\b(?:should|buy|get|take|choose|pick|better|best|one)|better|best|worth|or|vs|versus|compare|recommend\w*|suggest\w*|advice|tips?|ideas?|good idea|help me|get (?:me )?ready|prepare|what (?:can|should|do|would) (?:i|we|you) (?:do|say|try|tell|bring|pack|wear|cook|make|give|ask|need|suggest|recommend)|how (?:do|can|should) (?:i|we) (?:ask|tell|stop|get|deal|handle|convince|negotiate|start|improve|fix|avoid|survive|prepare|learn|save)|where do (?:i|we) start|swamped|running late|nervous|worried|stressed|struggl\w*|decide|torn)\b/i;
-const FACT = /^(?:who|when(?! should\b)|what(?:'s| is| was) the (?:capital|population|date|time|height|weight|temperature|speed|name|meaning|definition|difference)|how (?:tall|old|far|high|deep|heavy|big|many)|is it true|define|translate|convert|spell)\b/i;
+const FACT = /^(?:who|when(?! (?:should|would be)\b)|what(?:'s| is| was) the (?:capital|population|date|time|height|weight|temperature|speed|name|meaning|definition|difference)|how (?:tall|old|far|high|deep|heavy|big|many)|is it true|define|translate|convert|spell)\b/i;
+/** How to go about something, whether it is bad, why somebody is the way he is: a worry and no fact, in whatever words. */
+const WORRIES = new RegExp([
+  "^(?:and |but |so )*how (?:(?:do|can|should|could|would) (?:i|we|you|my \\w+)|does one|i|we)\\b(?! (?:spell|pronounce)\\b| (?:say|write|call)\\b.*\\bin \\p{L}+\\W*$)", "^how to\\b", "^what (?:helps|now|works)\\b", "^(?:help|ideas?|thoughts)\\b[.!?]*$", "^any (?:\\w+ )?(?:tricks?|tips?|ideas?|advice|thoughts?|suggestions?)\\b",
+  "^(?:is|was|am|are) (?:that|this|it|i|they|my|our)\\b.{0,60}\\b(?:stupid|silly|childish|normal|bad|wrong|weird|rude|dangerous|safe|okay|ok|crazy|selfish|mean|unfair|too (?:much|late|early|old|young|harsh))\\b", "^(?:good|bad|stupid|crazy|dumb) idea\\b",
+  "^why (?:is|are|was|does|do|did|won't|doesn't) (?:my|our) (?!.*\\b(?:called|named)\\b)", "^(?:can|could) (?:you|i|we)\\b.{0,60}\\b(?:side|point of view|perspective|for (?:him|her|them) instead)\\b", "^what (?:must|am i|did i|have i|would|will|can|else)\\b.{0,30}\\b(?:i|we|me|him|her|them|wrong|instead)\\b", "^(?:just )?(?:decide|pick one|choose)\\b", "^i (?:need|want|could use) (?:something|an idea|ideas|a (?:\\w+ )?(?:present|gift))\\b", "^when would\\b.*\\bgood\\b",
+].join('|'), 'iu');
+const OWN = /\b(?:i|i'm|i've|i'll|my|we|we're|we've|our)\b/i;
+/** One sentence that asks, or several with one among them: what is asked decides, not what is told around it. */
 const weighs = (text) => {
-  const t = String(text).trim().replace(/[‘’]/g, "'").replace(/^(?:(?:hey|hi|ok|okay|so|um|and|bob)[ ,.!]+)*/i, '');
-  return !FACT.test(t) && WEIGHS.test(t);
+  const t = String(text).trim().replace(/[‘’]/g, "'").replace(/^(?:(?:hey|hi|ok|okay|so|um|and|bob)[ ,.!]+)*/i, ''), asks = asksOf(t);
+  if (serious(t)) return true;
+  if (asks.some((q) => !FACT.test(q) && (WEIGHS.test(q) || WORRIES.test(q)))) return true;
+  // Their own life is told with it: then it is no question of knowledge, whatever its form.
+  if (asks.some((q) => !FACT.test(q)) && (sentences(t)?.tells || []).some((s) => OWN.test(s)) && told(t)) return true;
+  return asks.length < 2 && !FACT.test(t) && !asks.some((q) => FACT.test(q)) && WEIGHS.test(t);
 };
 
 module.exports = { advises, weighs, ON_PC };

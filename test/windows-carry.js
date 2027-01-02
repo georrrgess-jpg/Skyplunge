@@ -30,7 +30,8 @@ module.exports = async ({ app, socket, agent, talk, wake, input, eyes, settings,
   socket.prewarm = null;
   socket.create = async () => { turns++; throw new Error('no model in this test'); };
   talk.on('caption', (c) => ['done', 'error', 'ask', 'say'].includes(c.kind) && captions.push(c.text));
-  talk.on('approval', (a) => { if (!a) return; questions.push(a.question); setTimeout(async () => { await photo(`card-${questions.length}`); agent.answer(true); }, 900); });
+  talk.on('approval', (a) => { if (!a) return; questions.push(a.question); setTimeout(async () => { await photo(`card-${questions.length}`); agent.answer(!refuse.test(a.question)); }, 900); });
+  let refuse = /^$/; // the questions that get a no
   const until = async (what, ms = 8000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(40)) { const got = await what(); if (got) return got; } return null; };
   const photo = async (name) => fs.writeFileSync(path.join(OUT, `carry-${name}.png`), await eyes.full().catch(() => Buffer.alloc(0)));
   const say = async (text) => { doing = text; const n = captions.length; await talk.submit(text); await until(() => captions.length > n && !agent.running && !agent.approval, 20000); await sleep(400); return captions.slice(n).join(' / ') || 'nothing'; };
@@ -54,10 +55,15 @@ module.exports = async ({ app, socket, agent, talk, wake, input, eyes, settings,
     const now = fs.readFileSync(list, 'utf8');
     check('the invoice is in the list, written as the list writes it', now === `${LIST}14.03.2026;Harbour Print Ltd;HP-2041;165,50;33,10;198,60\r\n`, `${JSON.stringify(now.slice(LIST.length))}; ${told}`);
     check('after one question', questions.length === 1, questions.join(' / '));
+    // He asks whether it should go in once more. A yes would add it, and that is meant: this one gets a no.
+    refuse = /already/;
     told = await say('put this invoice into my carrytest expenses sheet');
-    check('a second time it is left out', fs.readFileSync(list, 'utf8') === now, told);
+    check('a second time he says that it is there and asks', questions.length === 2 && /in row 4 already/.test(questions[1]), questions.slice(1).join(' / '));
+    check('a second time it is left out', fs.readFileSync(list, 'utf8') === now && /already/.test(told), `${JSON.stringify(fs.readFileSync(list, 'utf8').slice(LIST.length))}; ${told}`);
+    refuse = /^$/;
     told = await say('undo that');
-    check('and taken out again, byte for byte', await until(() => fs.readFileSync(list, 'utf8') === LIST, 5000), told);
+    check('and taken out again, byte for byte', await until(() => fs.readFileSync(list, 'utf8') === LIST, 5000), `${JSON.stringify(fs.readFileSync(list, 'utf8').slice(LIST.length))}; ${told}`);
+    check('without one more question', questions.length === 2, questions.slice(2).join(' / '));
     input.showForeground('minimize', pad.id);
 
     // --- a page into the boxes of another one ---

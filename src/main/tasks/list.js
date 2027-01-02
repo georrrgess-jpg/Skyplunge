@@ -17,6 +17,7 @@
 //   seen    for one that waits for something, what the last look found: { url, print, at } or { mails, at }, see ./news
 //   last    { at, how: 'done' | 'failed' | 'asked' | 'unanswered' | 'stopped' | 'skipped' | 'missed' | 'limit', text, usd }
 const EventEmitter = require('events');
+const { refuseSecret } = require('../memory/secrets');
 const fs = require('fs');
 const path = require('path');
 const { hurt } = require('../safe-file');
@@ -264,6 +265,7 @@ class TaskList extends EventEmitter {
 
   /** @returns the new task, or the one that was already there */
   add({ title, prompt = '', when = null, on = true, foreign = false, alarm = false, by = '', goal = '' }) {
+    refuseSecret(title, prompt);
     const now = this.now();
     const t = sound({ title, prompt, when, on, foreign, alarm, by, goal, from: now, made: now }, now);
     if (!t) throw new Error('a task needs a title');
@@ -284,6 +286,7 @@ class TaskList extends EventEmitter {
   edit(id, patch) {
     const t = this.get(id);
     if (!t || ('when' in patch && !valid(patch.when))) return null;
+    refuseSecret(patch.title, patch.prompt);
     const now = this.now();
     if ('title' in patch) {
       t.title = line(patch.title, 140) || t.title; // what Bob does stays as it is; only the card gets another name

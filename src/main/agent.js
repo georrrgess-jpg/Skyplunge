@@ -56,6 +56,7 @@ const { Unsaved, CHOICES } = require('./unsaved');
 const { Beside } = require('./steps/beside');
 const aftermath = require('./aftermath');
 const { Goal } = require('./goal');
+const { givesUp } = require('./long/gives-up');
 const { again } = require('./again');
 const { saying } = require('./which');
 const { typeInto } = require('./typing');
@@ -97,7 +98,7 @@ const moves = (cmd) => (cmd.op === 'type' ? /\n/.test(cmd.text) : !STAYS.has(cmd
 const SHEETS = new Set(['excel', 'excelweb', 'gsheets', 'localc']);
 
 // Bob says he can't, although nobody but him is in the way.
-const GIVING_UP = /\b(?:I|we)(?:'m| am| was)? (?:just |still |really |sadly )?(?:can't|cannot|could(?:n't| not)|was(?:n't| not) able|(?:not |un)able|stuck|got stuck|having trouble|had (?:no luck|trouble)|ran into)\b|^(?:sorry,? )?(?:can't|could(?:n't| not)|unable)\b|\b(?:it|that|the \w+(?: \w+)?|\w+) (?:did(?:n't| not) (?:work|open|load|let me)|won't (?:open|load|let me|work))\b|\bno luck\b/i;
+const GIVING_UP = { test: givesUp }; // not every "could not" is one, see there
 const NEEDS_USER = /\b(?:password|passcode|passkey|code|captcha|robot|human|verif\w+|fingerprint|face id|card|pay\w*|which|your (?:phone|account|email|pin|name|permission|okay|approval)|sign(?:ed)? in|log(?:ged)? in|subscri\w+|paid|internet|offline|not installed|isn't installed|doesn't exist)\b/i;
 
 // "Sure, I'll open it now." without a command behind it.
@@ -739,7 +740,7 @@ class Agent extends EventEmitter {
   }
 
   remember(role, text) {
-    this.history.push({ role, text });
+    this.history.push({ role, text, at: Date.now() });
     if (this.history.length > 16) this.history.shift();
   }
 
