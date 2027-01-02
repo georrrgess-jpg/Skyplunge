@@ -83,7 +83,7 @@ module.exports = (ctx, it) => {
   }
   /** @returns { p, what } when they want one more next to what is there, or null */
   function second(text) {
-    if (!/\b(?:versions?|variants?|variation|take|option|alternative|another|second|also|too|as well|same|compare)\b/i.test(text)) return null;
+    if (!/\b(?:versions?|variants?|variation|take|option|alternative|another|second|also|too|as well|same|compare|copy|keep)\b/i.test(text)) return null;
     const p = theOne(text) || onHand(), got = p && beside(plain(text), p, (t) => (craft.wanted(t) || craft.product(t))?.key === p.tool || kind(t, p));
     return got && !ctx.parts.crew?.several?.(text) ? { p, what: got.what } : null;
   }
