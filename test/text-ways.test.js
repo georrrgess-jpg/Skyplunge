@@ -94,13 +94,13 @@ test('another dialect costs nothing where the PC knows its words', async (t) => 
 });
 
 test('words that depend on the sense are asked for by themselves, in a small request', async (t) => {
-  const b = await open(t, () => 'flat => apartment', { text: 'The flat is in the centre of the city, and its walls are grey.' });
+  const b = await open(t, () => 'torch => flashlight', { text: 'The torch is in the centre of the room, and the walls are grey.' });
   await b.ask('Put this in American English');
-  assert.equal(b.e.text, 'The apartment is in the center of the city, and its walls are gray.');
+  assert.equal(b.e.text, 'The flashlight is in the center of the room, and the walls are gray.');
   assert.equal(b.asked.length, 1);
-  const c = await open(t, () => assert.fail('the spelling alone asks nobody'), { text: 'The flat is in the centre of the city, and its walls are grey.' });
+  const c = await open(t, () => assert.fail('the spelling alone asks nobody'), { text: 'The torch is in the centre of the room, and the walls are grey.' });
   await c.ask('Change this to American spelling');
-  assert.equal(c.e.text, 'The flat is in the center of the city, and its walls are gray.');
+  assert.equal(c.e.text, 'The torch is in the center of the room, and the walls are gray.');
 });
 
 test('a French text in British English is a translation, and his own dialect stays in any other wish', async (t) => {
