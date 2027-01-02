@@ -1,7 +1,9 @@
 'use strict';
 // A text that was not typed to its end outlives a restart of Bob: the rest of it and the words it goes on
-// after are kept on this PC, until it is typed, forgotten, or a week old.
+// after are kept on this PC, until it is typed, forgotten, or a week old. The same for a text of theirs that is being
+// rewritten where it stands (`own`): if Bob is gone in the middle of it, it is not.
 const fs = require('fs');
+const { clean } = require('../manner/lists');
 const { read, write, writeSync, forget } = require('../safe-file');
 
 const KEEP_MS = 7 * 86400e3;
@@ -14,6 +16,7 @@ function sound(x) {
   return {
     rest: x.rest, inside: !!x.inside, list: x.list && typeof x.list === 'object' ? x.list : null, bold: !!x.bold, italic: !!x.italic, ends: text(x.ends, 120), stray: text(x.stray, 40), wrong: Number(x.wrong) || 0,
     words: x.rest.split(/\s+/).filter(Boolean).length, app: text(x.app, 40), title: text(x.title, 200), at: x.at,
+    ...(x.own && { own: true }), ...(x.cut && { cut: true }), ...(Object.keys(clean(x.choice)).length && { choice: clean(x.choice) }),
   };
 }
 

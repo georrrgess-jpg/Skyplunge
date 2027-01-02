@@ -279,6 +279,16 @@ class Batch {
     this.chain = this.chain.then(() => this.run(line)).then(() => --this.queued || this.agent.calm(this));
   }
 
+  /** A text to be typed live, of which the model has written only the beginning: the rest comes through `feed`, see pen/feed.js. @returns whether it is typed at once */
+  feeds(line, feed) {
+    if (this.stopped || this.going || this.lines.some((l) => /^\s*(?:repeat|each)\b/i.test(l))) return false; // in a repetition every line is heard first
+    const at = this.lines.length;
+    (this.fed ||= new Map()).set(line, feed);
+    feed.once('over', () => (this.lines[at] = feed.line));
+    this.push(line);
+    return true;
+  }
+
   halt(note) {
     this.stopped = true;
     if (note) this.notes.push(note);
@@ -396,6 +406,8 @@ class Batch {
       return false;
     }
     if (!cmd) return true;
+    const feed = this.fed?.get(line);
+    if (feed) cmd.feed = feed;
     this.last = cmd.op;
     // What is kept of it reads as the book has it, however it was written.
     if (cmd.op === 'key' && /^\s*key\s/i.test(line)) {
@@ -438,6 +450,7 @@ class Batch {
           recovery.after(lasting && !this.denied);
         }
         if (this.denied) return (this.denied = false);
+        if (feed) line = raw = feed.line; // by now all of it is there
         if (cmd.op === 'expect' || cmd.op === 'until') this.proof = true;
         else if (INPUT_OPS.has(cmd.op)) this.proof = false;
         if (LOOKS.has(cmd.op)) this.home = this.agent.inFrontNow();
@@ -1827,7 +1840,7 @@ class Agent extends EventEmitter {
       // the remaining allowance since the turn began.
       if (!signal.aborted && !this.halted && this.spent >= this.limit && !(await this.withinBudget())) return true;
       batch = this.batch = new Batch(this, shot, signal);
-      lines = new LineStream((l) => batch.push(l), (op) => !signal.aborted && this.emit('state', 'acting', op === 'fill' ? 'Preparing the cells' : 'Writing'));
+      lines = new LineStream((l) => batch.push(l), (op) => !signal.aborted && this.emit('state', 'acting', op === 'fill' ? 'Preparing the cells' : 'Writing'), (l, feed) => batch.feeds(l, feed));
       try {
         view = seen || (await this.sees(shot, texts));
         seen = null;
@@ -1870,6 +1883,7 @@ class Agent extends EventEmitter {
         if (first && effort === 'none') thrift.heard({ asked, tier: choice.tier, ms: first - sent, lane: 'job' });
         break;
       } catch (e) {
+        lines.breaks();
         batch.halt();
         await batch.chain;
         this.granted = false; // a response lost after confirm did not earn a yes for the next response

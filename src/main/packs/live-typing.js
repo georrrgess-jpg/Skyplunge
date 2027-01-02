@@ -13,8 +13,9 @@ const NOT_HERE = { terminal: 'a terminal; use type', excel: 'a spreadsheet; use 
 const WORDS = { slow: { speed: SPEEDS.steady }, fast: { speed: SPEEDS.quick }, clean: { slips: 'none' }, ask: { ask: true } };
 
 /** What came of it, for the model: only what was compared is called right. */
-function noted({ ms, sure, wrong, mended, plain, astray, bitten }) {
-  const how = `All of it is typed, in ${minutes(ms)}, and every slip is put right.`, end = (plain ? ' The headings and bold words could not be added at the end; tell them.' : '') + (astray ? ` ${elsewhere(astray)} Tell them.` : '') + (bitten ? ` ${missing(bitten)} Tell them.` : '');
+function noted({ ms, sure, wrong, mended, plain, astray, bitten, stops, broken }) {
+  if (stops) return 'They told me to stop typing at that place, and I did. The rest is kept; `live rest` goes on with it when they ask for it. Do not type it otherwise.';
+  const how = `All of it is typed, in ${minutes(ms)}, and every slip is put right.`, end = (plain ? ' The headings and bold words could not be added at the end; tell them.' : '') + (astray ? ` ${elsewhere(astray)} Tell them.` : '') + (bitten ? ` ${missing(bitten)} Tell them.` : '') + (broken ? ' But the reply broke off in the middle of that text, so its end is missing: go on right after what stands there, with another `live`.' : '');
   if (sure) return `${how} I have compared it with the document: it reads as it should${mended ? ', after I put right what the program had changed' : ''}. No need to check it again.${end}`;
   if (sure === null || sure === undefined) return `${how} The text could not be read in this program, so it is not compared.${end}`;
   const places = (wrong || []).slice(0, 5).map((d) => `“${d.have}” instead of “${d.want}”`).join(', ');
@@ -23,6 +24,8 @@ function noted({ ms, sure, wrong, mended, plain, astray, bitten }) {
 
 const pack = (module.exports = {
   pen: null, // from ../parts/live-typing
+  finish: (text) => text, // the spelling of the English they have chosen, see ../parts/manner.js
+  holds: () => ({}), // what they have chosen of all that
   refusedAt: 0,
   order: 67,
   when: /\b(?:document|essay|report|letter|proposal|article|story|poem|speech|blog|paper|post|notes?|google docs?|write[- ]?up|cover letter|write (?:me|a|an|up|something)|(?:type|typing|typed|write|writing)\b.{0,60}\b(?:live|out|by hand|human|person|natural(?:ly)?|slowly|real(?:istic(?:ally)?)?|typos?|mistakes?|letter by letter|in front of)|live typing|human typing)\b/i,
@@ -51,6 +54,9 @@ It is there to be watched, not to deceive. When they say that somebody is to bel
         if (NOT_HERE[app]) throw new Error(`this is ${NOT_HERE[app]}`);
         const atOnce = () => agent.insert({ ...toRich(cmd.text), source: cmd.text, sure: true }, signal);
         if (!pen) return cmd.rest ? Promise.reject(new Error('nothing is left to type')) : atOnce();
+        const { feed } = cmd;
+        if (feed) feed.dress = pack.finish;
+        else if (cmd.text) cmd.text = pack.finish(cmd.text);
         if (cmd.ask) {
           const quiet = agent.by || agent.settings.get('liveOffer') === false || cmd.text.length < SHORT || Date.now() - pack.refusedAt < NO_MS;
           if (quiet) return atOnce();
@@ -64,7 +70,8 @@ It is there to be watched, not to deceive. When they say that somebody is to bel
           }
         }
         try {
-          const did = await pen.write(cmd.text, { signal, rest: cmd.rest, ...(cmd.speed && { speed: cmd.speed }), ...(cmd.slips && { slips: cmd.slips }) });
+          const did = await pen.write(cmd.text, { signal, rest: cmd.rest, feed, choice: pack.holds(cmd.text), ...(cmd.speed && { speed: cmd.speed }), ...(cmd.slips && { slips: cmd.slips }) });
+          if (feed) cmd.text = feed.all; // all of it is known only now
           agent.typed += cmd.text;
           batch.notes.push(noted(did));
         } catch (e) {
