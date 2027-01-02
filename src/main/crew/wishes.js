@@ -10,6 +10,7 @@ const { kindOf, HERE, ONLINE, KNOWN, MOST } = planner;
 const { unfold } = require('./unfold');
 const { opening, placed } = require('./opening');
 const { checked, pointsAt } = require('./at-hand');
+const { deed, meant } = require('./on-paper');
 const conditions = require('./conditions');
 const { asOrder, switchesOff, last } = require('./last');
 
@@ -135,7 +136,7 @@ function cutUp(text) {
     const ever = always ? p : conditions.always(p);
     always = false;
     if (ever && begins(ever)) { out.push({ text: ever, next: false, ever: true }); continue; }
-    if (out.length && !out.at(-1).made && TAKES.test(out.at(-1).text) && MAKES_OF.test(p)) { Object.assign(out.at(-1), { text: out.at(-1).text + joint + pieces[i].trim(), made: true }); continue; }
+    if (out.length && !out.at(-1).made && (TAKES.test(out.at(-1).text) || (out.length === 1 && READS_IT.test(out[0].text))) && MAKES_OF.test(p)) { Object.assign(out.at(-1), { text: out.at(-1).text + joint + pieces[i].trim(), made: true }); continue; }
     if (out.length && checked(p)) { out.at(-1).text += joint + pieces[i].trim(); continue; } // how that one is to be done, see ./at-hand.js
     // Behind another thing to do a question may as well be what that one is about: "find out who won and what it cost".
     if (begins(p) || (ASKED.test(p) && (!out.length ? pieces.length > 2 : /[;.\n]|\balso\b/i.test(joint)))) out.push({ text: p, next });
@@ -164,6 +165,11 @@ function pointsBack(p, earlier = []) {
 
 /** "Take the numbers from my notes and write a report": the first is what the second is made of, and nothing by itself. */
 const TAKES = /^(?:take|use|get|grab|pull|read|fetch|collect|go through|look (?:at|through|over))(?: me| out)? (?:.+? (?:from|out of|in|off) )?(?:my|our|the|that|this|these|those)\b.*\b(?:notes?|e?-?mails?|messages?|tables?|lists?|spread ?sheets?|sheets?|pages?|documents?|files?|pdfs?|articles?|essays?|chapters?|reports?)\b/i, MAKES_OF = /^(?:make|create|write|draft|compose|prepare|build|summari[sz]e|turn|put together)\b(?! .*\b(?:about|on|for) (?!it\b|them\b|that\b|this\b))/i;
+
+/** "Make a table", and not a word of what belongs into it. */
+const EMPTY_ONE = /^(?:make|create|start|write|give me|set up)(?: me| us)? (?:an? )?(?:[\w-]+ ){0,2}?(?:table|(?:check-?)?list|note|flash ?cards|quiz|chart)s?$/i;
+/** "… in my downloads, read it, and write me a summary": what it is stands in front of all the wishes. */
+const READS_IT = /^(?:read|look (?:at|over|through)|go (?:through|over)|check|open|take|use|get|study|listen to|watch) (?:it|them|this|that|these|those|all of (?:it|them))(?: (?:all|through|carefully|properly|over))?$/i;
 
 /** What is in front of them, which only the hand with the mouse can mean. */
 const FRONT = /\b(?:this(?! (?:year|month|week|weekend|morning|afternoon|evening|spring|summer|autumn|fall|winter|season)\b)|these(?! days\b)|here|(?:the|that|current|open) (?:document|page|sheet|slide|window|tab|form|cell(?! (?:cycles?|division|membranes?|biology|walls?|nucleus|theory|growth|phones?|counts?|structures?)\b)|text|picture|image|file|selection|screen|title|table|paragraph|column|row|button|field|box|link|list|inbox|e?mail|message))\b/i;
@@ -311,7 +317,15 @@ function wishes(text, { known = () => false, several = false } = {}) {
     // A reminder is told as it stands, so it has to say what "it" is.
     const name = before && /\b(?:it|them|that one|those)\b/i.test(p) ? thing(sought.text) : '';
     if (name && /^remind me\b/i.test(p)) p = resolveReference(p, /\b(?:it|them|that one|those)\b(?=(?: (?:at|on|by|tomorrow|today|tonight|before|in)\b.*)?$)/i, name);
+    // "… and print two copies", "… and email it to Dana": with what was made just before, and so not before it is there.
+    const put = parts.length ? deed(p) : null, things = put ? meant(put, parts) : [];
+    if (things.some((x) => x.kind !== 'now')) {
+      parts.push({ n: parts.length + 1, kind: put.act === 'print' ? 'pc' : 'hands', text: capital(p), after: things.map((x) => x.n), put });
+      continue;
+    }
     const now = !FILLED.test(p) && known(p);
+    // "I'm giving a talk about bees, find five facts and make a checklist": of what, stands in front, and an empty one helps nobody.
+    if (now && EMPTY_ONE.test(p) && opening(text, starts).tells) (sure = false), doubts.push(parts.length + 1);
     if (now || (ever && known(p))) {
       if (next && before) (sure = false), doubts.push(parts.length + 1); // an immediate action can't be done ahead of its prerequisite
       parts.push({ n: parts.length + 1, kind: 'now', text: capital(p), after: [] });
@@ -381,6 +395,8 @@ function wishes(text, { known = () => false, several = false } = {}) {
   }
   // What closes, empties or switches off comes after what it would take away, whoever does the two.
   const settled = last(parts), left = doubts.filter((n) => !settled.includes(n));
+  // "There is a contract in my downloads, read it, and …": what nobody can place may lean on what was said in front, so all of it stays one wish.
+  if (opening(text, starts).tells && (left.length || !(sure || doubts.length))) return { parts: [], sure: false, doubts: [] };
   return { parts, sure: (sure || (doubts.length > 0 && !left.length)) && parts.length <= MOST && parts.length > 0, doubts: left };
 }
 

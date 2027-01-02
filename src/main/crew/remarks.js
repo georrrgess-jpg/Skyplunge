@@ -38,6 +38,9 @@ const DEEDS = [
 /** "The essay is due at two, do that first": said of one of them, so that "that" is it. */
 const DUE = /^(.+?) (?:(?:is|are|has|have|must|needs?)(?: to)?(?: be)? (?:due|ready|done|finished|handed in|in|over|needed)\b.*|(?:is|are) for (?:today|tonight|tomorrow|this|the|my)\b.*)$/i;
 /** "The beat can be faster, and the fox green": the second is short for "make the fox green". */
+// "Only do the table for now": that one goes on and the others wait. It is no change of the table. "Just do the table" alone may be meant so or not.
+const DOES = '(?:do|make|finish|work on|write|go on with|carry on with|keep (?:doing|making|working on|going with|on with)|concentrate on|focus on)', FOR_NOW = '(?: for (?:now|the moment|the time being)| at the moment| right now)';
+const ONLY = [new RegExp(`^only (?:${DOES} )?(?!${DOES} )(.+?)${FOR_NOW}$`, 'i'), new RegExp(`^(?:only ${DOES}|${DOES} (?:only|nothing but)) (.+?)$`, 'i'), new RegExp(`^(?:just (?:${DOES} )?|(?:do|make|finish|work on|keep (?:doing|working on)) (?:just )?|(?:concentrate|focus) (?:only )?on )(?!${DOES} )(.+?)${FOR_NOW}$`, 'i')];
 const SHORT = /^((?:the|my|our|that) .+?)((?: (?!(?:to|on|onto|in|into|at|for|of|with|from|by|is|are|was|has|can|will|should|one|and)\b)[\w'-]+){1,4})$/i;
 /** "When X is ready, …", and what is to come of it. */
 const ONCE = /^(?:when(?:ever)?|once|as soon as|after) (?:you(?:'re| are| have|'ve) (?:done with|finished(?: with)?|got) )?(.+?)(?:(?: (?:is|are|has|have)|'s|'ve)(?: (?:been|all|finally))?)? (?:ready|done|finished|there|over|in|complete|made|written)(?:,? (.+))?$/i, GOT = /^(?:when|once|as soon as) you(?:'ve| have)(?: got)? (.+?)(?: (?:ready|done|finished|there))?(?:, (.+))?$/i;
@@ -140,6 +143,8 @@ function remarks(text, { live = [], done = [], programs = [], at = null, last = 
     if (SO_FAR.test(c)) { const f = find('it', see()); add('sofar', f || { many: live }); continue; }
     const gotOn = SO_FAR_ON.exec(c), ofOne = gotOn && find(gotOn[1] || gotOn[2], see());
     if (ofOne) { add('sofar', ofOne, { named: true }); continue; }
+    const sole = ONLY.map((x) => x.exec(c)?.[1]).find(Boolean), aloneIs = sole && find(sole, see());
+    if (aloneIs?.one && (IT.test(sole) || calledSo(sole, aloneIs.one))) { add('only', aloneIs); continue; }
     const once = ONCE.exec(c) || GOT.exec(c), of = once && find(once[1], see());
     if (once && WHOLE.test(once[1]) && live.length > 1 && (once[2] || pieces[i + 2])) { const d = add('once', { many: live }, { then: once[2] || '', all: true }); if (!once[2]) began = d; continue; }
     if (once && of?.one && (once[2] || pieces[i + 2])) { const d = add('once', of, { then: once[2] || '' }); if (!once[2]) began = d; continue; }
@@ -220,4 +225,4 @@ function remarks(text, { live = [], done = [], programs = [], at = null, last = 
   return { deeds, rest, halt, pieces: (pieces.length + 1) / 2 };
 }
 
-module.exports = { remarks, alike, TELLS };
+module.exports = { remarks, alike, naming, TELLS };

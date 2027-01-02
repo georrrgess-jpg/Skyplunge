@@ -157,11 +157,16 @@ function respond(request, { current, first: monday, recent, now, open, save, can
   const { items, prefs } = current;
   const byId = new Map(items.map((item) => [item.id, item]));
   const show = (day, rows, extra = {}, kind = 'lookup') => {
-    remember({ rows, kind, when: request.on || request.when, length: request.length, ...(rows.length > 1 && kind === 'which' && { choice: request }) });
-    const { mode = 'day', ...rest } = extra;
+    remember({ rows, kind, when: request.on || request.when, length: request.length, slots: extra.slots, ...(rows.length > 1 && kind === 'which' && { choice: request }) });
+    const { mode = 'day', slots, ...rest } = extra;
     open({ day, mode, ...rest, ...(rows.length === 1 && { focusId: rows[0].id }) });
   };
   if (request.kind === 'undo') return result(more.undo?.() || 'There is nothing of yours in the calendar to take back.');
+  // “Book the first” of the times that were just read out: an appointment has a name, so he asks for that.
+  if (request.kind === 'slot') {
+    remember({ rows: [], kind: 'slot', slot: request.slot });
+    return result(up(dayName(request.slot.start, now)) + ' at ' + clock(request.slot.start) + '. What is it for?');
+  }
   if (request.kind === 'follow') request = { ...request, kind: recent?.kind === 'free' ? 'free' : 'list', length: recent?.length };
   if (request.when) {
     const p = period(request.when, now, monday);
@@ -192,7 +197,7 @@ function respond(request, { current, first: monday, recent, now, open, save, can
         gaps.push(...plan.gaps);
       }
       const selected = gaps.length ? dayKey(new Date(gaps[0].start)) : day;
-      show(selected, [], { mode: 'day' }, 'free');
+      show(selected, [], { mode: 'day', slots: gaps.slice(0, 2) }, 'free');
       if (window?.point) {
         const start = wall(day, window.from), hit = busy.find((row) => row.start <= start && row.end > start), at = label + ' at ' + clock(start);
         if (gaps.length) return result('Yes, you’re free ' + at + '.' + by);

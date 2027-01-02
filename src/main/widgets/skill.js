@@ -23,7 +23,7 @@ function timeSaid(ms) {
 }
 
 // What can be taken back with "undo that", and for how long. Not the five setups: they start things.
-const UNDONE = new Set(['list', 'join', 'dinner', 'put', 'tick', 'all', 'drop', 'sweep', 'empty', 'move', 'word', 'note', 'jot', 'counter', 'count', 'zero', 'habits', 'habit', 'clock', 'countdown', 'look', 'place', 'monitor', 'name', 'show', 'fold', 'close', 'remove', 'hideAll', 'showAll']);
+const UNDONE = new Set(['list', 'join', 'dinner', 'put', 'tick', 'trade', 'all', 'drop', 'sweep', 'empty', 'move', 'word', 'note', 'jot', 'counter', 'count', 'zero', 'habits', 'habit', 'clock', 'countdown', 'look', 'place', 'monitor', 'name', 'show', 'fold', 'close', 'remove', 'hideAll', 'showAll']);
 const UNDO_MS = 45e3;
 
 class WidgetSkill {
@@ -154,6 +154,15 @@ class WidgetSkill {
     this.off = { id, names, at: this.now() };
     this.touch(id);
     return `Took ${say(names)} off the list.`;
+  }
+  /** One thing goes and another comes, in one step for “undo that”. */
+  do_trade({ id, items, texts, tick }) {
+    const w = this.store.get(id), names = w.data.items.filter((i) => items.includes(i.id)).map((i) => i.text);
+    if (tick) this.store.tick(id, items, true);
+    else this.store.drop(id, items), this.off = { id, names, at: this.now() };
+    const added = this.store.put(id, texts);
+    this.touch(id);
+    return `${tick ? 'Ticked' : 'Took off'} ${say(names.map(small))}, and ${added.length ? `added ${say(added.map((i) => small(i.text)))} to ${this.name(w)}` : `${say(texts.map(small))} stood on ${this.name(w)} already`}.`;
   }
   do_sweep({ id }) {
     const w = this.store.get(id), done = w.data.items.filter((i) => i.done);

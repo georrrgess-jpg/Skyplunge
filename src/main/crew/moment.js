@@ -66,12 +66,12 @@ function hourIn(text) {
   if (!found.length) return { none: true, part };
   // "From two to three" is one appointment, "at four or five" is none yet.
   if (found.length > 1 && !(/\b(?:from|between) $/i.test(text.slice(0, found[0].from)) && /^\s*(?:to|till|until|and|-|–)\s*$/.test(text.slice(found[0].to, found[1].from)))) return { unsure: true };
-  return { at: found[0].at, until: found[1]?.at > found[0].at ? found[1].at : 0, part };
+  return { at: found[0].at, until: found[1]?.at > found[0].at ? found[1].at : 0, part, span: [found[0].from, found.at(-1).to] };
 }
 
 /**
  * The day and hour that a sentence is about.
- * @returns { from, to, clock: whether an hour was named, day: ms of its midnight, days, loose: "next Friday", which some take for this one } or null when there is none, or it is not certain
+ * @returns { from, to, spans: where the day and the hour stand in the text, clock: whether an hour was named, day: ms of its midnight, days, loose: "next Friday", which some take for this one } or null when there is none, or it is not certain
  */
 function momentIn(text, now = Date.now()) {
   const t = String(text).replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim();
@@ -98,7 +98,7 @@ function momentIn(text, now = Date.now()) {
   }
   const from = day(first, hour.at);
   if (from <= now) return null; // it is over, so something was read wrongly
-  return { day: first, days: 1, from, to: hour.until ? day(first, hour.until) : from + 60 * MINUTE, clock: true, loose };
+  return { day: first, days: 1, from, to: hour.until ? day(first, hour.until) : from + 60 * MINUTE, clock: true, loose, spans: [[dates[0].index, dates[0].index + dates[0][0].length], hour.span] };
 }
 
 module.exports = { momentIn };
