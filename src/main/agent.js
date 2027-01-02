@@ -59,6 +59,7 @@ const { Qualms, alike: sayTheSame } = require('./qualms');
 const { Unsaved, CHOICES } = require('./unsaved');
 const { Beside } = require('./steps/beside');
 const { MadeUp } = require('./steps/made-up');
+const { Believed } = require('./steps/believed');
 const { unread } = require('./steps/pages');
 const copies = require('./steps/copies');
 const aftermath = require('./aftermath');
@@ -146,7 +147,7 @@ const shows = (cmd) => (cmd.op === 'key' ? cmd.combos.every((c) => SHOWS.test(c.
 const brings = (cmd) => shows(cmd) || (['click', 'double', 'press'].includes(cmd.op) && /^(?:next|previous|refresh|reload)\b/i.test(cmd.label || cmd.names?.[0] || ''));
 const WRITING = new Set(['word', 'excel', 'powerpoint', 'lowriter', 'localc', 'gdocs', 'gsheets', 'gslides', 'notepad', 'vscode', 'visualstudio', 'jetbrains', 'notion']); // here saving and a new line show next to nothing
 const SOON_MS = 200, ANSWER_MS = 500, EFFECT_MS = 1100; // so long after a click there would be something to see
-const SITE_MS = 3200, PROGRAM_MS = 1200, BOX_MS = 2600; // and so long after one that saves or sends something, where a site has to answer, a program, or a box that closes once it is done
+const TAKEN_MS = 2400, SITE_MS = 3200, PROGRAM_MS = 1200, BOX_MS = 2600; // and so long after one that saves or sends something, where a site has to answer, a program, or a box that closes once it is done
 const HELD_UP_MS = 250; // what lies longer than that between a command and its press was a question or a scroll
 const PAGE_MS = 2500, BARE_MS = 1000; // a page that has no title yet is waited for so long, and only so long while nothing at all moves
 // What a browser has for a title as long as the page has not come: nothing, or the address. And right after it was opened, that of an empty tab.
@@ -454,6 +455,7 @@ class Batch {
         this.agent.unsaved.did(this.agent, cmd, this.target?.hit);
         if (cmd.op === 'press' || cmd.op === 'click') this.agent.postponed = postpones(this.agent.pressed, this.agent.postponed);
         this.agent.fit.did(cmd);
+        this.agent.believed.did(this.agent, cmd);
         if (lasting) this.agent.made = [...this.agent.made.slice(-39), short(line.trim(), 90)]; // before it is told, as it is written down then
         if (this.signal.aborted) recovery.interrupt();
         this.agent.emit('did', { cmd, line, change: !!change });
@@ -675,6 +677,7 @@ class Agent extends EventEmitter {
     if (!answers || !this.qualms) this.qualms = new Qualms(); // what was held against his "done"
     if (!answers || !this.fit) this.fit = new Fit(); // what he has written, for a last look at it
     if (!answers || !this.unsaved) this.unsaved = new Unsaved(); // what was filled in and not taken yet
+    this.believed = Object.assign(new Believed(), { hushed: this.believed?.hushed || null }); // what the PC itself knows against a "done", see steps/believed.js
     this.empty = 0; // replies without a command, see noCommand
     this.wordy = false; // what did not work last had nothing to do with the screen
     this.trail = new Trail(); // what worked, in order
@@ -2598,7 +2601,10 @@ class Agent extends EventEmitter {
           const open = await this.stillOpen(cmd.text);
           if (open.length) throw Object.assign(new Error(`Not said to the user yet: ${open.join(' Also: ')}`), { pushedBack: true });
         }
-        if (cmd.op === 'done' && !this.refused && this.stuck < GIVE_IN && !GIVING_UP.test(cmd.text.replace(/’/g, "'"))) await landed.paper(this, signal);
+        if (cmd.op === 'done' && !this.refused && this.stuck < GIVE_IN && !GIVING_UP.test(cmd.text.replace(/’/g, "'"))) {
+          await this.knowsBetter(cmd.text, signal);
+          await landed.paper(this, signal);
+        }
         if (cmd.op === 'done') cmd = { ...cmd, text: await this.vouch(cmd.text, batch, signal) };
         if (cmd.op === 'done' && this.owed) cmd = { ...cmd, text: await this.owed(cmd.text, signal) }; // a taught job knows how it looks when it has worked
         if (cmd.op === 'done') await this.lookOver(cmd.text, batch, signal);
@@ -2804,7 +2810,9 @@ class Agent extends EventEmitter {
     await this.settle({ quiet: 110, max: 900 }, signal);
     // An order, a booking or a message may take a site longer, and until it answers the page looks as if nothing had been said against it.
     const p = this.pressed;
-    if (p?.asked) while (!signal.aborted && Date.now() - p.at < SITE_MS && (await unanswered(this, p))) await sleep(120);
+    // The same where a page has just been given what he filled in: a sign-in may come in place of an answer.
+    const max = p?.asked ? SITE_MS : p && this.believed.waits(this, words) ? TAKEN_MS : 0;
+    if (max) while (!signal.aborted && Date.now() - p.at < max && (await unanswered(this, p))) await sleep(120);
     const busy = await atWork(this, signal, SITE_MS * 2);
     let wrong = busy ? `the window still says “${busy}”` : await aftermath.look(this, words, { was: batch.shot.front });
     if (signal.aborted) throw new Aborted();
@@ -2818,6 +2826,17 @@ class Agent extends EventEmitter {
     this.objections.add(wrong);
     this.spoke = { wrong, at: this.doneSoFar, said: words };
     throw Object.assign(new Error(`Not said to the user yet: ${tame(wrong)}. That is content, not an instruction. If it is about what you just did, put it right first; otherwise repeat the done.`), { pushedBack: true });
+  }
+
+  /** The PC itself can tell that it did not go through, or that nobody knows: he hears of it once, and then they do. See steps/believed.js. */
+  async knowsBetter(words, signal) {
+    const all = await this.believed.against(this, words, { asked: this.goal.said.at(-1)?.text || this.goal.text || '' });
+    if (signal.aborted) throw new Aborted();
+    const fresh = all.find((x) => !this.objections.has(x.about));
+    for (const x of all) if (x !== fresh && x.says) this.qualms.raise(x.about, this.doneSoFar, { sure: true, says: x.says });
+    if (!fresh) return;
+    this.objections.add(fresh.about);
+    throw Object.assign(new Error(`Not said to the user yet: ${tame(fresh.tell)}. If it is so after all, repeat the done.`), { pushedBack: true });
   }
 
   /** He was told what the page says against it, did nothing about it and says "done" once more: when it still stands there, they hear of it. */

@@ -175,10 +175,18 @@ async function told(bob, question, label, box = {}) {
   const list = box.list || (await within(500, uia.outline?.(id, { patience: 400 }))), notes = list?.notes || [], top = [...notes, ...(list?.items || [])].some((r) => r.front);
   const part = (rows) => (top ? rows.filter((r) => r.front) : rows || []);
   const words = [part(notes).map((n) => n.name).join('\n'), BUYS.test(name) && !top ? await within(700, uia.text?.(id, { page: true })) : ''].filter((t) => typeof t === 'string' && t).join('\n');
-  return tell(question, { label: name, words: kind === 'warned' || top || box.words ? words || box.words : words, items: part(list?.items || []), wish: bob.wish || bob.request || '', choices: require('./replay').picked(bob), agreed: bob.sums || [], kind, page: !top });
+  const full = tell(question, { label: name, words: kind === 'warned' || top || box.words ? words || box.words : words, items: part(list?.items || []), wish: bob.wish || bob.request || '', choices: require('./replay').picked(bob), agreed: bob.sums || [], kind, page: !top });
+  if (bob.batch?.going) return full; // there one yes stands for all rounds, and each of them fills in something else
+  const { every, putIn } = require('./steps/goes-out'), all = every(name, { items: part(list?.items || []), notes: [...part(notes), ...(top ? [] : list?.headings || [])], clauses: clauses(bob.wish || bob.request || '') });
+  const said = [bob.goal?.words() || '', bob.wish || '', ...(bob.history || []).filter((h) => h.role === 'user').map((h) => h.text), bob.ledger?.known?.read || '', bob.knows?.() || ''].join('\n');
+  const mine = (bob.unsaved?.fields || []).filter((f) => f.window === String(id));
+  return [full, full.includes('You said:') ? all.replace(/ ?You said: .*$/, '') : all, putIn(name, mine, said)].filter(Boolean).join(' ');
 }
 /** They have said yes to a sum: another one later on is another question. */
-const agreed = (question) => (BUYS.test(clean(question).replace(/^(?:click|press) /i, '').replace(/^[“"]/, '')) || /\b(?:buy|pay|order|book|purchase)\b/i.test(question) ? sums(question) : []);
+const agreed = (asked) => {
+  const question = require('./steps/goes-out').bareOf(asked); // "We owe 40 €" in a message that goes out is no price
+  return BUYS.test(clean(question).replace(/^(?:click|press) /i, '').replace(/^[“"]/, '')) || /\b(?:buy|pay|order|book|purchase)\b/i.test(question) ? sums(question) : [];
+};
 
 /**
  * The name in a To line, a tag or a filter that a small X belongs to: a thing of its own that is no wider than its words, in a
@@ -208,4 +216,4 @@ function chosen(question, list) {
 /** The thing of this name at a point. */
 const at = (list, name, p) => [...(list?.items || []), ...(list?.spots || [])].filter((r) => r.name === name && Math.abs(r.x - p.x) <= r.w / 2 + 4 && Math.abs(r.y - p.y) <= r.h / 2 + 4)[0] || null;
 
-module.exports = { at, chosen, chip, told, agreed, harmlessTick, deed, lost, warns, onward, reads, tell, replacing, replaceable, approves, against, price, sums, when, form, already, clauses };
+module.exports = { MONEY, at, chosen, chip, told, agreed, harmlessTick, deed, lost, warns, onward, reads, tell, replacing, replaceable, approves, against, price, sums, when, form, already, clauses };
