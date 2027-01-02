@@ -74,7 +74,7 @@ export function rails(room, side) {
     const plain = () => { const out = change(); also?.()?.(); return out; };
     if (busy || calm() || !room.getClientRects().length) return plain();
     const was = { narrow: narrow(), open: open(), room: room.getBoundingClientRect(), side: side.getBoundingClientRect(), signs: signs() }, on = stretched(body, '::before'), at = edgeNow();
-    const upper = ['me', 'seek', 'nav'].map((id) => document.getElementById(id)), tops = () => upper.map((el) => el.getBoundingClientRect().top), high = tops(), badge = was.narrow && !was.open && side.checkVisibility() ? [...side.querySelectorAll('.due')].map(held) : [];
+    const upper = ['me', 'seek', 'nav'].map((id) => document.getElementById(id)), tops = () => upper.map((el) => el.getBoundingClientRect().top), high = tops(), badge = was.narrow && !was.open && side.checkVisibility() ? [...side.querySelectorAll('.due:not(.parting *)')].map(held) : [];
     const wide = !was.narrow || was.open, copy = wide && side.checkVisibility() ? held(side)?.copy : null;
     const low = [...side.querySelectorAll('#nav > .mine, #pins > button:not(.more)')], unseen = low.filter((el) => !el.checkVisibility({ visibilityProperty: true }));
     busy = true;
@@ -92,7 +92,7 @@ export function rails(room, side) {
     for (const write of badges) write();
     old?.remove();
     edge = null;
-    for (const n of side.querySelectorAll('.due, .marker')) fadeTo(n, null, { from: 0 }); // at the sign and behind the name they are other ones
+    for (const n of side.querySelectorAll(':is(.due, .marker):not(.parting *)')) fadeTo(n, null, { from: back ? coming : 0 }); // at the sign and behind the name they are other ones; behind the name they may still be on their way out
     if (gone) {
       body.append((old = gone));
       const node = gone.firstChild, a = cut(node, was.side.left, was.side.width, way), end = () => gone.remove();
@@ -104,7 +104,7 @@ export function rails(room, side) {
     } else if (full && beside.width) {
       edge = { a: cut(side, beside.left, beside.width, way), ...way };
       for (const el of unseen) fadeTo(el, null, { from: back ? coming : 0 }); // who turns round sees them yet
-      if (back) for (const el of side.querySelectorAll('button > :not(svg, canvas, .lamp, .nth, .due)')) if (!unseen.includes(el.parentElement)) fadeTo(el, null, { from: coming });
+      if (back) for (const el of side.querySelectorAll('button > :not(svg, canvas, .lamp, .nth, .due, .parting *)')) if (!unseen.includes(el.parentElement)) fadeTo(el, null, { from: coming });
       // Their signs come from the narrow list; the words have not been anywhere.
       if (back) for (const row of side.querySelectorAll('#pins > button, #live')) { const on = stateOf(row); if (on) for (const el of row.querySelectorAll(':scope > :not(svg, canvas, .lamp, .nth, .due, .parting)')) keepStill(el, on, { by: SCENE }); }
     }

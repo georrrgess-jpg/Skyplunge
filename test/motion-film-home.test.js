@@ -22,14 +22,14 @@ const CALM = {
   'finder-open': {}, 'finder-close': {}, 'fold-opens': {}, 'fold-closes': {}, 'fold-both': {}, 'row-gone': {}, 'row-new': {}, 'rows-few': {}, 'row-undone': {},
   sure: {}, 'menu-opens': {}, 'menu-closes': {}, 'toast-next': {}, 'dialog-opens': {}, 'dialog-closes': {},
   // The list at the side and the sheet beside it. While the names come and go the badge of Tasks changes its place, and it is measured with its button.
-  settings: { but: /^button$/ }, 'settings-left': { but: /^(?:button|small\.due “3”)$/, kick: 1 }, 'chapter-up': {}, switch: {}, names: BADGE, 'names-close': BADGE, 'names-outside': BADGE, 'names-crew': BADGE, 'settings-and-back': BADGE, 'settings-and-back-late': BADGE,
+  settings: { but: /^button$/ }, 'settings-left': BADGE, 'chapter-up': {}, switch: {}, names: BADGE, 'names-close': BADGE, 'names-outside': BADGE, 'names-crew': BADGE, 'settings-and-back': BADGE, 'settings-and-back-late': BADGE,
   'page-back': { but: /./ }, // its words have to be gone at once: see the test of pages that no picture may show
   'job-added': {}, 'job-done': {}, 'job-last': {}, 'job-first': {}, 'job-two': {}, 'result-ready': {}, 'result-removed': {}, 'studio-open': {}, 'studio-back': {},
   'finder-types': {}, 'finder-types-on': {}, toast: {}, 'row-other': {}, 'history-search': {}, 'start-answer-away': {},
   personalize: {}, 'personalize-close': {}, keys: {}, around: {}, 'around-next': {}, 'around-end': {},
   'goals-open': {}, 'goals-back': {}, 'goals-tick': {}, 'goals-steps': {}, 'goals-pause': {}, 'goals-begin': {},
   'carry-in': {}, 'carry-reads': {}, 'carry-ready': {}, 'carry-doubt': {}, 'carry-writes': {}, 'carry-done': {}, 'carry-undone': {}, 'carry-batch': {}, 'carry-stopped': {}, 'carry-trouble': {}, 'carry-away': {},
-  'settings-to-history': { but: /^(?:button|small\.due “3”)$/ }, 'names-turned': BADGE, 'names-closing-turned': BADGE, 'two-pages': {}, 'finder-clears': {}, 'finder-math': {}, 'personalize-tab': {}, 'keys-close': {}, 'carry-other': {}, 'carry-again': {},
+  'settings-to-history': { but: /^button$/ }, 'names-turned': BADGE, 'names-closing-turned': BADGE, 'two-pages': {}, 'finder-clears': {}, 'finder-math': {}, 'personalize-tab': {}, 'keys-close': {}, 'carry-other': {}, 'carry-again': {},
   'start-answer': {}, 'start-answer-shut': {}, 'start-ticked': {}, 'start-job': {}, 'start-needs': {}, 'start-task': {}, 'start-lately': {},
 };
 for (const [name, { but = /$^/, kick = 0.25 } = {}] of Object.entries(CALM)) test(`the window is calm: ${name}`, async (t) => {

@@ -132,6 +132,13 @@ function clockAndEyes() {
       }
       for (const [el, one] of copies) {
         const was = nearest(one, ([id, l]) => (!seen[id] || seen[id].text !== l.text) && l.kind.split('#')[0] === one.kind.split('#')[0] && l.text === one.text && !l.taken && apart(l, one) < 24);
+        // It stands elsewhere now, and fades in there, while this copy of it fades where it stood: the copy is what was seen there.
+        const left = !was && nearest(one, ([id, l]) => seen[id] && seen[id].text === l.text && l.kind === one.kind && l.text === one.text && !l.taken && apart(l, one) < 3 && apart(l, seen[id]) > 24);
+        if (left) {
+          const [id] = left, there = seen[id], before = nearest(there, ([i, l]) => !seen[i] && l.kind === there.kind && l.text === there.text && !l.taken && apart(l, there) < 3);
+          ids.set(there.el(), before ? +before[0] : ++count), (seen[ids.get(there.el())] = there), ids.set(el, +id), (seen[id] = one), (one.copy = false);
+          continue;
+        }
         if (was && !seen[was[0]]) ids.set(el, +was[0]);
         one.copy = !was || ids.get(el) !== +was[0] || one.copy; // the words that something had which is still there
         seen[ids.get(el)] = one;
