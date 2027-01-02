@@ -208,4 +208,4 @@ function chosen(question, list) {
 /** The thing of this name at a point. */
 const at = (list, name, p) => [...(list?.items || []), ...(list?.spots || [])].filter((r) => r.name === name && Math.abs(r.x - p.x) <= r.w / 2 + 4 && Math.abs(r.y - p.y) <= r.h / 2 + 4)[0] || null;
 
-module.exports = { at, chosen, chip, told, agreed, harmlessTick, deed, lost, warns, onward, reads, tell, replacing, replaceable, approves, against, price, sums, when, form, already, clauses };
+module.exports = { MONEY, at, chosen, chip, told, agreed, harmlessTick, deed, lost, warns, onward, reads, tell, replacing, replaceable, approves, against, price, sums, when, form, already, clauses };

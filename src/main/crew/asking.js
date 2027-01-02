@@ -5,6 +5,7 @@
 // "no": then it is asked again a little later. And when nobody is there, nobody has refused: the job says what it needs.
 // What several jobs want to know at the same time is one card and one interruption, and each can still have its own answer.
 const { classifyAnswer } = require('../risk');
+const { paying, excited } = require('../calm-yes');
 const { meant } = require('./phrases');
 
 const TIMES = {
@@ -296,6 +297,7 @@ class Asking {
     const a = classifyAnswer(t), q = told.sort((x, y) => y.told - x.told)[0];
     if (!['yes', 'no'].includes(a) || talk.asked) return null; // the job in front has asked something itself
     if (Date.now() - q.told > this.times.plain) return null;
+    if (a === 'yes' && paying(q.question) && excited(text)) return { again: q }; // "yes yes yes, do it!" is no answer to what something costs
     return talk.lastLine === q.line ? { q, yes: a === 'yes', all: list.map((x) => [x, a === 'yes']) } : { again: q };
   }
 }

@@ -9,6 +9,7 @@ const path = require('path');
 const shown = require('./pictured');
 const { findWindow, isBrowser, pickTab, shortNames } = require('./apps');
 const { classifyAnswer } = require('./risk');
+const calmYes = require('./calm-yes');
 const { echoes, spared } = require('./agreed');
 const { activeLauncher, launcherInFront, editorField } = require('./active-field');
 const { clicksOf } = require('./pace');
@@ -1824,6 +1825,8 @@ class Session extends EventEmitter {
       const but = open === this.agent.approval && during === open && spared(text); // "yes, but keep the train ticket"
       if (but && !open.local && !open.budget) return this.agent.remember('user', text), this.agent.answer(false, text, null, null, but);
       if (!sure && (a === 'yes' || THANKS.test(text.trim())) && this.doubt(text, spoken && this.heard?.began)) return;
+      // Called out again and again it is no answer to what something costs: he names the sum and asks once more, see calm-yes.js.
+      if (a === 'yes' && calmYes.paying(open.question) && calmYes.excited(text)) return void this.emit('caption', { kind: 'ask', ...calmYes.onceMore(open.question) });
       if (a === 'yes') return this.agent.answer(true);
       // "No, to Anna" is more than a no.
       if (a === 'no') return /^\W*(?:no+|nope|nah|wait|not|don['’]?t)\b\W+(?:\S+\s+)*\S/i.test(text) && ['fix', 'add', 'swap'].includes(this.during.sort(text).kind) && this.agent.running ? void this.agent.send(text, { how: 'fix', strong: true }) : this.agent.answer(false);
