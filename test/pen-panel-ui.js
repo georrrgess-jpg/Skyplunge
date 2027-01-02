@@ -10,8 +10,10 @@ const { launch } = require('./ui-browser');
 const { nameless, look } = require('./access-checks');
 const { easeOf } = require('../src/main/ease');
 const { rig, until, sleep } = require('./pen-rig');
+const manner = require('../src/main/manner');
 
 const TEXT = 'Dear all,\n\nthis is the **first** sentence of it. Here comes the second one, which is a little longer. And the third one ends it.';
+const OFFERS = { levels: manner.LEVELS, dialects: manner.DIALECTS, tones: manner.TONES };
 const SLOW = { liveStyle: 'own', liveOwn: { speed: 60, slips: 0, thinks: 0, steady: 90, rephrase: 0 } };
 let browser;
 test.before(() => (browser = launch()));
@@ -25,7 +27,7 @@ function preload({ ease }) {
 }
 async function open(t, { settings = SLOW, ...more } = {}) {
   let waiting = [], pumping = true;
-  const r = rig({ settings, ...more, bridge: (channel, data) => waiting.push([channel, data]) }), p = await browser.page(t);
+  const r = rig({ settings, ...more, bridge: (channel, data) => waiting.push([channel, channel === 'pen:state' ? { ...data, manner: { choice: {}, tongue: 'en', offers: OFFERS, ...data.manner } } : data]) }), p = await browser.page(t);
   await r.part.open(more.view ? { view: more.view } : {});
   const { width, height } = r.wins[0].bounds;
   await p.open('pen-panel', width, height, preload, { ease: easeOf({ ...r.values }, () => ({})) });
@@ -165,5 +167,36 @@ test('with the keys alone: arrows go through tabs and styles, and what cannot be
   await p.evaluate(() => (document.getElementById('t-new').click(), document.querySelector('.place[aria-checked=true]').focus()));
   await p.keyboard.press('ArrowDown');
   assert.equal(await p.evaluate(() => document.activeElement.dataset.v), 'click', 'over the spreadsheet');
+  assert.deepEqual(p.errors, []);
+});
+
+test('level, dialect and style: for a new text, for what is still to come, and for what is selected', async (t) => {
+  const it = await open(t), { r, p, click } = it, asked = [], does = r.heard['pen:do'];
+  r.heard['pen:do'] = (d) => (asked.push([d.what, d.value]), does(d));
+  const named = (box) => p.evaluate((b) => [...document.querySelectorAll(`#${b} .mp-pill`)].filter((x) => !x.closest('.parting')).map((x) => x.getAttribute('aria-label')), box);
+  // A dialect costs nothing, a level asks OpenAI, and that is said before.
+  await click('#newReads [data-k=dialect]');
+  await click('#newReads [data-v=en-GB]');
+  await p.waitFor(() => /for nothing/.test(document.querySelector('#newReads > .help').textContent));
+  await click('#newReads [data-k=level]');
+  await click('#newReads [data-v=simple]');
+  await p.waitFor(() => /asks OpenAI once/.test(document.querySelector('#newReads > .help').textContent));
+  assert.deepEqual(await named('newReads'), ['Level: Simple', 'English: British', 'Style: as it is']);
+  await click('#t-text');
+  await click('#over');
+  await click('#textReads [data-k=level]');
+  await click('#textReads [data-v=""]');
+  await click('#t-new');
+  await begin(it);
+  await until(() => asked.some(([w]) => w === 'start'));
+  const sent = (w) => asked.filter(([x]) => x === w).map(([, v]) => v);
+  assert.deepEqual(sent('over'), [{ choice: { dialect: 'en-GB', level: 'simple' } }]);
+  assert.deepEqual(sent('start').map((v) => v.choice), [{ dialect: 'en-GB' }]);
+  await click('#t-text');
+  await click('#textReads [data-k=style]');
+  await click('#textReads [data-v=friendly]');
+  await until(() => asked.some(([w]) => w === 'choose'));
+  assert.deepEqual(sent('choose'), [{ tone: 'friendly' }]);
+  assert.equal(await p.evaluate(() => document.getElementById('overIt').checkVisibility()), false, 'one text at a time');
   assert.deepEqual(p.errors, []);
 });
