@@ -301,7 +301,7 @@ test('"take a letter" begins one, and a line for the shopping does not', async (
   }
   const b = desk(t);
   await b.talk.start();
-  for (const s of ['Write this down: buy milk.', 'Take a letter to the post office.', 'Take the note down.']) {
+  for (const s of ['Write this down: buy milk.', 'Write that down.', 'Take a letter to the post office.', 'Take the note down.']) {
     b.script.push({ text: 'done ok\n' });
     await b.said(s);
     await b.idle();

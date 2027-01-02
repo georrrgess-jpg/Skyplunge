@@ -9,8 +9,8 @@ const { appOf } = require('../guides');
 
 const WHAT = '(?:what i(?:\'?m| am)? (?:say|saying|tell you|telling you|dictate|dictating)|everything i say|my words|as i (?:talk|speak)|while i (?:talk|speak))';
 const START = new RegExp(`^(?:(?:start|begin|take|turn on|switch on|open|do|use|enable|go (?:in)?to|switch to|i (?:want|need) (?:some )?)(?: the| a| some)? ?dictation(?: mode)?|(?:start|begin) dictating|dictat(?:e|ion)(?: mode)?(?: on)?|(?:let me|i(?:'d like| want| would like) to|can i) dictate(?: (?:something|this|to you|an? (?:e-?mail|letter|text|note|message|paragraph)))?|(?:start )?(?:write|writing|type|typing|take|taking|note|noting)(?: down)? ${WHAT}(?: down)?|write this down for me)(?: (?:now|here|please|word for word))*$`, 'i');
-// "Take a letter", "take this down. Dear neighbours, …": what comes after it is the first of it.
-const LETTER = /^(?:(?:take|write) (?:this|that|it|the following) down|write down the following|take (?:down )?an? (?:letter|memo)|(?:start|take|begin) dictation)(?: (?:for me|please|now))*(?:\s*[.,:;!–—-]+\s*(.+)|\s*[.!?]*)$/is;
+// "Take a letter", "take this down. Dear neighbours, …": what comes after it is the first of it. "Write that down" is about what was said before.
+const LETTER = /^(?:(?:take|write) (?:this|the following) down|write down the following|take (?:down )?an? (?:letter|memo)|(?:start|take|begin) dictation)(?: (?:for me|please|now))*(?:\s*[.,:;!–—-]+\s*(.+)|\s*[.!?]*)$/is;
 const PAGES = new Set(['word', 'gdocs', 'notepad', 'notepadpp', 'onenote', 'notion', 'lowriter', 'outlook']);
 const NAMED = /^(?:(?:hey |ok |okay )?bob[\s,.!]+|please[\s,]+)+/i;
 const SALUTES = /^(?:dear|hello|hi|good (?:morning|evening|afternoon|day)|to whom|ladies and gentlemen)\b/i;
