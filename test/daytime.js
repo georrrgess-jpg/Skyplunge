@@ -33,11 +33,14 @@ const set = move(off);
 // A file that is written meanwhile carries the real time; one that was given another time, or was there before, keeps it.
 const began = Number(process.env.BOB_TEST_BEGAN ||= String(START)) - 2000;
 const moved = (s) => {
-  if (!s || typeof s.mtimeMs !== 'number') return s;
+  if (!s) return s;
+  const big = typeof s.mtimeMs === 'bigint', put = (k, value) => Object.defineProperty(s, k, { value, writable: true, configurable: true, enumerable: true });
   for (const k of ['atime', 'mtime', 'ctime', 'birthtime']) {
-    const was = s[`${k}Ms`];
-    if (was < began || was > Real.now() + 2000) continue;
-    for (const [name, value] of [[`${k}Ms`, was + off], [k, new Real(was + off)]]) Object.defineProperty(s, name, { value, writable: true, configurable: true, enumerable: true });
+    const was = Number(s[`${k}Ms`]);
+    if (!(was >= began && was <= Real.now() + 2000)) continue;
+    put(`${k}Ms`, big ? s[`${k}Ms`] + BigInt(off) : was + off);
+    if (big) put(`${k}Ns`, s[`${k}Ns`] + BigInt(off) * 1000000n);
+    put(k, new Real(was + off));
   }
   return s;
 };

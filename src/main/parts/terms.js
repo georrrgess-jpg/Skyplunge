@@ -68,11 +68,13 @@ module.exports = (ctx) => {
   const speaks = () => { try { return talk.languages?.() || []; } catch { return []; } };
 
   /** “Dentist tomorrow at two” is as much for the calendar as if it were named. */
-  const forDiary = (t) => { const c = command(t, {}); return !!c?.words || ['cancel', 'move'].includes(c?.kind); };
+  const inDiary = (t) => command(t, {}), forDiary = (t) => { const c = inDiary(t); return !!c?.words || ['cancel', 'move'].includes(c?.kind); };
   const tonight = {
     heeds: 'all', order: 0.543, // "tomorrow", said at twenty past midnight, before the task list takes it for itself
     match(text, { running, wasAsked } = {}) {
-      const both = !running && !wasAsked && twoDays(text, new Date(), forDiary);
+      let both = !running && !wasAsked && twoDays(text, new Date(), forDiary);
+      // What was only told is put down when they have said it themselves; behind this question it has to be asked for.
+      if (both && inDiary(text)?.told) both = both.map((x) => ({ ...x, text: `add ${x.text.replace(/[.!\s]+$/, '')} to my calendar` }));
       return both ? { care: 'certain', run: async () => (talk.askWhich(text, both), true) } : null;
     },
   };
