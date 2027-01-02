@@ -3,7 +3,7 @@
 // it. The cards, the task list, what he remembers and the volume are noted here; files, windows, settings and jobs are
 // in the history of undo.js. See ../undo/last.js for what a sentence means and ../undo/deeds.js for what is said.
 const { isDeepStrictEqual } = require('util');
-const { Last, wish, decide } = require('../undo/last');
+const { Last, wish, decide, cannot } = require('../undo/last');
 const deeds = require('../undo/deeds');
 const { yours } = require('../tasks/words');
 const { returning } = require('../local');
@@ -25,12 +25,13 @@ module.exports = (ctx) => {
   talk.on('request', (n) => (marks.push({ at: Date.now(), n }), marks.splice(0, marks.length - 40)));
   const requestAt = (at) => marks.findLast((m) => m.at <= at)?.n ?? 0;
 
-  const covered = new WeakSet(); // jobs of the history that are noted here as well
+  const covered = new WeakSet(), told = new WeakSet(); // jobs of the history that are noted here as well, and those of which he has said that they cannot be taken back
+  const quiet = (j) => j.steps.every((s) => s.failed || ['window', 'page'].includes(s.op)) && !j.asked;
   const jobs = () => {
     const h = history();
     if (!h) return [];
-    return h.journal.jobs.filter((j) => (j.how === 'job' || j.steps.length) && !covered.has(j) && !(j.undone && !h.some(j)) && j !== h.current?.()).slice(0, 30).map((j) => ({
-      at: j.end || j.at, request: requestAt(j.at), job: j, still: !!j.carried, closed: !h.some(j), big: !j.steps.every((s) => SMALL.has(s.op)),
+    return h.journal.jobs.filter((j) => (j.how === 'job' || j.steps.length) && !covered.has(j) && !(j.undone && !h.some(j)) && j !== h.current?.() && !told.has(j)).slice(0, 30).map((j) => ({
+      at: j.end || j.at, request: requestAt(j.at), job: j, still: !!j.carried, closed: !h.some(j), quiet: quiet(j), big: !j.steps.every((s) => SMALL.has(s.op)),
       label: `take back “${(j.text || 'your last request').slice(0, 60)}”`, back: () => h.turnOne(j), again: () => h.again(j),
     }));
   };
@@ -139,7 +140,19 @@ module.exports = (ctx) => {
   // --- what was done at once ----------------------------------------------------------------------
   talk.on('instant', ({ text, steps = [] } = {}) => {
     if (!steps.length || turning || steps.every((s) => s.answer || s.kind === 'nothing' || s.kind === 'clear')) return; // he only told them something, or took his drawing away
-    const sound = steps.find((s) => s.kind === 'volume' || /^volume(?:up|down)$/.test(s.combo || '')), was = sound && ctx.parts.hand?.latest('volume')?.before;
+    const sound = steps.find((s) => s.kind === 'volume' || /^volume(?:up|down)$/.test(s.combo || '')), was = sound && (sound.was ?? ctx.parts.hand?.latest('volume')?.before);
+    const light = steps.length === 1 && steps[0].kind === 'brightness' && steps[0];
+    if (light?.was >= 0) return void last.push({ label: `set the brightness back to ${light.was}%`, back: () => shine(light.was), again: light.level === undefined ? null : () => shine(light.level) });
+    // A program that was closed can be opened again. What was open in it is another matter, and not promised.
+    const shut = steps.every((s) => s.kind === 'close' || s.shut) && [...new Set(steps.filter((s) => !s.leftOpen).map((s) => s.name || s.shut))].filter(Boolean);
+    if (shut?.length) {
+      const ways = shut.map((name) => ({ name, plan: talk.understand(`open ${name}`) })).filter(({ plan }) => plan?.complete && plan.steps.length === 1 && plan.steps[0].kind === 'open' && plan.steps[0].app);
+      const names = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : l[0]);
+      return void last.push(ways.length === shut.length ? { text, label: `open ${names(shut)} again`, back: async () => {
+        const { error } = await talk.run(ways.flatMap((w) => talk.understand(`open ${w.name}`).steps).map((s) => ({ ...s, doing: '' })));
+        return error ? `I couldn’t open ${names(shut)} again.` : lower(`${names(shut)} ${shut.length > 1 ? 'are' : 'is'} open again.`);
+      } } : { text, only: `I closed ${names(shut)}, and I can’t bring that back.` });
+    }
     if (sound && Number.isFinite(was) && was >= 0) return void last.push({ label: `set the volume back to ${was}%`, back: () => louder(was), again: sound.kind === 'volume' ? () => louder(sound.level) : null });
     const mute = steps.length === 1 && steps[0].combo === 'volumemute' && (() => talk.run([{ ...steps[0], doing: '' }]).then(({ error }) => (error ? 'I couldn’t switch the sound.' : 'I’ve switched the sound back.')));
     if (mute) return void last.push({ label: 'switch the sound back', back: mute, again: mute });
@@ -156,6 +169,10 @@ module.exports = (ctx) => {
     const moved = steps.some((s) => /^win\+/.test(s.combo || ''));
     last.push({ text, moved, only: moved ? 'I don’t know how that window was before, so I left it.' : to ? `That only opened ${to}. Nothing was changed.` : sound ? 'I don’t know what the volume was before. Give me a number, such as 40.' : 'There’s nothing in that I could take back.' });
   });
+  async function shine(level) {
+    const { error } = await talk.run([{ kind: 'brightness', level, doing: '', note: `Brightness at ${level}%` }]);
+    return error ? 'I couldn’t change the brightness.' : `The brightness is back at ${level}%.`;
+  }
   async function louder(level) {
     const { error } = await talk.run([{ kind: 'volume', level, doing: '', note: `Volume at ${level}%` }]);
     return error ? 'I couldn’t change the volume.' : `The volume is back at ${level}%.`;
@@ -179,6 +196,7 @@ module.exports = (ctx) => {
       for (const e of back) {
         said.push(await e.back());
         e.gone = true;
+        if (e.job) for (const o of last.own) if (o.only && o.request === e.request) o.gone = true; // the same deed, of which only the history knew the way back
       }
     } finally {
       turning = false;
@@ -201,7 +219,15 @@ module.exports = (ctx) => {
       if (d?.top && top !== d.top) d = { back: [top], ask: '' };
     }
     if (!d) return null;
-    if (d.tell) return { answer: d.tell };
+    if (d.tell) {
+      // That is said once. What they say next is about the thing before it, and never goes as ctrl+z into their own program.
+      if (d.top) {
+        if (d.top.job) told.add(d.top.job);
+        d.top.gone = true;
+        last.undone = { entry: d.top, at: Date.now(), request: talk.request || 0 };
+      }
+      return { answer: d.tell };
+    }
     if (d.again) {
       turning = true;
       const { entry } = last.undone;
@@ -228,7 +254,9 @@ module.exports = (ctx) => {
       }, again: () => e.back() });
       return { answer: told };
     }
-    const n = d.back.length, few = want.kind === 'n' && n < want.n ? ` That was all I did${n === 1 ? '' : ` in the last few minutes`}.` : '';
+    const n = d.back.length, { stays = [], cut } = d, sorry = stays.length ? ` ${cannot(stays)}` : '';
+    const few = `${sorry}${want.kind !== 'n' || n + stays.length >= want.n ? '' : cut ? ' What came before that was in the program itself, and I left it.' : ` That was all I did${n === 1 && !stays.length ? '' : ' in the last few minutes'}.`}`;
+    if (!n) return { answer: few.trim() };
     if (!d.ask) return { answer: `${await take(d.back)}${few}` };
     const what = n > 1 ? d.back.slice(0, 4).map((e) => e.label).join('; ') + (n > 4 ? `; and ${n - 4} more` : '') : d.back[0].label;
     if (d.ask === 'which') {
@@ -239,7 +267,7 @@ module.exports = (ctx) => {
         then: async ([o]) => (o.mine ? take(d.back) : keys(want.n)),
       });
     }
-    return ctx.parts.hand.ask({ question: `${lower(what)}?`, options: [{ label: what }], then: () => take(d.back) });
+    return ctx.parts.hand.ask({ question: `${sorry ? `${sorry.trim()} ` : ''}${lower(what)}?`, options: [{ label: what }], then: () => take(d.back) });
   }
 
   const known = (text, { running, wasAsked } = {}) => (running || wasAsked || !ctx.parts.hand || turning ? null : wish(text));
@@ -272,5 +300,10 @@ module.exports = (ctx) => {
   });
   setTimeout(() => (hook(), watchMemory()), 0);
 
-  return { last, typed, note: (e) => last.push(e) };
+  /** The history has taken a job back itself, or has said that it can't: "redo that" and "the one before" are about that one. */
+  const taken = (j) => {
+    if (!j.undone) told.add(j);
+    last.undone = { entry: { job: j, label: '', again: j.undone ? () => history().again(j) : undefined }, at: Date.now(), request: talk.request || 0 };
+  };
+  return { last, typed, taken, note: (e) => last.push(e) };
 };

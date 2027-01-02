@@ -116,7 +116,7 @@ const when = (s) => /^(?:on |next |every )?(?:mon|tues|wednes|thurs|fri|satur|su
 function instantly(steps, before = null) {
   const search = steps.find((x) => x.query), volume = steps.find((x) => x.kind === 'volume' || /^volume(?:up|down)$/.test(x.combo || '')), at = steps.find((x) => /^win\+(?:left|right|up|down)$/.test(x.combo || '')), shot = steps.find((x) => x.kind === 'screenshot');
   if (search) return { kind: 'search', name: search.query, query: search.query, where: search.where || 'google' };
-  if (volume) return { kind: 'volume', name: 'volume', level: volume.kind === 'volume' ? volume.level : NaN, up: volume.combo ? volume.combo === 'volumeup' : before?.level >= 0 && volume.level < before.level ? false : true, before: before?.level >= 0 ? before.level : -1 };
+  if (volume) return { kind: 'volume', name: 'volume', level: volume.kind === 'volume' ? volume.level : NaN, up: volume.combo ? volume.combo === 'volumeup' : (volume.was ?? before?.level) >= 0 && volume.level < (volume.was ?? before?.level) ? false : true, before: volume.was ?? (before?.level >= 0 ? before.level : -1) };
   if (at) return { kind: 'window', name: steps.find((x) => x.kind === 'focus')?.name || 'window', side: at.combo.slice(4).replace('up', 'top').replace('down', 'bottom') };
   if (shot) return { kind: 'picture', name: 'screenshot', file: shot.file };
   return null;

@@ -10,11 +10,11 @@ const TYPED_MS = 15e3, SOON_MS = 2 * 60e3; // what they typed a moment after his
 const MOST = 30;
 
 const THAT = /^(?:(?:no|oh no|oops|whoops|wait|sorry|hmm)[ ,]+)?(?:(?:undo|reverse|revert)(?: (?:that|it|this|the last (?:one|thing|change|step|action)|that last (?:one|thing|change|step)))?(?: again| too| as well)?|(?:take|roll) (?:that|it|this) back(?: again| too| as well)?|take back (?:that|the last (?:one|thing|change)))$/i;
-const BACK = /^(?:(?:no|oh no|oops|whoops|wait|sorry)[ ,]+)?(?:put|bring|change|get) (?:it|that|them|those) back(?: (?:the way|how|where|like|as|to how|to where) (?:it|they|that) (?:was|were)(?: before)?)?$/i;
+const BACK = /^(?:(?:no|oh no|oops|whoops|wait|sorry|hmm?|actually)[ ,]+)*(?:put|bring|change|get) (?:it|that|them|those) back(?: (?:the way|how|where|like|as|to how|to where) (?:it|they|that) (?:was|were)(?: before)?)?$/i;
 const MINE = /^(?:(?:undo|reverse|revert|take back) (?:the last thing (?:that )?you(?:'ve)? (?:just )?(?:did|done|changed|made)|your last (?:action|change|step|thing)|(?:what|that thing) you(?:'ve)? (?:just )?(?:did|done))|take (?:what you (?:just )?did|your last (?:change|step)) back)$/i;
 const MORE = /^(?:and )?(?:(?:undo |take back )?(?:the one before(?: that)?|the (?:one|thing) before (?:that|it)|one more(?: back)?|another one)(?: too| as well)?|again|once more|one more time|keep going)$/i;
 const OFF = /^(?:(?:no|oh no|oops|wait|sorry)[ ,]+)?(?:(?:delete|remove|drop|scrap|cross) (?:it|that|them|those)(?: off)?|(?:take|get|cross) (?:it|that|them|those) (?:off|out|away)(?: (?:the list|there))?)(?: again| please| then)*$/i;
-const REDO = /^(?:redo(?: (?:that|it|this))?|(?:no[ ,]+)?(?:put|bring) (?:it|that) back(?: again)?|undo (?:the|that) undo|(?:no[ ,]+)?do (?:it|that) again|(?:no[ ,]+)?i (?:did )?want(?:ed)? (?:it|that)(?: after all)?)$/i;
+const REDO = /^(?:(?:oh|hmm?|um|no|wait|actually|sorry)[ ,]+)*(?:redo(?: (?:that|it|this|the last one|that last one))?|(?:put|bring|get) (?:it|that|them|(?:that|the) (?:last )?(?:one|change)) back(?: in| on| there| again| after all)*|undo (?:the|that) undo|(?:no[ ,]+)?do (?:it|that) again|(?:no[ ,]+)?i (?:did )?want(?:ed)? (?:it|that)(?: after all)?)$/i;
 const THERE = /^undo (?:(?:that|it|this|the last (?:thing|change|edit|step)|what i (?:just )?(?:did|typed|wrote)|my (?:last )?(?:change|edit|typing))? ?)?(?:in|on) (?:the |my |this )?(.{2,40})$/i;
 const TYPING = /^undo (?:my (?:last )?(?:typing|sentence|words?|paragraph)|what i (?:just )?(?:typed|wrote))$/i;
 
@@ -66,6 +66,13 @@ class Last {
   }
 }
 
+/** "“Send the mail to Tom” is out, and can’t be taken back." */
+function cannot(list) {
+  const name = (e) => e.label.replace(/^take back /, ''), sent = list.filter((e) => /\b(?:send|sent|mail|post|reply|forward|order|buy|pay|book)\b/i.test(e.label)), rest = list.filter((e) => !sent.includes(e));
+  const say = (l, how) => l.length && `${l.map(name).join(' and ')} ${l.length > 1 ? 'are' : 'is'} ${how}.`;
+  return [say(sent, 'done, and what has gone out can’t be taken back'), say(rest, 'done, and I can’t take that back')].filter(Boolean).join(' ');
+}
+
 /**
  * What is to be done about a sentence.
  * @param s { typedAt: when they last used the keyboard or the mouse, writing: whether the program in front is one to write in }
@@ -76,27 +83,38 @@ function decide(want, last, { typedAt = 0, writing = false } = {}) {
   const now = last.now(), chain = last.undone && last.request() - last.undone.request <= 1;
   if (want.kind === 'there') return { there: want.place };
   // Straight after an undo, "put it back" is about that.
-  if (want.kind === 'redo' || (want.kind === 'back' && chain)) return chain && last.undone.entry.again ? { again: last.undone.entry } : null;
+  const wrote = last.undone && writing && typedAt > last.undone.at + 1500; // since then they have worked in the program in front themselves
+  if (want.kind === 'redo' || (want.kind === 'back' && chain)) {
+    if (!last.undone || wrote || now - last.undone.at > LATELY_MS) return null; // ctrl+y, for what ctrl+z took back there
+    return last.undone.entry.again ? { again: last.undone.entry } : { tell: 'I can’t do that again by myself. Just ask me for it once more.' };
+  }
   if (want.kind === 'more' && !chain) return null;
   // "Delete it", said of the eggs that were put on the list a moment ago, is not about the whole list.
   if (want.kind === 'off') {
     const [e] = last.all(SOON_MS);
     return e?.adds && !chain && last.since(e) <= 2 && !(writing && typedAt > e.at + 1500) ? { back: [e], ask: '' } : null;
   }
-  const all = last.all(want.kind === 'mine' || want.sure ? OWN_MS : LATELY_MS), [top] = all;
+  const all = last.all(want.kind === 'mine' || want.sure ? OWN_MS : LATELY_MS).filter((e) => !(e.closed && e.quiet)), [top] = all; // a job that has changed nothing hides nothing
   // All of his is taken back, and what they wrote themselves is not to go next.
   if (!top && chain && !(writing && typedAt > last.undone.at + 1500)) return { tell: 'There’s nothing before that, from me.' };
-  if (!top || top.keys || top.closed) return null;
+  if (!top || top.keys) return null;
+  if (top.closed && !(want.kind === 'n' || (chain && !last.undone.entry.keys))) return null;
   const near = last.since(top) <= 1 || !!top.still, typed = writing && typedAt > (last.undone?.at > top.at ? last.undone.at : top.at) + 1500 && now - top.at > TYPED_MS, own = want.kind === 'mine' || want.sure;
   if (top.only) return near && !typed ? { tell: top.only, top } : null;
+  if (top.closed && want.kind !== 'n') return near && !typed ? { tell: `${cannot([top])}${last.all().length > 1 ? '' : ' There’s nothing before that, from me.'}`, top } : null;
   if (want.kind === 'n') {
-    const back = [];
+    // What cannot be taken back is one of those things as well: it is told, and the others go back all the same.
+    const back = [], stays = [];
+    let cut = false;
     for (const e of all) {
-      if (e.keys || e.closed || back.length === want.n) break;
-      if (!e.only) back.push(e);
+      if (back.length + stays.length === want.n) break;
+      if (e.keys) { cut = true; break; }
+      if (e.closed) stays.push(e);
+      else if (!e.only) back.push(e);
     }
-    if (typed && !own) return near ? { back, n: want.n, ask: 'which' } : null;
-    return { back, n: want.n, ask: back.some((e) => e.big) || !(near || own) ? 'sure' : '' };
+    if (!back.length && !stays.length) return null;
+    if (typed && !own && back.length) return near ? { back, stays, cut, n: want.n, ask: 'which' } : null;
+    return { back, stays, cut, n: want.n, ask: back.some((e) => e.big) || !(near || own) ? 'sure' : '' };
   }
   if (want.kind === 'back' && !near) return null;
   // What one sentence of theirs has done is one thing: "add milk and set a timer". Never a thing and the taking away of it.
@@ -111,4 +129,4 @@ function decide(want, last, { typedAt = 0, writing = false } = {}) {
   return { back, ask: near ? '' : writing && now - top.at > SOON_MS ? 'which' : 'sure' };
 }
 
-module.exports = { Last, wish, decide, LATELY_MS };
+module.exports = { Last, wish, decide, cannot, LATELY_MS };

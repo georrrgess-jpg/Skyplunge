@@ -21,7 +21,7 @@ const LONG = "(?:about |around |roughly )?((?:an?|half an?|one|two|three|four|fi
 const HOW = /,? (?:\(?(?:by|via|over|on|in) (?:the )?(phone|zoom|teams|skype|google meet|facetime|whatsapp|video(?: call)?|person)\)?|(online))(?=$|,| (?:on|at|for|from|tomorrow|today|tonight|next|this|\w+day)\b)/i;
 /** The one day that is said there and nothing else, as 2027-03-22, or ''. */
 function dayIn(words, now) {
-  const { spec, rest, found } = pull(`on ${words.replace(/^on /i, '')}`, options(now)), day = found && !rest && !spec.rec && !spec.end ? referenceDay(spec, now) : null;
+  const { spec, rest, found } = pull(`on ${words.replace(/^(?:on )?(?:this )?(?=\w)/i, '')}`, options(now)), day = found && !rest && !spec.rec && !spec.end ? referenceDay(spec, now) : null;
   return day ? dayKey(day) : '';
 }
 /** What people add to an event without more ado: the length behind a comma, "by phone", the date in words, "but not on the 22nd". */
