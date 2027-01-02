@@ -25,7 +25,7 @@ const STILL = /^(?:are|were) you (?:still )?(?:(?:working|busy) (?:on|with)|on|a
 const FOUND = re("what (?:have|did|'ve) you (?:find|found|got|get|gotten|come up with|dug up|turned up|seen)(?: already)?(?: (?:so far|until now|up to now|yet|by now))", "(?:what(?:'s| is)|tell me|give me|show me) the (?:best|cheapest|closest|top)(?: one| thing| offer| option| price| find| hit)? (?:so far|until now|up to now|yet)", '(?:any|anything) (?:good|interesting|useful|promising|decent|finds|results|hits|luck|found)(?: (?:so far|yet|up to now|until now))', 'have you (?:found|come up with|got) (?:anything|something|one|any)(?: (?:good|nice|useful|interesting|cheap))?(?: (?:so far|yet|already))?', '(?:tell|show) me what you(?: have|\'ve)?(?: got| found)? (?:so far|already)');
 const ENOUGH = re("(?:you can|you may|you could) (?:stop|leave it|call it a day|finish)(?: (?:there|here|now|at that|looking|searching))*", "that(?:'s| is| will| 'll|'ll)(?: be)? (?:enough|plenty|good enough|all i need|do)(?:[,.;]? (?:you can )?(?:stop|finish|leave it)(?: (?:there|here|now|at that|looking|searching))*)?", "(?:no need to|you don't (?:need|have) to|don't) (?:look|search|keep looking|keep searching|go on looking)(?: any)? ?(?:further|more|any more|longer|on)?", 'stop (?:there|here|looking|searching)(?: now)?', "(?:that|this|it)(?:'s| is) good enough(?: for me)?");
 
-/** @returns { kind: 'all' | 'found' | 'enough' } | { kind: 'still', name } | null */
+/** @returns { kind: 'all' | 'found' | 'enough' } | { kind: 'still', name, finished: whether they ask if it is over } | null */
 function stands(text) {
   const t = plain(text);
   if (!t || t.length > 120) return null;
@@ -34,7 +34,7 @@ function stands(text) {
   // "All good" is a thank you; "everything okay?" is a question.
   if (ALL.test(t) && (!/^(?:everything|all)\b/i.test(t) || /\?\s*$/.test(String(text)) || new RegExp(`${THERE}$`, 'i').test(t))) return { kind: 'all' };
   const m = STILL.exec(t), name = m && m.slice(1).find(Boolean);
-  return name ? { kind: 'still', name: name.replace(/^(?:with|the|that|my|this|your) /i, '').replace(/ (?:thing|stuff|one|job|task)$/i, '').trim() } : null;
+  return name ? { kind: 'still', ...(m[3] && { finished: true }), name: name.replace(/^(?:with|the|that|my|this|your) /i, '').replace(/ (?:thing|stuff|one|job|task)$/i, '').trim() } : null;
 }
 
 const MONEY = /[$€£¥]\s?\d|\d\s?(?:[$€£¥]|euros?\b|dollars?\b|pounds?\b|usd\b|eur\b|gbp\b)/i, PRICE = /\b(?:price|cost|fare|total|rent|fee|preis)\b/i;

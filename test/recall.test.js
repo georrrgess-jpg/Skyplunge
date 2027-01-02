@@ -275,7 +275,8 @@ test('neighbours keep what is theirs', async (t) => {
     journal.patch(job, { end: Date.now() - 1000, outcome: 'stopped', turns: 9 });
     journal.far(job, { plan: { list: ['A part', 'B part', 'C part'], proof: [[], [], []], before: [], at: 2 } });
   }
-  for (const s of ['how far did you get with the trip to Lisbon', 'carry on with the household budget', 'what did you leave unfinished', 'did you finish the budget']) {
+  // The last one begins the budget again. Whether it is finished is then known by those who hold the jobs at work, see crew/stand.js.
+  for (const s of ['how far did you get with the trip to Lisbon', 'did you finish the budget', 'what did you leave unfinished', 'carry on with the household budget']) {
     const { who, all } = await b.route(s);
     assert.ok(who === 'recall' || (who === 'agent' && all.includes('recall')), `${s}: ${all}`);
   }

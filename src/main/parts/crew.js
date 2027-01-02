@@ -1719,7 +1719,7 @@ module.exports = (ctx) => {
     }
     if (s.kind === 'still') {
       const job = meant(s.name, live) || (now && meant(s.name, [now])), over = !job && meant(s.name, past.filter((p) => Date.now() - p.over < 24 * 60 * 60e3));
-      if (job) return say(() => (job.state === 'waiting' ? `Not yet: “${job.title}” is ${jobs.standing(job)}.` : job === now ? jobs.status() : `Yes. “${job.title}”: ${jobs.standing(job)}.`));
+      if (job) return say(() => (job.state === 'waiting' ? `Not yet: “${job.title}” is ${jobs.standing(job)}.` : job === now ? jobs.status() : `${s.finished ? 'Not yet' : 'Yes'}. “${job.title}”: ${jobs.standing(job)}.`));
       return over ? say(() => (over.state === 'done' ? `That is done. ${short(over.line, 260)}` : over.state === 'failed' ? `No, “${over.title}” did not work out: ${short(over.line, 200)}` : `No, “${over.title}” was stopped.`)) : null;
     }
     const looking = live.filter((j) => j.found && j.state === 'background');
