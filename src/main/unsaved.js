@@ -273,4 +273,4 @@ class Unsaved {
   }
 }
 
-module.exports = { Unsaved, holds, CHOICES, DEEDS };
+module.exports = { Unsaved, amount, holds, CHOICES, DEEDS };

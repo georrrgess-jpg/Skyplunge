@@ -40,3 +40,34 @@ test('which questions are about money, and which yes is a calm one', () => {
   assert.match(calm.onceMore('Click “Buy now”? It is $1,249.00, and not 999 as we had it.').text, /^That is \$1,249\.00\./);
   assert.match(calm.onceMore('Click “Place order”?').text, /^That costs money\. Shall I really order it\?/);
 });
+
+const { every, putIn } = require('../src/main/steps/goes-out');
+const { scene, button, field, box, close } = require('./steady-scene');
+const row = (name, y) => ({ type: 50007, name, x: 400, y, w: 500, h: 30 }), one = (name, y) => ({ type: 50000, name, x: 1000, y, w: 80, h: 24 });
+
+test('“Approve all” says for how many and for how much, as far as the window tells', () => {
+  const items = [one('Approve all', 20), ...[['Taxi 23.40', 100], ['Hotel 212.00', 150], ['Train 64.00', 200]].flatMap(([n, y]) => [row(n, y), one('Approve', y)])];
+  assert.equal(every('Approve all', { items }), 'That is 3 at once, 299.40 together.');
+  assert.equal(every('Approve all', { items, notes: [{ name: '12 claims' }] }), 'That is 12 at once.', 'some of them are out of view, so the sum is not known');
+  assert.match(every('Approve all', { items, clauses: ['approve whatever has a receipt'] }), /You said: “approve whatever has a receipt”/);
+  assert.equal(every('Delete all', { items: [row('Draft A', 10), row('Draft B', 60)] }), 'That is 2 at once.');
+  for (const name of ['Send', 'Approve', 'Accept all cookies', 'Call Alison']) assert.equal(every(name, { items }), '', name);
+});
+
+test('what goes out with “Send” is named, and first of all what they never told him', () => {
+  const said = 'Write to the headphone people, my SoundLeaf Mini, the right side is silent since yesterday.\nMy name is Sam Example';
+  const put = [{ name: 'Product', text: 'SoundLeaf Mini' }, { name: 'Name', text: 'Sam Example' }, { name: 'Serial number', text: 'unknown' }];
+  assert.equal(putIn('Send', put, said), 'For “Serial number” I put “unknown”, which you did not tell me. Also filled in: Product “SoundLeaf Mini”, Name “Sam Example”.');
+  assert.equal(putIn('Submit', put.slice(0, 1), said), 'Filled in: Product “SoundLeaf Mini”.');
+  assert.doesNotMatch(putIn('Book now', [{ name: 'Date', text: '03/01/2027' }, { name: 'Seats', text: '8' }], 'a table tomorrow for eight'), /did not tell/, 'a day and a number are said in other words');
+  assert.doesNotMatch(putIn('Send', [{ name: 'Card number', text: '4111 1111' }], ''), /4111/, 'nothing secret is said aloud');
+  assert.equal(putIn('Next', put, said), '');
+});
+
+test('the questions of the whole Bob say what a yes is for', async () => {
+  const form = { ask: 'report the broken lamp in the hall to the house office', start: 'f', state: {}, screens: {
+    f: () => ({ title: 'Report a fault - House', exe: 'housedesk', id: 9, text: 'Report a fault', items: [field('What is broken'), field('Flat number'), button('Send', (d) => { d.s.sent = { ...d.values }; d.go('ok'); })] }), ok: () => ({ title: 'Thank you - House', exe: 'housedesk', id: 9, text: 'We have your report', items: [] }),
+  } };
+  const r = await scene(form, ['set What is broken: lamp in the hall\nset Flat number: Z9\npress Send\ndone It is sent.', 'done It is sent.']);
+  assert.match(r.asked[0], /^Click “Send”\? For “Flat number” I put “Z9”, which you did not tell me\. Also filled in: What is broken “lamp in the hall”\.$/);
+});
