@@ -20,12 +20,12 @@ const WORDS = 130; // spoken in a minute
  * A picture for each place that waits for one: a free photo when they allow it, otherwise a drawing. What only they can have,
  * such as their team, stays a place for their own picture. @returns { found: Map for build(), tells, photos }
  */
-async function pictured(deck, { ctx, ask, signal, step, inputs, dir }) {
+async function pictured(deck, { ctx, ask, signal, step, inputs, dir, known }) {
   const places = new Map();
   for (const s of deck.slides) for (const e of s.all) if (e.t === 'place' && e.what && !OWN.test(e.what) && !places.has(e.what)) places.set(e.what, { line: String(e.what).replace(/\s*\|.*$/, ''), w: e.w, h: e.h });
   const list = [...places.values()], found = new Map();
   if (!list.length) return { found, tells: [], photos: 0 };
-  const c = deck.slides[0].c, { got, tells } = await gather(list, { ctx, ask, signal, step, inputs, dir, paper: `#${c.panel.hex}`, spot: `#${c.a1.hex}` });
+  const c = deck.slides[0].c, { got, tells } = await gather(list, { ctx, ask, signal, step, inputs, dir, known, paper: `#${c.panel.hex}`, spot: `#${c.a1.hex}` });
   for (const g of got) if (g?.svg) g.px = 1200;
   await raster(got.filter(Boolean), { signal, scale: 1 }).catch((e) => { if (signal?.aborted) throw e; console.error('Slides: pictures', e.message); });
   [...places.keys()].forEach((what, i) => { const g = got[i]; if (g?.data) found.set(what, { file: `found ${i}`, data: g.data, mime: g.ext === 'png' ? 'image/png' : 'image/jpeg', pw: g.w, ph: g.h, alt: list[i].line, credit: g.credit || '', drawn: g.drawn }); else found.set(what, { abstract: true }); });
@@ -44,7 +44,7 @@ module.exports = {
 
   async make({ source, title, options = {}, dir, signal, step = () => {}, request = '', given = '', project = null, ready = {}, inputs = [], ask = null }) {
     const allowed = [request, given, project?.brief, project?.request, project?.source].filter(Boolean).join('\n'), first = build(source, { title, allowed });
-    const { found, tells, photos } = await pictured(first, { ctx: ready.ctx, ask, signal, step, inputs, dir });
+    const { found, tells, photos } = await pictured(first, { ctx: ready.ctx, ask, signal, step, inputs, dir, known: [request, project?.brief, project?.said].filter(Boolean).join('\n') });
     const deck = found.size ? build(source, { title, allowed, found }) : first, { slides } = deck, name = path.join(dir, 'deck');
     const files = [], pictures = [], notes = [], base = String(title || deck.title);
     fs.writeFileSync(`${name}.pptx`, pptx(deck));

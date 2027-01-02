@@ -131,7 +131,7 @@ ${listed(WORDS)}` },
 ];
 
 module.exports = {
-  key: 'photo',
+  key: 'photo', finds: true, reads: true,
   name: 'GIMP',
   makes: 'edits of photos: crop, light, colour, cutout, text, for one or a whole folder',
   find: {

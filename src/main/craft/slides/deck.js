@@ -14,7 +14,7 @@ const { ART } = require('./art');
 
 const SIZES = { '16:9': [960, 540], '4:3': [960, 720], 'a1': [2384, 1684], 'a1 upright': [1684, 2384], 'a0': [3370, 2384], 'a0 upright': [2384, 3370] };
 const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg' };
-const FILE = /^(?:[a-z]:[\\/]|\\\\|\/).*\.(?:png|jpe?g)$/i;
+const FILE = /^(?:[a-z][a-z+.-]*:[\\/]|\\\\|\/).*\.(?:png|jpe?g|webp|gif|bmp|svg)$/i;
 const MOST = 60;
 
 /** The colour that they said: "#1a73e8" or "1a73e8", or ''. */
@@ -76,6 +76,7 @@ function pictures(allowed) {
     if (!FILE.test(file)) return null;
     // Only looking at a folder of another computer would already tell it who is asking.
     if (/^(?:[\\/]{2}|[a-z][\w+.-]+:)/i.test(file) || !allowed.toLowerCase().includes(file.toLowerCase())) throw Object.assign(new Error(`The picture ${path.basename(file)} was not given to you. Describe what the photograph should show instead.`), { mend: true });
+    if (!MIME[path.extname(file).toLowerCase()]) return null; // theirs, and of a kind that is read elsewhere, see gather() in ../pictures.js
     if (!seen.has(file)) {
       let data, size;
       try { data = fs.readFileSync(file); size = measured(data); } catch { size = null; }

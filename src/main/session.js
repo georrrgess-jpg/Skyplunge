@@ -48,6 +48,7 @@ const { numbered } = require('./sense/items');
 const { loses } = require('./sense/kept');
 const { halves, alarms } = require('./talk/halves');
 const { wishes, some, skips, kindOf, theirWords, holds, inTurn } = require('./talk/wishes');
+const { unpraised } = require('./crew/made');
 const { heard: heardAll, all: allOf, here: partsHere, does: hasDeeds } = require('./sense/covers');
 const { spelled } = require('./sense/refs');
 const { mendTerms } = require('./hearing-terms');
@@ -581,7 +582,7 @@ class Session extends EventEmitter {
 
   /** A reading that has left out something which he can do as well. */
   skips(text, reading) {
-    return skips(text, reading, (p) => this.knows(p, true) && !smallTalk(p));
+    return skips(text, reading, (p) => this.knows(p, true) && !smallTalk(p) && unpraised(`${p}. so be it`) !== 'so be it'); // "I like the jingle. Now make …": praise is no order
   }
 
   /** The words in which a piece that stands beside others is understood here and over at once, or nothing. */
