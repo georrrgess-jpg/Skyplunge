@@ -9,7 +9,7 @@ const planner = require('./plan');
 const { kindOf, HERE, ONLINE, KNOWN, MOST } = planner;
 const { unfold } = require('./unfold');
 const { opening, placed } = require('./opening');
-const { checked, pointsAt } = require('./at-hand');
+const { checked, pointsAt, stepThere, readsThere } = require('./at-hand');
 const { deed, meant } = require('./on-paper');
 const conditions = require('./conditions');
 const { asOrder, switchesOff, last } = require('./last');
@@ -231,7 +231,7 @@ const OWN_PAPER = new RegExp(`^(?:please )?(?:find|look for|search for|get(?: me
 function place(p) {
   p = unquoted(p);
   if (HANDS.test(p) || /^(?:please )?play \S/i.test(p)) return 'hands';
-  if (pointsAt(p) || (MAKES_IT.test(p) && planner.maker?.atHand?.(p))) return 'front';
+  if (pointsAt(p) || stepThere(p) || (MAKES_IT.test(p) && planner.maker?.atHand?.(p))) return 'front';
   if (FRONT.test(p.replace(PLAIN_TIME, 'a').replace(TO_WRITE, 'write a '))) return 'front';
   if (COUNTS.test(p) && !HERE.test(p)) return 'think';
   // Written about something that he would have to read first. Where that is may be said: "the report in my documents folder".
@@ -279,6 +279,16 @@ function origins(parts, n) {
   return from.length ? from : [n];
 }
 
+/** "Scroll to the reviews and tell me what people complain about" is one wish, as only whoever stands there can read it, see ./at-hand.js. */
+function readOff(requests, known) {
+  return requests.reduce((out, r) => {
+    const last = out.at(-1);
+    if (!last || r.cond || r.ever || last.cond || last.ever || !readsThere(last.text, r.text) || known(r.text)) return out.push(r), out;
+    last.text += `${r.next ? ' and then ' : ' and '}${r.text}`;
+    return out;
+  }, []);
+}
+
 /**
  * @param known whether one of these is done on this PC at once, by its words: a reminder, a timer, the weather
  * @param several when trying to split an ordinary request, a single clause already rules that out
@@ -286,7 +296,7 @@ function origins(parts, n) {
  */
 function wishes(text, { known = () => false, several = false } = {}) {
   if (TILL_THEN.test(text)) return { parts: [], sure: false, doubts: [] };
-  const requests = cut(text), parts = [], doubts = [];
+  const requests = readOff(cut(text), known), parts = [], doubts = [];
   // Asking whether a clause is local can walk every skill again. No classification can turn one clause into two.
   if (several && requests.length < 2) return { parts, sure: false, doubts };
   let sure = true;

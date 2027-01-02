@@ -17,6 +17,8 @@ const OWN_WINDOW = /\b(?:your|bob['’]s) (?:own )?window\b/i;
 const FILM = /\bthe subtitles\b/i; // those of what they are watching, and not his captions
 const DEEDS = { bar: 'Go to my bar', stop: 'Stop everything', mute: 'Mute or unmute the microphone', again: 'Say it again', where: 'Where am I?', numbers: 'Numbers on everything', captions: 'Captions on or off' };
 
+const LOOK = new Set(['textSize', 'contrast', 'typeface', 'glass']), NAMES_HIM = /\b(?:you|your|yours|bob|windows|captions?|interface|menus?|panels?|percent|%)\b/i;
+
 module.exports = (ctx) => {
   const { talk, speaker, settings, app, input, send, windows, listen, home, onSettings, onQuit, isWin, system = {}, broadcast = () => {} } = ctx;
   const { globalShortcut } = ctx.electron || {};
@@ -40,6 +42,8 @@ module.exports = (ctx) => {
   };
   const spoken = (k) => k.replace(/Control|CommandOrControl/, 'Ctrl').split('+').join(' plus ');
 
+  /** "Bigger letters", right after he has made a sign: those of the sign, and not his own. */
+  const ofMade = (text, patch) => Object.keys(patch).some((k) => LOOK.has(k)) && !NAMES_HIM.test(text) && !!ctx.parts?.craft?.last?.();
   let last = ''; // what he said last, for "spell that"
   talk.on('caption', (c) => !c.maybe && ['done', 'ask', 'say'].includes(c.kind) && c.text && (last = c.text));
   talk.use({
@@ -49,6 +53,7 @@ module.exports = (ctx) => {
       if (OWN_WINDOW.test(text) && home.window?.()?.isVisible?.()) return null; // the window itself, and not what is written in it: ./placing.js
       const w = wish(text, now());
       if (w && (w.patch && 'voiceSpeed' in w.patch ? ctx.parts?.speech : FILM.test(text))) return null; // see below
+      if (w?.patch && ofMade(text, w.patch)) return null;
       if (w?.patch?.voiceVolume || /quietest/.test(w?.says || '')) return { care: 'soon', run: async () => {
         // "Shh, the baby is asleep": softer, and no word aloud about what is over in the meantime. "Speak up" ends that.
         const soft = quieting(text);

@@ -45,4 +45,14 @@ function madeBy(p, app) {
   return words.slice(1).some((w) => own.some((o) => o === w || o.startsWith(w) && MAKER.test(o.slice(w.length)))) || own.includes(words.at(-1));
 }
 
-module.exports = { checked, marks, pointsAt, madeBy };
+// "Scroll to the reviews and tell me what people complain about": a step through what stands in front of them, and what is to be
+// read there. A helper with a browser of his own sees neither the place nor their basket, so the two are one wish for the same hand.
+const STEP = new RegExp('^(?:(?:please|now|then|just|quickly|also)[, ]+)*(?:'
+  + 'scroll\\b(?! (?:through|of)\\b.*\\b(?:online|web)\\b)|(?:page|zoom) (?:up|down|in|out)\\b|(?:double.?click|right.?click|click|tap|press|hover)\\b'
+  + "|(?:go|jump|switch|flip|turn|skip|move|change|get)(?: me)?(?: (?:back|down|up|over|on|forward|ahead))* to (?:the )?(?:(?:next|previous|last|first|other|right|left|second|third|fourth|fifth|sixth|\\w+)(?: one)? (?:page|tab|sheet|slide|chapter|section|paragraph|column|row|window|cell|step|screen)s?\\b|(?:page|tab|sheet|slide|chapter|section|paragraph|row|column|cell|line|step) [\\w.]+|(?:very )?(?:top|bottom|end|beginning|start)\\b|(?:reviews|comments|ratings|settings|menu|footer|basket|cart|checkout|description|details)\\b)"
+  + '|open (?:the )?(?:next|previous|last|first|other|second|third|fourth|fifth|\\d+(?:st|nd|rd|th)) (?:tab|sheet|slide|link|result|one)\\b)', 'i');
+const READ_THERE = /^(?:(?:please|then|just|also)[, ]+)*(?:(?:tell|show|read|explain|give)(?: (?:me|us|it|that|this|them))?\b|explain\b|(?:check|see|look|find out|make sure)\b|(?:what|which|who|how|is|are|does|do)\b)/i;
+/** Whether the first is a step in what is in front and the second what is to be read off where it leads. */
+const stepThere = (p) => STEP.test(straight(p).trim()), readsThere = (a, b) => stepThere(a) && READ_THERE.test(straight(b).trim());
+
+module.exports = { checked, marks, pointsAt, madeBy, stepThere, readsThere };

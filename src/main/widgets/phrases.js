@@ -541,6 +541,14 @@ const dayAt = ({ day, times }) => {
 };
 
 // ----------------------------------------------------------------------- checklists ---
+// Who comes along, and what each entry is to have beside it: neither is an entry of a list that was made "for" something.
+const PEOPLE = /\b(?:people|persons?|adults?|kids?|child(?:ren)?|toddlers?|bab(?:y|ies)|teenagers?|guests?|friends?|famil(?:y|ies)|colleagues?|parents?|mum|mom|dad|grand\w+|brothers?|sisters?|cousins?|wife|husband|partner|girlfriend|boyfriend|sons?|daughters?|class|team|dogs?|cats?|(?:a|an|the|my) (?:bank|company|school|doctor|client|boss))\b/i;
+const BESIDE = /\b(?:names?|numbers?|prices?|costs?|dates?|times?|deadlines?|addresses|places?|amounts?|quantit(?:y|ies)|columns?|boxes|for each|each|per)\b/i;
+/** "Tent, stove and matches" is a row of things; "two kids", "a baby", "names and phone numbers", "Tom and Lisa" are not. */
+function rowOfThings(said, name = '') {
+  const all = things(said) || [];
+  return all.length > 1 && !BESIDE.test(said) && !PEOPLE.test(said) && (/guest/i.test(name) || !said.split(/,| and /).every((t) => /^\s*\p{Lu}/u.test(t) || !t.trim()));
+}
 /** More for a list that is there. What they take back in the same breath does not get onto it; when that is not clear, it is for the model. */
 const put = (id, said) => {
   if (/ (?:on|instead)(?: too| as well| also| please)?[.!\s]*$/i.test(said)) return null; // “put tea on”, “tea instead”: a half sentence, and no thing that is called “tea on”
@@ -635,6 +643,9 @@ function list(text, c) {
     const called = /^(?:called|named|titled|with the (?:name|title)) (.+?)(?:(?:,? (?:with|containing|that has|and put|and add|including)|:) (.+))?$/i.exec(tail);
     const items = /^(?:with(?: the)?(?: (?:items?|things?|entries|following))?|containing|including|that (?:has|says|includes)|of|:|-|and (?:add|put)(?: on(?: it)?)?)[:,]? (.+)$/i.exec(tail);
     const forIt = /^(?:for|about) (.+?)(?:(?:,? (?:with|containing|that has|including)|:) (.+))$/i.exec(tail);
+    // "For a week of skiing with two kids": that says what for, and is nothing to put down. Only a row of things is one.
+    if (forIt && / with$/i.test(tail.slice(0, tail.length - forIt[2].length).trim()) && !rowOfThings(forIt[2], name)) return null;
+    if (forIt) forIt[1] = forIt[1].replace(/^(?:an?|the) (?=\S)/i, '');
     if (called) [name, tail] = [called[1], called[2] || ''];
     else if (forIt) [name, tail] = [forIt[1], forIt[2]];
     else if (items && !/^of\b/i.test(tail)) tail = items[1];

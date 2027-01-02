@@ -14,9 +14,9 @@ const STORY = ['And then she told me that it was over between them.', 'They had 
 
 test('no request in any of the collections is taken for talk in the room', () => {
   const dir = path.join(__dirname, 'corpus'), all = new Set();
-  // [chrome] and the like say what is in front, and are not said.
+  // [chrome] and the like say what is in front, and are not said. Those of dialects, levels and facts are texts that lie in a document, and nobody's request.
   const walk = (x) => (typeof x === 'string' ? all.add(x.replace(/^(?:\[[^\]]*\] ?)+/, '')) : x && typeof x === 'object' && Object.values(x).forEach(walk));
-  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.json'))) walk(JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')));
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.json') && !/^manner-(?:dialects|levels|facts)\b/.test(x))) walk(JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')));
   assert.ok(all.size > 3000);
   assert.deepEqual([...all].filter(chatter), []);
   for (const said of ['Remember that my boss is Karen.', 'My wife is Eva and she likes tulips.', 'The kids won’t go to sleep.', 'She said the meeting was moved, so put it at three.', 'He told me to send him the report.', 'They were here a minute ago, my files.', 'I’m cold.', 'Call mum.', 'Tell her that he was late.', 'A birthday card for my mum.', 'Why did they say he was guilty?', 'It was better before.']) assert.equal(chatter(said), false, said);

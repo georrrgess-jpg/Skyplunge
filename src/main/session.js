@@ -1953,7 +1953,7 @@ class Session extends EventEmitter {
     if (each) return each;
     const amid = !guarded && !by && !whole && !this.early.length && this.agent.running && this.amid(text);
     if (amid) return this.sideBySide(amid, { spoken, during, turn, direct: source });
-    let deep = false, also = ''; // deep: it takes the model, whatever a part of it sounds like; also: what may be a second wish
+    let deep = false, full = '', also = ''; // full: all they said, when the reading has left something out; deep: it takes the model, whatever a part of it sounds like; also: what may be a second wish
     if (!menu && !whole && !this.early.length) {
       const read = this.reading(text);
       deep = !!read.deep;
@@ -1961,7 +1961,10 @@ class Session extends EventEmitter {
       if (read.ask) also = read.ask;
       if (read.text !== text && isStop(read.text) && !(halt && idle)) return this.submit(read.text, { spoken, by, whole: true });
       if (halt && idle) deep = true; // nothing of his goes on, so they mean something else, and silence would say that it was done
-      else text = read.text;
+      else {
+        if (read.text !== text) full = text;
+        text = read.text;
+      }
     }
     this.emit('asked', theirs || text, { spoken, by });
     const following = this.last?.page && !this.last.page.invalid && !by && searching(text);
@@ -2026,10 +2029,14 @@ class Session extends EventEmitter {
         if (told) return told === true ? undefined : this.say(text, skill.own ? { ...told, other: true } : told, { aside: this.agent.running }); // true: it has said what there was to say
       }
     }
+    // "Where did my toolbar go, it was there a minute ago, bring it back": the reading was for something that is done here. As nobody
+    // here has done it, whoever answers now hears the sentence as it was said, and not what was left of it.
+    if (full && due?.kind === 'later') full = '';
     if (this.agent.running) {
       const handled = !early.length && this.quick(text, { spoken, aside: true, turn });
       if (handled && (await handled)) return;
       if (lost() || !this.active) return interrupted();
+      if (full) text = full;
       const heard = !this.during.unsure(text) && this.jobs.hear(text, { turn });
       if (heard && (await heard)) return;
       if (lost() || !this.active) return interrupted();
@@ -2039,7 +2046,7 @@ class Session extends EventEmitter {
     }
     const unanswered = this.answering && !this.answering.began ? this.answering.question : '';
     this.answering?.abort();
-    const handled = !early.length && !deep && !agreed?.leans && this.quick(text, { spoken, wasAsked, wasChat, wait: guarded });
+    const handled = !early.length && !deep && !agreed?.leans && this.quick(text, { spoken, wasAsked, wasChat, wait: guarded, full });
     if (handled) {
       const result = await handled;
       if (result) return unsuccessful(result) ? result : undefined;
@@ -2049,10 +2056,10 @@ class Session extends EventEmitter {
     if (again && (await again)) return;
     if (lost() || !this.active) return interrupted();
 
-    return this.shortcuts(text, { early, spoken, wasAsked, unanswered, taught, guarded, submission, lost, menu: !taught && text === original && menu, leans: agreed?.leans });
+    return this.shortcuts(text, { early, spoken, wasAsked, unanswered, taught, guarded, submission, lost, menu: !taught && text === original && menu, leans: agreed?.leans, full });
   }
 
-  async shortcuts(text, { early, spoken, wasAsked, unanswered, taught, guarded, submission, lost, localPlan, menu, leans }) {
+  async shortcuts(text, { early, spoken, wasAsked, unanswered, taught, guarded, submission, lost, localPlan, menu, leans, full = '' }) {
     if (unanswered) this.agent.note(`Just before this they asked “${unanswered}” and have not had an answer. Answer it as well, even if what follows was not meant for you, unless it replaces the question`);
     this.screen.followCursor();
     if (!early.length) this.emit('caption', { kind: 'clear' });
@@ -2118,6 +2125,7 @@ class Session extends EventEmitter {
       return;
     }
     if (localPlan) return interrupted('I couldn’t finish this local shortcut.');
+    if (full) text = full; // what is left is for the model
     // Nothing tells that it is for him, and it has been quiet between them: asking that costs a fiftieth of a picture and an answer.
     if (spoken && !done.length && !early.length && !ran.error && !wasAsked && !unanswered && !taught && doubtful(text, Date.now() - Math.max(this.lastTalk || 0, this.agent.repliedAt || 0), TALKING_MS)) {
       const { request } = this, his = await this.forHim.ask(this.agent, text);
@@ -2211,7 +2219,7 @@ class Session extends EventEmitter {
    * @param aside true while a job is running, which such an answer must not disturb
    * @returns true when it has been dealt with (or a promise of that, for the weather)
    */
-  quick(text, { spoken, aside = false, wasAsked = false, wasChat = false, wait = false, turn = null }) {
+  quick(text, { spoken, aside = false, wasAsked = false, wasChat = false, wait = false, turn = null, full = '' }) {
     const now = Date.now();
     if (pardon(text) && !wasAsked) {
       if (this.lastLine) this.say(text, { answer: this.lastLine, voice: this.lastVoice, thread: null }, { aside }); // the same words, so that they have been made already
@@ -2236,6 +2244,7 @@ class Session extends EventEmitter {
       return this.sky(text, sky, aside, wait);
     }
     if (aside || wasAsked || !this.chat) return false;
+    if (full) text = full;
     // "Don't open Chrome", with nothing going on: there is nothing to do, and that takes no model.
     const not = refused(text);
     if (not && !this.last && this.knows(not, true)) {
