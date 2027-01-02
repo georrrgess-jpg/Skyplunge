@@ -39,6 +39,7 @@
 .dk-text.short { font-size: calc(17px * var(--text)); font-weight: 550; line-height: 1.32; }
 .dk-text.cut { mask: linear-gradient(#000 calc(100% - 30px), transparent); }
 .dk-text.whole { max-height: 230px; overflow-y: auto; mask: none; }
+.dk-text.whole:not(.ground) { border-radius: 0; background: none; box-shadow: none; } /* the bar has a tile of the same name; here it would be a box around the words */
 .dk-text, .dk-foot, .dk-from { animation: dk-in 0.26s var(--out) backwards; animation-delay: 0.09s; }
 .dk-foot { animation-delay: 0.15s; }
 @keyframes dk-in { from { opacity: 0; transform: translateY(6px); } }

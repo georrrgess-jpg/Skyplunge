@@ -480,11 +480,11 @@ module.exports = (ctx) => {
     async undo() {
       const e = engine(), undo = ctx.parts.undo?.inside, many = ['batch', 'batch-done'].includes(e.stage), { entry } = e;
       // A folder that went on after an answer has one entry for each time, the last one first.
-      const all = many ? e.batch.entries.map((x) => x.job).reverse() : entry ? [entry] : [], said = [];
+      const all = many ? e.batch.entries.map((x) => x.job).reverse() : entry ? [entry] : [];
       if (!undo || !all.length) throw oops('There is nothing left to take back.');
-      for (const x of all) said.push(await undo.undoJob(x.id));
+      const said = await undo.undoJob(...all.map((x) => x.id));
       if (!many && entry.undone && e.entry === entry) { e.entry = null; e.undone(); }
-      return view(said.filter((x) => typeof x === 'string').join(' '));
+      return view(typeof said === 'string' ? said : '');
     },
     rename({ id, name } = {}) { return view(engine().rename(word(id), word(name)) ? '' : 'That name won’t do.'); },
     forget({ id } = {}) { forgotten = engine().forget(word(id)); return view(); },

@@ -168,6 +168,11 @@
 :root[data-text='large'] .fact { grid-template-columns: 1fr; gap: 0; }
 .approval:not([hidden]) ~ .composer { margin: 12px 0 0; }
 .approval:not([hidden]) ~ .composer textarea { max-height: min(20vh, 2lh + 26px); }
+/* Where the two answers don't fit beside the hint, they share a row of their own: never one below the other at the edge. */
+@container (width < 24em) {
+  .approval .mid { flex-basis: 100%; }
+  .approval .row button { flex: 1 1 auto; }
+}
 @container (width < 18em) {
   .drawer-in > .approval { padding: 10px; gap: 6px; }
   .approval p { font-size: var(--t-3); }

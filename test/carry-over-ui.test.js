@@ -121,7 +121,12 @@ async function live(t, papers, { world, setup, look, kept, ...more } = {}) {
   const act = (name) => (data) => pages.get('carry-over')[name]({ id: b.visit, data });
   // The sheet in memory notes a step for the undo that says nothing: here the rows that came last go out again.
   b.w.noted = () => noted(b.ctx, { op: 'added', to: 'file', id: 'memory', sheet: '', ids: [], n: 1, name: 'Expenses' });
-  b.parts.undo.inside.undoJob = async (id) => { const { journal } = b.parts.undo.inside, job = journal.jobs.find((j) => j.id === id), n = b.adds?.shift() ?? 1; b.w.rows.splice(-n); job.undone = 1; return `Taken back: ${n} new rows in Expenses.`; };
+  b.parts.undo.inside.undoJob = async (...ids) => {
+    const { journal } = b.parts.undo.inside;
+    let all = 0;
+    for (const id of ids) { const n = b.adds?.shift() ?? 1; b.w.rows.splice(-n); journal.jobs.find((j) => j.id === id).undone = 1; all += n; }
+    return `Taken back: ${all} new rows in Expenses.`;
+  };
   b.visit = pages.get('carry-over').enter();
   b.dialogs = [];
   b.ctx.electron = { ...b.ctx.electron, dialog: { showOpenDialog: async (_, o) => { b.dialogs.push(o); return b.picks?.length ? { canceled: false, filePaths: [b.picks.shift()] } : { canceled: true, filePaths: [] }; } } };
