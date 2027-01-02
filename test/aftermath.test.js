@@ -97,6 +97,18 @@ test('keys are not sent to a window that came up or was left by itself', async (
   q.screen.settle = () => sleep(40);
   await q.do('write hello there in this letter', 'type hello there\ndone It is written.');
   assert.deepEqual([q.pc.at, q.pc.did, q.requests.length], ['letter', ['typed hello there'], 1]);
+  // A program that was only just started needs a second before it can say what is in its box. Until then there is no list to be had.
+  const late = at(t, screens, 'letter'), { outline } = late.uia;
+  let up = 0;
+  late.meanwhile(() => (late.pc.put('update'), (up = Date.now())));
+  late.screen.settle = () => sleep(40);
+  late.uia.outline = async (hwnd, o = {}) => {
+    const wait = late.pc.at === 'update' ? Math.max(0, up + 1900 - Date.now()) : 0, { patience = 250 } = o;
+    await sleep(Math.min(wait, patience));
+    return wait > patience ? null : outline(hwnd, o);
+  };
+  await late.do('write hello there in this letter', 'type hello there\ndone It is written.');
+  assert.deepEqual([late.pc.at, late.pc.did, late.requests.length], ['letter', ['typed hello there'], 1], 'waved off all the same');
   // What he brings up himself is no surprise.
   const own = at(t, { ...screens, letter: { ...screens.letter, buttons: { Table: 'budget' } } }, 'letter');
   await own.do('put 12 in the table', 'press Table\nexpect Budget\ntype 12\ndone It is in.');

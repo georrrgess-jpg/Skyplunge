@@ -24,15 +24,15 @@ const AT_MOST_MS = 160; // somebody who types without a break does not keep him 
  * @param due whether just that is being found out. It takes half a dozen short steps, and with his sentences between them more than a second
  * @returns how many looks it took
  */
-async function warm(talk, { said = SAID, still = () => true, due = () => false, pause = (ms = 4) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+async function warm(talk, { said = SAID, still = () => true, due = () => false, pause = (ms = 4) => new Promise((r) => setTimeout(r, ms)), clock = () => performance.now() } = {}) {
   let from = 0, looks = 0;
   const begun = () => !!(talk.request || talk.asked || talk.agent.running);
   // While they speak he goes on: that is when it helps most. While he waits for the rest of it he does not.
   const look = async (find) => {
-    if (talk.held || performance.now() - from > SLICE_MS) {
+    if (talk.held || clock() - from > SLICE_MS) {
       await pause();
       for (let ms = 0; !begun() && (talk.held || (due() && ms < DUE_MS) || (!still() && ms < AT_MOST_MS)); ms += 20) await pause(20);
-      from = performance.now();
+      from = clock();
     }
     if (begun()) return;
     try {

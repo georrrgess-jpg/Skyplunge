@@ -64,6 +64,23 @@ async function tools(t, tree, { asked = [], darkroom, letters, ...options } = {}
   return Object.assign(b, { opened, full, tell: say, api: api.inside, select: (...names) => (selected = names.map((n) => b.at(n))) });
 }
 
+test('right after another sentence, the file that is selected by then is meant', async (t) => {
+  const b = await tools(t, { 'Downloads/Lease.pdf': 'a', 'Downloads/Invoice.pdf': 'b' }), { found } = b.api;
+  require('../src/main/parts/able')({ talk: b.talk, agent: b.agent, parts: { toolkit: { inside: b.api } } });
+  b.select('Downloads/Invoice.pdf');
+  await b.tell('Undo that'); // "that" lets him look at what is selected
+  b.select('Downloads/Lease.pdf');
+  assert.match((await b.tell('Convert this PDF to pictures')).text, /Lease/, 'and not what was selected before');
+  b.select();
+  found.ahead();
+  await found.early.rows;
+  b.select('Downloads/Lease.pdf');
+  assert.deepEqual((await found.find(meant('this pdf'))).files.map((f) => path.basename(f)), ['Lease.pdf'], 'he asks once more before he gives up');
+  b.select();
+  found.ahead();
+  await assert.rejects(found.find(meant('this pdf')), /I can’t tell which PDF/);
+});
+
 // Real threshold and review scope, a fake home window and Recycle Bin.
 function checklist(b, decide) {
   let page;
