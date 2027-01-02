@@ -103,6 +103,8 @@ function wish(t, knows = () => false) {
   if (SOME.test(t)) return { act: 'some' };
   m = KNOWN.exec(t);
   if (m && knows(m[2].replace(/ (?:music|mix|songs)$/i, ''), m[2])) return { act: 'playlist', name: m[2].replace(/ (?:music|mix|songs)$/i, ''), said: m[2], shuffle: mixed(m[1], m[3], m[5]), service: service(m[4]) };
+  m = MOODY.exec(t);
+  if (m) return { act: 'anyone', name: `${(m[1] || m[2]).trim().toLowerCase().replace(/ and /, ' ')} music` };
   m = ANYONE.exec(t);
   if (m) {
     const name = (m[2] || m[3] || m[4]).trim();
@@ -111,6 +113,9 @@ function wish(t, knows = () => false) {
   return null;
 }
 const SOME = /^(?:(?:play|put on|have|stick on)(?: me)? (?:some |a bit of |a little )?(?:music|tunes|songs)|(?:put|stick|have|get|turn|switch) (?:the |some |a bit of )?(?:music|tunes)(?: back)? on|(?:turn|switch) on (?:the |some )?(?:music|tunes)|(?:i want to |i(?:'d| would) like to )?listen to (?:some |a bit of )?music)(?: (?:in the background|for me|please|now))*$/i;
+// "Play something calm while I read": how it is to feel is all that they care about.
+const MOOD = '(?:calm(?:ing)?|quiet|relax(?:ing|ed)|chill|soft|gentle|peaceful|soothing|mellow|cheerful|happy|upbeat|energetic|lively|sad|slow|romantic|dreamy|ambient|instrumental|festive)';
+const MOODY = new RegExp(`^(?:play|put on|stick on|throw on)(?: me)? (?:something (${MOOD}(?:,? (?:and )?${MOOD})?)|(?:some |a bit of |a little )?((?:${MOOD} )+)(?:background )?(?:music|tunes|songs|sounds))(?: (?:while|when) (?:i|we)(?:'m|'re)? \\w+(?: \\w+){0,2}| (?:for|to) (?:\\w+ ){0,2}(?:dinner|reading|work(?:ing)?|study(?:ing)?|sleep(?:ing)?|cooking|relax(?:ing)?|wind down|guests|party)(?: (?:to|by))?| in the background)?$`, 'i');
 // "Play Taylor Swift", "put on some Ed Sheeran". Games, shows and much else are played too, so a bare name
 // counts only when it is a well-known singer's, or when they say "play some" or "on Spotify". The rest is for the model.
 const ANYONE = /^(?:play(?: me)?( some)? (.{2,40}?)|put on (?:some )?(.{2,40}?)|(?:put|stick) (?:some |on )?(.{2,40}?)(?: on)?)( (?:on|in) spotify)?$/i;

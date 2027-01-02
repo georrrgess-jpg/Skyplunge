@@ -857,7 +857,15 @@ function whenText(when, { now = Date.now(), h12 = true, long = false } = {}) {
   }
 }
 
+/** What nobody thinks of with such a time, in one sentence, or '': a month without that day, an hour that the clocks leave out. */
+function catchIn(when, h12 = true) {
+  if (when?.type === 'month' && when.dom > 28) return 'In shorter months that is the last day.';
+  if (when?.type !== 'once' || !when.times?.length) return '';
+  const d = parseDay(when.day), t = when.times[0], real = new Date(moment(d, t));
+  return real.getHours() * 60 + real.getMinutes() === t % 1440 ? '' : `The clocks go forward that night, so there is no ${clockText(t, h12)}.`;
+}
+
 /** Whether something that repeats has come to its end. */
 const isOver = (when, now) => !!when?.until && nextAfter(when, now) === null;
 
-module.exports = { HOLIDAYS, isOver, pull, settle, readWhen, readSpan, spanIn, spanText, nextAfter, sameSchedule, matchesTime, referenceDay, repeats, valid, shift, whenText, inline, clockText, dayKey, list, cap, toNumber, NUMBER, COUNT, MINUTE, HOUR, DAY };
+module.exports = { catchIn, HOLIDAYS, isOver, pull, settle, readWhen, readSpan, spanIn, spanText, nextAfter, sameSchedule, matchesTime, referenceDay, repeats, valid, shift, whenText, inline, clockText, dayKey, list, cap, toNumber, NUMBER, COUNT, MINUTE, HOUR, DAY };

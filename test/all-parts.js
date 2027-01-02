@@ -71,8 +71,13 @@ async function everyone(t, options) {
   // In the order of the app, which goes by the names of the files.
   add('aides');
   add('around');
+  add('unsaved');
+  add('able');
+  add('begun');
+  add('hush');
   add('bar');
   add('browsers');
+  add('called-off');
   add('company', { system: null });
   add('calendar');
   add('camera');

@@ -9,7 +9,7 @@ const shared = require('./connections');
 const { said } = require('../calendar/leave');
 const put = new WeakMap(); // agent -> { wish, names }
 
-const ABOUT = /\b(?:dentist|haircut|(?:dinner|lunch|breakfast|brunch|coffee|drinks) with|calendars?|schedule|agenda|diary|meetings?|appointments?|events?|invit\w+|reschedule|free (?:time|slot)|(?:am|are|is) (?:i|we) (?:free|busy|available)|when (?:am|are) (?:i|we)|what'?s on|book (?:a |an )?(?:slot|time|hour|call)|(?:i|we) have time|my (?:day|week|month|weekend) look|(?:put|add|block|move|cancel|shift) .{2,50} (?:(?:on|to|for|at|until|from) (?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|\d{1,2}(?::\d\d)?(?: ?[ap]m)?$)|tomorrow|o['’ ]?clock))\b/i;
+const ABOUT = /\b(?:(?:job )?interviews?|(?:put|write|add|enter|note) (?:that|it|this|them|those) (?:in|down|on)(?= (?:my|the|there|for)\b|\s*[,.!?]|$)|(?:move|shift|push|cancel|call off|postpone) (?:the |my |our |that )?(?:\w+ ){0,3}(?:thing|one|appointment|lesson|class|party|trip)|dentist|haircut|(?:dinner|lunch|breakfast|brunch|coffee|drinks) with|calendars?|schedule|agenda|diary|meetings?|appointments?|events?|invit\w+|reschedule|free (?:time|slot)|(?:am|are|is) (?:i|we) (?:free|busy|available)|when (?:am|are) (?:i|we)|what'?s on|book (?:a |an )?(?:slot|time|hour|call)|(?:i|we) have time|my (?:day|week|month|weekend) look|(?:put|add|block|move|cancel|shift) .{2,50} (?:(?:on|to|for|at|until|from) (?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|\d{1,2}(?::\d\d)?(?: ?[ap]m)?$)|tomorrow|o['’ ]?clock))\b/i;
 
 // A day or an hour together with what people do then: “parents’ evening is Thursday at six, put it in”, “she comes later on Tuesday”.
 const DAY = /\b(?:today|tonight|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|next (?:week|month|weekend)|this weekend|the \d{1,2}(?:st|nd|rd|th)|\d{1,2}(?:st|nd|rd|th)? (?:of )?(?:january|february|march|april|may|june|july|august|september|october|november|december)|(?:january|february|march|april|may|june|july|august|september|october|november|december) \d{1,2}|at (?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon)|o['’]?clock|half past|quarter (?:past|to)|same time)\b/i;
@@ -44,13 +44,13 @@ module.exports = {
   order: 69,
   when: { test: (text) => (shared.link?.has('calendar') || ownBook()) && (ABOUT.test(text) || sometime(text) || !!shared.link?.entries?.(text)) },
   noScreen: /\b(?:calendar|schedule|agenda|diary|appointments?)\b/i,
-  get section() { return `${shared.link?.has('calendar') ? 'Their calendar is connected' : 'You keep their calendar on this PC'}. Use these lines instead of the screen, and end the call to see what they give:
+  get section() { return `${shared.link?.has('calendar') ? 'Their calendar is connected' : 'You keep their calendar on this PC'}. Use these lines instead of the screen; end the call to see the result:
 calendar list DAYS    numbered. DAYS: today, this week, 2026-12-24, or 2026-12-24 to 2026-12-27
 calendar free DAYS 60    free hours
 calendar add WHEN | TITLE | PLACE | GUESTS | NOTES    WHEN: 2026-12-24 15:00 for 45, or 2026-12-24; on this PC also with ", every 2 weeks until 2027-03-01" or every day, weekday, month, year. PLACE, GUESTS (addresses) and NOTES optional
 calendar change N | when WHEN | title TITLE | place PLACE | invite ADDRESS    only changes
-calendar delete N    of a series only this one date
-After list, free or add put in:ACCOUNT to choose an account. Ask which if unclear. Changes ask for approval automatically and have Undo.`; },
+calendar delete N    of a series only this date
+After list, free or add put in:ACCOUNT to choose an account; if unclear, ask. Changes ask for approval automatically and have Undo.`; },
   ops: {
     calendar: {
       quiet: true,

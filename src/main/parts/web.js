@@ -204,6 +204,8 @@ module.exports = (ctx) => {
         },
       },
     }));
+    job.found = () => helper.found(); // "what have you found so far?", see ../crew/stand.js
+    job.satisfy = () => (helper.satisfied = true);
     changed();
     let kept = null;
     try {
