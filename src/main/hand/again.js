@@ -8,6 +8,12 @@ const WHERE = /^(.*?)\s+(to|in|near|at|for|from|around|about|of|with)\s+((?:the 
 const SITE = { google: 'google', youtube: 'youtube', amazon: 'amazon', maps: 'maps' };
 // "Guitar lessons", "pasta recipes": what is looked for stands before the sort of thing it is.
 const KIND = /^(?!.*\b(?:in|at|to|from|near)\b)[^\s].* (tutorials?|recipes?|reviews?|lessons?|songs?|music|trailers?|courses?|tips|ideas|instructions|prices?|jobs|images|videos)$/i;
+const ONES = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' '), TENS = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+/** "twenty five" → 25, and 0 when it is no number. */
+const numbers = (said) => {
+  const [a, b] = said.toLowerCase().split(/[ -]/), one = ONES.indexOf(a);
+  return b === undefined ? TENS[a] || Math.max(0, one) : TENS[a] && ONES.indexOf(b) > 0 && ONES.indexOf(b) < 10 ? TENS[a] + ONES.indexOf(b) : 0;
+};
 const name = (s) => s.trim().replace(/^(?:the same |same )?(?:for|to|in|near) /i, '');
 
 /**
@@ -22,7 +28,7 @@ const name = (s) => s.trim().replace(/^(?:the same |same )?(?:for|to|in|near) /i
 function again(text, { last = null, answered = null, set = null, program = () => false } = {}) {
   const t = plain(text), s = t.replace(/^(?:(?:no|nope|oh|wait|actually|sorry)[\s,.]+)+/i, ''), out = [];
   if (!t || t.length > 90) return out;
-  let m;
+  let m, total, part;
   if (answered?.kind === 'sum') {
     // The question once more with another number in it, never the answer taken further: "20 percent" after "15 percent of 240".
     const was = answered.text.replace(/[.!?]+$/, ''), sum = /(\d[\d,.]*) ?(?:%|percent) (of|off) (\D{0,2}\d[\d,.]*)/i.exec(was);
@@ -32,6 +38,13 @@ function again(text, { last = null, answered = null, set = null, program = () =>
       m = /^(?:and |what about |make (?:it|that) )*(?:of|off|from) (\D{0,2}\d[\d,.]*)$/i.exec(s);
       if (m) out.push(`what is ${sum[1]} percent ${sum[2]} ${m[1]}`);
     }
+    // "And twenty?", after so many percent of something: as many of the same. Of any other sum it would be a guess.
+    m = sum && /^(?:and|what about|how about|or) ([a-z]+(?:[ -][a-z]+)?|\d[\d.]*)$/i.exec(s);
+    const n = m && (/^\d/.test(m[1]) ? Number(m[1]) : numbers(m[1]));
+    if (n > 0) out.push(`what is ${n} percent ${sum[2]} ${sum[3]}`);
+    // "Add that to it": what came out, and what it was taken from
+    m = sum && /^(add|subtract|take) (?:that|it|this) (?:to|from|off|away from) (?:it|that|the (?:total|bill|price|amount|whole))$/i.exec(s), total = sum?.[3].replace(/[^\d.]/g, ''), part = String(answered.answer || '').match(/-?\d[\d,]*(?:\.\d+)?/)?.[0].replace(/,/g, '');
+    if (m && total && part && sum[2].toLowerCase() === 'of') out.push(`what is ${total} ${/^add/i.test(m[1]) ? 'plus' : 'minus'} ${part}`);
     return out;
   }
   // "Skip that, I'm sleeping in", "cancel it, we're eating out": the reason is for him to hear, and not part of the wish.
@@ -40,7 +53,9 @@ function again(text, { last = null, answered = null, set = null, program = () =>
   if (/^what (?:did|have) i (?:ask|tell|asked|told)(?: you)?(?: you)? to remind me (?:of|about)$|^what (?:are you|will you|should you be) (?:reminding|remind) me (?:of|about)$/i.test(s)) out.push('what are my reminders', 'show my reminders');
   if (set) {
     // "Push that to half past", with the hour that it has. By itself "half past" would be of the hour that it is now.
-    m = /^(.{2,40}? (?:to|at|for)|make (?:it|that)|at|for|better|rather|no) (half|quarter|a quarter|five|ten|twenty) (past|to)(?: instead| then| please)*$/i.exec(s);
+    m = /^(.{2,40}? (?:to|at|for)|make (?:it|that)|at|for|better|rather|no) (half|quarter|a quarter|five|ten|twenty) (past|to)(?: instead| then| please| actually| rather)*$/i.exec(s);
+    const bare = !m && /^(half|quarter|a quarter|five|ten|twenty) (past|to)(?:,? (?:instead|then|please|actually|rather|sorry|i mean|i meant))*$/i.exec(s); // "half past, actually"
+    if (bare) m = [bare[0], 'make it', bare[1], bare[2]];
     const less = m && /to/i.test(m[3]), many = m && { half: 30, five: 5, ten: 10, twenty: 20 }[m[2].toLowerCase()] || 15, hour = less ? (set.hour + 23) % 24 : set.hour;
     if (m && !(less && many === 30)) out.push(`${/^(?:at|for|better|rather|no|make (?:it|that))$/i.test(m[1]) ? 'make it' : m[1].replace(/ (?:at|for)$/i, ' to')} ${hour % 12 || 12}:${String(less ? 60 - many : many).padStart(2, '0')} ${hour < 12 ? 'am' : 'pm'}`);
     // "And on Monday too": one more of the same
@@ -83,6 +98,9 @@ function again(text, { last = null, answered = null, set = null, program = () =>
     m = /^(?:(?:and|also|plus|then) )*(?:(?:start|set|make|add|give me|i need) )?(?:(?:another|a second|one more|a new) (?:one|timer)|another(?= for)|one) (.+)$/i.exec(s);
     const long = m && /(?:^|[\s,])((?:for )?(?:(?:an?|half an|[a-z]+(?:[ -][a-z]+)?(?: and a half)?|\d+(?:\.\d+)?) )(?:seconds?|secs?|minutes?|mins?|hours?))\b/i.exec(m[1]), what = long && `${m[1].slice(0, long.index)} ${m[1].slice(long.index + long[0].length)}`.replace(/[\s,]+/g, ' ').trim().replace(/^for /i, '');
     if (long && what) out.push(`set another timer for ${long[1].trim().replace(/^for /i, '')} for ${what}`);
+    // "And one for the soup, 25": a bare number is minutes, as they are with timers
+    const count = m && !long && /^(?:for )?((?!\d).{2,30}?)(?:[,:]| -|,? (?:for|at|of|is|needs|takes)) ?(?:about |say )?(\d{1,3}|[a-z]+(?:[ -][a-z]+)?)$/i.exec(m[1]), min = count && (/^\d/.test(count[2]) ? Number(count[2]) : numbers(count[2]));
+    if (min > 0) out.push(`set another timer for ${min} minute${min === 1 ? '' : 's'} for ${count[1].replace(/^for /i, '')}`);
   }
   if (last.kind === 'open' && last.from && /^(?:(?:take|bring) me |go |switch |get )?back(?: again| there|(?: to)? (?:where|what) i was(?: (?:at|doing|on|before))*)?$/i.test(s)) out.push(`switch to ${last.from}`);
   if (last.kind === 'window') {
@@ -116,7 +134,7 @@ const when = (s) => /^(?:on |next |every )?(?:mon|tues|wednes|thurs|fri|satur|su
 function instantly(steps, before = null) {
   const search = steps.find((x) => x.query), volume = steps.find((x) => x.kind === 'volume' || /^volume(?:up|down)$/.test(x.combo || '')), at = steps.find((x) => /^win\+(?:left|right|up|down)$/.test(x.combo || '')), shot = steps.find((x) => x.kind === 'screenshot');
   if (search) return { kind: 'search', name: search.query, query: search.query, where: search.where || 'google' };
-  if (volume) return { kind: 'volume', name: 'volume', level: volume.kind === 'volume' ? volume.level : NaN, up: volume.combo ? volume.combo === 'volumeup' : before?.level >= 0 && volume.level < before.level ? false : true, before: before?.level >= 0 ? before.level : -1 };
+  if (volume) return { kind: 'volume', name: 'volume', level: volume.kind === 'volume' ? volume.level : NaN, up: volume.combo ? volume.combo === 'volumeup' : (volume.was ?? before?.level) >= 0 && volume.level < (volume.was ?? before?.level) ? false : true, before: volume.was ?? (before?.level >= 0 ? before.level : -1) };
   if (at) return { kind: 'window', name: steps.find((x) => x.kind === 'focus')?.name || 'window', side: at.combo.slice(4).replace('up', 'top').replace('down', 'bottom') };
   if (shot) return { kind: 'picture', name: 'screenshot', file: shot.file };
   return null;

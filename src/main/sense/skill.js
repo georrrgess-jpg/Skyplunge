@@ -341,6 +341,8 @@ class SenseSkill {
       }
       m = /^(?:(?:make|set|change|switch|turn) (?:it|that|the (?:timer|time|length))(?: (?:to|for|into))? |(?:actually|no|wait|rather),? (?:make it )?|do |try )(.+?)(?: instead| rather)?$/.exec(t) || /^(.+?) (?:instead|rather)$/.exec(t);
       const ms = m && lengthOf(m[1]);
+      // A bare number goes to whatever took one last, and that may have been the volume.
+      if (ms && !/[a-z]{3}/i.test(m[1].replace(/^[a-z]+(?:[ -][a-z]+)?$/i, '')) && ['volume', 'brightness', 'list', 'event', 'reminder', 'alarm'].includes(this.newest?.())) return null;
       if (ms) return ran(() => this.resize(w, ms));
     }
     // --- going on and stopping ---

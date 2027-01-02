@@ -4,7 +4,7 @@
 const { pull, referenceDay, matchesTime, dayKey, MINUTE, cap } = require('../tasks/when');
 const { blocks } = require('./fills');
 const { dayOf, clock, dayName } = require('../connect/days');
-const { event, at, range } = require('./events');
+const { event, at, range, date } = require('./events');
 const { entry } = require('./voice');
 const { period, options, duration, consistent } = require('./dates');
 const { intervals, upcoming, conflicts, openings, named, wall } = require('./planner');
@@ -18,16 +18,27 @@ const time = (item, start, now) => dayName(start, now) + (item.time ? ' at ' + c
 const lasts = (n) => (n % 60 ? (n > 60 ? Math.floor(n / 60) + (n < 120 ? ' hour ' : ' hours ') + (n % 60) + ' minutes' : n + ' minutes') : n === 60 ? 'an hour' : n / 60 + ' hours');
 const dateOf = (item) => +new Date(item.day + 'T' + (item.time || '00:00'));
 const result = (answer) => ({ answer });
+/** “Every week”, “every 2 weeks”. */
+const often = ({ repeat, every = 1 }) => (every > 1 ? 'every ' + (every === 2 ? 'other ' : every + ' ') + { daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' }[repeat] + (every === 2 ? '' : 's') : { daily: 'every day', weekdays: 'every weekday', weekly: 'every week', monthly: 'every month', yearly: 'every year' }[repeat]);
+/** In words for the question which of a series is meant: “Yoga is every Monday”. */
+const series = (item, start) => (item.repeat === 'weekly' && !(item.every > 1) ? 'every ' + new Date(start).toLocaleDateString('en-US', { weekday: 'long' }) : often(item));
 const unclear = () => result('I couldn’t pin down that date or time. Nothing was changed.');
 const nth = new Map([['it', 0], ['that event', 0], ['the event', 0], ['the appointment', 0], ['the meeting', 0], ['that', 0], ['that one', 0], ['this one', 0], ['the first one', 0], ['the second one', 1], ['the third one', 2], ['the last one', -1]]);
 
+/** Whether the words name a day of their own: “yoga on Monday”. */
+function dated(text, now) {
+  const { spec } = pull(String(text).replace(/^(?:the |my )?/i, ''), options(now));
+  return !!(spec.date || spec.md || spec.dom || spec.rel || spec.wd !== undefined);
+}
+/** “At the station”, and “by phone” as it is. */
+const placing = (place) => (/^(?:by|online|in|at|on)\b/i.test(place) ? place : 'at ' + cut(place, 60));
 function find(items, text, recent, now) {
   const n = nth.get(text.toLowerCase());
   if (n !== undefined) {
     if (!recent || (recent.rows.length !== 1 && !/the (?:first|second|third|last)/i.test(text))) return [];
     return recent.rows.at(n) ? [recent.rows.at(n)] : [];
   }
-  const { rest, spec } = pull(text.replace(/^(?:the |my )?/i, '').replace(/ from (?=\w+day|tomorrow|today|\d)/i, ' on '), options(now));
+  const { rest, spec } = pull(text.replace(/^(?:the |my )?/i, '').replace(/^((?:this |next )?\w+day|today|tomorrow|tonight)['’]s (.+)$/i, '$2 on $1').replace(/ on (today|tomorrow|tonight|this|next)\b/i, ' $1').replace(/ from (?=\w+day|tomorrow|today|\d)/i, ' on '), options(now));
   if (!consistent(spec, now, text) || spec.rec || spec.end || spec.every || spec.clock?.length > 1) return [];
   const day = referenceDay(spec, now);
   if (!day && (spec.date || spec.md || spec.rel || spec.dom)) return [];
@@ -61,21 +72,8 @@ function updated(item, request, now, prefs) {
   else if (kind === 'alert') patch.alert = duration(value);
   else if (kind === 'repeat') patch.repeat = value;
   else if (kind === 'move') {
-    let target = monthOf(value.trim(), item, now);
-    const { spec, rest } = pull(target, { ...options(now), terse: true });
-    if (!rest && spec.clock && !spec.date && !spec.md && !spec.dom && !spec.rel && spec.wd === undefined) {
-      // “Move it to 6” of something at three in the afternoon is six in the evening, and nothing is moved into the night.
-      const [c] = spec.clock, bare = spec.clock.length === 1 && !c.sure && !c.half && !spec.part && c.h <= 12, hit = (c.h % 12) * 60 + c.m, was = item.time ? minutesOf(item.time) : null;
-      const late = was === null ? hit < 420 || /\b(?:dinner|supper|party|drinks)\b/i.test(item.title) : (hit < 420 && was >= 420) || Math.abs(hit + 720 - was) < Math.abs(hit - was);
-      const wanted = late || +new Date(item.day + 'T' + clockOf(hit)) <= now ? hit + 720 : hit;
-      target = item.day + ' at ' + (bare ? clockOf(wanted) : target.replace(/^at /i, ''));
-    }
-    const next = entry('Rescheduled ' + target, now, item.color);
-    if (!next || next.title !== 'Rescheduled' || next.place || next.repeat !== 'once' || next.alert !== null) return;
-    patch.day = next.day;
-    patch.time = next.time || item.time;
-    if (!item.time && next.time) patch.minutes = prefs.minutes;
-    if (/\b(?:from|between) |\bfor .+(?:minutes?|hours?|mins?|hrs?)\b/i.test(target) && next.time) patch.minutes = next.minutes;
+    // "To Saturday, same time": the hour it has is the hour it keeps.
+    return movedTo(item, value.replace(/,? (?:and )?(?:(?:at |keep |with )?the |at )?same (?:time|hour)(?: as (?:before|now))?$/i, ''), now, prefs);
   } else {
     const size = duration(value);
     if (!item.time || !size) return;
@@ -87,10 +85,34 @@ function updated(item, request, now, prefs) {
     else if (kind === 'shorten' || kind === 'extend') patch.minutes = item.minutes + (kind === 'extend' ? size : -size);
     else return;
   }
+  return settled(item, patch, now);
+}
+/** The event with those changes, or nothing when there is none or it would be over. */
+function settled(item, patch, now) {
   const changed = { ...event({ ...item, ...patch }), id: item.id };
   if (dateOf(changed) <= now && changed.time && (patch.day || patch.time)) return;
   if (Object.keys(patch).every((key) => changed[key] === item[key])) return;
   return changed;
+}
+function movedTo(item, value, now, prefs) {
+  const patch = {};
+  if (/^(?:a week later|(?:to |on )?(?:the )?(?:next|following) week)$/i.test(value)) { const d = date(item.day); d.setDate(d.getDate() + 7); return { ...item, day: dayKey(d) }; }
+  let target = monthOf(value.trim(), item, now);
+  const { spec, rest } = pull(target, { ...options(now), terse: true });
+  if (!rest && spec.clock && !spec.date && !spec.md && !spec.dom && !spec.rel && spec.wd === undefined) {
+    // “Move it to 6” of something at three in the afternoon is six in the evening, and nothing is moved into the night.
+    const [c] = spec.clock, bare = spec.clock.length === 1 && !c.sure && !c.half && !spec.part && c.h <= 12, hit = (c.h % 12) * 60 + c.m, was = item.time ? minutesOf(item.time) : null;
+    const late = was === null ? hit < 420 || /\b(?:dinner|supper|party|drinks)\b/i.test(item.title) : (hit < 420 && was >= 420) || Math.abs(hit + 720 - was) < Math.abs(hit - was);
+    const wanted = late || +new Date(item.day + 'T' + clockOf(hit)) <= now ? hit + 720 : hit;
+    target = item.day + ' at ' + (bare ? clockOf(wanted) : target.replace(/^at /i, ''));
+  }
+  const next = entry('Rescheduled ' + target, now, item.color);
+  if (!next || next.title !== 'Rescheduled' || next.place || next.repeat !== 'once' || next.alert !== null) return;
+  patch.day = next.day;
+  patch.time = next.time || item.time;
+  if (!item.time && next.time) patch.minutes = prefs.minutes;
+  if (/\b(?:from|between) |\bfor .+(?:minutes?|hours?|mins?|hrs?)\b/i.test(target) && next.time) patch.minutes = next.minutes;
+  return settled(item, patch, now);
 }
 
 /** “Tomorrow: 4 PM Haircut and 7 PM Dinner.” Several days, each with its name; what is over today is left out. */
@@ -132,7 +154,7 @@ function respond(request, { current, first: monday, recent, now, open, save, can
   const { items, prefs } = current;
   const byId = new Map(items.map((item) => [item.id, item]));
   const show = (day, rows, extra = {}, kind = 'lookup') => {
-    remember({ rows, kind, length: request.length, ...(rows.length > 1 && kind === 'which' && { choice: request }) });
+    remember({ rows, kind, when: request.on || request.when, length: request.length, ...(rows.length > 1 && kind === 'which' && { choice: request }) });
     const { mode = 'day', ...rest } = extra;
     open({ day, mode, ...rest, ...(rows.length === 1 && { focusId: rows[0].id }) });
   };
@@ -182,7 +204,7 @@ function respond(request, { current, first: monday, recent, now, open, save, can
       const all = busy.length === 1 && !gaps.length && p.count === 1 ? byId.get(busy[0].id) : null;
       if (all && !all.time) return result('No, ' + onDay(label) + ' you have ' + nameOf(all) + ' all day.');
       if (!gaps.length) return result('You have no time of that length free ' + (p.count > 1 ? 'then' : onDay(label)) + ', in the hours that you keep for work.');
-      const list = gaps.slice(0, 2).map((gap) => (p.count > 1 ? dayName(gap.start, now) + ' ' : '') + 'from ' + clock(gap.start) + ' to ' + clock(gap.end));
+      const list = gaps.slice(0, 2).map((gap) => (p.count > 1 ? dayName(gap.start, now) + ' ' : '') + 'from ' + clock(gap.start) + (new Date(gap.end).getHours() * 60 + new Date(gap.end).getMinutes() ? ' to ' + clock(gap.end) : ' on'));
       return result('You’re free ' + (p.count > 1 ? '' : onDay(label) + ' ') + list.join(', and ') + '.' + by);
     }
     const hits = window ? rows.filter((row) => {
@@ -211,8 +233,8 @@ function respond(request, { current, first: monday, recent, now, open, save, can
       const saved = save(item, true), start = dateOf(item);
       show(item.day, saved ? [{ id: saved.id, start }] : [{ id: items.find((x) => x.day === item.day && x.time === item.time && x.title.toLowerCase() === item.title.toLowerCase())?.id, start }].filter((x) => x.id));
       if (!saved) return () => result(name + ' is already in your calendar, ' + time(item, start, now) + '.');
-      const every = { daily: 'every day', weekdays: 'every weekday', weekly: 'every week', monthly: 'every month', yearly: 'every year' }[item.repeat];
-      return (others = []) => ({ ...result('Added ' + name + ' to your calendar' + (more.on ? ' on this PC' : '') + ', ' + time(item, start, now) + (every ? ', and ' + every : '') + '.' +
+      const every = item.repeat !== 'once' && often(item), short = item.repeat === 'monthly' && Number(item.day.slice(8)) > 28;
+      return (others = []) => ({ ...result('Added ' + name + ' to your calendar' + (more.on ? ' on this PC' : '') + ', ' + time(item, start, now) + (every ? ', and ' + every : '') + '.' + (item.but ? ' Not ' + and(item.but.slice(0, 3).map((d) => onDay(dayName(+dayOf(d), now)))) + '.' : '') + (short ? ' In shorter months it’s on the last day.' : '') + (item.place ? ' ' + up(placing(item.place)) + '.' : '') +
         (others.length ? ' That overlaps with ' + and(others.slice(0, 2)) + '.' : '') + (!item.time && /\b(?:appointment|meeting|call|interview|haircut|dentist|doctor|lesson|class|lunch|dinner)\b/i.test(item.title) ? ' What time is it?' : '')) });
     };
     const start = dateOf(item), beside = item.time && more.beside?.(start, start + item.minutes * MINUTE, null, item.title);
@@ -247,9 +269,32 @@ function respond(request, { current, first: monday, recent, now, open, save, can
       days === 1 ? 'One day. ' : (request.unit === 'weeks' && days > 13 ? some(Math.floor(days / 7), 'week') + (days % 7 ? ' and ' + some(days % 7, 'day') : '') : days + ' days') + '. ';
     return result(far + name + ' is ' + when + '.');
   }
-  if (request.kind === 'edit' || item.repeat !== 'once' && !['alert', 'repeat', 'rename', 'place', 'color'].includes(request.kind)) {
+  const many = item.repeat !== 'once' && !['alert', 'repeat', 'rename', 'place', 'color'].includes(request.kind);
+  if (request.kind === 'edit') {
     show(day, rows, { editId: item.id });
-    return result(item.repeat !== 'once' ? name + ' repeats. Review the whole series in Calendar. Nothing was changed.' : 'Here is ' + name + ', to change it.');
+    return result(item.repeat !== 'once' ? name + ' repeats. Here is the whole series, to change it.' : 'Here is ' + name + ', to change it.');
+  }
+  // One date of a series: it is left out there, and stands for itself where it was moved to.
+  if (many && !request.all) {
+    const one = request.one || dated(request.name, now) || (nth.has(request.name.toLowerCase()) && ['list', 'follow', 'next'].includes(recent?.kind));
+    if (!one) {
+      show(day, rows);
+      const again = (how) => respond({ ...request, ...how }, { current, first: monday, recent: { rows, kind: 'lookup' }, now, open, save, cancel, remember, more });
+      const q = name + ' is ' + series(item, row.start) + '. Only ' + dayName(row.start, now) + ', or the whole series?';
+      if (more.ask) return more.ask({ question: q, options: [{ label: 'only ' + dayName(row.start, now), words: ['just this one', 'this one', 'that one', 'once', 'one', 'only this time', 'only once', 'only that one'], one: true }, { label: 'the whole series', words: ['all', 'all of them', 'every one', 'everything', 'the series', 'every time', 'series'], all: true }],
+        then: ([o]) => again(o.one ? { one: true, name: 'it' } : { all: true, name: 'it' }), none: 'Okay, ' + name + ' stays as it is.' });
+      return result(q + ' Nothing was changed.');
+    }
+    if (request.kind === 'cancel') return more.skip ? more.skip(item, day, name + ', ' + when) : result(name + ' repeats. Nothing was changed.');
+    let alone;
+    const { every, but, until, ...base } = item;
+    try { alone = updated({ ...base, repeat: 'once', until: '', day }, request, now, prefs); } catch {}
+    if (!alone || !more.part) return result('I couldn’t work out that change. ' + name + ' is still ' + when + '.');
+    const saved = more.part(item, day, { ...alone, id: undefined });
+    if (!saved) return result('That would be the same event twice. Nothing was changed.');
+    const start = dateOf(saved);
+    show(saved.day, [{ id: saved.id, start }]);
+    return result(name + ' ' + (day === saved.day ? '' : onDay(dayName(row.start, now)) + ' ') + 'is ' + time(saved, start, now) + ' now' + (/resize|extend|shorten/.test(request.kind) ? ', for ' + lasts(saved.minutes) : '') + '. The rest of the series stays as it is.');
   }
   if (request.kind === 'cancel') {
     show(day, rows);
@@ -265,7 +310,7 @@ function respond(request, { current, first: monday, recent, now, open, save, can
   show(changed.day, [{ id: item.id, start }]);
   const say = { rename: 'It’s called ' + now2 + ' now.', place: now2 + ' is at ' + cut(changed.place, 60) + ' now.', color: now2 + ' is ' + changed.color + ' now.',
     alert: 'I’ll remind you of ' + now2 + ' ' + (changed.alert ? lasts(changed.alert) + ' before' : 'when it begins') + (item.time ? ', ' + dayName(start - (changed.alert || 0) * MINUTE, now) + ' at ' + clock(start - (changed.alert || 0) * MINUTE) : '') + '.',
-    repeat: now2 + ' is in your calendar ' + ({ daily: 'every day', weekdays: 'every weekday', weekly: 'every week', monthly: 'every month', yearly: 'every year' }[changed.repeat]) + ' now.',
+    repeat: now2 + ' is in your calendar ' + often(changed) + ' now.',
     resize: now2 + ' lasts ' + lasts(changed.minutes) + ' now, until ' + clock(start + changed.minutes * MINUTE) + '.' };
   say.extend = say.shorten = say.resize;
   if (say[request.kind]) return result(say[request.kind]);

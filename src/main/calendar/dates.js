@@ -52,6 +52,17 @@ function period(text, now, first = 0) {
   };
   const h = hours(words);
   let window;
+  // "After four", "before noon tomorrow", "from three on"
+  const side = !h && /(?:^| )(after|past|before|until|till|from) (?:about |around )?(noon|midday|lunch|work|(?:half|quarter) (?:past|to) [\w:]+|[\w:]+(?: ?[ap]\.?m\.?| o['’]?clock)?)(?: (?:on|onwards?))?(?= (?:on |today|tonight|tomorrow|this |next |\w+day)|$)/.exec(words);
+  if (side) {
+    const said = side[2].replace(/midday|lunch/, 'noon').replace('work', '17:00').replace(/\bone\b/, '1'), got = pull('at ' + said, { ...options(now), terse: true }), c = got.found && !got.rest && got.spec.clock?.length === 1 && got.spec.clock[0];
+    if (c) {
+      const at = (c.sure || (said === 'noon') ? c.h : c.half ? (c.h % 12) + (c.half === 'pm' ? 12 : 0) : c.h < 7 ? c.h + 12 : c.h) * 60 + c.m;
+      window = /before|un?til/.test(side[1]) ? { from: 0, to: at } : { from: at, to: 1440 };
+      words = (words.slice(0, side.index) + words.slice(side.index + side[0].length)).trim().replace(/^on /, '');
+      if (window.to <= window.from) return;
+    }
+  }
   if (h) {
     window = { from: h.from, to: h.to };
     words = words.replace(h.match, '').trim();

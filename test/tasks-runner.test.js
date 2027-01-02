@@ -835,7 +835,7 @@ test('a time the model gets wrong is explained to it', async (t) => {
   b.script.push({ text: 'task when the sun shines | Picnic | Look up a park\n' }, { text: 'task tomorrow at 9 | Picnic\ndone Saved.\n' });
   await b.talk.submit('plan a picnic for a good day and put it on my list');
   await b.idle();
-  assert.match(b.lastText(), /not a time I know.*every weekday at 9/);
+  assert.match(b.lastText(), /not a time I know.*every weekday at 06:30/);
   assert.equal(b.list.items[0].title, 'Picnic');
 });
 

@@ -459,13 +459,16 @@ module.exports = (ctx) => {
       if (redo) return target.undone ? 'I can’t do that again by myself. Just ask me for it once more.' : `${named(target)} has not been taken back, so there is nothing to redo.`;
       if (target.undone) return `${named(target)} is taken back already.`;
       const { left } = await back.preview(target);
+      if (!but) ctx.parts.last?.taken(target);
       return left.length ? `The last thing I did was ${named(target)}, and I can’t take that back. ${stays(left)}` : `The last thing I did was ${named(target)}. That changed nothing.`;
     }
     if (!sure) {
       const { yes, why } = await agree(`Do you mean ${named(target)}, ${ago(target.end || target.at)}? Shall I ${redo ? 'do that again' : 'take that back'}?`);
       if (!yes) return why ? '' : 'Okay, I’ll leave it.';
     }
-    return tell(target, await turn(target, redo), redo);
+    const got = await turn(target, redo);
+    if (!redo && !but) ctx.parts.last?.taken(target);
+    return tell(target, got, redo);
   }
 
   // --- more than one at once ---------------------------------------------------------------------------

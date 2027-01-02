@@ -272,9 +272,9 @@ test('a reason, a half past, one more day, the same for something else', async (
   assert.match(await run('remind me at 4 pm to phone the garage', 'make it quarter to'), /3:45 PM/);
   await run('remind me tomorrow at 5 pm to call Ana', 'and on Monday too');
   assert.deepEqual(list.items.map((x) => [x.title, x.when.times]).sort(), [['Call Ana', [1020]], ['Call Ana', [1020]]]);
-  await run('sticky note: gate code 4471', 'it\'s 4417 actually');
-  assert.equal(store.items.find((w) => w.kind === 'note').data.text, 'Gate code 4417');
-  assert.equal(await run('sticky note: gate code 4471', 'it\'s 7 pm'), 'MODEL');
+  await run('sticky note: bay number 4471', 'it\'s 4417 actually');
+  assert.equal(store.items.find((w) => w.kind === 'note').data.text, 'Bay number 4417');
+  assert.equal(await run('sticky note: bay number 4471', 'it\'s 7 pm'), 'MODEL');
   assert.match(await run('add bread to my shopping list', 'the seeded kind'), /seeded bread/);
   assert.match(await run('set a timer for 30 minutes', 'start it over'), /30 minutes, from the start/);
   const last = { kind: 'search', query: 'guitar lessons', where: 'youtube' };
