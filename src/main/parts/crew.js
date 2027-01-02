@@ -25,8 +25,12 @@ const { question: wonders } = require('../crew/conditions');
 const { CLOCK24 } = require('../tasks/skill');
 const { whose, by: namedBy } = require('../crew/whose');
 const { andAnew, plainOrder, forTheirs, toldApart } = require('../crew/order');
-const { wishes: apartIn, apart, akin, marked, needsWork, onlyNamed, LEANS, FRONT } = require('../crew/wishes');
+const { wishes: apartIn, apart, akin, marked, needsWork, onlyNamed, starts, LEANS, FRONT } = require('../crew/wishes');
+const { opening: openingIn } = require('../crew/opening');
+const { some: someOf, swallows } = require('../talk/wishes');
 const { about } = require('../crew/about');
+const { deed } = require('../crew/on-paper');
+const { brought } = require('../crew/given');
 const { stands, bestOf } = require('../crew/stand');
 const { namesOf, made: madeIn, isCraft } = require('../crew/made');
 const { aware, takesBack, names, goesOn: toldToGoOn, kept, picked, who, WHAT_OF } = require('../crew/aware');
@@ -69,6 +73,7 @@ const CHECK_FIRST = 'Check what was done, then tell me exactly what’s left.';
 const retryReason = (p) => p.noReplay ? REVIEW_AGAIN : p.retryBlocked ? CHECK_FIRST : '';
 
 const short = (s, n) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+const MANY_COPIES = 20; // more than that is a whole tray, and may as well have been heard wrongly
 const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 const cutId = (j) => `cut-${j.id}-${j.at}`.slice(0, 80); // a card of a job that was cut off
@@ -143,9 +148,9 @@ module.exports = (ctx) => {
   }
 
   /** What only has to be written down is a file at once. It is said to be there when it has been seen there. */
-  async function written(job, p, signal) {
+  async function written(job, p, signal, wanted = false) {
     const { save, whole, NAMES } = require('../crew/save'), desktop = p.where === 'desktop', undo = ctx.parts.undo?.inside, book = undo?.beside(job.text);
-    if (settings.get('approval') === 'always' && !(await approve(`Make ${NAMES[p.as]} of “${short(p.title, 60)}” ${desktop ? 'on your desktop' : 'in Documents'}?`, signal, job))) throw Object.assign(new Error('You didn’t want the file.'), { refused: true });
+    if (!wanted && settings.get('approval') === 'always' && !(await approve(`Make ${NAMES[p.as]} of “${short(p.title, 60)}” ${desktop ? 'on your desktop' : 'in Documents'}?`, signal, job))) throw Object.assign(new Error('You didn’t want the file.'), { refused: true });
     step(job, `Writing ${NAMES[p.as]}`);
     const steps = book?.job.steps || [], note = { op: 'made', how: 'text', time: Date.now() };
     let where = '';
@@ -162,7 +167,37 @@ module.exports = (ctx) => {
     return `“${path.basename(where)}” is ${desktop ? 'on your desktop' : 'in Documents, in the folder Bob'}${p.rows ? `, with ${count(p.rows, 'row')}` : ''}.\n\n${whole(p)}`;
   }
 
+  /** "… and print two copies": what the ones before have made goes to the printer itself, and no window is needed for it. */
+  async function printed(job, { copies }, signal) {
+    const { printable, print } = require('../pc/printer'), run = ctx.printing, said = [];
+    const mode = settings.get('approval'), many = copies > 1 ? ` ${copies} times` : '', names = both(job.after.map(quoted));
+    if ((mode === 'always' || (mode !== 'never' && copies > MANY_COPIES)) && !(await approve(`Print ${names}${many}?`, signal, job))) throw Object.assign(new Error('You didn’t want it printed.'), { refused: true });
+    for (const j of job.after) {
+      let file = printable(j.data?.files);
+      if (!file) { // a text has no file yet
+        const { text, table } = brought(j);
+        if (!text && !table) throw new Error(`${quoted(j)} has nothing in it that I can print.`);
+        await written(job, { as: 'docx', where: 'documents', title: maker.titled(j), line: '', text, table, sources: [] }, signal, true);
+        file = job.data.files[0];
+      }
+      step(job, `Printing ${quoted(j)}`);
+      for (let n = 1; n <= copies; n++) {
+        if (signal.aborted) throw new Error('stopped');
+        const got = await print(file, quoted(j), run ? { run } : {});
+        if (got.ok && n < copies) continue;
+        // What may have been printed in part is never begun again by itself.
+        if (!got.ok) throw Object.assign(new Error(copies > 1 && n > 1 ? `${n - 1 === 1 ? 'One copy' : `${n - 1} copies`} of ${quoted(j)} went to the printer, then it stopped: ${got.answer}` : got.answer), { retryBlocked: true });
+        said.push(copies > 1 ? got.answer.replace(/\.$/, `, ${copies} copies.`) : got.answer);
+      }
+    }
+    return said.join(' ');
+  }
+  /** Behind jobs that are under way: printing what they make. @returns the job, or null when it is anything else */
+  jobs.onPaper = (text, { after = [], group = 0 }) => (able() && after.length && deed(text)?.act === 'print' ? jobs.aside(text, { after, group, work, kind: 'pc' }) : null);
+
   async function work(job, signal) {
+    const put = job.after?.length ? deed(job.text) : null;
+    if (put?.act === 'print') return printed(job, put, signal);
     const ready = maker.paper(job);
     if (ready) return written(job, ready, signal);
     const { Hand } = require('../crew/hand'), undo = ctx.parts.undo?.inside, book = undo?.beside(job.text);
@@ -331,16 +366,18 @@ module.exports = (ctx) => {
       if (isCraft(kind)) throw new Error('that is not possible here');
     }
     if (kind === 'hands' || (kind === 'pc' && !able())) {
-      const { after, group, local } = options;
-      return Object.assign(jobs.lineUp(text, { title, after, group, note: options.carry || '', polite: !options.now && !local }), local && { local });
+      const { after, group, local, context } = options;
+      return Object.assign(jobs.lineUp(text, { title, after, group, context, note: options.carry || '', polite: !options.now && !local }), local && { local });
     }
-    if (kind === 'web' && !opening && !options.after?.length && !options.carry) opening = planner.openingOf(text);
+    if (kind === 'web' && !opening && !options.after?.length && !options.carry && !(options.context && bare(text))) opening = planner.openingOf(text);
     if (kind === 'web' && ctx.parts.web) return ctx.parts.web.start(text, { title, ...(opening ? { opening } : {}), ...options });
     return jobs.aside(text, { title, ...options, ...(kind === 'pc' ? { work, kind: 'pc' } : {}) });
   }
 
   /** "Write a quiz with ten questions", "find a shop near there": about what, stands elsewhere in the wish. A part that says all of it costs no word more. */
   const vague = ({ kind, text, after }) => ['web', 'think'].includes(kind) && !after.length && (/\b(?:his|her|hers|him|she|he|their|theirs|them|they|its|it|there|one|that|those|these)\b/i.test(text) || /^\w+(?: me| us)? the \w/i.test(text) || (/^(?:write|make|draft|create|prepare)\b/i.test(text) && !/ (?:about|on|of|for|to|from|in) \S/i.test(text)));
+  /** "Find the best three", "write an outline": of what, or what for, is none of its words. Nobody looks that up as it stands. */
+  const bare = (text) => !/ (?:about|on|of|for|to|from|in|near|under|with|between|that|who|which|called|whether|if|how|what) \S/i.test(text.split('\n')[0]);
   let groups = Date.now(); // none of an earlier day is the same
   /** @param whole the wish as it was said, for those who make a part of it in a program and never see the rest */
   function dispatch(list, text, now, local = new Map(), of = 0, whole = '', one = false) {
@@ -348,10 +385,11 @@ module.exports = (ctx) => {
     const kinds = list.map((p) => ['front', ''].includes(p.kind) || (p.kind === 'pc' && !able()) ? 'hands' : p.kind);
     return jobs.bundle(kinds, () => {
       if (group && !of) wishes.set(group, { text: short(local.size ? list.map((p) => p.text).join(', ') : text, 200), at: Date.now() });
-      const crafty = list.length > 1 && kinds.some(isCraft);
+      // "The car needs new tyres, size 205 55 16, …": what was said in front belongs to every one of them.
+      const crafty = list.length > 1 && kinds.some(isCraft), led = list.length > 1 && openingIn(whole || text, starts).tells;
       for (const [i, p] of list.entries()) {
         const after = [...new Set(p.after.map((n) => made.get(n) || local.get(n)).filter(Boolean))];
-        made.set(p.n, start({ ...p, kind: kinds[i] }, { after, group, now, ...(p.local && { local: true }), ...(p.project && { project: p.project }), ...(p.carry && { carry: p.carry }), ...((crafty && isCraft(kinds[i]) || p.leans || (list.length > 1 && vague(p))) && { context: short(whole || text, 600) }) }));
+        made.set(p.n, start({ ...p, kind: kinds[i] }, { after, group, now, ...(p.local && { local: true }), ...(p.project && { project: p.project }), ...(p.carry && { carry: p.carry }), ...((led || crafty && isCraft(kinds[i]) || p.leans || (list.length > 1 && (vague(p) || (kinds[i] === 'web' && !after.length && bare(p.text))))) && { context: short(whole || text, 600) }) }));
       }
       const begun = [...new Set(made.values())];
       // Before the first of them has its turn, which may be at once.
@@ -527,13 +565,18 @@ module.exports = (ctx) => {
     const w = agent.front?.(), own = w && (PAPERS.has(appOf(w)) || SHEETS.has(appOf(w)) || /^(?:powerpoint|gslides|pdf|notepad)$/.test(appOf(w) || '')) && !String(w.title || '').toLowerCase().includes(one.title.toLowerCase().slice(0, 40));
     return own && (input.lastUserAt || 0) - p.over > WORKS_MS ? null : one;
   }
-  async function onPaper(one) {
+  async function onPaper(one, copies = 1) {
     const { printable, print } = require('../pc/printer');
     if (one.job && !one.job.ended) return `${quoted(one)} isn’t ready yet: ${jobs.standing(one.job)}. Ask me again when it is.`;
     const file = printable(filesOf(one));
     if (!file) return `${quoted(one)} has no file that I can print.`;
-    const run = ctx.printing, got = await print(file, quoted(one), run ? { run } : {});
-    return got.answer;
+    if (copies > MANY_COPIES && !(await agent.consent(`Print ${quoted(one)} ${copies} times?`)).yes) return 'Okay, I didn’t print it.';
+    const run = ctx.printing;
+    for (let n = 1; ; n++) {
+      const got = await print(file, quoted(one), run ? { run } : {});
+      if (!got.ok) return n > 1 ? `${n - 1 === 1 ? 'One copy' : `${n - 1} copies`} went to the printer, then it stopped. ${got.answer}` : got.answer;
+      if (n >= copies) return copies > 1 ? got.answer.replace(/\.$/, `, ${copies} copies.`) : got.answer;
+    }
   }
   const quoted = (x) => `“${short(x.title, 40)}”`, both = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a.at(-1)}` : a[0] || '');
   const cost = (usd) => (usd < 0.0005 ? 'nothing yet' : usd < 0.01 ? 'less than a cent' : usd < 1 ? `${Math.round(usd * 100)} cent${Math.round(usd * 100) === 1 ? '' : 's'}` : `$${usd.toFixed(2)}`);
@@ -551,7 +594,7 @@ module.exports = (ctx) => {
     return `${say} I made ${both(list.length > named.length ? [...named, `${list.length - named.length} more`] : named)}. ${list.length > 1 ? 'They’re' : 'It’s'} on the page Studio${past.some((p) => list.some((x) => x.title === p.title) && !p.made) ? ' or Workshop' : ''}.`;
   }
   /** @returns what he says to it */
-  async function heed({ act, items, all: whole, name, last, which, text, when }) {
+  async function heed({ act, items, all: whole, name, last, which, text, when, copies }) {
     if (act === 'several') return '';
     if (act === 'list') return madeLately(when);
     const [one] = items, { job, entry } = one || {}, { craft } = ctx.parts;
@@ -573,7 +616,7 @@ module.exports = (ctx) => {
       const each = all.filter((j) => (j.spent?.usd || 0) >= 0.005).sort((a, b) => b.spent.usd - a.spent.usd).slice(0, 3);
       return `${all.length > 1 ? 'All of it so far' : `${quoted(all[0])} so far`}: ${cost(sum)}.${all.length > 1 && each.length > 1 ? ` ${both(each.map((j) => `${quoted(j)} ${cost(j.spent.usd)}`))}.` : ''}`;
     }
-    if (act === 'print') return (await Promise.all(items.map(onPaper))).join(' ');
+    if (act === 'print') return (await Promise.all(items.map((x) => onPaper(x, copies)))).join(' ');
     if (act === 'open') {
       if (!entry) return openPage(), `${quoted(one)} isn’t ready yet: ${jobs.standing(job)}.`;
       try { return await craft.open(entry.id), `Here is ${quoted(one)}.`; } catch (e) { return e.message; }
@@ -1912,7 +1955,7 @@ module.exports = (ctx) => {
     const { parts, sure } = manyOf(said?.text || text), side = parts.filter((p) => ['web', 'think', 'pc'].includes(p.kind));
     if (!sure || parts.length < 2 || (!able() && side.some((p) => p.kind === 'pc'))) return null;
     if (said?.act === 'split') return { parts };
-    const free = side.filter((p) => !needsWork(p, parts)), chain = parts.every((p) => side.includes(p) || (p.kind === 'hands' && needsWork(p, parts))) && (side.length > 2 || (side.length === parts.length && (maker.wanted(side.at(-1).text) ? !SHEETS.has(appOf(agent.front())) : side.every((p) => p.kind !== 'pc') && !PAPERS.has(appOf(agent.front()))))), now = parts.filter((p) => p.kind === 'now');
+    const free = side.filter((p) => !needsWork(p, parts)), chain = parts.every((p) => side.includes(p) || (p.kind === 'hands' && needsWork(p, parts))) && (side.length > 2 || (side.length === parts.length && (maker.wanted(side.at(-1).text) ? !SHEETS.has(appOf(agent.front())) : side.every((p) => p.kind !== 'pc' || p.put) && !PAPERS.has(appOf(agent.front()))))), now = parts.filter((p) => p.kind === 'now');
     if (now.some((p) => !talk.skillFor(p.text, { brief: true })) || parts.some((p) => p.kind === 'hands' && !needsWork(p, parts))) return null;
     if (side.some((p) => /^(?:write|draft|compose)\b/i.test(p.text) && !needsWork(p, parts) && !NOT_HERE.test(p.text)) && PAPERS.has(appOf(agent.front()))) return null;
     // Things of which each goes on from the one before, and none of which needs the screen, leave the mouse alone as well. The last may.
@@ -1947,11 +1990,11 @@ module.exports = (ctx) => {
   function together(text, said) {
     if (within || !jobs.room) return null;
     const extra = besideIt(text) || severalIn(text, said);
-    if (extra) return { care: 'certain', run: async () => {
+    if (extra) return { care: 'certain', makes: true, run: async () => {
       const report = agent.running ? toldBeside : told;
       return reportStart(await carryOut(extra.parts, { text, background: said?.background, jobs: extra.jobs, said: extra.said }), report);
     } };
-    return tangled(text, said) ? { care: 'certain', hands: true, run: async () => {
+    return tangled(text, said) ? { care: 'certain', hands: true, makes: true, run: async () => {
       const list = await split(text, { own: true });
       return list.length ? reportStart(list, told) : done('Okay, I stopped.');
     } } : null;
@@ -1976,6 +2019,8 @@ module.exports = (ctx) => {
       if (failed(text)) return onceMore(said);
       // Three or more that nobody here does by himself: one who hears a day in it would only do his own.
       if (!p && worthAsking(said?.text || text)) { const { parts, sure } = manyOf(said?.text || text); if (sure && parts.length > 2 && parts.every((x) => ['web', 'think'].includes(x.kind))) return together(text, said); }
+      // "Remind me to water the plants, add eggs to my list and find a bike online": the reminder would have all that follows as its words.
+      if (!p && !said && swallows(text) && someOf(text, { known: (x) => talk.besides(x) }) && worthAsking(text)) return together(text, said);
       return p?.whole && p.parts.length > 1 && p.parts.some((x) => isCraft(x.kind)) && !allOne(said?.text || text, p) ? together(text, said) : null;
     },
   });

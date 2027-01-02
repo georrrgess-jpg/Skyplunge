@@ -82,7 +82,7 @@ function deal({ parts: list, doubts = [], jobs = new Map() }, { front = false, a
   const clear = all.filter((p) => !ask.has(p.n) && BEHIND.test(p.kind)), free = clear.filter((p) => !needs(p));
   // "Find a flight and book it": whoever has found it has it before them.
   // With files in a folder nobody has to look on.
-  if (all.length === 2 && needs(all[1]) && !all[1].local && ['pc', 'hands', ''].includes(all[1].kind) && !(all.every((p) => p.kind === 'pc') && FILES.test(all[0].text) && !front)) return null;
+  if (all.length === 2 && needs(all[1]) && !all[1].local && !all[1].put && ['pc', 'hands', ''].includes(all[1].kind) && !(all.every((p) => p.kind === 'pc') && FILES.test(all[0].text) && !front)) return null;
   if (!free.length && !(ask.size > 1 && all.filter((p) => BEHIND.test(p.kind)).length > 1)) return null;
   // One small thing beside a step that nobody knows is not worth a question.
   if (ask.size && all.length === 2 && !clear.length) return null;
