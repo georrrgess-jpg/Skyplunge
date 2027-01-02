@@ -24,7 +24,7 @@ const SAID = {
   ],
   'undo|last': ['[moved] put it back'], // since 10.0 one order for all that he did, see parts/last.js
   skills: [
-    'do my weekly invoice for Miller', 'do my weekly invoice for Miller and Sons', 'do my weekly invoice for Fix and Go', 'Can you run my morning routine', 'What skills do you have?', 'start recording a skill', 'Look at what I\'m doing',
+    'do my weekly invoice for Miller', 'do my weekly invoice for Miller and Sons', 'do my weekly invoice for Miller, no, for Baker', 'do my weekly invoice for Fix and Go', 'Can you run my morning routine', 'What skills do you have?', 'start recording a skill', 'Look at what I\'m doing',
     'let me show you how to do my taxes', 'start watching me', '[after: let me teach you my expense report] okay that\'s it bob',
   ],
   tasks: [
@@ -59,7 +59,7 @@ const SAID = {
   // Nothing of this may be taken for something that Bob does there and then, nor go to the lane that has no eyes.
   agent: [
     // a skill, and something else besides
-    'do my weekly invoice for Miller, no, for Baker', 'do my weekly invoice for Miller and then print it', 'do my weekly invoice for Miller then open Spotify', 'do my weekly invoice for Miller and email it to him', 'don\'t do my weekly invoice',
+    'do my weekly invoice for Miller and then print it', 'do my weekly invoice for Miller then open Spotify', 'do my weekly invoice for Miller and email it to him', 'don\'t do my weekly invoice',
     // second thoughts, and what is in front of them
     'Remember that the second paragraph is too long', 'remember to always use British spelling', 'don\'t forget to add the total at the bottom', 'don\'t forget to pay attention', 'remember to bring the window to the front', '[busy] don\'t forget to thank Sam', 'Forget the shed', 'forget about Dana\'s email', 'forget yesterday\'s meeting',
     // in the background of a picture, or of the PC
