@@ -44,13 +44,13 @@ module.exports = {
   order: 69,
   when: { test: (text) => (shared.link?.has('calendar') || ownBook()) && (ABOUT.test(text) || sometime(text) || !!shared.link?.entries?.(text)) },
   noScreen: /\b(?:calendar|schedule|agenda|diary|appointments?)\b/i,
-  get section() { return `${shared.link?.has('calendar') ? 'Their calendar is connected' : 'You keep their calendar on this PC'}. Use these lines instead of the screen, and end the call to see what they give:
+  get section() { return `${shared.link?.has('calendar') ? 'Their calendar is connected' : 'You keep their calendar on this PC'}. Use these lines instead of the screen; end the call to see the result:
 calendar list DAYS    numbered. DAYS: today, this week, 2026-12-24, or 2026-12-24 to 2026-12-27
 calendar free DAYS 60    free hours
 calendar add WHEN | TITLE | PLACE | GUESTS | NOTES    WHEN: 2026-12-24 15:00 for 45, or 2026-12-24; on this PC also with ", every 2 weeks until 2027-03-01" or every day, weekday, month, year. PLACE, GUESTS (addresses) and NOTES optional
 calendar change N | when WHEN | title TITLE | place PLACE | invite ADDRESS    only changes
-calendar delete N    of a series only this one date
-After list, free or add put in:ACCOUNT to choose an account. Ask which if unclear. Changes ask for approval automatically and have Undo.`; },
+calendar delete N    of a series only this date
+After list, free or add put in:ACCOUNT to choose an account; if unclear, ask. Changes ask for approval automatically and have Undo.`; },
   ops: {
     calendar: {
       quiet: true,
