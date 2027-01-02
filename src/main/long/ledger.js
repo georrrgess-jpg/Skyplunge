@@ -3,7 +3,7 @@
 // had to be left, and the list that is worked off. Kept by code as the commands go through, so it is true whatever
 // the model remembers. It goes along when the conversation begins on a fresh page, is saved while a long job runs
 // (parts/long.js), and what he says at the end is held against it. Here he also notices that he has strayed.
-const { Known, undone, refused, unfounded, sentences } = require('./truth');
+const { Known, undone, calledIt, refused, unfounded, sentences } = require('./truth');
 const { Tally, complete } = require('./tally');
 const { pageTitle, appOf } = require('../guides');
 const { isBrowser } = require('../apps');
@@ -56,9 +56,10 @@ function searchIn(line) {
 
 class Ledger {
   /** @param known what he was told in the jobs before: "and what did the other one cost?" goes by that */
-  constructor(known = new Known()) {
+  constructor(known = new Known(), before = []) {
     this.known = Object.assign(known, { told: 0 });
     this.lines = []; // what worked, in order
+    this.before = before; // and in the job before this one
     this.wish = ''; // what they asked for, as far as his words are held against it
     this.turns = 0;
     this.saved = [];
@@ -184,9 +185,14 @@ class Ledger {
   }
 
   // --- at the end ---------------------------------------------------------------------------------------
+  /** What was done. "So they are gone for good?" is a job in which nothing is done, and goes by the one before it. */
+  get done() {
+    return (this.lines.length ? this.lines : this.before).join('\n');
+  }
+
   /** What in these words has nothing behind it. @returns { deeds: ['sent'], facts: ['$42'] } */
   doubt(words) {
-    return { deeds: undone(words, this.lines.join('\n'), this.known.text, this.wish), facts: this.lines.length || this.turns > 1 ? unfounded(words, this.known) : [] }; // whoever has not done anything answers from what he knows
+    return { deeds: undone(words, this.done, this.known.text, this.wish).map((name) => calledIt(words, name)), facts: this.lines.length || this.turns > 1 ? unfounded(words, this.known) : [] }; // whoever has not done anything answers from what he knows
   }
 
   /** Before something is paid for or goes out: a sum, a date or an address in the question that nobody gave him. What he entered himself is no proof. */
@@ -225,7 +231,7 @@ class Ledger {
     // A second assertion does not overrule a failure that is still on the screen.
     if (refused(words, front)) return 'The window still shows an error. I can’t confirm that this went through. Please check before trying again.';
     const { deeds, facts } = this.doubt(words), low = telling(text);
-    if (deeds.length) text = `${sentences(text).filter((s) => !undone(s, this.lines.join('\n'), '', this.wish).length).join(' ')} I can’t confirm that it was ${deeds.join(' or ')}, so please check.`.trim();
+    if (deeds.length) text = `${sentences(text).filter((s) => !undone(s, this.done, '', this.wish).length).join(' ')} I can’t confirm that it was ${deeds.join(' or ')}, so please check.`.trim();
     const odd = judge ? facts : [];
     if (odd.length) text = `${text.replace(/\s+$/, '')} I couldn’t find ${odd.join(' or ')} in what I read, so please check that.`;
     const left = this.left.filter((l) => ![...telling(l.what)].some((w) => low.has(w)) || !/\b(?:not|n't|couldn|except|without|left|missing|failed|but)/i.test(text.replace(/’/g, "'")));

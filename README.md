@@ -4,6 +4,18 @@ Bob lives at the top of your Windows screen. Press **Ctrl+Shift+Space**, say wha
 
 ![Bob's own window while he looks for a flight: the step he is on, what comes next, today's tasks and what he did lately](assets/screenshot.png)
 
+## Bob 10
+
+- **Goals**: *“Get me ready for my trip to Lisbon in March.”* Bob makes a plan with days, a price and a limit, and begins after one yes. His steps run side by side, yours become tasks, and decisions are asked together with what he would pick. *“The flight is on the 9th now”* changes only what hangs on it. Nothing is booked, bought or sent without its own question.
+- **Carry over**: *“Put this invoice into my expenses sheet”*, *“Fill in this form from that PDF”*, *“Do that for all the receipts in the folder”*. One card shows each value, where it goes and where it is from. After one yes it is written and read back, and one *“undo that”* takes it out again.
+- **Several things at once**: each part of a wish has a job of its own, and waits only for what it really needs. *“Actually, drop the poem”*, *“Do the slides first”* and *“How far is it?”* reach the right job.
+- **Finishing**: before he says done, Bob looks whether a form was saved, whether a box still holds what he put in, and whether something is missing. He asks before steps that cannot be undone and says what is at stake.
+- **Following a conversation**: *“And one for the soup”*, *“Not that one”*, *“The second”*, *“Make it 20”*. One order of undo that says what it takes back.
+- **New makers**: documents (CV, invoice, report, letter, handout) as Word and PDF, and moving pictures (explainers, intros, GIFs). Web pages begin with a design kit of their own; slides use the whole page.
+- **Movement**: the bar, Bob's window, tasks, widgets and cards change as one piece. With less motion switched on in Windows, things only fade.
+
+What was measured, and what still goes wrong, is in [reports/100-measured.md](reports/100-measured.md).
+
 ## Bob 9.2
 
 - **A step beyond the wish**: *“Make an apple in Blender”* gives an apple with skin in several colours, stalk, leaf and light. A bare or grey model is sent back before Bob calls it done, also when he works by hand in your Blender window. The same rule holds for music, slides, pictures and films.

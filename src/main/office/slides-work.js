@@ -4,6 +4,7 @@
 const { ComError } = require('./com-error');
 const L = require('./slides-look');
 const S = require('./slides-shapes');
+const { placesIn } = require('./places');
 const { YES, listed, maybe, slideAt, shapesOf, holders, notesOf, pick, kindOf, placeholder, look, titleOf, readSlide, readDeck, working } = S;
 
 const TEXT = [['TextFrame.TextRange']], FADE_ALL = 3849, FADE = 10, BY_POINT = 2, WHOLE = 0, ON_CLICK = 1; // ppEffectFadeSmoothly, msoAnimEffectFade, msoAnimateTextByFirstLevel
@@ -337,13 +338,14 @@ const JOBS = {
   replace({ com, doc }, { find, by, n = 0 }) {
     if (!find) throw new ComError('nothing', 'there is nothing to look for');
     return working(com, doc, (work) => {
-      const all = slidesFor(doc, n).flatMap((s) => holders([...shapesOf(s), notesOf(s)].filter(Boolean))).map((t) => ({ t, words: S.text(t.o) })).filter((x) => x.words);
-      const exact = all.some((x) => x.words.includes(find)), low = (s) => (exact ? s : s.toLowerCase()), where = new Set();
-      let count = 0;
-      for (const { t, words } of all) {
-        const at = [];
-        for (let i = low(words).indexOf(low(find)); i >= 0; i = low(words).indexOf(low(find), i + find.length)) at.push(i);
-        if (!at.length || words.length !== low(words).length) continue;
+      const on = (s) => holders([...shapesOf(s)]).map((t) => ({ t, words: S.text(t.o) })).concat(holders([notesOf(s)].filter(Boolean)).map((t) => ({ t, words: S.text(t.o), notes: true }))).filter((x) => x.words);
+      const all = slidesFor(doc, n).flatMap(on), exact = all.some((x) => x.words.includes(find)), where = new Set(), apart = new Set();
+      let count = 0, notes = 0;
+      for (const { t, words, notes: said } of all) {
+        const { at, apart: other } = placesIn(words, find, { exact });
+        for (const o of other) apart.add(o);
+        if (!at.length) continue;
+        if (said) notes += at.length;
         work.letters(t, (o) => {
           const r = o.get('TextFrame.TextRange');
           for (const i of at.reverse()) { const c = r.get('Characters', i + 1, find.length); by ? c.set('Text', by) : c.get('Delete'); }
@@ -351,8 +353,10 @@ const JOBS = {
         count += at.length;
         where.add(t.at.s);
       }
-      if (!count) throw new ComError('nothing', `“${find}” is not in the slides`);
-      return { count, slides: where.size };
+      if (!count) throw new ComError('nothing', apart.size ? `“${find}” is only in other numbers there: ${[...apart].slice(0, 4).join(', ')}` : n ? `“${find}” is not on slide ${n}` : `“${find}” is not in the slides`);
+      // One slide was meant, and a deck that says two things about the same is worth a word.
+      const still = n ? listed(doc.get('Slides')).filter((s) => s.get('SlideIndex') !== n && on(s).some((x) => placesIn(x.words, find, { exact }).at.length)).map((s) => s.get('SlideIndex')) : [];
+      return { count, slides: where.size, n, notes, still, apart: [...apart].slice(0, 4) };
     });
   },
 

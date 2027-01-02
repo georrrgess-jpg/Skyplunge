@@ -5,9 +5,11 @@ const { createHash } = require('node:crypto');
 const { assess, labelRisk } = require('./risk');
 const { plain, short } = require('./outline');
 const { Aborted } = require('./input');
+const { complaint } = require('./aftermath');
 const { appOf } = require('./guides');
 const { press } = require('./aim');
 const { refusal, silent } = require('./steps/waiting');
+const { when } = require('./stakes');
 
 const KEEP = 12;
 const QUIET_MS = 3000; // before that a site may still be at it
@@ -80,6 +82,8 @@ function chosen(bob, name, value) {
   all.set(id, draft);
   draft.choices = new Map(draft.choices || []).set(plain(name), String(value));
 }
+/** The day and the time that were pressed on the way, and a date that was chosen: for the question before a booking. */
+const choicesOf = (bob) => [...(drafts.get(bob.ledger)?.get(String(bob.input.foreground() ?? ''))?.choices || [])].filter(([k]) => k === 'day' || k === 'time').map(([, v]) => v);
 const picked = (draft) => (draft.choices?.size ? digest([...draft.choices].map((c) => c.join('=')).sort().join('\n')) : '');
 
 function payload(ledger, kind, window, title, tail) {
@@ -137,7 +141,7 @@ function before(bob, { kind, name }, spot = {}, tail = '', win = null) {
     if (kind === 'send' && !win) bob.typed = '';
     if (round) Object.defineProperties(item, { round: { value: round }, at: { value: round.at } });
     ledger.effects = [...(ledger.effects || []).filter((p) => p !== old).slice(1 - KEEP), item];
-    if (kind === 'send' || kind === 'submit') refused.set(item, { press: bob.pressed });
+    if (kind !== 'download') refused.set(item, { press: bob.pressed, pays: kind === 'purchase' });
   };
 }
 
@@ -145,24 +149,30 @@ function before(bob, { kind, name }, spot = {}, tail = '', win = null) {
 const refused = new WeakMap();
 /**
  * "Please choose an audience" beside a form that is still there as it was: then the last press has sent nothing, and the next one is no
- * second message. Silence, a lost connection or a page that is still on its way say nothing of the kind, nor does it count for money.
+ * second message. Silence, a lost connection or a page that is still on its way say nothing of the kind. For money it takes more than
+ * that the page wants something else filled in: it has to say itself that it did not go through.
  */
 async function turnedDown(bob) {
   const last = bob.ledger?.effects?.at(-1), about = last && refused.get(last);
-  if (about?.press && !about.no) about.no = !!(await refusal(bob, about.press).catch(() => ''));
+  if (!about?.press || about.no) return;
+  const why = await refusal(bob, about.press).catch(() => '');
+  about.no = about.pays ? why.split(' | ').some((l) => complaint(l) && !DOUBLE.test(l)) : !!why;
 }
 
 /** The same said in a box that came up and was closed: "Please say whether the clip is made for kids." */
 const WANTS = /^please\b|\b(?:you (?:must|need to|have to)|(?:is|are) (?:required|missing|not valid|invalid)|choose|select|enter|fill in) /i, DOUBLE = /\b(?:already|again|twice|duplicate|progress|wait|moment|thank)/i;
 function boxSaid(bob, words) {
   const last = bob.ledger?.effects?.at(-1), about = last && refused.get(last);
-  if (about?.press && Date.now() - about.press.at < 15e3 && WANTS.test(words) && !DOUBLE.test(words)) about.no = true;
+  if (about?.press && !about.pays && Date.now() - about.press.at < 15e3 && WANTS.test(words) && !DOUBLE.test(words)) about.no = true;
 }
 
 function button(bob, cmd, to, win = null) {
   if (['right', 'middle'].includes(cmd.how || cmd.op)) return;
   const hit = to.hit || to;
   if (bob.batch) bob.batch.target = { cmd, hit }; // what a question that comes now is about
+  // "Tuesday", "16:20": buttons that are as much a part of the booking as the name in its form.
+  const part = when(hit.name || cmd.name || cmd.label || '');
+  if (part && !win) chosen(bob, part, hit.name || cmd.name || cmd.label);
   const what = action(hit.name) || action(hit.button) || action(cmd.name) || action(cmd.label);
   if (!what) return;
   if ((cmd.how || cmd.op) === 'double' && !/\bdouble[ -]?click\b/i.test(bob.request)) {
@@ -215,4 +225,4 @@ function keyboard(bob, cmd, focused, writing) {
   if (question?.startsWith('Send ')) return before(bob, { kind: 'send', name: '' }, {}, tail);
 }
 
-module.exports = { button, named, keyboard, entered, chosen, boxSaid };
+module.exports = { picked: choicesOf, button, named, keyboard, entered, chosen, boxSaid };

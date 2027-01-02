@@ -21,6 +21,8 @@ const { told } = require('../hand/told');
 const AFTER_MS = 5 * 60e3; // so long “move it to 6” is about the event of just now
 const PROVIDER = { google: 'Google', outlook: 'Outlook', microsoft: 'Outlook', apple: 'iCloud', icloud: 'iCloud' };
 
+/** Words that name no event but point at something from before: “that too”, “them all”, “the sessions”, “the whole plan”. */
+const POINTS = /^(?:(?:all )?(?:of )?(?:it|that|this|these|those|them|both)(?: (?:all|both|one|ones))?|(?:all )?(?:(?:the|these|those|that|this|my|its) )?(?:whole |new |study |revision |training |work ?out |meal )*(?:plan|sessions?|dates?|days|times?|slots?|schedule|timetable|appointments|blocks|units|exams|lessons|deadlines|milestones))(?: (?:too|also|as well|please|then|now))*$/i;
 module.exports = (ctx) => {
   const { talk, parts, home, settings } = ctx;
   const electron = ctx.electron?.safeStorage ? ctx.electron : require('electron');
@@ -386,6 +388,7 @@ module.exports = (ctx) => {
     // What was not said to him in these words is for the model, which has the calendar and asks. It was refused here with “Ask me directly”.
     if (!looks && (request.kind || request.words) && 'direct' in info && info.direct === null && !info.agreed) return { care: 'soon', passes: true, run: () => null };
     if (request.kind === 'undo' && (parts.last || !(back && back.revision === revision && Date.now() - back.at < AFTER_MS))) return;
+    if (request.words && POINTS.test(request.words) && !entry(request.words, Date.now())) return; // “put that in my calendar too”: what was made or said just now, which the model has before it
     if (info.agreed && request.words && !entry(request.words, Date.now())) return; // a yes to "add the flight?": the day stands in the talk before it, which the model has
     // The reminder that ends the sentence is read as well, and is no second thing to do.
     const alone = text.replace(/,?(?: and)? remind me (?:an?|\w+|\d+) (?:minutes?|hours?|days?) (?:before|earlier|ahead)(?: it| that)?[.!\s]*$/i, '');

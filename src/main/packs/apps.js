@@ -206,7 +206,7 @@ async function setBox(bob, cmd, batch, at) {
     const took = (now) => now.value == null || reads(now.value, text);
     if (!active && (inside = await quietly())) return;
     // Choosing once more what is chosen already would take it away in some programs.
-    if (text && box.type === LIST && reads(box.value, text) && reads((await field(bob, cmd, signal, true)).value, text)) return void batch.notes.push(`"${name}" was "${short(text, 60)}" already.`);
+    if (text && box.type === LIST && reads(box.value, text) && reads((await field(bob, cmd, signal, true)).value, text)) return right(batch, `"${name}" was "${short(text, 60)}" already.`);
     const doubt = () => void batch.notes.push(`"${name}" may not have taken "${short(text, 60)}". Check it.`);
     let now = active ? await verifyField(bob, active, signal, true) : await uia.focused({ value: true });
     // A click or key sent a moment ago may still be on its way to the program, and would take the cursor elsewhere.
@@ -308,12 +308,15 @@ async function slide(bob, box, cmd, name, batch, hit, agreed) {
   notes.push(now.exact ? `"${name}" is at ${now.value}${now.was === now.value ? ' already' : ` now; it was ${now.was}`}.` : `"${name}" is at ${now.value}; it did not go to "${short(cmd.text, 30)}".`);
 }
 
+/** Tells that a box is right as it is. A repetition takes such a round for done, see repeat.js. */
+const right = (batch, text) => ((batch.already = (batch.already || 0) + 1), void batch.notes.push(text));
+
 async function tick(bob, box, cmd, name, batch, hit) {
   const want = box.choice || ON.test(cmd.text.trim()) ? true : OFF.test(cmd.text.trim()) ? false : null, word = want ? 'on' : 'off';
   if (want === null) throw new Error(`"${name}" is a checkbox; set it to on or off`);
   if (box.type === RADIO && !want) throw new Error(`"${name}" goes off when another one is chosen; set that one to on`);
   const on = box.on ?? (await field(bob, cmd, batch.signal, true)).on;
-  if (on === want) return void batch.notes.push(`"${name}" was already ${word}.`);
+  if (on === want) return right(batch, `"${name}" was already ${word}.`);
   // A click on a box in an unknown state might do the opposite of what was asked.
   if (on === undefined) throw new Error(`"${name}" does not tell whether it is on; go by the picture and click it only if it has to change`);
   await hit((again) => (again ? field(bob, cmd, batch.signal, true) : box));

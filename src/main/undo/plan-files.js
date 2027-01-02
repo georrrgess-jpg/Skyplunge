@@ -81,6 +81,13 @@ async function snapshotFolders(files) {
   }
 }
 
+/** What is in a folder that is to go, in a few words: how much, and what was worked on lately, as that is what would be missed. */
+function inside(f, now = Date.now()) {
+  const all = [...(f.contents || [])].map(([file, stamp]) => { const [, , mode, , ns] = stamp.split(':'); return { file, at: Number(ns) / 1e6, dir: (Number(mode) & 0o170000) === 0o040000 }; }).filter((x) => !x.dir && !/^(?:desktop\.ini|thumbs\.db|\.ds_store)$/i.test(path.basename(x.file)));
+  const lately = all.filter((x) => now - x.at < 30 * 864e5).sort((a, b) => b.at - a.at);
+  return { count: all.length, lately: lately.length < all.length || all.length <= 3 ? lately.map((x) => path.basename(x.file)) : [], fresh: lately.length };
+}
+
 const affected = (files) => files.reduce((n, f) => n + 1 + (f.contents?.size || 0), 0);
 
 async function sameFolder(from, to, budget = { left: 10000 }) {
@@ -160,4 +167,4 @@ function choices(jobs, action, where, subset) {
   };
 }
 
-module.exports = { matching, choices, independent, snapshotFolders, affected };
+module.exports = { matching, choices, independent, snapshotFolders, affected, inside };

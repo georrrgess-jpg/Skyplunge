@@ -3,6 +3,7 @@
 // Word's own list of things to undo, and tells enough for ../parts/office to take it back later.
 const { createHash } = require('crypto');
 const { ComError } = require('./com-error');
+const { within } = require('./places');
 const { figures } = require('./paper');
 
 const NORMAL = -1, QUOTE = -181, TITLE = -63, BULLETS = [-49, -55, -56], NUMBERS = [-50, -59, -60]; // Word's own numbers for its styles, the same in every language
@@ -279,12 +280,14 @@ const JOBS = {
 
   /** Changes words everywhere, however they are formatted. */
   replace(ctx, { find, by }) {
-    const { doc } = ctx, there = places(doc, find, 5000);
+    const { doc } = ctx, all = places(doc, find, 5000), end = whole(doc).get('End'), near = (a, z) => (z > a ? wordsOf(between(doc, a, z)) : '');
+    const there = /\d/.test(find) ? all.filter(([a, z]) => !within(find, near(Math.max(0, a - 2), a), near(z, Math.min(end, z + 2)))) : all, apart = all.length - there.length;
+    if (!there.length && apart) throw new ComError('nothing', `“${find.slice(0, 60)}” is only part of other numbers there`);
     if (!there.length) throw new ComError('nothing', `“${find.slice(0, 60)}” is not in there`);
     return change(ctx, 'replacing', [], () => {
-      if (by.length <= LONGEST && !/[\r\n]/.test(by)) whole(doc).get('Find.Execute', escape(find), false, false, false, false, false, true, 0, false, escape(by), REPLACE_ALL);
+      if (!apart && by.length <= LONGEST && !/[\r\n]/.test(by)) whole(doc).get('Find.Execute', escape(find), false, false, false, false, false, true, 0, false, escape(by), REPLACE_ALL);
       else for (const [a, z] of there.reverse()) between(doc, a, z).set('Text', by.replace(/\r?\n/g, '\r'));
-      return { count: there.length };
+      return { count: there.length, apart };
     });
   },
 

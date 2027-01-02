@@ -93,3 +93,26 @@ test('a box that was filled in and closed is no failure, and he sees the page be
   assert.doesNotMatch(r.told[1], /probably did nothing/);
   assert.ok(r.pictures[1].length, 'with a picture');
 });
+
+test('a button or a key that is called otherwise than they said is a trace all the same, and of one piece only', () => {
+  const trail = (...l) => ({ entries: l.map((line) => ({ op: line.split(' ')[0], line })), acts: l.length, mixed: false });
+  for (const [wish, ...did] of [
+    ['tick the box and press next', 'click 420 510 | I agree', 'click 860 610 | Next'], ['close the popup and open the second order', 'click 900 120 | No thanks', 'click 500 420 | Order 1042'],
+    ['accept the cookies and scroll down', 'click 700 800 | Allow all', 'scroll down 5'], ['go to the next page and pick the blue one', 'click 900 700 | Next', 'click 300 400 | Blue, medium'],
+    ['turn on dark mode and close the settings', 'press Dark', 'press Close'], ['delete the last line and add a new one', 'key shift+home', 'key delete', 'key enter'], ['save it and print it', 'key ctrl+s', 'key ctrl+p'],
+  ]) assert.deepEqual(traceless(wish, trail(...did)), [], wish);
+  for (const [wish, left, ...did] of [
+    ['accept the cookies and close the popup', 'close the popup', 'click 700 800 | Allow all', 'scroll down 5'],
+    ['tick the box and press next', 'tick the box', 'click 860 610 | Next'], ['turn on dark mode and close the settings', 'turn on dark mode', 'press Light', 'press Close'],
+    ['save it and print it', 'print it', 'key ctrl+s'], ['add a new line and delete the last one', 'delete the last one', 'key enter'], ['pick the blue one and go to the next page', 'pick the blue one', 'click 300 400 | Red, medium', 'click 9 9 | Next'],
+  ]) assert.deepEqual(traceless(wish, trail(...did)), [left], wish);
+});
+
+test('a small form in their own words gets no second look, one that goes out or says something else does', () => {
+  const check = require('../src/main/check'), wish = 'put Sam Reed in the name box and Ottawa in the town box';
+  const job = (lines, more) => ({ trail: { entries: lines.map((line) => ({ op: line.split(' ')[0], line })), acts: lines.length, mixed: false }, wish, made: [], objections: new Set(), done: 1, ...more });
+  const right = ['press Name', 'type Sam Reed', 'key tab', 'type Ottawa'];
+  assert.ok(!check.worth(job(right), 'long'));
+  assert.ok(!check.worth(job(['press Name', 'set Name: Sam Reed', 'key tab', 'set Town: Ottawa']), 'long'));
+  for (const no of [job(['press Name', 'type Sam Reed', 'key tab', 'type Ottowa']), job(['press Name', 'type Ottawa', 'key tab', 'type Sam Reed']), job([...right, 'press Submit']), job(right, { stuck: 1 }), job(right, { wish: `${wish} and submit it` })]) assert.ok(check.worth(no, 'long'));
+});

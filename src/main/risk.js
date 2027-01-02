@@ -2,18 +2,19 @@
 // Local safety net. The model is told to `confirm` before risky steps; this
 // checks its commands independently, so a forgotten confirm still stops here.
 const { mnemonic } = require('./menus/labels');
+const stakes = require('./stakes');
 
 const RISKY_LABEL =
-  /\b(send|post|publish|tweet|share now|reply|forward|delete|remove|erase|discard|empty (the )?(trash|recycle bin)|move to (the )?(trash|recycle bin|bin)|clear (all )?(the |your |my )?(browsing |site |search |watch |download )?(data|history)|buy|purchase|pay|place (your |my |an? )?(order|bid)|(complete|confirm|finish) (the |your |my )?(order|purchase|payment|booking|reservation)|bid now|order now|check ?out|book now|reserve|subscribe|unsubscribe|donate|transfer|withdraw|deposit|uninstall|format|factory reset|reset (this )?pc|sign (the )?(document|contract)|deactivate|close account|cancel (the |your |my |this )?(subscription|order|booking|membership)|submit)\b/i;
+  /\b(send|post|publish|tweet|share now|reply|forward|delete|remove|erase|discard|empty (the )?(trash|recycle bin)|move to (the )?(trash|recycle bin|bin)|clear (all )?(the |your |my )?(browsing |site |search |watch |download )?(data|history)|buy|purchase|pay|place (your |my |an? )?(order|bid)|(complete|confirm|finish) (the |your |my )?(order|purchase|payment|booking|reservation)|bid now|order now|check ?out|book now|reserve|subscribe|unsubscribe|donate|transfer|withdraw|deposit|uninstall|format|factory reset|reset (this )?pc|sign (the )?(document|contract)|approve|authori[sz]e|deactivate|close account|cancel (the |your |my |this )?(subscription|order|booking|membership)|submit)\b/i;
 
 // The same buttons in the languages that programs and sites here are most often in. They stand at the beginning, or are all there is.
 const RISKY_ABROAD = new RegExp(`^(?:${[
-  '(?:ab|ver)?senden|jetzt (?:kaufen|bestellen|bezahlen|buchen)|(?:zahlungspflichtig |kostenpflichtig )?(?:bestellen|kaufen|bezahlen)|(?:endgültig )?löschen|entfernen|veröffentlichen|weiterleiten|antworten|deinstallieren|überweisen',
-  'envoyer|supprimer|acheter|payer|commander|publier|transférer|répondre|désinstaller|effacer',
-  'enviar|eliminar|borrar|comprar|pagar|publicar|reenviar|responder|desinstalar|realizar (?:el )?pedido',
-  'invia|elimina|acquista|compra|paga|pubblica|inoltra|rispondi|disinstalla|ordina',
-  'verzenden|versturen|verwijderen|kopen|(?:nu )?betalen|bestellen|plaatsen|doorsturen|beantwoorden',
-  'excluir|apagar|remover|encaminhar|finalizar (?:a )?compra',
+  '(?:ab|ver)?senden|jetzt (?:kaufen|bestellen|bezahlen|buchen)|(?:zahlungspflichtig |kostenpflichtig )?(?:bestellen|kaufen|bezahlen)|(?:endgültig )?löschen|entfernen|veröffentlichen|weiterleiten|antworten|deinstallieren|überweisen|genehmigen',
+  'envoyer|supprimer|acheter|payer|commander|publier|transférer|répondre|désinstaller|effacer|approuver',
+  'enviar|eliminar|borrar|comprar|pagar|publicar|reenviar|responder|desinstalar|aprobar|realizar (?:el )?pedido',
+  'invia|elimina|acquista|compra|paga|pubblica|inoltra|rispondi|disinstalla|ordina|approva',
+  'verzenden|versturen|verwijderen|kopen|(?:nu )?betalen|bestellen|plaatsen|doorsturen|beantwoorden|goedkeuren',
+  'excluir|apagar|remover|encaminhar|aprovar|finalizar (?:a )?compra',
   'wyślij|usuń|kup(?: teraz)?|zapłać|opublikuj', 'отправить|удалить|купить|оплатить|опубликовать',
 ].join('|')})(?![\\p{L}])`, 'iu');
 const RISKY_FAR = /送信|削除|購入|支払|注文|发送|發送|删除|刪除|购买|購買|付款|삭제|보내기|구매|결제/; // what is done stands at the end there
@@ -84,6 +85,12 @@ const THROWS = 'Go on without saving? The changes would be lost.';
 const MAIL = new Set(['outlook', 'outlookweb', 'gmail']);
 const OPENS_DRAFT = /^(?:reply(?: to)?(?: all)?|forward|(?:allen )?antworten|weiterleiten|répondre(?: à tous)?|transférer|responder(?: a todos)?|reenviar)$/iu;
 
+// Excel and Word call it so when a sheet becomes a PDF on this PC: nobody else gets to see that.
+const PDF_BOX = /\bpublish as\b|\bpdf or xps\b/i;
+/** The box says that something would be gone, or warns of it, and this button goes along with that. */
+const SAVES = /\b(?:save|keep|speichern|enregistrer|guardar|salvare|opslaan|salvar)\b[^.?!\n]*\?/i; // "Save your changes? They would be lost." Yes.
+const goesOn = ({ words = '', elementName }, wish) => !(SAVES.test(words) && replaces(elementName)) && ((!!stakes.lost(words) && !GIVES_UP.test(wish)) || (!!stakes.warns(words) && !/\b(?:anyway|all the same|regardless|trotzdem)\b/i.test(wish)));
+
 const quoted = (text) => `“${text.trim().slice(0, 80)}”?`;
 /** The question names the part that is dangerous, which in a long text may stand far below its beginning. */
 const runs = (text) => `Run ${quoted(dangerous(text.trim().slice(0, 80)) ? text : text.split(/[\r\n]+/).find(dangerous) || text)}`;
@@ -109,7 +116,9 @@ function riskIn(label) {
  * @param ctx     { windowTitle, elementName, typed, unseen, over, words, wish } where `wish` is what the user asked for in their own words, `typed` is what
  *                Bob has typed since the last submit, and `unseen` means that nobody
  *                has looked at what is in the box; `over` are the titles of the boxes on top of that
- *                window, which may not be in front yet, and `words` is what the box says
+ *                window, which may not be in front yet, `words` is what the box says and `items` what can be ticked and pressed in it, and
+ *                `type` and `on` are what Windows says about the thing itself, and
+ *                `form` is false when it is certain that there is nothing to fill in
  * @returns null when fine, otherwise a short question for the user
  */
 function assess(cmd, ctx = {}) {
@@ -119,11 +128,15 @@ function assess(cmd, ctx = {}) {
 
   if (cmd.op === 'click' || cmd.op === 'double') {
     const hit = labelRisk(ctx.elementName) || labelRisk(cmd.label);
-    if (overwrites && replaces(ctx.elementName || cmd.label)) return 'Replace the file that is already there?';
-    if (loses(ctx.elementName || cmd.label)) return THROWS;
+    const name = ctx.elementName || cmd.label || '', wish = ctx.wish || '';
+    if (overwrites && replaces(name)) return stakes.replaceable(wish) ? null : stakes.replacing(ctx);
+    if (loses(name)) return THROWS;
     const mail = MAIL.has(ctx.app) && [ctx.elementName, cmd.label].filter(Boolean).every((n) => OPENS_DRAFT.test(mnemonic(n).trim()));
-    if (hit && !mail) return `Click “${mnemonic(ctx.elementName || cmd.label).slice(0, 60)}”?`;
-    return null;
+    if (ctx.chip?.harmless && /^(?:remove|delete|clear|entfernen|löschen|supprimer|retirer|eliminar|quitar|rimuovi|verwijderen)\b/i.test(name.trim())) return null;
+    if (stakes.harmlessTick(ctx.type, ctx.on, name)) return null;
+    if (stakes.approves(wish, name) || (/^publish$/i.test(name.trim()) && PDF_BOX.test(title + (ctx.over || []).join()))) return null;
+    if ((hit && !mail) || stakes.deed(name, ctx)) return `Click “${mnemonic(name).slice(0, 60)}”?`;
+    return stakes.onward(name) && goesOn(ctx, wish) ? `Click “${mnemonic(name).slice(0, 60)}”?` : null;
   }
 
   const shell = TERMINAL_WINDOW.test(title) || EDITORS.includes(ctx.app), chat = CHAT_WINDOW.test(title) && !DOCUMENTS.has(ctx.app) && !EDITORS.includes(ctx.app);
@@ -141,10 +154,10 @@ function assess(cmd, ctx = {}) {
         ? ['enter']
         : [];
   if (!presses.length) return null;
-  if (overwrites && (presses.some((p) => /^(?:alt\+)?[yjos]$/.test(p)) || replaces(ctx.elementName))) return 'Replace the file that is already there?';
+  if (overwrites && (presses.some((p) => /^(?:alt\+)?[yjos]$/.test(p)) || replaces(ctx.elementName))) return stakes.replaceable(ctx.wish || '') ? null : stakes.replacing(ctx);
   if (loses(ctx.elementName)) return THROWS;
   // Enter or Space on a focused button presses it.
-  if (ctx.elementName && labelRisk(ctx.elementName)) return `Press “${ctx.elementName.slice(0, 60)}”?`;
+  if (ctx.elementName && (labelRisk(ctx.elementName) || (stakes.deed(ctx.elementName, ctx) && !stakes.approves(ctx.wish || '', ctx.elementName)) || (stakes.onward(ctx.elementName) && goesOn(ctx, ctx.wish || '')))) return `Press “${ctx.elementName.slice(0, 60)}”?`;
   const typed = (ctx.typed || '') + (cmd.op === 'type' ? cmd.text : '');
   const enter = presses.some((p) => /^(ctrl\+|win\+)?(enter|return)$/.test(p));
 
