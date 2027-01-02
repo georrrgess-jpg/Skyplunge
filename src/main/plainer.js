@@ -53,6 +53,11 @@ const EVERYDAY = /^(?:paint|signal|cursor|camera|photos?|pictures?|weather|news|
 const NO_NAME = /^(?:open|close|next|back|again|more|less|stop|go|up|down|left|right|on|off|yes|no|ok(?:ay)?|undo|redo|bob|target|visa|ring|shell|apple|canvas|orange|gap|indeed|monster|here|there|now|then|today|tomorrow|tonight|help|what|why|who|how|when|where)\b/i; // a word people say for itself
 const THING = '((?!(?:it|this|that|them|these|those|me|you|us|him|her|some|any|something|a|an)\\b)[\\p{L}\\d][\\p{L}\\d .\'&+-]{1,34}?)';
 const SITE = '(youtube|netflix|facebook|instagram|gmail|reddit|amazon|ebay|twitter|tiktok|wikipedia|twitch|pinterest|linkedin|disney plus|prime video|bbc iplayer|iplayer|google docs|google drive|google classroom)';
+/**
+ * "The rules of hearts", "the differences between frogs and toads": a heading without a word that says something of it. What is
+ * wanted is what belongs under it, and a note with the heading alone would be no help. "The plumber comes at four" says it all.
+ */
+const HEADING = /^(?:the|a|an) (?!.*(?:\d|[:=,]|\b(?:is|are|was|were|am|be|comes?|came|goes|went|has|have|had|needs?|wants?|costs?|starts?|ends?|opens?|closes?|will|must|should|can|not|called|named|under|by|at|on (?:the|my|mon|tues|wednes|thurs|fri|satur|sun))\b|['’](?:s|re|ll) ))(?:[\w'’-]+ ){1,4}?(?:of|for|between|behind|about|to|in) \S|^(?:all )?the (?:things|stuff|words|places|people) (?:that )?(?:i|we|you) /i;
 /** What follows "write down" and is not itself what is to stand there. */
 const NO_LINE = /^(?:it|this|that|these|those|them|here|in|on|to|for|of|from|about|with|and|or|app|widget|what(?:ever)?|how|why|who|when|where|which|everything|all|every|each|both|some|any|(?:a|an|the|my|\w+) (?:\w+ )?(?:lists?|summary|points?|steps?|names?|numbers?|ideas?|facts?|answers?|questions?|results?|minutes|words?|ingredients|pros|address|text|title|date|quotes?|recipe|plan|poem|story|letter|e-?mail)\b)\b|\b(?:from|on|in|of) (?:this|that|the|my) (?:page|video|screen|site|website|document|doc|file|e-?mail|article|text|book|tab|picture|photo|slide|sheet|notes?)\b/i;
 const PUT = '(?:pop|get|stick|chuck|whack|bung|have|put|bring|throw|fire|load|give me|let me have|slap|start)';
@@ -180,7 +185,7 @@ const USUAL = [
   // Any other way of having a line kept. What takes finding out ("the main points of this") is no line of theirs, and a thing to do goes to what there is to do.
   [/^(?:make|take|leave|write|add|jot|put)(?: me)?(?: down)? an? (?:quick |little |short |mental |new )*note to (?:myself to |self to )?(?!(?:the|my|a|an|him|her|them|us|everyone|self|myself)\b)(\p{Ll}[\p{L}'-]+ .{2,100})$/iu, (m) => `add ${m[1]} to my to-do list`],
   [/^(?:note\s*:|(?:write|jot|note)(?: (?:this|that|it))? down\s*:|(?:make|take|write|add|jot|put|leave)(?: me)?(?: down)? an? (?:quick |little |short |new )*note\s*[:,–-])\s*(.{2,200})$/i, (m) => `make a sticky note that says ${m[1]}`],
-  [/^(?:(?:(?:make|take|write|add|jot)(?: me)?(?: down)? an? (?:quick |little |short |new )*|(?:quick|new) )note|(?:write|jot|note) down)(?: for me)? (?!that\b)(.{2,120})$/i, (m) => (NO_LINE.test(m[1]) ? null : `make a sticky note that says ${m[1]}`)],
+  [/^(?:(?:(?:make|take|write|add|jot)(?: me)?(?: down)? an? (?:quick |little |short |new )*|(?:quick|new) )note|(?:write|jot|note) down)(?: for me)? (?!that\b)(.{2,120})$/i, (m) => (NO_LINE.test(m[1]) || HEADING.test(m[1]) ? null : `make a sticky note that says ${m[1]}`)],
   // One shopping list, whatever it is called and however they put something on it, see widgets/shopping.js.
   [/^((?:add|put|stick|chuck|pop|throw|get|write) (?!(?:it|this|that|these|those|them)\b).{2,120}? )(?:to|on|onto|in) (?:the|my|our) (?:groceries|shopping|food shop(?:ping)?)$/i, (m) => `${m[1]}to my shopping list`],
   [/^(?:i|we)(?:'ll)? (?:also )?need (?!to\b|(?:it|this|that|these|those|them)\b)(.{2,120}?) (?:on|added to) (?:the|my|our) ((?:shopping|grocery) list|groceries|shopping)$/i, (m) => `add ${m[1]} to my shopping list`],

@@ -93,3 +93,11 @@ test('“How much is he asking?” is no question about Bob', async (t) => {
   const p = await someone(t);
   for (const s of ['how much is he asking', 'how much does he ask']) assert.notEqual((await p.turn(s)).where, 'here', s);
 });
+
+test('“Write down the rules of hearts” wants the rules, and no note with these five words', async (t) => {
+  const p = await someone(t);
+  for (const s of ['write down the rules of hearts on one page for the kids', 'write down the lyrics of Yesterday', 'write down the differences between frogs and toads', 'write down the things we need for the party']) assert.equal((await p.turn(s)).where, 'model', s);
+  assert.deepEqual(p.notes(), []);
+  for (const s of ['write down the plumber comes at four', 'write down the spare key is in the shed', 'jot down milk and eggs', 'write down the code for the gate is 4711']) assert.equal((await p.turn(s)).where, 'here', s);
+  assert.equal(p.notes().length, 4);
+});
