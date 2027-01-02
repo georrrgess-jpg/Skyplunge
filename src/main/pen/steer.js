@@ -55,7 +55,7 @@ const NOW = [
   [/^(?:type(?: it)? )?(?:half as fast|(?:at )?half (?:the |that )?speed)$|^(?:go |type )?(?:much|a lot|way) slower$/, () => ({ how: 'times', value: 0.5, say: 'Half as fast.' })],
   [/^(?:type(?: it)? |go |write |be )?(?:in (?:the |a )?|use (?:the |a )?|switch to (?:the |a )?|with (?:the |a )?)?(calm|relaxed|natural|normal|quick|careful|demo|recording)(?: typing)?(?: style| mode)$/, (m) => ({ how: 'named', value: STYLE[m[1]] })],
   [/^type(?: it)? (?:more )?(calmly|naturally|normally|carefully)$/, (m) => ({ how: 'named', value: STYLE[m[1]] })],
-  [/^(?:go|step|move|jump|take it) back(?: by)? (a|an|one|two|three|four|five|a couple of) sentences?$|^(a|one|two|three) sentences? back$/, (m) => ({ how: 'back', value: some(m[1] || m[2]), asks: true })],
+  [/^(?:go|step|move|jump|take it) back(?: by)? (a|an|one|two|three|four|five|a couple of) sentences?$|^(?:go )?(?:back )?(a|one|two|three|four|five) sentences? back$|^back (a|one|two|three|four|five) sentences?$/, (m) => ({ how: 'back', value: some(m[1] || m[2] || m[3]), asks: true })],
   [/^(?:go|step|jump|move) back(?: by)? (?:a|one) paragraph$|^(?:go|step|jump|move) (?:back )?to (?:the )?(?:beginning|start) of (?:the|this|that) paragraph$|^(?:start|begin|type|redo|retype) (?:this|that|the(?: last)?) paragraph (?:again|over)$/, () => ({ how: 'back', value: 1, unit: 'paragraph', asks: true, say: 'One paragraph back.' })],
   [/^(?:go|step|jump) back(?: to (?:the )?(?:beginning|start) of (?:the|that|this) (?:last )?sentence| to (?:the|your) (?:last|previous) sentence)?$|^back to (?:the|your) (?:last|previous) sentence$|^(?:take back|undo|redo|retype|repeat|delete) (?:the|that|your) (?:last |previous )?sentence$|^(?:type|start|begin|write) (?:the|that|this) (?:last )?sentence (?:again|over)$/, () => ({ how: 'back', value: 1, asks: true })],
 ];
@@ -72,32 +72,34 @@ const AND_THEN = /^(?:go|step|move|jump|take it) back(?: by)? (?:(a|an|one|two|t
 const WHERE = [
   ['rest', /^(?:(?:for |of )?(?:the|all (?:of )?the) (?:rest|remainder|remaining (?:text|part))(?: of (?:it|the text|this|that))?|what (?:comes|is) (?:next|left|still to come)|everything (?:that is |that's )?(?:left|after (?:this|that)))$/],
   ['last', /^(?:that was|(?:that|this|the|your) (?:last |previous )?(?:sentence|line|bit|one)(?: was)?|the last (?:thing|bit|part))$/],
-  ['next', /^(?:for )?(?:the )?next (?:one|sentence|line|bit)$/],
-  ['paragraph', /^(?:for )?(?:the rest of )?(?:this|the) paragraph$/],
-  ['next paragraph', /^(?:for )?the next paragraph$/],
+  ['next', /^(?:for )?(?:the )?next (?:one|sentence|line|bit)(?: should(?: be)?)?$/],
+  ['paragraph', /^(?:for )?(?:the rest of )?(?:this|the) paragraph(?: should(?: be)?)?$/],
+  ['next paragraph', /^(?:for )?the next paragraph(?: should(?: be)?)?$/],
 ];
 const ALL = /\b(?:all of (?:it|this|that)|the (?:whole|entire) (?:thing|text)|everything(?! (?:that|from|left|after|else)))\b/;
 const PLAINLY_WORDS = '(?:semicolons?|exclamation marks?|dashes|hyphens|emojis?|contractions|jargon|foreign words|brackets|bullet points|lists|clichés|slang|filler words|adverbs|passive(?: voice)?)';
 const WITHOUT = new RegExp(`^(?:no(?: more)?|without(?: any)?(?: more)?|avoid|don't use(?: any)?(?: more)?|stop using|fewer|less) ${PLAINLY_WORDS}$`);
 /** Their words as a wish about a text, without where he is to begin with it. */
-const asWish = (text) => String(text).trim().replace(new RegExp(`\\b${REST}\\b`, 'i'), 'it').replace(/,? ?\bfrom (?:here|now|this point)(?: on(?:wards?)?)?\b/i, '').replace(/^(?:it|this) (?=in |as |with)/i, '').trim();
+const asWish = (text) => String(text).trim().replace(new RegExp(`\\b${REST}\\b`, 'i'), 'it').replace(/,? ?\bfrom (?:here|now|this point)(?: on(?:wards?)?)?\b/i, '').replace(/^should(?: be)?\b/i, 'Make it').replace(/^(?:it|this) (?=in |as |with)/i, '').trim();
 
 /** @returns { how: 'reword', part, wish, choice, step, sentences }, or null when it is no wish about how the text reads, or none for this text */
 function manners(text) {
   const t = plainly(text), known = manner.read(text);
   if (WITHOUT.test(t)) return { how: 'reword', part: 'rest', wish: asWish(text), choice: {}, step: 0, sentences: null };
-  if (!known || known.hold === 'always' || known.hold === 'program' || known.off || known.asks || known.doubt) return null;
-  const left = tidy(known.left), { choice, step, sentences } = known, only = Object.keys(choice).join() === 'dialect' && !step && !sentences;
+  if (!known || known.hold === 'program' || known.off || known.asks || known.doubt) return null;
+  const left = tidy(known.left), { choice, step, sentences } = known, always = known.hold === 'always';
+  if (always && (step || sentences || left || !Object.keys(choice).length)) return null;
+  const only = Object.keys(choice).join() === 'dialect' && !step && !sentences;
   const part = ALL.test(t) ? 'all' : !left || /^(?:it|this|that|the text|text)$/.test(left) ? 'rest' : WHERE.find(([, re]) => re.test(left))?.[0];
-  return part ? { how: 'reword', part, wish: only ? '' : asWish(text), choice, step, sentences } : null;
+  return part ? { how: 'reword', part, wish: only || always ? '' : asWish(text), choice, step, sentences, ...(always && { always }) } : null;
 }
 
 const UNIT = '(sentence|paragraph|line|point|item|bullet(?: point)?|heading|one)', unitOf = (u) => (/paragraph/.test(u) ? 'paragraph' : /sentence|line|one/.test(u) ? 'sentence' : 'item');
 const PLACES = [
-  [new RegExp(`^(?:skip|leave out|leave off|omit|drop|cut|miss out|delete|remove|don't (?:type|write)|do without) (?:the )?(next|following) ${UNIT}$`), (m) => ({ how: 'drop', part: 'next', unit: unitOf(m[2]) })],
-  [new RegExp(`^(?:skip|leave out|leave off|omit|drop|cut|miss out|don't (?:type|write)|do without) (?:the )?(last|final|closing) ${UNIT}$`), (m) => ({ how: 'drop', part: 'last', unit: unitOf(m[2]) })],
+  [new RegExp(`^(?:skip|leave out|leave off|omit|drop|cut|miss out|delete|remove|don't (?:type|write)|do without|leave) (?:the )?(next|following) ${UNIT}(?: out| off| away)?$`), (m) => ({ how: 'drop', part: 'next', unit: unitOf(m[2]) })],
+  [new RegExp(`^(?:skip|leave out|leave off|omit|drop|cut|miss out|don't (?:type|write)|do without|leave) (?:the )?(last|final|closing) ${UNIT}(?: out| off| away)?$`), (m) => ({ how: 'drop', part: 'last', unit: unitOf(m[2]) })],
   [/^(?:delete|remove|take (?:back|out|away)) (?:the last|that|this) paragraph$/, () => ({ how: 'drop', part: 'stood', unit: 'paragraph' })],
-  [/^(?:stop|finish|end|pause)(?: (?:it|typing|the typing))? (?:after|at the end of|with|behind) (?:this|that|the) (sentence|paragraph|line)$|^finish (?:this|that|the) (sentence|paragraph|line)(?:,)? (?:and|then)(?: then)? (?:stop|that's it)$|^only (?:finish )?(?:this|that) (sentence|paragraph)(?: more)?$/, (m) => ({ how: 'until', unit: unitOf(m[1] || m[2] || m[3]) })],
+  [/^(?:stop|finish|end|pause)(?: (?:it|typing|the typing))? (?:after|at the end of|with|behind) (?:this|that|the) (sentence|paragraph|line)$|^finish (?:this|that|the) (sentence|paragraph|line)(?:,)? (?:and|then)(?: then)? (?:stop|that's it)$|^only (?:finish )?(?:this|that) (sentence|paragraph)(?: more)?$|^(?:stop|pause) (?:when|once|as soon as) (?:this|that|the) (sentence|paragraph|line) (?:is|has been) (?:done|finished|over|typed)$|^(?:stop|pause) (?:when|once) you(?:'re| are|'ve| have) (?:done with|finished|through with) (?:this|that|the) (sentence|paragraph|line)$/, (m) => ({ how: 'until', unit: unitOf(m.slice(1).find(Boolean)) })],
   [/^(?:explain|elaborate(?: on)?|expand on) (?:that|this|it|that last (?:bit|part|sentence)|the last sentence)(?: (?:more|better|further|in (?:more )?detail))*$/, () => ({ how: 'add', value: 'one or two sentences that explain the last one', say: '' })],
   [/^(?:how (?:much )?long(?:er)?(?: (?:still|now|to go|left|will (?:it|this|that|you) (?:still )?(?:take|be|need)|(?:does|is) (?:it|this|that) (?:still )?(?:going to )?(?:take|need)|do you (?:still )?need))?(?: (?:still|now|left))?|how much time (?:is left|does it take|do you need)|when (?:will|are) you (?:be )?(?:done|finished|ready))$/, () => ({ how: 'takes' })],
   [/^(?:(?:read|tell|show)(?: (?:me|out))? )?what(?:'s| is| comes| are you (?:going to )?(?:typing|type|writing|write))(?: still)? (?:next|to come|coming(?: next| up)?|still to come)$|^(?:read|show)(?: me)? the (?:rest|next (?:sentence|bit|part))$/, () => ({ how: 'tells' })],
@@ -117,6 +119,10 @@ function wordsIn(text) {
   return was && is && was.split(' ').length <= 4 && is.split(' ').length <= 5 ? { was: was.trim(), is: is.trim() } : null;
 }
 
+// Wishes whose point is that somebody takes it for theirs, as they are said of typing: these he does not do, see ../packs/live-typing.js.
+const THINK_IT_IS_ME = /\b(?:teachers?|professors?|prof|examiners?|tutors?|lecturers?|boss|school|they|people|everybody|everyone|he|she)\b.{0,20}\b(?:thinks?|believes?|assumes?)(?: that)? (?:i(?:['’]?m| am| was| typed| wrote| did|['’]ve| have)\b|it(?:['’]s| is| was) (?:me|mine|my own|from me)\b)/i;
+const CHECKED_BY = /\b(?:ai|plagiarism|chatgpt)[- ](?:check\w*|detect\w*|scan\w*|software|test)\b/i, PASSING = /\b(?:past|pass(?:es)?|through|finds? nothing|beats?|fools?|tricks?|avoids?|human|(?:not|never|n['’]t) (?:see|find|notice|flag|catch))\b/i;
+
 /**
  * All that can be said to him while he types.
  * @returns { how, value, say, … }, or null when it is about something else. `how` is
@@ -126,7 +132,7 @@ function wordsIn(text) {
  *   'takes', 'tells', 'all', 'deceives': an answer, the same for what stands there, and what he does not do
  */
 function wish(text) {
-  if (manner.deceives(text)) return { how: 'deceives' };
+  if (manner.deceives(text) || (text.length < 400 && (THINK_IT_IS_ME.test(text) || (CHECKED_BY.test(text) && PASSING.test(text))))) return { how: 'deceives' };
   const how = steering(text);
   if (how) return { how };
   const t = plainly(text), speed = SPEED.exec(t), value = speed && numberOf(speed[1].trim());

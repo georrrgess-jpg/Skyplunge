@@ -351,11 +351,12 @@ describe('live typing', { concurrency: 6 }, () => {
     const r = await type({}, async (doc, pen) => {
       await until(() => /opens/.test(doc.text));
       const part = pen.ahead();
-      assert.ok(part.text.startsWith('They bring'));
+      assert.ok(part.text.startsWith(' They bring'));
       await until(() => /bakers\.$/.test(doc.text));
       await sleep(200);
       assert.match(doc.text, /bakers\.$/);
-      assert.ok(part.set('All is well.'));
+      assert.ok(part.give(' All is well.')); // the words come with the space that stands before them
+      assert.ok(part.free());
     });
     assert.equal(r.text, TEXT.replace(/They bring[^]*/, 'All is well.'));
   });

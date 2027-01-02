@@ -58,7 +58,7 @@ function rig(o = {}) {
   };
   const says = (channel, data) => heard[`pen:${channel}`]?.(data);
   const uia = {
-    before: (text) => doc.before(text), behind: (n) => doc.behind(n), again: (text) => doc.again(text), text: async () => (doc.blind ? null : doc.text),
+    before: (text, more) => doc.before(text, more), selection: () => doc.selection(), behind: (n) => doc.behind(n), again: (text) => doc.again(text), text: async () => (doc.blind ? null : doc.text),
     focused: async () => ({ type: 50004, runtime: '1.2' }), focusedIsPassword: async () => !!doc.secret, writing: async () => (desk.caret ? { caret: desk.caret } : null),
   };
   const folder = o.folder || fs.mkdtempSync(path.join(os.tmpdir(), 'pen-'));

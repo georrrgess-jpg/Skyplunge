@@ -155,7 +155,7 @@ module.exports = (ctx) => {
   const reads = { of: null, was: null };
   const readsNow = () => {
     const text = pen.now ? pen.all() : pen.left?.rest || '', key = `${text.length} ${text.slice(0, 80)}`;
-    if (reads.of !== key) Object.assign(reads, { of: key, was: text.trim() ? manner.level(text) : null, tongue: text.trim() ? manner.dialect(text)?.key.slice(0, 2) || tongueOf(text) || 'en' : 'en' });
+    if (reads.of !== key && !(pen.now?.feed?.open && Date.now() - reads.at < 1000)) Object.assign(reads, { at: Date.now(), of: key, was: text.trim() ? manner.level(text) : null, tongue: text.trim() ? manner.dialect(text)?.key.slice(0, 2) || tongueOf(text) || 'en' : 'en' });
     const only = (list, kind) => list.map((x) => Object.fromEntries(KINDS_OF[kind].filter((k) => x[k] !== undefined).map((k) => [k, x[k]]))), view = ctx.parts?.manner?.view?.() || { levels: manner.LEVELS, dialects: manner.DIALECTS, tones: manner.TONES };
     return {
       choice: pen.now ? pen.now.choice : pen.left?.choice || {}, measured: reads.was, tongue: reads.tongue, held: typist.reworder.offer ? 'over' : typist.reworder.busy ? 'rest' : '',
@@ -299,6 +299,7 @@ module.exports = (ctx) => {
     if (w.how === 'deceives') return { answer: DECEIVES };
     if (w.how === 'reword') {
       const r = await reword(w);
+      if (w.always && ctx.parts?.manner?.set?.(w.choice, { hold: 'always' })) return { answer: `${r.answer} And so in every text from now on.`.trim() };
       return r.answer ? { answer: r.answer } : true;
     }
     if (w.how === 'takes') return { answer: pen.now.feed?.open ? 'The text is still being written, so I can’t tell yet.' : `${minutes(pen.msLeft())[0].toUpperCase()}${minutes(pen.msLeft()).slice(1)}.` };

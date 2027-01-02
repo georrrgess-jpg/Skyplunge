@@ -202,6 +202,11 @@ class Over {
     const { s, rich } = job, { uia } = this, text = stands.replace(/\s+$/, '');
     if (!this.here(s)) this.input.focusWindow?.(s.win.id);
     if (!this.here(s)) return false;
+    // A space behind the last word is not selected along with it, so it goes first.
+    if (text && text !== stands && !job.touched && (await Promise.resolve(uia.before?.(stands)).catch(() => null)) === true) {
+      for (const _ of graphemes(stands.slice(text.length))) await this.input.combo(['backspace']);
+      stands = text;
+    }
     const before = await Promise.resolve(uia.before?.(stands, { select: true })).catch(() => null);
     const there = before === true && (await this.shows(s, text)) !== false ? true : text.length > 12 && (await this.selects(s, text));
     if (!there) {

@@ -47,7 +47,9 @@ function paper(o = {}) {
     },
     softly: () => put('\n'),
     backspace: () => (doc.picked ? put('') : swap(Math.min(1 + (/[\udc00-\udfff]/.test(doc.text[doc.at - 1]) ? 1 : 0), doc.at), '')),
-    left: () => (doc.at = Math.max(0, doc.at - 1)),
+    left: () => ((doc.at = doc.picked ? doc.picked[0] : Math.max(0, doc.at - 1)), (doc.picked = null)),
+    // Shift and an arrow: the selection grows from where the cursor is to the left.
+    wider: () => ((doc.picked ||= [doc.at, doc.at]), (doc.picked[0] = Math.max(0, doc.picked[0] - 1))),
     right: () => (doc.picked ? ((doc.at = doc.picked[1]), (doc.picked = null)) : (doc.at = Math.min(doc.text.length, doc.at + 1))),
   };
   // What is sent to a slow program waits in a row, and what is read is what it has come to.
@@ -74,13 +76,25 @@ function paper(o = {}) {
     combo: async (keys) => {
       if (input.window !== 7) throw new Error(`${keys} went to another window`);
       const k = keys.at(-1);
-      if (['backspace', 'right', 'left'].includes(k)) send(k);
+      if (k === 'left' && keys.includes('shift')) send('wider');
+      else if (['backspace', 'right', 'left'].includes(k)) send(k);
       else if (k === 'enter') send(keys.length > 1 ? 'softly' : 'enter');
     },
   });
   const read = () => (doc.blind ? null : (doc.reads++, doc.text.slice(0, doc.at)));
   Object.assign(doc, {
-    input, before: async (words) => (doc.blind || doc.picked ? null : bare(doc.text.slice(0, doc.at)).endsWith(bare(words))),
+    input, before: async (words, { select = false } = {}) => {
+      if (doc.blind || doc.picked) return null;
+      const is = bare(doc.text.slice(0, doc.at)).endsWith(bare(words));
+      if (!is || !select || !words.trim()) return is;
+      let from = doc.at, to = doc.at;
+      while (/\s/.test(doc.text[to - 1])) to--;
+      for (from = to; bare(doc.text.slice(from, to)).length < bare(words).length; ) from--;
+      doc.picked = [from, to];
+      return true;
+    },
+    /** What is selected, as Windows tells it. */
+    selection: async () => (doc.blind || doc.tellsNothing ? { text: '', known: false } : { text: doc.picked ? doc.text.slice(...doc.picked) : '', known: true }),
     behind: async (n, { after = 0 } = {}) => (await new Promise((r) => setTimeout(r, doc.late?.() ?? 3)), doc.picked || read() === null ? null : { text: doc.text.slice(0, doc.at).slice(-n), readonly: false, after: after ? doc.text.slice(doc.at, doc.at + after) : undefined }),
     beside: async (words, n) => {
       const at = doc.blind ? -1 : doc.text.indexOf(words);

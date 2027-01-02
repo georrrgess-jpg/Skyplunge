@@ -114,7 +114,9 @@ const MEASURES = {
   },
   /** What he understands while he types, and what he leaves to others. */
   async steering() {
-    const { wish } = from('src/main/pen/steer'), got = (list) => list.filter((t) => wish(t)), none = (list) => list.filter((t) => !wish(t));
+    const { wish } = from('src/main/pen/steer'), text = `${P} ${sets.WORDS}`.toLowerCase();
+    // "Change library to archive" is only about the text when the word is in it, see parts/live-typing.js.
+    const takes = (t) => ((w) => !!w && (w.how !== 'word' || text.includes(w.was.toLowerCase())))(wish(t)), got = (list) => list.filter(takes), none = (list) => list.filter((t) => !takes(t));
     const a = got(sets.SAID), b = got(sets.FRESH), c = got(sets.ALIKE);
     return { said: `${a.length} of ${sets.SAID.length} understood, ${b.length} of ${sets.FRESH.length} fresh ones, ${c.length} of ${sets.ALIKE.length} look-alikes taken`, a: a.length, b: b.length, c: c.length, wrong: [...none(sets.SAID), ...none(sets.FRESH), ...c.map((t) => `taken: ${t}`)] };
   },

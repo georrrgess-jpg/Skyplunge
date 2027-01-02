@@ -482,12 +482,16 @@ class Pen extends EventEmitter {
   async words(signal) {
     const { now } = this, s = now.list[now.at];
     if (now.atOnce) return this.finish(signal);
+    if (now.stray.length) await this.mend(signal);
+    if (now.turns.length || now.list[now.at] !== s) return null;
     if (now.done >= s.text.length) return void this.next();
     const all = s.text.slice(now.done), end = /^[^]{12,}?[.!?…]["”’')]*\s+(?=\S)/.exec(all)?.[0].length || 0, piece = end && end < 400 ? all.slice(0, end) : all.length > 400 ? all.slice(0, 300 + (all.slice(300).search(/\s\S/) + 1 || 100)) : all;
     now.replan = false;
     for (const step of plan(piece, { ...now.how, rows: this.rows?.() || null, carry: now.carry, random: this.random })) {
       await this.rest(step.wait, signal);
       if (now.atOnce || now.turns.length || now.replan) break;
+      const here = now.list[now.at];
+      if (here !== s && !now.stray.length && now.done >= (here?.text?.length ?? 0)) break; // what comes now is held back meanwhile
       if (step.back) await this.back(signal);
       else await this.letter(step.put);
       this.tell();

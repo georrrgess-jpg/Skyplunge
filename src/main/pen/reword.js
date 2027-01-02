@@ -199,7 +199,7 @@ class Reworder {
     pen.emit('moment');
     try {
       const signal = this.signal(job.control), near = before(held.stands, 3) || held.tail.trim().slice(0, 300);
-      const out = await writer.change(near, `Write only ${what}, to stand right after this text and before what follows. Give nothing but that, and do not repeat the text.`, { rich: true, signal, onCost: (usd, kind) => this.costs(usd, kind) });
+      const out = await writer.change(near, `Write only ${what}, to stand right after this text and before what follows. Give nothing but that, and do not repeat the text.`, { rich: true, signal, onCost: this.bill() });
       const text = out && seam(held.stands, out.trim().replace(/^[-*•]\s+/, ''), 'A');
       if (signal.aborted) return { answer: '' };
       // The whole text again, with something added to it, is not what goes in here.
@@ -280,12 +280,16 @@ class Reworder {
   /** Asks for one piece of text right away; what comes of it is waited for later. */
   start(w, text, around) {
     const control = new AbortController(), one = { control, usd: 0, pieces: [], told: null };
-    one.done = this.make(text, w, { signal: this.signal(control), around, onCost: (usd, kind) => (one.usd += usd, this.costs(usd, kind)), onPiece: (t) => (one.pieces.push(t), one.told?.()) }).then((made) => ({ made }), (error) => ({ error }));
+    one.done = this.make(text, w, { signal: this.signal(control), around, onCost: this.bill((usd) => (one.usd += usd)), onPiece: (t) => (one.pieces.push(t), one.told?.()) }).then((made) => ({ made }), (error) => ({ error }));
     return one;
   }
-  costs(usd, kind) {
-    const { talk } = this;
-    talk.addCost?.(usd, true, talk.by || null, kind, this.agent.thrift?.session);
+  /** What a request costs belongs to the session that asked for it, however late the bill comes. */
+  bill(also) {
+    const { talk } = this, by = talk.by || null, session = this.agent.thrift?.session;
+    return (usd, kind) => {
+      also?.(usd);
+      talk.addCost?.(usd, true, by, kind, session);
+    };
   }
 
   /** @param ready the same text has been asked for already: { text, first } */
@@ -400,7 +404,7 @@ class Reworder {
     if (u.begun && u.begun < LEAST && u.kind === 'sentence') return this.again({ ...w, part: 'last', least: 1 });
     this.ask(async (did) => {
       const last = units(did.source).at(-1), was = did.source.slice(last.from, last.to);
-      const made = await this.make(was, w, { signal: this.signal(new AbortController()), around: { before: before(did.source.slice(0, last.from)), after: '' }, onCost: (usd, kind) => this.costs(usd, kind) }).catch(() => null);
+      const made = await this.make(was, w, { signal: this.signal(new AbortController()), around: { before: before(did.source.slice(0, last.from)), after: '' }, onCost: this.bill() }).catch(() => null);
       return made?.out ? this.over(was, made.out.trim(), did) : null;
     });
     return { answer: all ? 'That was the last sentence. Shall I change it?' : '', asks: true };
@@ -411,7 +415,7 @@ class Reworder {
     return this.later(async (did) => {
       const was = did.source.slice(0, upto ?? did.source.length).trim();
       if (!was) return null;
-      const made = dialectOnly(w) ? { out: manner.swap(was, w.choice.dialect).text } : await this.make(was, w, { signal: this.signal(new AbortController()), around: { before: '', after: '' }, onCost: (usd, kind) => this.costs(usd, kind) }).catch(() => null);
+      const made = dialectOnly(w) ? { out: manner.swap(was, w.choice.dialect).text } : await this.make(was, w, { signal: this.signal(new AbortController()), around: { before: '', after: '' }, onCost: this.bill() }).catch(() => null);
       return made?.out && bare(made.out) !== bare(was) ? this.over(was, made.out.trim(), did) : null;
     });
   }
@@ -446,7 +450,7 @@ class Reworder {
     const job = (this.job = { control: new AbortController(), wishes: [w], only: false });
     let usd = 0;
     try {
-      const signal = this.signal(job.control), lead = /^\s*/.exec(rest)[0], made = await this.make(rest.trim(), w, { signal, around: { before: before(all.slice(0, from)), after: '' }, onCost: (n, kind) => ((usd += n), this.costs(n, kind)) });
+      const signal = this.signal(job.control), lead = /^\s*/.exec(rest)[0], made = await this.make(rest.trim(), w, { signal, around: { before: before(all.slice(0, from)), after: '' }, onCost: this.bill((n) => (usd += n)) });
       if (signal.aborted) return { answer: '', usd };
       if (!made?.out?.trim()) return { answer: 'I couldn’t change it like that. The text is as it was.', usd };
       const out = lead + seam(all.slice(0, from), made.out, rest);
