@@ -147,7 +147,7 @@ const near = (a, b) => Math.abs(a - b) < 1e-9 * Math.max(1, Math.abs(a));
 /** How sentences say no. */
 const NOT = /\b(?:not|no|never|none|nothing|nobody|nowhere|neither|nor|without|cannot|hardly|barely|unable|fails?|failed|refus\w+|avoid\w*|lacks?|lacking|instead of|rather than|un(?:til|less)\b(?!)|\w+n't)\b|\b(?:nicht|kein\w*|nie|niemand|nichts|ohne|weder|ne|n'|pas|jamais|rien|sans|nunca|nadie|nada|sin|ni|non|mai|senza|não|sem|niet|geen|nooit|zonder)\b/giu;
 const SMALL = /^(?:a|an|the|of|to|in|on|at|is|are|was|were|be|been|and|or|but|that|this|it|its|do|does|did|has|have|had|will|would|can|could|should|i|we|you|he|she|they|them|us|me|my|our|your|his|her|their|for|with|as|by|from|so|if|then|than|very|really|just|also|not|no|never|there|please|nobody|somebody|anybody|everybody|nothing|something|anything|everything|none|some|any|t|s|re|ve|ll|d|m)$/;
-const nots = (s) => (even(s).replace(/\b(?:not only|no doubt|no longer than|why not|whether or not|no matter|if not)\b/gi, ' ').match(NOT) || []).length;
+const nots = (s) => (even(s).replace(/\b(?:(?:do not|don't|never) forget|not only|no doubt|no longer than|why not|whether or not|no matter|if not)\b/gi, ' ').match(NOT) || []).length;
 const stem = (w) => w.replace(/(?:ing|ed|es|s|ly)$/, '').slice(0, 7);
 const core = (s) => new Set((even(s).toLowerCase().replace(/\b\w+n't\b/g, (w) => w.replace("n't", '')).match(/[\p{L}\p{N}]+/gu) || []).filter((w) => !SMALL.test(w)).map(stem));
 function alike(a, b) {

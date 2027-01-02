@@ -390,6 +390,7 @@ module.exports = (ctx) => {
     brief: true,
     match(text, { running, wasAsked, spoken = false, direct } = {}) {
       if (wasAsked && !up) return null;
+      if (!up && !wasAsked && ctx.parts?.text?.inside?.lane?.claims?.(text)) return null; // “the second one” is a version on his card then
       const r = parse(text, about());
       const panel = up, read = direct === 'spoken' || spoken;
       if (r) return { care: 'now', run: async () => perform(r, panel, read) };

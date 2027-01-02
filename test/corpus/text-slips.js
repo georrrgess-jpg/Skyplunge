@@ -45,7 +45,7 @@ const slips = [
   ['the indents are gone', 'Steps:\n    bring the box\n    close the door', 'Make this more polite', 'Steps:\nplease bring the box\nplease close the door', 'x', (t) => t === 'Steps:\n    please bring the box\n    please close the door'],
   ['the line ends of Windows', 'Bring the box.\r\nClose the door.', 'Make this more polite', 'Please bring the box.\nPlease close the door.', 'x', (t) => t === 'Please bring the box.\r\nPlease close the door.'],
   ['the colon is gone', 'What to bring:\nyour box', 'Reword this', 'Please bring.', 'x', (t) => t.startsWith('Please bring:'), { selected: 'What to bring:' }],
-  ['a remark in front', '"Hello there," he said.', 'Reword this', '```\n"Good day," he said.\n```', 'x', (t) => t === '"Good day," he said.'],
+  ['a remark in front', '"Hello there," he said.', 'Reword this', '```\n"Hello there," he told us.\n```', 'x', (t) => t === '"Hello there," he told us.'],
   // --- only a part
   ['more than the second paragraph', 'We are late.\n\nThe box is at the door.\n\nCall me.', 'Make the second paragraph friendlier', null, null, (t) => t.startsWith('We are late.\n\n') && t.endsWith('\n\nCall me.') && t.includes('*')],
   ['the first line is changed too', 'Moving day\nBring the box to the door.\nCall me when you are there.', 'Make this friendlier but keep the first line', null, null, (t) => t.startsWith('Moving day\n') && t.includes('*')],

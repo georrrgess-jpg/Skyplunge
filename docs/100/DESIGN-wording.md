@@ -278,3 +278,14 @@ Other accents and dialects than those in 3.2; mixing versions freely ("a bit of 
 - **`pack.holds`.** What always holds for a text that the model types live goes along as its `choice`, so that the panel shows it. Nothing is asked of the model for it.
 - **The button "Rewrite what is selected"** goes through `lane.start(wish)` with the words "rewrite this live, …".
 - **Second thoughts** were not built, as section 11 says.
+
+**REWRITE, as built:**
+- **Mending.** He asks once more for whatever `judge` finds (facts, level, dialect, length, sentences, too little changed), not only for what is `grave`; `grave` decides whether the old sentence stays instead. What is still wrong after that is said, and it is not called done.
+- **The way for each paragraph** (ten words on its point) goes along only for "wholly", for linked sentences and for flow, for 24 paragraphs at most. Elsewhere it costs tokens and shows nothing.
+- **Versions.** "Give me three alternatives" are versions; "another way to say this" is one. One that changed a fact or is too much like another one falls out on the PC; he asks again only when fewer than two are left.
+- **"What did you change?"** right after a rewrite is answered by the rewriter with the two texts side by side, before the history of the undo is asked.
+- **Wishes that only name a dialect** carry `dialectOnly` (`only` is the part of a text that is meant).
+- **`onPiece`** of `craft.rework` hands over what the live typing wanted: the space stands before a piece, and all pieces joined are `out` to the letter.
+- **First use.** The patterns are warmed slowly, 25 s after the start and while he waits for the text or the model, as the first rewrite was up to half a second later otherwise.
+- **Two lines in `manner`**: the first word after a list sign is no name, and "do not forget" is no "not".
+- **The brief** may have up to 400 letters when level, dialect, tone and sentences are all asked for at once; most have under 200.
