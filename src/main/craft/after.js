@@ -23,7 +23,7 @@ const stem = (w) => w.replace(/'s$/, '').replace(/(?:iest|ier|est|er|ly|ed|ing|e
 /** Things of the PC and of the day. One that stands in the thing itself is its own: a calendar on a page, a radio in a scene. */
 const ELSE = /\b(?:windows?|tabs?|volume|brightness|wall ?paper|wi-?fi|bluetooth|desktop|task ?bar|taskbar|start menu|calendar|diary|appointments?|meetings?|reminders?|alarms?|timers?|stop ?watch|e-?mails?|mails?|inbox|messages?|whats ?app|slack|discord|teams|zoom|spotify|playlists?|radio|podcasts?|news|weather|browser|chrome|firefox|edge|google|you ?tube|netflix|amazon|ebay|downloads|recycle bin|printer|scanner|mouse|cursor|key ?board|micro ?phone|webcam|headphones|speakers?|lamps?|heating|thermostat|shopping|groceries|to-?dos?|widgets?|holograms?|calls?|screen ?shots?|outlook|notepad|paint|excel|word document|settings|password|battery|computer|pc|laptop|update|internet|monitors?|doorbell)\b/gi;
 /** What begins so is asked of Bob or of the PC, and changes nothing that was made. */
-const ERRAND = /^(?:open|close|quit|launch|play|pause|stop|resume|skip|mute|unmute|send|forward|reply|e-?mail|call|ring|text (?:him|her|them|my)|remind|wake|search|google|look (?:up|for|into|at)|find|read|tell|explain|show|list|scroll|click|press|type|paste|copy|select|go (?:to|on|back to (?:the )?(?:page|tab|desktop))|switch to|minimi[sz]e|maximi[sz]e|snap|download|install|uninstall|restart|shut|lock|sleep|log|sign|buy|order|book|pay|summari[sz]e|calculate|compare|never ?mind|forget|remember|note|write (?:down|me|an?|to)|draft|draw|paint|sketch|print|share|upload|publish|post|what|who|whose|how(?! about)|why|when|where|which|is|are|am|do(?= you| i| we| they)|does|did|was|were|have|has|had|should|shall|if|i am|i'm|i was|i've|we're|we are|hello|hi|good (?:morning|evening|night)|bye|good ?bye|thank|that's (?:all|it|enough|fine|right|great|perfect)|enough|got it|sure|fine|cool|next|previous|undo|redo|back|again|repeat|louder|quieter|shut up|be quiet|turn (?:it|that|this|everything) (?:up|down|off|on)|turn (?:up|down|off|on))\b/i;
+const ERRAND = /^(?:open|close|quit|launch|play|pause|stop|resume|skip|mute|unmute|send|forward|reply|e-?mail|call|ring|text (?:him|her|them|my)|remind|wake|search|google|look (?:up|for|into|at)|find|read|tell|explain|show|list|scroll|click|press|type|paste|copy|select|go (?:to|on|back to (?:the )?(?:page|tab|desktop))|switch to|minimi[sz]e|maximi[sz]e|snap|download|install|uninstall|restart|shut|lock|sleep|log|sign (?:in|out|up|me|off)|buy|order|book|pay|summari[sz]e|calculate|compare|never ?mind|forget|remember|note|write (?:down|me|an?|to)|draft|draw|paint|sketch|print|share|upload|publish|post|what|who|whose|how(?! about)|why|when|where|which|is|are|am|do(?= you| i| we| they)|does|did|was|were|have|has|had|should|shall|if|i am|i'm|i was|i've|we're|we are|hello|hi|good (?:morning|evening|night)|bye|good ?bye|thank|that's (?:all|it|enough|fine|right|great|perfect)|enough|got it|sure|fine|cool|next|previous|undo|redo|back|again|repeat|louder|quieter|shut up|be quiet|turn (?:it|that|this|everything) (?:up|down|off|on)|turn (?:up|down|off|on))\b/i;
 const THING = '(?:version|variant|variation|copy|one|bit|intro|outro|verse|chorus|bridge|drop|slide|page|section|chapter|scene|border|background|title|heading|column|row|paragraph|line|button|picture|photo|image|chart|table|handle|shadow|frame|break|pause|gap)';
 /** Something new is to be made: that is for whoever makes it. "Make a border round it" is for what is there. */
 const NEW = new RegExp(`^(?:make|create|build|design|write|compose|generate|prepare|set|start|do|i need|i want)(?: me| us)? (?:an?|another|some|two|three|a few) (?!(?:[\\w-]+ ){0,3}?${THING}s?\\b)`, 'i');
@@ -34,7 +34,7 @@ const TELLS = /^(?:i|we|she|he|they|my [\w'-]+|our [\w'-]+)(?:'(?:m|ll|ve|re|s)|
 const TALKS = /\b(?:your (?:voice|face|bar|name|settings|dot)|bob's|yourself|you (?:talk|speak|sound|listen|hear)|to me|my (?:boss|mum|mom|dad|wife|husband|friend|doctor) (?:is|was|says|said))\b/i;
 
 // --- what asks for a change -------------------------------------------------------------------------------------------
-const EDIT = /^(?:(?:don't|do not|never) )?(?:make|add|put|give|remove|delete|drop|take|move|swap|switch|change|turn|replace|use|keep|leave|let|cut|shorten|lengthen|extend|lose|get rid of|insert|include|rename|rewrite|reword|rephrase|translate|simplify|fix|correct|round|rotate|flip|mirror|scale|shrink|enlarge|colou?r|paint(?= (?:it|the|all))|lighten|darken|brighten|soften|sharpen|slow|speed|raise|lower|increase|decrease|merge|split|combine|cent(?:er|re)|align|tidy|liven|tone|write(?= (?:it|the|that|underneath|above|below))|say(?= )|spell|call it|name it|underline|highlight|animate|hide|show(?= (?:the|only|more|less|fewer)\b)|try|go (?:for|with|back)|have)\b/i;
+const EDIT = /^(?:(?:don't|do not|never) )?(?:make|add|put|give|remove|delete|drop|take|move|swap|switch|change|turn|replace|use|keep|leave|let|cut|shorten|lengthen|extend|lose|get rid of|insert|include|rename|rewrite|reword|rephrase|translate|simplify|fix|correct|round|rotate|flip|mirror|scale|shrink|enlarge|colou?r|paint(?= (?:it|the|all))|lighten|darken|brighten|soften|sharpen|slow|speed|raise|lower|increase|decrease|merge|split|combine|cent(?:er|re)|align|tidy|liven|tone|write(?= (?:it|the|that|underneath|above|below))|say(?= )|spell|call it|name it|underline|highlight|sign|animate|hide|show(?= (?:the|only|more|less|fewer)\b)|try|go (?:for|with|back)|have)\b/i;
 const COLOUR = /\b(?:red|blue|green|yellow|orange|purple|violet|pink|black|white|gr[ae]y|teal|turquoise|navy|brown|beige|gold(?:en)?|silver|pastel|cream|maroon|transparent|wooden|glass|metal|matt?e?|glossy|shiny)\b/i;
 const NO_MORE = new Set('other after over under number letter paper water corner center her per offer order answer summer winter dinner computer user later together either whether another rather ever never power tower river driver poster flyer folder player character chapter paper cover border header footer server member butter sister brother mother father number shower flower finger water weather discover remember deliver enter consider former super'.split(' '));
 const MORE = (t) => /\b(?:more|less|fewer|too|enough|still|instead|rather|better|worse|most|least|half|twice|double|only|all of it|both sides|everywhere|no longer|not so|not as)\b/i.test(t) || wordsOf(t).some((w) => w.length > 4 && /(?:er|ier)$/.test(w) && !NO_MORE.has(w));
@@ -81,26 +81,28 @@ function about(text, made, { newest = true, names = [] } = {}) {
   const asks = ASKED.test(t) || /^(?:can|could|would|should|shouldn't|couldn't) (?:the|it|they|all|every|each|both) /i.test(t), question = /\?\s*$/.test(whole) && !asks && !/^(?:how|what) about\b|^what if\b/i.test(t);
   if (question || NEW.test(said) || TALKS.test(t)) return '';
   const mine = own(made), known = (w) => mine.has(stem(w.toLowerCase())), part = new RegExp(`\\b(?:${PIECES[made.tool] || COMMON})\\b`, 'i').test(t);
-  if (TELLS.test(t) && !part) return '';
+  if (TELLS.test(t) && !part && !NOT_BUT.test(t)) return ''; // "my name is Robin, not Rob" puts it right
   if (ERRAND.test(said) && !EDIT.test(said)) return '';
   const title = clean(made.title).toLowerCase(), called = title.length > 3 && whole.toLowerCase().includes(title);
   if (!called && ((t.match(ELSE) || []).some((w) => !known(w) && !new RegExp(`^(?:${PIECES[made.tool] || COMMON})$`, 'i').test(w)) || names.some((n) => n.length > 2 && !title.includes(n.toLowerCase()) && new RegExp(`(?<![\\p{L}\\d])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\d])`, 'iu').test(t) && !n.toLowerCase().split(/\s+/).every(known)))) return '';
-  const changes = EDIT.test(said) || MORE(t) || OUGHT.test(t) || PLACE.test(t) || COLOUR.test(t) || NOT_BUT.test(t) || basis(whole, 9) !== 0;
+  const changes = EDIT.test(said) || MORE(t) || OUGHT.test(t) || PLACE.test(t) || COLOUR.test(t) || NOT_BUT.test(t) || basis(whole, 9, made.tool) !== 0;
   const piece = part || new RegExp(`\\b(?:${COMMON})\\b`, 'i').test(t), nth = ROWS.has(made.tool) && new RegExp(`\\b(?:the |number )?${NTH}(?: one)?\\b`, 'i').test(t);
-  const words = wordsOf(t).filter((w) => w.length > 3 && !SMALL.has(w)), ours = words.some(known), version = basis(whole, 9) !== 0;
+  const words = wordsOf(t).filter((w) => w.length > 3 && !SMALL.has(w)), ours = words.some(known), version = basis(whole, 9, made.tool) !== 0;
   if (POINTS.test(t) && !called) return newest && changes && (piece || ours) ? 'ask' : '';
   if (changes && (called || version || piece || nth || ours)) return newest && (called || version || nth || (part && count <= 24) || (ours && EDIT.test(said))) ? 'sure' : 'ask';
   // "And from ten", "library, not school", "all of it red": half a sentence goes on from what was just done.
-  return newest && (changes || (count <= 9 && (/^(?:\W*(?:and|but|or|also|plus|now|no|nah)\b)/i.test(whole) || /^(?:with|without|in|at|from|on|for|to|all|only|no|not|by|until|till|half|twice)\b/i.test(t)))) ? 'ask' : '';
+  return newest && (changes || (count <= 9 && (/^(?:\W*(?:and|but|or|also|plus|now|no|nah|just|only|actually|rather)\b)/i.test(whole) || /^(?:with|without|in|at|from|on|for|to|all|only|no|not|by|until|till|half|twice)\b/i.test(t)))) ? 'ask' : '';
 }
 
 // --- versions ---------------------------------------------------------------------------------------------------------
-const ONES = { first: 1, original: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, previous: 'before', earlier: 'before', old: 'before', 'one before': 'before', 'last one': 'before' };
+const ONES = { first: 1, original: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, previous: 'before', earlier: 'before', old: 'before', 'one before': 'before', 'version before': 'before', 'last one': 'before' };
 const LIKE = '(?:like|as|same as|based on|from|with|take|use|go(?:ing)? back to|back to|return to|start(?:ing)? from|more like|i (?:liked|preferred|prefer|like)|keep)';
-const WHICH = [new RegExp(`\\b${LIKE} (?:it was in |in )?(?:the |your )?(?:very )?(first|original|second|third|fourth|fifth|sixth|previous|earlier|old|one before)(?: (?:version|one|try|draft|take))?\\b(?! (?:slide|page|verse|scene|line|paragraph|section|chapter|chorus|half|part|row|column|card|clip|picture|photo|word|sentence|minute|second)s?\\b)`, 'i'), new RegExp(`\\b${LIKE} (?:in )?version (one|two|three|four|five|six|\\d)\\b`, 'i'), /\b(?:the way|how|as|like|what) it was (before|at (?:the )?(?:first|start|beginning))\b/i];
+const WHICH = [new RegExp(`\\b${LIKE} (?:it was in |in )?(?:the |your )?(?:very )?(first|original|second|third|fourth|fifth|sixth|previous|earlier|old|one before|version before)(?: (?:version|one|try|draft|take))?\\b(?! (?:slide|page|verse|scene|line|paragraph|section|chapter|chorus|half|part|row|column|card|clip|picture|photo|word|sentence|minute|second)s?\\b)`, 'i'), new RegExp(`\\b${LIKE} (?:in )?version (one|two|three|four|five|six|\\d)\\b`, 'i'), /\b(?:the way|how|as|like|what) it was (before|at (?:the )?(?:first|start|beginning))\b/i];
 /** @param version how many there are by now  @returns the one that is to be gone on with, 0 for the newest */
-function basis(text, version = 1) {
+function basis(text, version = 1, tool = '') {
   if (version < 2) return 0;
+  // "Make the third slide like the first one": of what has slides or pages, the first one is one of those.
+  if (ROWS.has(tool) && new RegExp(`\\b(?:${PIECES[tool]})\\b`, 'i').test(text) && !/\b(?:version|try|draft)\b/i.test(text)) return 0;
   for (const re of WHICH) {
     const m = re.exec(clean(text));
     if (!m || /\b(?:not|never|n't)(?: really| so much)? $|n't (?:really )?$/i.test(clean(text).slice(0, m.index))) continue;
@@ -111,7 +113,7 @@ function basis(text, version = 1) {
 }
 
 const COUNT = '(?:second|third|another|2nd|3rd|different|alternative|extra|further|one more|new)';
-const NEXT_TO = new RegExp(`\\b(?:an? |one |the )?(?:${COUNT}) (?:[\\w-]+ ){0,2}?(?:version|variant|variation|take|option|alternative)s?\\b|\\b(?:one|a version|it|the same(?: thing| one)?|that)(?: again)? (?:in|with|for|as) [^.!?]{2,40}? (?:too|as well|also)\\b|\\balso (?:one |a version |the same )?in\\b`, 'i');
+const NEXT_TO = new RegExp(`\\b(?:an? |one |the )?(?:${COUNT}) (?:[\\w-]+ ){0,2}?(?:version|variant|variation|take|option|alternative)s?\\b|\\b(?:one|a version|it|(?:the )?same(?: thing| one)?|that)(?: again)? (?:in|with|for|as) [^.!?]{2,40}? (?:too|as well|also)\\b|\\balso (?:in|(?:one|a version|the same(?: thing)?) (?:in|for|as|with))\\b`, 'i');
 const COMPARE = /\b(?:so|to|that|and) (?:i|we)? ?(?:can |could )?compare\b|\bside by side\b|\bto choose (?:from|between)\b|\b(?:keep|as well as|next to|beside|besides|alongside) (?:the (?:first|old|original|other)(?: one)?|this one|both|it)\b/i;
 /** What is only said around it, and says nothing of how the second one is. */
 const AROUND = [LEAD, ASKED, /\b(?:so|to|that|and) (?:(?:i|we) )?(?:can |could )?compare(?: (?:them|both|the two|it))?\b.*$/i, /^(?:do|make|give|create|try|show|design|build|have|get|draw|write|compose|render)(?: me| us)?\b/i, new RegExp(`\\b(?:an? |one |the )?${COUNT} (?:[\\w-]+ )?(?:version|variant|variation|take|option|alternative|one)\\b(?: of (?:it|that|this|the (?:same )?[\\w-]+))?`, 'i'), /\b(?:too|as well|also|please|side by side|next to (?:it|the first(?: one)?)|(?:and )?keep (?:the (?:first|old|original|other)(?: one)?|this one|both|it)|but|just|only)\b/gi];
@@ -122,7 +124,7 @@ const AROUND = [LEAD, ASKED, /\b(?:so|to|that|and) (?:(?:i|we) )?(?:can |could )
  */
 function beside(text, made, same = () => false) {
   const t = clean(text), said = bare(t);
-  if (!made || t.length > 240 || /^(?:how|why|what|where|which|is|are|do (?:you|i|we|they)|does|did|was|use|take|open|show me the|go back|bring back|i (?:like|prefer))\b/i.test(said) || basis(t, 9) && !COMPARE.test(t)) return null;
+  if (!made || t.length > 240 || /^(?:how|why|what|where|which|is|are|do (?:you|i|we|they)|does|did|was|use|take|open|show me the|go back|bring back|i (?:like|prefer))\b/i.test(said) || basis(t, 9, made.tool) && !COMPARE.test(t)) return null;
   const again = /^(?:(?:can|could|would) you )?(?:do|make|give me|create|try|design|build|render|compose|i(?:'d| would)? (?:want|like|need)) (?:me |us )?(?:another|a second|a different|one more) ((?:[\w-]+ ?){1,3}?)(?= (?:in|with|but|as|that|only|without)\b|[,.!]|$)/i.exec(said);
   const names = again && !/\b(?:version|variant|variation|take|option)s?\b/i.test(again[1]) ? same(`make a ${again[1]}`) && !/\b(?:for|about|of|on) (?:my|our|the|a|an|his|her|their|\p{Lu})/u.test(said.slice(again[0].length + again.index)) : false;
   // Only a piece of it: "a second verse", "another version of the title" stay in the one that is there.
@@ -130,7 +132,7 @@ function beside(text, made, same = () => false) {
   if (/\b(?:two|three|four|several|a few|some|\d) (?:more |other |different )*(?:versions|variations|options|variants|takes)\b/i.test(t)) return null; // its maker draws a number of them in one go
   let what = names ? t.slice(t.toLowerCase().indexOf(again[1].toLowerCase()) + again[1].length) : t;
   for (let n = 0; n < 2; n++) for (const re of AROUND) what = what.replace(re, ' ').replace(/\s+/g, ' ').trim();
-  what = what.replace(/^[\s,.;:–—-]+|[\s,.;:!?–—-]+$/g, '').replace(/^(?:(?:it|that|this|the same(?: thing| one)?|one|version)\b[\s,]*)?(?:(?:in|with|as|for|and|make it|do it)\b[\s,]*)?/i, '').replace(/\s*,\s*/g, ', ').replace(/^[\s,.]+|[\s,.]+$/g, '');
+  what = what.replace(/^[\s,.;:–—-]+|[\s,.;:!?–—-]+$/g, '').replace(/^(?:(?:it|that|this|(?:the )?same(?: thing| one)?|one|version)\b[\s,]*)?(?:(?:in|with|as|for|and|make it|do it)\b[\s,]*)?/i, '').replace(/\s*,\s*/g, ', ').replace(/^[\s,.]+|[\s,.]+$/g, '');
   return { what: what.length <= 48 ? what : `${what.slice(0, 46).replace(/\s+\S*$/, '')}…` };
 }
 
@@ -147,7 +149,8 @@ function saves(text, versions) {
   const how = wordsOf(m[6]).filter((w) => !/^(?:of|the|them|those|these|versions?|ones?|please|and|as|files?|for|me|to|so|i|can)$/.test(w)).map(stem), some = how.length ? versions.filter((v) => wordsOf(v.request).map(stem).some((w) => how.includes(w))) : [];
   const few = /three/i.test(m[1]) ? 3 : 2;
   if (!how.length && !/\b(?:versions?|ones?|them|both)\b/i.test(t)) return null;
-  return (some.length >= 2 ? some : how.length && some.length === 1 ? null : versions).slice(-few).map((v) => v.version);
+  if (some.length === 1) return null; // "both of the slow ones", and only one is
+  return (some.length ? some : versions).slice(-few).map((v) => v.version);
 }
 
 // --- the one question ---------------------------------------------------------------------------------------------------

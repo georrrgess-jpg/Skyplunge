@@ -61,10 +61,12 @@ TOOL: ${pack.tools()}${others.length ? `; also ${others.join(', ')}` : ''}`;
       },
       describe: () => '',
       run: async (agent, { tool, text }, { batch }) => {
-        const all = pack.craft?.here() || [], found = all.find((t) => t.key === tool);
+        // What was made last goes on from its own source, see ../craft/follow.js.
+        const last = tool === 'again' ? pack.craft?.last?.() : null, all = pack.craft?.here() || [], found = all.find((t) => t.key === (last?.tool || tool));
+        if (tool === 'again' && !found) throw new Error('nothing was made lately that could be changed');
         if (!found) throw new Error(`there is no tool “${tool}” here; there is ${pack.tools()}`);
         await wanted(agent, batch, found, text);
-        pack.craft.start(found.key, text, { own: !agent.interrupted });
+        pack.craft.start(found.key, text, { own: !agent.interrupted, ...(last && { project: last.id, title: last.title }) });
         batch.notes.push(`${found.name} is at work on it in the background.${voices.silent(found.key, text).line.replace(/^(.)/, ' Tell them: $1')}`);
       },
     },

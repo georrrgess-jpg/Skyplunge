@@ -25,6 +25,7 @@ const named_ = require('../craft/named');
 const { silent } = require('../craft/voices');
 const { collect, place, tell: listed, located } = require('../craft/inputs');
 const { openMade } = require('../craft/opened');
+const { basis } = require('../craft/after');
 const { isSmall } = require('../craft/small');
 const { LUNA } = require('../thrift');
 const planner = require('../crew/plan');
@@ -156,8 +157,16 @@ module.exports = (ctx) => {
     return Object.assign(Object.create(null), entry, { since, said: [entry.brief, ...since].filter(Boolean).join('\n') });
   };
 
-  const doing = (tool, { project: which = '', files = [] } = {}) => async (job, outer) => {
-    const program = await craft.program(tool), project = which.id ? which.made || '' : which, entryOf = withAll(project ? (tool.reread ? shelf.newest(project, tool.reread) : shelf.get(project)) : null), words = [job.text, entryOf?.brief, entryOf?.request].filter(Boolean).join('\n'); // “make it wave”, then “slower”: the chapter on moving is still needed
+  /** What the maker goes on with: the newest version, an older one that they have named, or another thing beside which this one is to lie. */
+  function goneOnFrom(newest, job, from, what) {
+    const first = from && withAll(shelf.get(from.id ? from.made || '' : from)), n = newest ? basis(job.text, newest.version, newest.tool) : 0, old = n ? shelf.versionOf(newest.id, n) : null;
+    if (first) return { on: Object.assign(Object.create(null), first, { title: job.title, brief: `${first.brief || first.request}\n(${what ? `In another version: ${what}` : 'Another version, clearly different in its looks or its idea, with the same facts'})` }), tells: `This is to be a second version that lies beside “${first.title}”, for them to compare${what ? `. What tells it apart: ${what}. Everything else stays as in the first` : ', so it has to differ clearly while every fact stays the same'}. The first one is kept as it is.` };
+    if (!old || old === newest) return { on: newest, tells: '' };
+    return { on: Object.assign(Object.create(null), newest, { source: old.source, options: old.options || {} }), tells: `The source is version ${old.version || n} of it, asked for as “${short(old.request || newest.brief || '', 200)}”: that is the one they want to go on from. Since then there ${newest.version - (old.version || n) === 1 ? 'was one other version' : 'were other versions'}, and nothing of ${newest.version - (old.version || n) === 1 ? 'it' : 'them'} is in here.`${/\b(?:new(?:er|est)?|latest|last|current|now|keep)\b/i.test(job.text) && newest.source.length < 12000 ? `\nIn case they want something of the newest as well, its source:\n\`\`\`\n${newest.source}\n\`\`\`` : ''}` };
+  }
+
+  const doing = (tool, { project: which = '', files = [], from: first = '', what = '' } = {}) => async (job, outer) => {
+    const program = await craft.program(tool), project = which.id ? which.made || '' : which, newest = withAll(project ? (tool.reread ? shelf.newest(project, tool.reread) : shelf.get(project)) : null), { on: entryOf, tells: which_ } = goneOnFrom(newest, job, first, what), words = [job.text, entryOf?.brief, entryOf?.request].filter(Boolean).join('\n'); // “make it wave”, then “slower”: the chapter on moving is still needed
     const undo = ctx.parts.undo?.inside, into = path.join(work, `${job.id}-${Date.now().toString(36)}`), ctl = new AbortController(), { signal } = ctl;
     const off = () => ctl.abort();
     if (outer.aborted) throw new Error('stopped');
@@ -213,7 +222,7 @@ module.exports = (ctx) => {
         return ctx.parts.web.think(job, () => ({ input, reasoning: { effort: judge || first || stuck ? 'low' : 'none' }, ...(!thrift.refused.has('marks') && { prompt_cache_options: { mode: 'explicit' } }) }), { signal, asked: job.text, stuck, kind: 'craft' });
       };
       // The day is for all of them: whoever makes a planner or a poster has to know what “Friday” is.
-      const day = [named_.today({ country: country(), request: [entryOf?.brief, job.text].filter(Boolean).join('\n') }), silent(tool.key, job.text).given].filter(Boolean).join('\n\n'), given = [look.given, listed(inputs)].filter(Boolean).join('\n\n');
+      const day = [named_.today({ country: country(), request: [entryOf?.brief, job.text].filter(Boolean).join('\n') }), silent(tool.key, job.text).given, which_].filter(Boolean).join('\n\n'), given = [look.given, listed(inputs)].filter(Boolean).join('\n\n');
       const seen = (o) => ({ ...o, ...studio.during(job, tool, { critic, think: o.think }) }); // what the Studio and the Workshop show of it
       const one = (o) => make(seen({ ...ctx.parts.critic?.guide(job, tool, signal, entryOf), examine: examined, ask, hear: look.hear, tool: fitted, craft: seat, program, signal, dir: into, project: entryOf, request: job.text, day, given, ready, rounds: rounds(job), step: (text) => step(job, text), think: asking({ on: rounds(job) > 0 }), ...o }));
       const from = (n) => { const d = path.join(into, n); fs.mkdirSync(d, { recursive: true }); return d; };
@@ -245,7 +254,7 @@ module.exports = (ctx) => {
       const made = await (book ? book.run(whole) : whole()).catch((e) => { throw no || e; });
       if (read.tells.length) made.tells = [...(made.tells || []), ...read.tells];
       step(job, 'Putting it into your documents');
-      entry = await shelf.put({ ...made, tool: tool.key, request: job.text, inputs }, { project: entryOf, whole: tool.whole, note: noting(undo, book), signal });
+      entry = await shelf.put({ ...made, ...(first && { title: job.title, brief: entryOf?.brief }), tool: tool.key, request: job.text, inputs }, { project: newest, whole: tool.whole, note: noting(undo, book), signal });
       brought(job, entry, tool);
       if (typeof made.words === 'string' && made.words) job.data.words = made.words.slice(0, 4000); // what stands in it, for those who go on from it
       ctx.parts.critic?.keep(entry, made, { tool, job });
@@ -293,9 +302,11 @@ module.exports = (ctx) => {
     } catch { return `Left to do: ${say}`; }
   }
 
+  const lines = new Map(); // id: what was said when it was ready
   function tell(entry, made, tool) {
     const facts = Object.entries(entry.facts || {}).map(([k, v]) => `${k} ${v}`).join(', ');
     const line = made.said && made.said.length < 160 ? made.said.replace(/[.\s]*$/, '.') : `“${entry.title}” is ready.`;
+    lines.set(entry.id, line);
     // Whoever only listens must not take for tried what nobody has run or seen.
     const untried = (made.tells || []).map((t) => /^[^.]+\./.exec(t)?.[0] || '').find((t) => UNTRIED.test(t)) || '';
     return [`${line} It’s in Documents, in Bob\\${path.basename(entry.folder)}.${untried && ` ${untried}`}`, `**${entry.title}**${tool.find ? `, made with ${tool.name}` : ''}${entry.version > 1 ? `, version ${entry.version}` : ''}\n${entry.files.slice(0, SHOWN).map((f) => `- ${path.relative(entry.folder, f.path)}${f.what ? `: ${f.what}` : ''}`).join('\n')}${entry.files.length > SHOWN ? `\n- and ${entry.files.length - SHOWN} more` : ''}`,
@@ -304,13 +315,13 @@ module.exports = (ctx) => {
   }
 
   /**
-   * @param options as for crew.start, and project: the id of what is gone on with, files: [{ path, what }] that they named for it
+   * @param options as for crew.start, and project: the id of what is gone on with, from: the id or job beside whose thing it is to lie as another version, what: what tells the two apart, files: [{ path, what }] that they named for it
    */
-  function start(key, text, { title = '', project = '', files = [], now, ...options } = {}) {
+  function start(key, text, { title = '', project = '', files = [], from = '', what = '', now, ...options } = {}) {
     const tool = craft.tools.get(key);
     if (!tool) throw new Error('that is not possible here');
     // `project` may also be the job that is still making it: by the time this one begins, it has been made.
-    const job = jobs.aside(text, { title: title || project.title || (project && shelf.get(project)?.title) || '', ...options, kind: 'craft', work: inWords(tool, doing(tool, { project, files })), mark: { tool: key, program: tool.name, project: project.id ? project.made || '' : project, alone: !!tool.alone } });
+    const job = jobs.aside(text, { title: title || project.title || (project && shelf.get(project)?.title) || '', ...options, kind: 'craft', work: inWords(tool, doing(tool, { project, files, from, what })), mark: { tool: key, program: tool.name, project: project.id ? project.made || '' : project, alone: !!tool.alone } });
     // Whether the program is there is known long before its turn: nobody should wait for an essay to hear that Blender is missing.
     if (tool.find) craft.program(tool).catch((e) => {
       if (!e.missing || job.ended || job.state !== 'waiting' || !jobs.asides.includes(job)) return;
@@ -408,6 +419,7 @@ module.exports = (ctx) => {
       if (NO_PHOTOS.test(text.trim()) && (settings.get('craftOk') || []).includes('photos')) return { care: 'certain', run: () => { settings.set({ craftOk: settings.get('craftOk').filter((k) => k !== 'photos') }); return { answer: 'All right. I’ll draw instead, and ask before I look for photos again.' }; } };
       if (gone) return { care: 'certain', run: () => takeOut(gone) };
       if (agent.running || ctx.parts.crew?.placed?.() || ctx.parts.crew?.minds?.(text)) return null;
+      if (follow.second(text)) return null; // it is heard there, before whoever works it into the first
       text = unpraised(text);
       // “Open it”, right after he has said that it is ready. When something else was spoken of since, that may be meant.
       if (OPEN_IT.test(text)) {
@@ -493,11 +505,12 @@ module.exports = (ctx) => {
     // "And also a flyer": for what, stands in the wish before.
     const near = !project && ALSO.test(text) && last(), context = near ? short(`Just before that they asked for: ${near.request || near.title}`, 300) : '';
     const carry = project ? '' : before(text);
-    start(tool.key, text, { ...(context && { context }), ...(carry && { carry }), title: title || (project ? '' : called(text.replace(/^(?:(?:also|and|now|then|so|please|ok(?:ay)?|bob|(?:can|could|would) you)[, ]+)+/i, ''))), project: project?.id || '' });
+    start(tool.key, text, { ...(context && { context }), ...(carry && { carry }), title: title || (project ? '' : called(text.replace(/^(?:(?:also|and|now|then|so|please|ok(?:ay)?|bob|(?:can|could|would) you)[, ]+)+/i, '')).replace(/(?<=[\p{L}\d)])[.!]+$/u, '')), project: project?.id || '' });
     const mute = silent(tool.key, text).line;
     return { answer: project ? `I’ll change “${project.title}”.${mute ? ` ${mute}` : ''}` : `I’ll make it${tool.find ? ` with ${tool.name}` : ''}.${mute ? ` ${mute}` : ' You can go on meanwhile.'}` };
   }
 
+  const follow = require('../craft/follow')(ctx, { craft, shelf, jobs, last, since, covered, open, begin, start, told: (id) => lines.get(id) || '' });
   const studio = require('../craft/studio')(ctx, { craft, shelf, start, open }); // the page, and what it needs to know meanwhile
   /** The tools that make something of what is said here, for those who would click it together otherwise. */
   // Words in `makes` that say nothing of what is made, or that are said of ordinary things far more often: a folder, a slide, a diagram.
@@ -531,7 +544,7 @@ module.exports = (ctx) => {
       return `Ready: ${(inner.data?.files || []).join(', ') || inner.line}`;
     } } : null;
   }
-  require('../packs/craft').craft = { here: () => craft.here(), fits, start, unknown: require('../craft/parts').unknown };
+  require('../packs/craft').craft = { here: () => craft.here(), fits, start, last, unknown: require('../craft/parts').unknown };
   // "What can you make?", "which programs can you use?": what is here is known on this PC, and a model would have to guess.
   const canMake = () => {
     const here = craft.here(), away = [...craft.tools.values()].filter((t) => !here.includes(t)).map((t) => t.name), list = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a.at(-1)}` : a[0]);
