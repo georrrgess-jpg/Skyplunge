@@ -7,6 +7,7 @@ const { hours, duration, options, consistent, period } = require('./dates');
 const { at, event, alerts } = require('./events');
 const { named } = require('../talk/call-it');
 const { figures } = require('../tasks/misfit');
+const { ordered } = require('../hand/words');
 
 const local = /\b(?:on|in|into|to) (?:(?:the|my|your|local|bob'?s|own) )*calendar\b/i;
 const open = /^(?:(?:open(?: up)?|show(?: me)?|pull up|bring up|go to|view|launch|display|see|pop up|take me to|switch to) )?(?:(?:the|my|your|local|bob'?s|own) )*calendar(?: up| page)?(?: (?:in |to )?(month|week|day|agenda)(?: view)?)?(?: (.*))?$/i;
@@ -222,6 +223,26 @@ function appointed(words, now, sure) {
   return !!item && appointment(article + item.title, sure);
 }
 
+/** An appointment at the beginning of a gap that is free, an hour long when the gap has room for it. */
+const inSlot = (name, { start, end }) => {
+  const d = new Date(start), minutes = Math.floor((end - start) / 60e3), title = name.replace(/^(?:the|an?|my) /i, '').replace(/^(?=with )/i, 'time ');
+  return { words: `${title} on ${dayKey(d)} at ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}${minutes < 60 ? ` for ${minutes} minutes` : ''}` };
+};
+/** “Book the first”, “take the second one for the dentist”, straight after he has read out when they are free. */
+function slotted(text, slots) {
+  const m = /^(?:(?:ok|okay|yes|good|great|fine|then|so|please)[, ]+)*(?:(?:can|could) you )?(?:book|take|reserve|grab|use|block|put me (?:in|down) for|i['’]?ll take|let['’]?s (?:take|book|do)) (?:me )?(?:the )?(first|second|earlier|later|last)(?: (?:one|slot|gap|time|window))?(?: (?:for|as) (?!me$|now$)(.{2,60}?)| (with .{2,40}?))?(?:,? please)?[.! ]*$/i.exec(text.trim());
+  const at = m && slots[/first|earlier/i.test(m[1]) ? 0 : /second/i.test(m[1]) ? 1 : slots.length - 1];
+  if (!at) return null;
+  const name = m[2] || m[3];
+  return name && !/\b(?:minutes?|mins?|hours?)$/i.test(name) ? inSlot(name, at) : name ? null : { kind: 'slot', slot: at };
+}
+/** The answer to “What is it for?”. Only what can be the name of an appointment: whatever else they say now is a wish of its own. */
+function called(text, slot) {
+  const plain = text.trim().replace(/[.! ]+$/, '').replace(/[‘’]/g, "'"), told = /^(?:(?:it's|that's|this is) (?:for |called )?|for |call it |name it |put )(.{2,60})$/i.exec(plain), name = told ? told[1] : plain;
+  if (/\?|,|\d/.test(text) || name.split(' ').length > 6 || (!told && ordered(name) && !/^(?:call(?: with .+)?|check-?up\b.*|run|review|visit)$/i.test(name)) || !(appointment(name, true) || (/^(?:call it|name it) /i.test(plain)) || /^with (?:\p{Lu}[\p{L}'-]+|my \w+)$/u.test(name))) return null;
+  return inSlot(name, slot);
+}
+
 /** “I have a haircut Saturday at ten”, “put dinner with Tom on Friday at 7”, “block an hour tomorrow at 3 for deep work”: only when all of it is a day, an hour and a name. */
 function stated(words, now, connected = false, known = () => false) {
   if (words.length > 140 || /[?;]|, (?:can|could|so|but|what|which|please|and)\b| (?:so|because|but|which|if|unless|or) |\b(?:last|yesterday|ago|did|had)\b/i.test(words)) return;
@@ -295,8 +316,10 @@ const CHANGES = new Set(['cancel', 'move', 'later', 'earlier', 'resize', 'extend
 // A provider name, guest action or a different app always belongs to its own route.
 /** @param listed what day or days he has just told of, as it was said  @param of(name) → { day, ends } of the one event that is called so, or of “it”
  * @param recent one event was just spoken of  @param several more than one was, and he asked which  @param known(name) whether one that is called so is in the book */
-function command(text, { connected = false, recent = false, several = null, known = () => false, now = Date.now(), near = true, title = '', day = '', listed = '', of = () => null } = {}) {
+function command(text, { connected = false, recent = false, several = null, known = () => false, now = Date.now(), near = true, title = '', day = '', listed = '', slots = null, slot = null, of = () => null } = {}) {
   if (typeof text !== 'string' || text.length > 600) return;
+  const booked = slots?.length ? slotted(text, slots) : slot ? called(text, slot) : null;
+  if (booked) return booked;
   let words = tidy(spelled(text)).replace(/[?!.]+$/, '').trim().replace(/^whats /i, "what's ")
     .replace(/^(?:(?:can|could|shall|should) (?:we|i|you)|let['’]?s|i (?:need|want|have) to|i['’]d like to)(?: please| just)? (?=(?:push|move|shift|bring|pull|put|make|cancel|skip|reschedule|call off|delete|extend|shorten)\b)/i, '');
   if (elsewhere.test(words) || task.test(words) || /\b(?:and then|then (?:add|open|go)|on (?:google|outlook|icloud)|in (?:outlook|icloud|google))\b/i.test(words)) return;

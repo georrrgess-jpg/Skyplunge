@@ -8,7 +8,8 @@ const { command } = require('../src/main/calendar/voice');
 const { change } = require('../src/main/hand/follow');
 const { again } = require('../src/main/hand/again');
 const { amended } = require('../src/main/widgets/amended');
-const { things } = require('../src/main/widgets/phrases');
+const { things, takenBack, understand: widget } = require('../src/main/widgets/phrases');
+const { shut, holiday } = require('../src/main/tasks/shut');
 const { mended } = require('../src/main/talk/changed');
 const { understand } = require('../src/main/tasks/phrases');
 const { away } = require('../src/main/calendar/fills');
@@ -44,6 +45,10 @@ test('what is taken back in the same breath does not get onto the list', () => {
     // what only looks like it stays whole
     ['no-sugar cola and milk', 'No-sugar cola, Milk'], ['drop scones and milk', 'Drop scones, Milk'], ['forget-me-nots', 'Forget-me-nots'], ['milk, eggs and bread', 'Milk, Eggs, Bread']]) assert.equal(amended(said, things)?.join(', '), want, said);
   for (const said of ['milk, eggs, no wait, butter', 'eggs, no, add butter', 'milk, forget the cheese', 'milk, no', 'milk, no sugar cola']) assert.equal(amended(said, things), null, said);
+  for (const [said, want] of [['add bread, butter and jam to my shopping list, oh no leave out the butter', 'add bread, butter and jam, oh no leave out the butter to my shopping list'], ['add bread to my shopping list, no wait, rolls', 'add bread, no wait, rolls to my shopping list'],
+    ['add eggs to my shopping list, no, to my to-do list', ''], ['add bread to my shopping list, actually set a timer for ten minutes', ''], ['add bread to my shopping list', '']]) assert.equal(takenBack(said), want, said);
+  assert.deepEqual(amended('bread and butter, no not the butter', things), ['Bread']);
+  assert.deepEqual(amended('bread, oh no leave out the bread, jam', things), ['Jam']);
   assert.deepEqual(mended('add call mum, buy stamps, no, forget the stamps'), []);
 });
 
@@ -74,4 +79,46 @@ test('an alarm with its reason behind it is one alarm, and two wishes are never 
   assert.equal(read('Wake me at 6, flight at 9'), 'Wake up 360');
   for (const said of ['wake me at 6, Tom at 7', 'set an alarm for 6 and a gym alarm for 7', 'set my alarm for 6 and my gym alarm for 7', 'set an alarm for 6 and a timer for ten minutes', 'set an alarm for 6 tomorrow and add milk to my list', 'create a task to buy milk and a reminder to call Sam at 7'])
     assert.equal(read(said), null, said);
+});
+
+test('a reminder to shop on a public holiday says that the shops are shut, and offers the day before', () => {
+  const day = (y, m, d, h = 16, min = 30) => +new Date(y, m, d, h, min), task = (title, on, at) => ({ title, when: { type: 'once', day: on, times: [at] } });
+  const stuff = shut(task('Get the stuff for the barbecue', '2026-05-01', 720), { now: day(2026, 3, 30), zone: 'Europe/Berlin' });
+  assert.deepEqual([stuff.name, stuff.when.day, stuff.when.times], ['the first of May', '2026-04-30', [1020]]);
+  assert.equal(shut(task('Buy milk', '2026-05-01', 720), { now: day(2026, 3, 30, 19), zone: 'Europe/Berlin' }).when, null, 'too late for today');
+  assert.equal(shut(task('Buy eggs', '2026-04-06', 600), { now: day(2026, 3, 1, 9), zone: 'Europe/Berlin' }).when.day, '2026-04-04', 'Easter Sunday is shut as well');
+  for (const [title, on, zone] of [['Call mum', '2026-05-01', 'Europe/Berlin'], ['Get the report done', '2026-05-01', 'Europe/Berlin'], ['Buy the train tickets', '2026-05-01', 'Europe/Berlin'], ['Pick up Lena', '2026-05-01', 'Europe/Berlin'], ['Buy milk', '2026-05-01', 'America/Toronto'], ['Buy milk', '2026-05-01', 'Asia/Tokyo'], ['Buy milk', '2026-05-02', 'Europe/Berlin']])
+    assert.equal(shut(task(title, on, 720), { now: day(2026, 3, 30), zone }), null, `${title} ${on} ${zone}`);
+  for (const [on, zone, name] of [['2027-03-26', 'America/Toronto', 'Good Friday'], ['2026-05-14', 'Europe/Vienna', 'Ascension Day'], ['2026-06-04', 'Europe/Warsaw', 'Corpus Christi'], ['2026-12-25', 'America/New_York', 'Christmas Day'], ['2026-07-04', 'America/New_York', '']]) assert.equal(holiday(on, zone), name);
+});
+
+test('“book the first” of the free times just read out asks what for, and only a name is taken for the answer', () => {
+  const start = +new Date(2026, 2, 13, 10), slots = [{ start, end: start + 2 * 3600e3 }, { start: start + 3 * 3600e3, end: start + 3.5 * 3600e3 }];
+  const read = (said, more) => command(said, { now: start - 2 * 86400e3, ...more });
+  assert.equal(read('Book the first.', { slots }).kind, 'slot');
+  assert.equal(read('take the second one for the dentist', { slots }).words, 'dentist on 2026-03-13 at 13:00 for 30 minutes');
+  assert.equal(read('book the first with Sam', { slots }).words, 'time with Sam on 2026-03-13 at 10:00');
+  assert.equal(read('Book the first.'), undefined);
+  assert.equal(read('book the first flight to Rome', { slots }), undefined);
+  for (const said of ['dentist', 'for a haircut', 'it’s for lunch with Tom', 'call it budget talk']) assert.match(read(said, { slot: slots[0] })?.words || '', /on 2026-03-13 at 10:00$/, said);
+  for (const said of ['never mind', 'what is the weather like', 'hello', 'set a timer for ten minutes', 'text Anna', 'play some music']) assert.equal(read(said, { slot: slots[0] })?.words, undefined, said);
+});
+
+test('one thing off and another on, without naming the list: the only one on which all of it stands', () => {
+  const list = (id, title, texts) => ({ id, kind: 'list', title, open: true, data: { items: texts.map((text, i) => ({ id: `${id}${i}`, text, done: 0 })) } });
+  const shop = list('s', 'Shopping list', ['Milk', 'Eggs', 'Bread']), pack = list('p', 'Packing list', ['Socks', 'Bread']);
+  const read = (said, items = [shop, pack]) => { const got = widget(said, { items, shown: items, recent: null, now: Date.now() }); return got?.act === 'trade' ? [got.id, got.items, got.texts.map((x) => x.text || x), got.tick] : got?.act || null; };
+  assert.deepEqual(read('Cross milk and eggs off and put oat milk on instead'), ['s', ['s0', 's1'], ['Oat milk'], true]);
+  assert.deepEqual(read('put oat milk on instead of milk'), ['s', ['s0'], ['Oat milk'], false]);
+  assert.deepEqual(read('add rolls to my packing list instead of bread'), ['p', ['p1'], ['Rolls'], false]);
+  for (const said of ['put rolls on instead of bread', 'put tea on instead of honey', 'put the kettle on instead of the oven', 'cross milk off and put call the dentist on instead', 'replace the eggs with tofu in the recipe']) assert.notEqual(read(said)?.[0], 's', said);
+});
+
+test('“put the kettle on”, with the shopping list just made, puts nothing on the list', async (t) => {
+  const b = await everyone(t, { pages: new Map(), real: true }), told = async (said) => { b.say(said); await b.answered(); }, on = () => b.parts.widgets.inside.store.items.find((w) => w.kind === 'list').data.items.map((i) => i.text);
+  await told('make a shopping list with milk and eggs');
+  await told('put tea on too');
+  assert.deepEqual(on(), ['Milk', 'Eggs', 'Tea']);
+  await told('put the kettle on');
+  assert.deepEqual(on(), ['Milk', 'Eggs', 'Tea']);
 });
