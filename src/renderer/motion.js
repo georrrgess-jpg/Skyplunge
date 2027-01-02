@@ -782,7 +782,7 @@ export function flows(root, { rows, key = (el) => el, hangs = () => 0, frame = (
       }
       quieten(calmed, by.time);
     };
-    return later ? write : write();
+    return later ? Object.assign(write, { goesOn: at.size > 0 }) : write(); // goesOn: something of it was on its way, so whatever belongs to it begins at once as well
   }
   return {
     hold, go,

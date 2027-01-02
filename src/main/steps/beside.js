@@ -79,6 +79,23 @@ function sibling(name, request, items) {
   return meant.at(-1) || null;
 }
 
+// "Archive Tom's mails, but not the one with the tickets": Archive in the row with the tickets is the one thing not to press.
+const STAYS = /(?:\b(?:but not|not|except(?: for)?|apart from|other than|leave|keep|spare|without)\s+(?:the one|the (?:mail|message|file|photo|picture|note|row|entry|item|order|booking|event)|that one|the)?\s*(?:with|from|about|for|called|named|of|that says|saying|on)?\s*(?:the |my |our )?)([^,.;!?\n]{3,40})/gi;
+const TAKES_OFF = /^(?:(?:archive|delete|remove|erase|trash|cancel|decline|unsubscribe|discard|move|mark|hide|clear|send|approve|accept|pay|print|select)\b.*?)(?:\s(?:in|for|beside|at|from|of|next to)\s+|\s+)(.+)$/i;
+const DULL = new Set('this that these those them they with from about when where what which else first last yet anything everything nothing alone open there here only just time more than also other others rest mail mails message messages file files photo photos picture pictures note notes'.split(' '));
+/** The words with which they said that this one is to be left alone, or ''. */
+function spares(name, request) {
+  const row = tokens(TAKES_OFF.exec(name)?.[1] || '');
+  if (!row.length) return '';
+  for (const m of String(request).replace(/[‘’]/g, "'").matchAll(STAYS)) {
+    const own = tokens(m[1].split(/\b(?:and|but|then)\b/i)[0]).filter((w) => w.length > 3 && !DULL.has(w)), before = tokens(request.slice(0, m.index));
+    // What they named before as well tells none of them apart: "Tom's mails, but not Tom's tickets".
+    const tell = own.filter((w) => !before.some((b) => b === w || kin(b, w)));
+    if (tell.length && tell.every((w) => row.some((r) => r === w || kin(r, w)))) return m[0].trim();
+  }
+  return '';
+}
+
 class Beside {
   constructor() {
     this.told = new Set();
@@ -88,6 +105,11 @@ class Beside {
   async check(bob, name, { into = '' } = {}) {
     const request = bob.goal?.words() || '', key = plain(`${into} ${name}`);
     if (!request || this.told.has(key)) return;
+    const stays = into ? '' : spares(name, request);
+    if (stays) {
+      this.told.add(key);
+      throw Object.assign(new Error(`“${short(name, 60)}” was not pressed: they said “${short(stays, 60)}”, and that looks like the one that is to stay. Leave it out and go on with the others. If it is not what they meant, do it again`), { pushedBack: true });
+    }
     const hit = near(name, request), what = into ? `“${short(name, 60)}” was not put into “${short(into, 40)}”` : `“${short(name, 60)}” was not pressed`;
     let { said } = hit || {}, there = '';
     if (into) {
@@ -106,4 +128,4 @@ class Beside {
   }
 }
 
-module.exports = { Beside, near };
+module.exports = { Beside, near, spares };

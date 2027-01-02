@@ -52,6 +52,8 @@ function asking(items, another = false) {
   return box.some((r) => ANSWERS.test(plain(r.name))) ? box.filter((r) => r.type === 50000).slice(0, 5).map((r) => r.name) : [];
 }
 
+const CLOSES_MS = 2000;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const within = (ms, promise) => {
   let timer;
   return Promise.race([Promise.resolve(promise).catch(() => null), new Promise((r) => (timer = setTimeout(r, ms, null)))]).finally(() => clearTimeout(timer));
@@ -61,12 +63,19 @@ const within = (ms, promise) => {
 const ownsUp = (words) => OWNS_UP.test(words.replace(/[‘’]/g, "'"));
 
 /** @returns what speaks against saying `words`, as a sentence, or '' */
-async function look(agent, words, { was = '' } = {}) {
+async function look(agent, words, { was = '', gone = false } = {}) {
   if (ownsUp(words)) return '';
   const id = agent.input.foreground(), w = agent.front() || {};
   if (!id || appOf(w) === 'terminal') return '';
-  const [list, text] = await Promise.all([within(900, agent.uia.outline?.(id, { patience: 700 })), within(900, agent.uia.text?.(id, { page: isBrowser(w) }))]);
-  const buttons = asking(list?.items || [], !!was && String(id) !== was);
+  const read = () => Promise.all([within(900, agent.uia.outline?.(id, { patience: 700 })), within(900, agent.uia.text?.(id, { page: isBrowser(w) }))]);
+  const open = (l) => asking(l?.items || [], !!was && String(id) !== was);
+  let [list, text] = await read(), buttons = open(list);
+  // A print or save box stays there for a moment after its button was pressed. Only one that will not go waits for an answer.
+  for (const p = agent.pressed; buttons.length && p?.hit?.name && buttons.includes(p.hit.name) && Date.now() - p.at < CLOSES_MS && agent.input.foreground() === id; buttons = open(list)) {
+    await sleep(150);
+    [list, text] = await read();
+  }
+  if (buttons.length && agent.input.foreground() !== id) return gone ? '' : look(agent, words, { was, gone: true }); // it has closed, and something else is in front
   const said = (list?.notes || []).filter((n) => n.front || !text).map((n) => n.name).join('\n');
   if (buttons.length) return `a box is still open and waits for an answer (${[said.split('\n').find(Boolean), ...buttons].filter(Boolean).join(' | ').slice(0, 200)})`;
   const line = complaint(`${said}\n${typeof text === 'string' ? text : ''}`, agent.typed + (agent.lastTyped || ''));

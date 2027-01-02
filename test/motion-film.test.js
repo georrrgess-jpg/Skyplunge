@@ -37,6 +37,21 @@ test('less motion: the bar has its size at once, and only fades', async (t) => {
   assert.deepEqual(seen, []);
 });
 
+test('the keys and the glass they lie on set off in the same picture, also when the one was on its way already', async (t) => {
+  if (!browser) return t.skip(why);
+  const p = await bar(browser, t);
+  await p.evaluate(`() => { ${says.WORK('Send the minutes', 'Writing')} }`);
+  await wait(900);
+  // He asks: the first of the two moves the words and the keys a little, the second opens the glass.
+  const seen = await p.evaluate(async () => {
+    window.tell('state', { state: 'asking' });
+    window.tell('approval', { id: 1, question: 'Send “Minutes of Monday” to Dana and Lee?', risk: 'out' });
+    const at = (id) => document.getAnimations().filter((a) => a.effect.target.id === id && !a.effect.pseudoElement && a.effect.getKeyframes().some((f) => f.transform)).at(-1), set = (a) => !!a && a.startTime !== null;
+    return { glass: !!at('glass'), controls: !!at('controls'), together: set(at('glass')) === set(at('controls')) };
+  });
+  assert.deepEqual(seen, { glass: true, controls: true, together: true });
+});
+
 test('the bar at rest draws nothing over and over, not even while he works', async (t) => {
   if (!browser) return t.skip(why);
   const p = await bar(browser, t);

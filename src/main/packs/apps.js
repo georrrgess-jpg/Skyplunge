@@ -9,6 +9,7 @@ const { tame } = require('../outside');
 const { Aborted, sleep } = require('../input');
 const { written, told: inPicture } = require('../menus/written');
 const { switchOf, withLabel, halfNamed, dateParts, spread, choiceOf, isSwitch, ON: SAYS_ON, OFF: SAYS_OFF } = require('../form-parts');
+const { asWanted } = require('../steps/date-form');
 const { setSlider } = require('../slider');
 const { revise } = require('../reword');
 
@@ -149,7 +150,8 @@ function question(box, name, text) {
 }
 
 async function setBox(bob, cmd, batch, at) {
-  const { uia, input } = bob, { signal } = batch, { text } = cmd;
+  const { uia, input } = bob, { signal } = batch;
+  let { text } = cmd;
   const clicked = bob.landing;
   await bob.landed();
   const active = batch.activeField;
@@ -161,6 +163,8 @@ async function setBox(bob, cmd, batch, at) {
   let box = active?.box || await field(bob, cmd, signal, false);
   const name = short(box.name || cmd.names[0], 50);
   if (box.password) throw new Error('that is a password field; ask the user to type it themselves');
+  const wanted = box.type === EDIT && !cmd.part && await asWanted(bob, box, text, workIn(bob));
+  if (wanted) cmd = { ...cmd, text: text = wanted };
 
   // Someone who wants to be asked about everything is asked once about this, and its steps need no question of their own.
   const always = bob.settings.get('approval') === 'always';
