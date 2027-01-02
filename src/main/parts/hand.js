@@ -47,8 +47,8 @@ module.exports = (ctx) => {
     const { store } = cards().skill, lists = () => new Map(store.items.filter((w) => w.kind === 'list').map((w) => [w.id, w.data.items.map((i) => i.text)]));
     let was = lists();
     store.on('change', () => {
-      const now = lists();
-      for (const [id, texts] of was) if (now.has(id) && now.get(id).length < texts.length) texts.filter((x) => !now.get(id).includes(x)).forEach((text) => off.push({ id, text, at: Date.now() }));
+      const now = lists(), batch = {}; // what went in one go
+      for (const [id, texts] of was) if (now.has(id) && now.get(id).length < texts.length) texts.filter((x) => !now.get(id).includes(x)).forEach((text) => off.push({ id, text, at: Date.now(), batch }));
       off.splice(0, off.length - 20);
       was = now;
     });
@@ -99,7 +99,7 @@ module.exports = (ctx) => {
   const skill = new HandSkill({
     justNow: (e, real) => !(e.at < (asked.at(real ? -2 : -1) || 0)),
     hand, own, ask: (q) => pick.ask(q),
-    dropped: (id, once = false) => off.filter((x) => x.id === id && Date.now() - x.at < 10 * 60e3 && (!once || off.at(-1).at - x.at < 500)).map((x) => x.text).reverse(), // once: only what went together, last
+    dropped: (id, once = false) => off.filter((x) => x.id === id && Date.now() - x.at < 10 * 60e3 && (!once || x.batch === off.at(-1).batch)).map((x) => x.text).reverse(), // once: only what went together, last
     named: (words) => talk.named?.(words),
     told: () => {
       const list = tasks()?.skill.toldOf;
