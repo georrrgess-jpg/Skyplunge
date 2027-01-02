@@ -759,18 +759,21 @@ module.exports = (ctx) => {
     },
   });
   // "Oh, and no balloons", "actually, no, Porto": half a sentence is about the only job there is, unless something else was spoken of since.
+  // "No, not in the kitchen", some minutes after the last word between them, may be said to anybody: then it takes up what stands in the job, or is asked about.
+  const STILL_MS = 2 * 60e3;
   hears({
     order: 4.955, heeds: 'all', yields: true, brief: true, fickle: true,
-    match(text, { practice, wasAsked } = {}) {
+    match(text, { practice, wasAsked, direct } = {}) {
       if (practice || wasAsked || !jobs.room || placed() || within || talk.passing || agent.approval || agent.running || agent.offered) return null;
       const { live, writing, focus: near } = around();
       const between = live.length === 1 && near?.n !== live[0].n && spokeBefore(text) > (live[0].job.since || 0);
       if (live.length !== 1 || (between && Date.now() - spokeBefore(text) < TOPIC_MS)) return null;
       const found = onlyOne(text, live[0]);
       if (!found || atOnce(text)) return null;
+      const toHim = found.tied || direct === 'typed' || /\bbob\b/i.test(text) || Date.now() - Math.max(spokeBefore(text), live[0].job.since || live[0].job.at || 0) < STILL_MS;
       // A text of their own in front may be meant as well, and what it was is one small question.
       const said = { act: 'change', items: live, text: found.text };
-      return { care: 'certain', run: () => (found.act === 'sure' && !between && !(writing && near?.n !== live[0].n) ? heeding(said) : sorting({ ...said, text })) };
+      return { care: 'certain', run: () => (found.act === 'sure' && toHim && !between && !(writing && near?.n !== live[0].n) ? heeding(said) : sorting({ ...said, text })) };
     },
   });
   // "Make the yoga page look like the flower page", whether they are done or not: both are needed for it, and not only the one.

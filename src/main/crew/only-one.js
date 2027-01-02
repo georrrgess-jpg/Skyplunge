@@ -26,12 +26,12 @@ const SMALL = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'e
 const counted = (s) => String(s).replace(/\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/gi, (w) => SMALL.indexOf(w.toLowerCase()));
 const fits = (own, said) => { const now = swap(own, said); return !!now && now !== own && now.length > own.length * 0.5 && now !== `${own} ${said}`; };
 
-/** One piece of it. @returns 2 when it is surely about the job, 1 when it may be, 0 when it is something else */
+/** One piece of it. @returns 3 when it takes up a word of theirs, 2 when it is about a job like this, 1 when it may be, 0 when it is something else */
 function piece(p, own, turned) {
   if (/\?$/.test(p) || ELSEWHERE.test(p)) return 0;
   const was = counted(own), not = /^(.*?)(?:,? )?\b(?:and )?(?:not|instead of|rather than) (.{1,40})$/i.exec(p), said = counted(p);
   // "We're five people, not four", "in June, not May": what it is not stands in what they had asked for.
-  if (instead(was, said) || (not && not[1] && new RegExp(`(?<![\\p{L}\\d])${counted(not[2]).replace(/^(?:the|an?|in|on|at|for) /i, '').replace(/[^\p{L}\p{N} ]/gu, '.')}(?![\\p{L}\\d])`, 'iu').test(was))) return 2;
+  if (instead(was, said) || (not && not[1] && new RegExp(`(?<![\\p{L}\\d])${counted(not[2]).replace(/^(?:the|an?|in|on|at|for) /i, '').replace(/[^\p{L}\p{N} ]/gu, '.')}(?![\\p{L}\\d])`, 'iu').test(was))) return 3;
   if (MAKE.test(p)) return 2;
   if (/, (?:leave|stop|come|go|don't|put|give|take|look|wait)\b/i.test(p)) return 0; // "no, Tom, leave it"
   if (begins(p) || TALK.test(p)) return AMOUNT.test(p) && p.split(' ').length < 12 && !begins(p) ? 1 : 0;
@@ -40,13 +40,13 @@ function piece(p, own, turned) {
   const many = p.split(' ').length;
   if (many > 10) return 0;
   // Like for like: "Porto" for the Lisbon, "in June" for the May of their wish.
-  if (many < 6 && fits(own, p)) return turned ? 2 : 1;
+  if (many < 6 && fits(own, p)) return turned ? 3 : 1;
   return WHERE.test(p) || many < 7 ? 1 : 0;
 }
 
 /**
  * @param job { text, title } the only one that is under way
- * @returns { act: 'sure' | 'perhaps', text } or null when it is none of its business
+ * @returns { act: 'sure' | 'perhaps', text, tied: whether it takes up what stands in the job } or null when it is none of its business
  */
 function onlyOne(text, job) {
   const t = straight(String(text || '')).trim(), lead = LEAD.exec(t)?.[0] || '';
@@ -60,7 +60,7 @@ function onlyOne(text, job) {
   if (found.includes(0)) return null;
   // "No, Madrid" alone may be an answer to somebody else as well, and "no, Tom" a word to Tom.
   const bare = list.length === 1 && /^no+[\s,.]+$/i.test(lead) && !HOW.test(rest) && !/\bnot\b/i.test(rest);
-  return { act: found.every((n) => n === 2) && !bare ? 'sure' : 'perhaps', text: turned && !/\bnot\b/i.test(rest) ? `no, ${rest}` : rest };
+  return { act: found.every((n) => n > 1) && !bare ? 'sure' : 'perhaps', text: turned && !/\bnot\b/i.test(rest) ? `no, ${rest}` : rest, tied: found.includes(3) };
 }
 
 module.exports = { onlyOne };

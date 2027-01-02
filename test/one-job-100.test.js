@@ -53,6 +53,11 @@ test('it goes into the job without a look at the screen, and not when something 
   assert.deepEqual((await b.say('Oh, and no balloons')).did, ['change Birthday card for Leo: No balloons']);
   b = await midway(t, [HOTELS]);
   assert.deepEqual((await b.say('Actually, no, Porto. And make it the second week.')).did, ['change Cheap hotels in Lisbon: No, Porto. And make it the second week']);
+  // Long after the last word between them, half a sentence may be for somebody in the room: then only what takes up the job goes into it at once.
+  b = await midway(t, [HOTELS]);
+  for (const j of b.talk.jobs.asides) j.since = j.at;
+  assert.ok(!(await b.say('no, not in the kitchen')).did.some((d) => /^(?:change|model)/.test(d)), 'the small question decides, and not the screen');
+  assert.match((await b.say('actually, in June, not May')).did.join(), /^change Cheap hotels in Lisbon: [^,]*in June, not May$/i);
   b = await midway(t, [HOTELS]);
   await b.say('what is nine times nine');
   assert.ok(!(await b.say('oh, and with a pool')).did.some((d) => /^change/.test(d)), 'it was about something else');
