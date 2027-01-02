@@ -107,3 +107,10 @@ test('what is false on a design, a paper or a deck is seen whatever it is', () =
 test('names that are near to one another are not taken for slips', () => {
   for (const [r, t] of [['a card for Anna and Hanna', 'Anna and Hanna'], ['a poster for the Green Market', 'The Green Markets'], ['invite Marisa to Lake Garda', 'Marisa, Lago di Garda'], ['a talk about Marx', 'What Marxism wanted'], ['a flyer for the Meyers', 'The Meyer family'], ['a menu for Christmas', 'Christmas dinner']]) assert.deepEqual(facts.misspelt(r, t), [], r);
 });
+
+test('shares are added up also when percent is said only once', () => {
+  const { shares } = require('../src/main/critic/facts');
+  assert.equal(shares('pie chart: 45 percent tea, 40 coffee, 30 water'), 115);
+  assert.equal(shares('a pie: fifty percent rent, thirty food and thirty-five for travel'), 115);
+  for (const text of ['pie chart: 45 percent tea, 40 coffee, 15 water', 'a pie with 60 percent yes, 40 no, 30 people were asked', 'a pie chart, 70 percent tea and 30 coffee, in 3 colours', 'bars: 45 percent tea, 40 coffee, 30 water']) assert.equal(shares(text), 0, text);
+});

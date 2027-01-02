@@ -87,6 +87,11 @@ function shares(text, { whole = WHOLE.test(text) } = {}) {
   if (!whole) return 0;
   const t = String(text), said = [...t.matchAll(/(?<![\d.,])(\d{1,3}(?:[.,]\d+)?)\s?(?:%|per ?cent\b)/gi)].map((m) => Number(m[1].replace(',', '.')));
   if (!said.length) for (const m of t.matchAll(new RegExp(`\\b(${WORD}(?:[ -]${WORD})*) per ?cent\\b`, 'gi'))) { const n = sums.number(m[1]); if (n !== null) said.push(n); }
+  // "45 percent tea, 40 coffee, 30 water": said once, and meant for all that are told off after it.
+  if (said.length && said.length < 3) for (const p of t.slice(t.search(/%|per ?cent\b/i)).split(/[,;]|\band\b/i).slice(1)) {
+    const m = new RegExp(`^\\s*(?:about |only |just )?(\\d{1,2}|${WORD}(?:[ -]${WORD})*) (?:for |said |went (?:to|for) )?(?!(?:%|per ?cent|euros?|dollars?|pounds?|people|persons?|colou?rs?|copies|years?|days?|minutes?|pages?|slices?|parts?|of|in all|altogether|by|to|or|more|less)\\b)\\p{L}`, 'iu').exec(p), n = m && (/^\d/.test(m[1]) ? Number(m[1]) : sums.number(m[1]));
+    if (n) said.push(n);
+  }
   const parts = said.filter((n) => n > 0 && n < 100), often = new Map();
   for (const n of parts) often.set(n, (often.get(n) || 0) + 1);
   // On the pie and once more in its legend.
