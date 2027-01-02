@@ -14,8 +14,8 @@ const of = ([, text, title]) => ({ text, title });
 
 test('"cancel it" with a reason that is about none of his jobs is not taken for an order at once', () => {
   const strange = (t) => !!strangeReason(t, [of(OWLS)]);
-  for (const t of ['nah, cancel it, I’m not going on Saturday anyway', 'forget it, he never answers anyway', 'I’m staying home on Friday, so cancel it', 'forget that, the bus is gone', 'never mind, we’re eating at home', 'cancel it because she is allergic', 'forget it, Anna won’t come']) assert.ok(strange(t), t);
-  for (const t of ['cancel it, I don’t need it any more', 'drop it, we already have one', 'cancel it, I found one myself', 'cancel it, it’s too late now', 'drop it, owls are boring', 'scrap it, the teacher wants a poem', 'cancel it, this takes forever', 'cancel it', 'cancel the essay, he is ill', 'forget it, I want slides about bees', 'cancel it. Make a poem', 'stop it, mum is calling']) assert.ok(!strange(t), t);
+  for (const t of ['nah, cancel it, I’m not going on Saturday anyway', 'forget it, he never answers anyway', 'I’m staying home on Friday, so cancel it', 'forget that, the bus is gone', 'never mind, we’re eating at home', 'cancel it because she is allergic', 'forget it, Anna won’t come', 'drop it, he said no already', 'cancel it, we already ate']) assert.ok(strange(t), t);
+  for (const t of ['cancel it, I don’t need it any more', 'drop it, we already have one', 'cancel it, I found one already', 'cancel it, I found one myself', 'cancel it, it’s too late now', 'drop it, owls are boring', 'scrap it, the teacher wants a poem', 'cancel it, this takes forever', 'cancel it', 'cancel the essay, he is ill', 'forget it, I want slides about bees', 'cancel it. Make a poem', 'stop it, mum is calling']) assert.ok(!strange(t), t);
 });
 
 test('a word to somebody in the room drops no job: he asks, and a yes drops it', async (t) => {
