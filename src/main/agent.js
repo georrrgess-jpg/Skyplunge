@@ -2426,6 +2426,8 @@ class Agent extends EventEmitter {
         if (batch.activeField) await verifyField(this, batch.activeField, signal);
         await this.insert(data, signal);
         replay.entered(this, data.text);
+        // From now on it is the last text, so that "simpler" and "in British English" are about it. A name in a box is none.
+        if (cmd.op === 'write' && words.split(/\s+/, 8).length > 7) require('./packs/text').adopt?.({ text: data.text, win: this.front(), choice: require('./packs/manner').wished(this.goal?.text) });
         break;
       }
       case 'read':

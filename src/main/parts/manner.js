@@ -133,7 +133,7 @@ module.exports = (ctx) => {
     return held() ? `Done. Still set: ${told()}` : 'Done. Each text keeps its own level and dialect again.';
   }
   talk?.use?.({
-    order: 8.05, // behind the live typing, which has the first word while it types, and before the numbers on the screen ("grade 6")
+    order: 8.06, // behind the live typing, which has the first word while it types, and before the numbers on the screen ("grade 6")
     match(text, { running, wasAsked } = {}) {
       if (wasAsked) return null;
       const r = manner.read(text), care = running ? 'certain' : 'soon', does = (run) => ({ care, run: async () => ({ answer: run() }) });

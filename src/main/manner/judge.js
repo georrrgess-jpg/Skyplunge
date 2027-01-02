@@ -216,7 +216,7 @@ function restore(was, is, { choice = {} } = {}) {
       }
       step('names', names);
       const oxford = key !== 'en-US' && !!mine && mine.signs.some((w) => /iz(?:e[sdr]?|ing|ations?)$/.test(w));
-      step('dialect', swap(text, key, { spelling: !choice?.dialect, oxford }).text);
+      step('dialect', swap(text, key, { spelling: !choice?.dialect, oxford, keep: choice?.dialect ? null : new Set(was.toLowerCase().match(/[\p{L}\p{M}]+/gu)) }).text);
     }
   }
   const gaps = (t) => (t.trim().match(/\n[ \t]*\n/g) || []).length;

@@ -119,7 +119,7 @@ function found(text, { tongue = tongueOf(text), other = '' } = {}) {
     else for (const m of t.matchAll(/\p{L}+/gu)) if (Object.hasOwn(ELSEWHERE, m[0].toLowerCase()) && free(m.index, m.index + m[0].length)) add('number', '', m.index, m.index + m[0].length, { value: ELSEWHERE[m[0].toLowerCase()], unit: unitAt(t.slice(m.index + m[0].length + 1)), written: true });
   }
   // Names word by word: "Dr. Anna Weiss" may be "Anna Weiss" now.
-  const word = (raw, from) => { const own = raw.replace(/['’]s$/, ''); if (own.length > 1 && !COMMON.test(own) && !taken[from]) add('name', bare(own), from, from + own.length); };
+  const word = (raw, from) => { const own = raw.replace(/['’]s$/, ''); if (own.length > 1 && !COMMON.test(even(own)) && !taken[from]) add('name', bare(own), from, from + own.length); };
   for (const s of all) if (s.kind === 'name') for (const m of text.slice(s.from, s.to).matchAll(/\p{L}[\p{L}\p{M}\p{N}'’-]*/gu)) if (/^\p{Lu}/u.test(m[0])) word(m[0], s.from + m.index);
   const known = new Set(out.filter((x) => x.kind === 'name').map((x) => x.key));
   for (const m of text.matchAll(/\p{Lu}[\p{L}\p{M}]+/gu)) {
