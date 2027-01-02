@@ -12,7 +12,7 @@ const { VERB } = require('../sense/verbs');
 
 // "No pictures on the slides" and "just green" are what they want; "no, skip it" and "no skip it" begin with a no.
 const LEAD = /^(?:(?:oh|ah|hm+|uh|um|er|wait|(?:no|just|maybe)(?=\s*[,.;:!…–—-]|\s+(?:stop|cancel|drop|skip|forget|make|keep|use|pause|hold|leave|write|put|change|wait|please|actually|the|my)\b)|nope|nah|sorry|stop|okay|ok|well|so|and|but|hey|bob|please|actually|hold on|hang on|one (?:sec|second|moment)|on second thoughts?|come to think of it|scratch that|never ?mind that|by the way|also|can you|could you|would you|i mean|i meant|you know what|let's|i think)(?:\s*[,.;:!…–—-]+\s*|\s+))+/i;
-const TAIL = /,? (?:please|bob|thanks|thank you|for me|right now|now|after all|too|as well|though|instead)$/i;
+const TAIL = /,? (?:please|bob|thanks|thank you|for me|right now|(?<!\bfor )now|after all|too|as well|though|instead)$/i;
 /** What they mean, without what is said while thinking. "Stop the poem" keeps its verb: only what has something else behind it goes. */
 function bare(text) {
   let t = String(text).trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(TAIL, '');

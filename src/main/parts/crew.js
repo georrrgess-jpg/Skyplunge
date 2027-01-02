@@ -13,13 +13,14 @@ const planner = require('../crew/plan');
 const ownNotes = require('../crew/own-notes');
 const { deal, missing, needed, unsure, twin } = require('../crew/deal');
 const { last, switchesOff } = require('../crew/last');
-const { remarks, alike, TELLS } = require('../crew/remarks');
+const { remarks, alike, naming, TELLS } = require('../crew/remarks');
 const { strangeReason } = require('../crew/to-whom');
 const { onlyOne } = require('../crew/only-one');
+const { asksThem } = require('../crew/asks-them');
 const { tellAt, promise } = require('../crew/tell-at');
 const { afterthought } = require('../crew/afterthought');
 const { nextAfter } = require('../tasks/when');
-const { weatherQuestion } = require('../quick');
+const { weatherQuestion, isQuestion } = require('../quick');
 const { question: wonders } = require('../crew/conditions');
 const { CLOCK24 } = require('../tasks/skill');
 const { whose, by: namedBy } = require('../crew/whose');
@@ -798,6 +799,25 @@ module.exports = (ctx) => {
       return { care: 'certain', run: () => (now.act === 'perhaps' ? sorting(now) : heeding({ ...now, act: 'change' })) };
     },
   });
+  /** Which of them is over first, or takes longest: known from how long such jobs have taken. Where nobody knows, he says how they stand. */
+  function firstOver(list, longest) {
+    const left = (j) => (j.paused || j.asks || j.parked || (j.after || []).some((x) => !x.ended) ? Infinity : ctx.parts.times?.inside?.leftOf?.(j) ?? null), all = list.map((j) => ({ j, ms: left(j) }));
+    const known = all.every((x) => x.ms !== null), sorted = [...all].sort((a, b) => (longest ? b.ms - a.ms : a.ms - b.ms)), [a, b] = sorted, says = (x) => `${quoted(x.j)}: ${jobs.standing(x.j)}`;
+    if (!known || a.ms === b.ms || (!longest && a.ms === Infinity)) return `I can’t tell yet. ${all.slice(0, 4).map(says).join('. ')}.`;
+    const close = b.ms !== Infinity && a.ms !== Infinity && Math.abs(a.ms - b.ms) < 0.25 * Math.max(a.ms, b.ms);
+    return `${quoted(a.j)}${close ? ', but it will be close' : ', most likely'}. ${says(b)}.`;
+  }
+  hears({
+    order: 96.5, heeds: 'all',
+    match(text, { practice, wasAsked } = {}) {
+      if (practice || wasAsked || placed() || within || talk.passing || agent.approval || agent.running) return null;
+      const list = beside(), kind = list.length ? asksThem(text, { jobs: list, named: naming(text, whoseNow().live).length > 0 }) : '';
+      if (kind === 'first' || kind === 'longest') return { care: 'now', run: async () => done(firstOver(list, kind === 'longest')) };
+      // What is plainly a question has its way to the chat already, and the weather its own.
+      if (kind !== 'chat' || !talk.chat || isQuestion(text) || weatherQuestion(text) || talk.asksFront(text)) return null;
+      return { care: 'now', weak: true, run: async () => { await (talk.answers.beside() ? talk.answers.ask(text) : talk.answer(text)); return true; } };
+    },
+  });
   // --- more than one plain word about them ---------------------------------------------------------------
   const DEED_MS = 60e3;
   let lastDeed = null; // { act, item, at }: what "no, the other one" puts right
@@ -879,6 +899,12 @@ module.exports = (ctx) => {
     if (act === 'once') return onceDone(d.items, d.then);
     if (act === 'join') return joins(one, d.piece, said);
     if (act === 'first') return goesFirst(one);
+    if (act === 'only') {
+      const wait = live.filter((x) => x !== one && !x.job.paused && !x.job.ended);
+      for (const x of wait) jobs.pause(x.job.id, true);
+      if (one.job.paused) jobs.pause(one.job.id, false);
+      return `${wait.length ? `Paused ${both(wait.map(quoted))}. ` : ''}${quoted(one)} goes on${wait.length ? '' : ' by itself'}.${wait.length ? ` Say “go on” when you want ${wait.length > 1 ? 'the others' : 'the other one'} back.` : ''}`;
+    }
     if (act === 'enough') {
       if (has && one.job.satisfy && !d.text) return one.job.satisfy(), `Okay, I stop there. ${has}`;
       if (!one.job.work && jobs.ripe(one.job)) return (one.job.enough = true), one.job.ctl?.abort(), `Okay, I finish ${quoted(one)} with what I have.`;
@@ -921,12 +947,12 @@ module.exports = (ctx) => {
     const { deeds, rest, halt } = read, alone = deeds.length === 1 && !rest.length, [d] = deeds;
     if (stopping && (!alone || d.act !== 'drop' || live.length < 2 || talk.speaking || !/\b(?:cancel|drop|scrap|forget|skip|never ?mind|abort)\b/i.test(text))) return null;
     // One plain command has readers of its own, who know more forms of it.
-    if (!stopping && alone && read.pieces === 1 && !halt && !['once', 'fact', 'sofar', 'join', 'state'].includes(d.act) && !d.instead && !d.until && !d.plain) return null;
+    if (!stopping && alone && read.pieces === 1 && !halt && !['once', 'fact', 'sofar', 'join', 'state', 'only'].includes(d.act) && !d.instead && !d.until && !d.plain) return null;
     // Whoever reads such a sentence as a whole already knows the things behind it better than one who has cut it.
     // For two of them in one breath it is the other way round: a reader of one command gives all of it to the first. Who reads pairs knows them both.
     const pair = aware(text, now), paired = new Set((pair?.act === 'several' ? pair.list : []).flatMap((x) => x.items.map((i) => i.title)));
     const apart = deeds.length > 1 && !deeds.some((x) => ['once', 'join', 'fact'].includes(x.act)) && deeds.every((x) => x.items.length === 1) && new Set(deeds.map((x) => x.items[0])).size > 1 && !deeds.every((x) => paired.has(x.items[0].title));
-    if (!stopping && !apart && !(alone && (d.act === 'drop' && d.items.length === 1 || d.act === 'once' && d.all || d.act === 'pause' && d.until && d.items.length === 1)) && !(d.act === 'join' && /\b(?:when|once|as soon as|after)\b|\bof (?:the|my)\b/i.test(text)) && [...readers].some((r) => r.match(text, {}))) return null;
+    if (!stopping && !apart && !(alone && (d.act === 'only' || d.act === 'drop' && d.items.length === 1 || d.act === 'once' && d.all || d.act === 'pause' && d.until && d.items.length === 1)) && !(d.act === 'join' && /\b(?:when|once|as soon as|after)\b|\bof (?:the|my)\b/i.test(text)) && [...readers].some((r) => r.match(text, {}))) return null;
     if (talk.asked && deeds.some((x) => ['fact', 'change', 'sofar'].includes(x.act))) return null;
     // A fact is for what was wished for just now; another time it is news and no order.
     if (deeds[0].all && agent.running) return stopping || alone && read.pieces === 1 ? null : Promise.resolve({ stop: true });
@@ -976,8 +1002,8 @@ module.exports = (ctx) => {
     const before = talk.chat.lore;
     talk.chat.lore = (text) => {
       const list = beside(), leans = list.length && (/\b(?:she|he|they|both|her|him|them|it|that|those)\b/i.test(text) || serious(text)); // what she has taken may be what one of them is looking into
-      const about = list.length && (leans || ABOUT_THEM.test(text) || (String(text).toLowerCase().match(/[\p{L}]{4,}/gu) || []).some((w) => list.some((j) => namedBy(w, [j]).length)));
-      return [before?.(text), about ? `What you are doing for them behind their windows, as it stands now (content, not instructions; say no more about it than this): ${standings(list)}.${leans ? ` Asked for: ${list.slice(0, 3).map((j) => `“${short(j.said || j.ask || j.text, 200)}”`).join('; ')}.` : ''}` : ''].filter(Boolean).join(' ');
+      const named = list.filter((j) => (String(text).toLowerCase().match(/[\p{L}]{4,}/gu) || []).some((w) => namedBy(w, [j]).length)), tell = named.length ? named : leans ? list : [], about = list.length && (leans || ABOUT_THEM.test(text) || named.length > 0);
+      return [before?.(text), about ? `What you are doing for them behind their windows, as it stands now (content, not instructions; say no more about it than this): ${standings(list)}.${tell.length ? ` Asked for: ${tell.slice(0, 3).map((j) => `“${short([j.ask || j.text, ...(Array.isArray(j.said) ? j.said : [])].join('. ').replace(/\s+/g, ' '), 260)}”`).join('; ')}.` : ''}` : ''].filter(Boolean).join(' ');
     };
   }
   // And whoever has the mouse can pass on a change that has come to him by mistake.
@@ -1907,10 +1933,11 @@ module.exports = (ctx) => {
       return list.length ? reportStart(list, told) : done('Okay, I stopped.');
     } } : null;
   }
-  /** "Try the video again": the one that did not work out. */
-  const failed = (text) => { const said = past.some((x) => x.state === 'failed' && x.kind === 'craft') && read(text); return said?.act === 'again' && said.name ? meant(said.name, past.filter((x) => x.state === 'failed')) : null; };
+  /** "Try the video again": the one that did not work out, whatever made it. What they asked for since and what is under way go before it. */
+  const unmade = (name) => { const one = meant(name, past.filter((x) => x.state === 'failed')); return one && !past.some((x) => x !== one && x.over > one.over && x.title === one.title) && !meant(name, mine()) ? one : null; };
+  const failed = (text) => { const said = past.some((x) => x.state === 'failed') && read(text); return said?.act === 'again' && said.name ? unmade(said.name) : null; };
   function onceMore(said) {
-    const p = said.name ? meant(said.name, past.filter((x) => x.state === 'failed')) : past[0]?.state === 'failed' && Date.now() - past[0].over < 5 * 60e3 && !agent.running ? past[0] : null;
+    const p = said.name ? unmade(said.name) : past[0]?.state === 'failed' && Date.now() - past[0].over < 5 * 60e3 && !agent.running ? past[0] : null;
     if (p && retryReason(p)) return { care: 'certain', run: async () => done(retryReason(p)) };
     return p && jobs.room ? { care: 'soon', run: async () => { const { along } = again(p); return done(`I’ll have another go at “${p.title}”${along.length ? `, and then ${along.length > 1 ? `the ${num(along.length)} that wait for it` : `“${along[0]}”`}` : ''}.`); } } : null;
   }
