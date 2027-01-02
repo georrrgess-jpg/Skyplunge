@@ -142,7 +142,7 @@ function remarks(text, { live = [], done = [], programs = [], at = null, last = 
     if (STATE.test(c)) { if (/^how far\b/i.test(c) && /^\W*(?:(?:so|and|hey|ok|okay|bob)\W+)*how far are you\W*$/i.test(text)) return null; add('state', { many: live }); continue; }
     if (SO_FAR.test(c)) { const f = find('it', see()); add('sofar', f || { many: live }); continue; }
     const gotOn = SO_FAR_ON.exec(c), ofOne = gotOn && find(gotOn[1] || gotOn[2], see());
-    if (ofOne) { add('sofar', ofOne); continue; }
+    if (ofOne) { add('sofar', ofOne, { named: true }); continue; }
     const sole = ONLY.map((x) => x.exec(c)?.[1]).find(Boolean), aloneIs = sole && find(sole, see());
     if (aloneIs?.one && (IT.test(sole) || calledSo(sole, aloneIs.one))) { add('only', aloneIs); continue; }
     const once = ONCE.exec(c) || GOT.exec(c), of = once && find(once[1], see());

@@ -280,8 +280,8 @@ class WidgetSkill {
   }
 
   // --- the smaller ones ----------------------------------------------------------------------------
-  do_note({ text, look }) {
-    const w = this.store.add({ kind: 'note', title: 'Note', look, data: { text } });
+  do_note({ text, look, title = '' }) {
+    const w = this.store.add({ kind: 'note', title: title || 'Note', look, data: { text } });
     this.touch(w.id);
     if (!text) this.write(w.id);
     return text ? 'It’s on your screen.' : 'Here’s a note. Type away, or tell me what to write.';

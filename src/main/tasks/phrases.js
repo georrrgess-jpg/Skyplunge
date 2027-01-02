@@ -5,6 +5,7 @@ const { clean } = require('../local');
 const { choice: answersTo } = require('../hand/choice');
 const { rhythm } = require('../hand/words');
 const { pull, settle, readWhen, readSpan, spanIn, spanText, whenText, nextAfter, matchesTime, referenceDay, dayKey, repeats, cap, MINUTE } = require('./when');
+const { amended, corrects } = require('../widgets/amended');
 const { forBob, canDo, atHome, isVerb, commanding, titleOf, isAlarm } = require('./words');
 const { kindOf } = require('./list');
 const { rx, rxi } = require('../patterns');
@@ -51,7 +52,6 @@ function asked(text) {
   if (m) return `remind me to ${m[1]}`;
   m = /^(?:give|send) me (?:a|another) (?:quick )?(?:reminder|nudge|shout|ping|heads[- ]?up|poke|buzz|alert) (.+)$/i.exec(text) || /^(?:poke|buzz|nudge|prod|holler at|shout at) me (.+)$/i.exec(text);
   if (m) return `ping me ${m[1]}`;
-  if (/^(?:set|put) my (?:morning )?alarm (?:for|at) /i.test(text)) return text.replace(/^\w+ my/i, 'set the');
   if (/^alarms? (?:for|at|in) /i.test(text)) return `set an ${text.replace(/^alarms/i, 'alarm')}`;
   if (/^(?:set|create|make|add) (?:two|three|four|2|3|4|a couple of|some|my) alarms (?:for|at) /i.test(text)) return text.replace(/^\w+ (?:two|three|four|\d|a couple of|some|my) alarms/i, 'set an alarm');
   // “What else have I got you reminding me of tomorrow?”
@@ -79,6 +79,7 @@ function understand(raw, c) {
   let text = clean(raw.replace(/[‘’]/g, "'")).replace(/(\d|\d ?[ap]\.?m\.?|o'clock|noon|midnight) (?:sharp|exactly|on the dot)\b/gi, '$1');
   text = text.replace(/\b(at|around|about|by) like (?=\d)/gi, '$1 ').replace(/\b(\d{1,2}(?::\d\d)?) ?-?ish\b/gi, '$1');
   if (!text || text.length > 400 || SHOWN.test(text)) return null;
+  if (TWO_WISHES.test(text)) return null;
   // "Call mum at five, no, at six": the second time is meant, and the first is no part of what is to be done.
   const twice = /^(.*?) (?:at|for|by) (?:\d[\d:]*(?: ?[ap]m)?|[a-z]+|half past [a-z]+|quarter (?:past|to) [a-z]+)[\s,.]+(?:(?:no|actually|sorry|wait|i mean|or rather)[\s,.]+)+(?:make (?:it|that) )?((?:at|for|by) .+)$/i.exec(text);
   if (twice && /^(?:remind|wake|set|don'?t let)\b/i.test(twice[1])) return understand(`${twice[1]} ${twice[2]}`, c);
@@ -95,6 +96,12 @@ function understand(raw, c) {
     const c1 = new Date(c.now + first.ms), c2 = new Date(c.now + first.ms + next.ms), at = (d) => `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')} ${d.getHours() < 12 ? 'am' : 'pm'}`;
     if (c1.getDate() === c2.getDate()) text = `${text.slice(0, again.index)}at ${at(c1)} and again at ${at(c2)}${again[4] || ''}`;
   }
+  // "In 45 minutes, and again in 55 minutes": both count from now.
+  const both = /\bin ([^,]{2,24}?(?:minutes?|mins?|hours?))\b(.*?),? and (?:then )?again in ([^,]{2,24}?(?:minutes?|mins?|hours?))[.!]*$/i.exec(text), b1 = both && readSpan(both[1].toLowerCase()), b2 = both && readSpan(both[3].toLowerCase());
+  if (b1?.ms && b2?.ms > b1.ms && REMIND.test(text)) {
+    const one = understand(`${text.slice(0, both.index)}in ${both[1]}${both[2]}`, c);
+    if (one?.act === 'add' && !one.ask && one.tasks.length === 1) return { ...one, tasks: [one.tasks[0], { ...one.tasks[0], when: { type: 'at', at: c.now + b2.ms } }] };
+  }
   // "Set an alarm for 20 minutes" is in 20 minutes, not at 8 PM.
   const wait = /^((?:(?:set|put|make|give|start|create|add)(?: me)? )?(?:an?|another|my|the) (?:new |quick )?(?:alarm|wake-?up(?: call)?|reminder)) for (.+?)(?: from now)?$/i.exec(text.replace(/[.!]+$/, '')), span = wait && spanIn(wait[2]);
   if (span?.ms && span.said.trim().toLowerCase() === wait[2].toLowerCase()) text = `${wait[1]} in ${wait[2]}`;
@@ -106,12 +113,16 @@ function understand(raw, c) {
 }
 const HOURS = '(?:half past |quarter (?:past|to) )?(?:\\d{1,2}(?::\\d\\d)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?: (?:thirty|fifteen|forty-?five))?';
 const RINGS = /\b(?:alarms?|wake me|get me up|remind me|reminder)\b/i, HOUR = /\d|\b(?:noon|midday|midnight|half|quarter|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/i;
+/** “An alarm for 6 and a gym alarm for 7”, “… and add milk to my list”: two wishes, which are read one by one. Read as one, the second became the name of the first. */
+const TWO_WISHES = /^(?:set|create|make|add|start|put)(?: me)? (?:an?|another|the|my) (?:[\w-]+ )?(?:alarm|reminder|task|to-?do|timer)\b.*?(?:,|,? and) (?:then |also )?(?:(?:an?|another|my) (?:[\w-]+ ){0,2}(?:alarm|timer|reminder)\b(?! clock)|(?:add|put|set|start|create|make) .*\b(?:alarm|timer|reminder|(?:to|on|onto|in) (?:my|the|our) (?:[\w-]+ ){0,2}(?:list|calendar))\b)/i;
 /**
  * "An alarm for 6, my train is at 6:10": the hour that stands with the alarm is when it rings, and the other one is why. A reminder keeps
  * the why in its words, as they will be glad of it then.
  */
+/** “Wake me at 6, flight at 9”: what one gets up for, said without a verb. Only with an alarm, and only what has an hour of its own. */
+const UP_FOR = new RegExp(`^(.*\\b(?:alarm|wake|get me up)\\b.*?)(?:[,;.:]| -)+ (?:(?:and|but|cause|as|since|because) )?(?:(?:my|the|our|an?|early|first|big) )*((?:[\\p{L}'’-]+ )?(?:flight|plane|train|bus|ferry|boat|taxi|cab|school|work|class|lessons?|lecture|exam|test|meeting|call|interview|shift|appointment|dentist|doctor|physio|check-?in|boarding|departure|kick-?off|race|match|tour|gym|practice|training)(?:'s|’s)? (?:is |are )?(?:at|from) (?:${HOURS})(?: ?[ap]\\.?m\\.?| o'?clock)?)[.! ]*$`, 'iu');
 function withoutWhy(text, c) {
-  const got = RINGS.test(text) && HOUR.test(text) && reasoned(text);
+  const bare = RINGS.test(text) && !/\bremind/i.test(text) && UP_FOR.exec(text), got = bare ? { order: bare[1], why: bare[2] } : RINGS.test(text) && HOUR.test(text) && reasoned(text);
   if (!got || !RINGS.test(got.order)) return null;
   const loud = !/\bremind/i.test(got.order);
   if (!HOUR.test(got.why) && !loud) return null;
@@ -119,8 +130,8 @@ function withoutWhy(text, c) {
   if (found?.act !== 'add' || !found.tasks.every((t) => t.when) || loud) return found?.act === 'add' ? found : null;
   return { ...found, tasks: found.tasks.map((t) => ({ ...t, title: `${t.title}, ${got.why}`.slice(0, 140) })) };
 }
-const ONCE_MORE = /^(.+?),? and (?:then )?(?:(?:remind|wake|tell|nudge|ping) me )?again (.{3,30}?) (?:later|after(?:wards?| that| it)?)(?:,? (?:(?:just )?in case|if|so|because|as|since|when)\b.*)?$/i;
-/** "Remind me at six to take the bread out, and again ten minutes after that in case I ignore the first one": both of them. */
+const ONCE_MORE = /^(.+?),? and (?:then )?(?:(?:(?:remind|wake|tell|nudge|ping) me )?again|(?:another|a second|one more)(?: one| alarm| reminder)?) (.{3,30}?) (?:later|after(?:wards?| that| it)?)(?:,? (?:(?:just )?in case|if|so|because|as|since|when)\b.*)?$/i;
+/** "Remind me at six to take the bread out, and again ten minutes after that in case I ignore the first one", "an alarm for 5:45 and another one ten minutes later": both of them. */
 function andAgain(text, c) {
   const m = RINGS.test(text) && ONCE_MORE.exec(text), by = m && readSpan(m[2].toLowerCase().replace(/^(?:another|a further) /, 'one '))?.ms;
   const one = by && understand(m[1], c), t = one?.act === 'add' && !one.ask && one.tasks.length === 1 && one.tasks[0], at = t && t.when && !repeats(t.when) && nextAfter(t.when, c.now);
@@ -200,6 +211,9 @@ const OPEN_APP = /^(?:open|launch|start) (?:the )?(?:file explorer|windows setti
 const CREATE = new RegExp(`^(?:create|make|add|set up|set|new|give me|schedule|start|put in|save|i need|i want|i'd like)(?: me)?(?: an?| another| one| the)?((?: ${ADJECTIVE})*) (task|to-?do(?: item)?|to do(?: item)?|reminder|alarm)\\b[ ]?(.*)$`, 'i');
 
 function create(text, c) {
+  // “Set my alarm for 6:30”: with one that is set it is that one, see manage(). With none there is only a new one to be meant.
+  const mine = /^(?:set|put|make) my (alarm)(?: clock)? (?:for|to|at) (.+)$/i.exec(text);
+  if (mine && !/\balarm/i.test(mine[2]) && !c.list.open().some(isAlarm)) text = `set an alarm for ${mine[2]}`;
   const short = /^(task|to-?do|reminder) ?[:,-] ?(.+)$/i.exec(text);
   // "Tomorrow at 9, remind me to..." and "every day at 9 create a task to..."
   let early = {};
@@ -432,7 +446,9 @@ function addTo(text, c) {
   // "Milk, eggs and bread" are three things, "mac and cheese" is one.
   const parts = thing.split(/, and |, | and (?=\w+ )/i).map((s) => s.trim()).filter(Boolean);
   const several = parts.length > 1 && (parts.every((p) => isVerb(p)) || (/,/.test(thing) && parts.every((p) => p.split(' ').length < 5)));
-  const each = several ? (/,/.test(thing) ? thing.split(/, and |, | and /i) : parts) : [thing];
+  const mended = corrects(thing) ? amended(thing, (row) => row.split(/\s*,\s*(?:and )?| and (?=\w+ )/i).filter(Boolean)) : undefined; // "eggs, no, forget the eggs, butter"
+  if (mended === null) return null;
+  const each = mended || (several ? (/,/.test(thing) ? thing.split(/, and |, | and /i) : parts) : [thing]);
   const all = each.map((p) => made(p.trim(), spec, c));
   if (all.some((a) => a?.act !== 'add')) return null;
   return { ...all[0], tasks: all.flatMap((a) => a.tasks) };
@@ -723,8 +739,18 @@ function skipWindow(how, c) {
   return {}; // "skip the next one" depends on which one they choose
 }
 
+/** "Only on weekdays", "every day, but Sunday no" straight after an alarm: written out, since they leave out what it is about. */
+function onThat(t, c) {
+  const one = c.recent?.length === 1 && c.list.get(c.recent[0]);
+  if (!one || kindOf(one) === 'timer') return t;
+  const s = t.replace(/[.!?]+$/, ''), days = /^(?:(?:but|and|so) )?(?:only|just) (?:on |for )?(weekdays|weekends)(?: please)?$/i.exec(s)?.[1];
+  if (days) return `make it ${days} only`;
+  const but = /^(?:(?:it|this|that)(?: is|['’]s) |is )?(?:for )?every ?day,? (?:but|only) (?:not )?(?:on )?(\w+day)s?(?: (?:no|not))?$/i.exec(s)?.[1];
+  return but ? `make it every day except ${but}` : t;
+}
+
 function manage(text, c) {
-  const t = text.replace(/\s+/g, ' ');
+  const t = onThat(text.replace(/\s+/g, ' '), c);
   const act = (name, ref, extra = {}, sure) => {
     const found = refer(ref, c, sure);
     if (found?.onDay && (name === 'remove' || (name === 'turn' && !extra.on))) {
@@ -788,6 +814,10 @@ function manage(text, c) {
   // "Cancel the standup reminder for tomorrow"
   const day = /^(?:cancel|drop|delete|skip) (?:my |the )?(.+? (?:reminder|alarm)) (?:for |just for |only for |just )?(today|tomorrow|tonight|this week)$/i.exec(t);
   if (day && !once.length) once.push('', day[2], day[1]);
+  // "Not tomorrow", "turn it off for tomorrow", "tomorrow is a free day, so tomorrow also no": of the one of just now.
+  const off = c.recent?.length === 1 && repeats(c.list.get(c.recent[0]).when) && (/^(?:(?:but|and|just|only) )*(?:not|skip|leave out|(?:turn|switch) (?:it|that) off(?: just| only)? for)(?: for)? (tomorrow|today|tonight)(?: (?:though|either|please))?[.!]*$/i.exec(t) || /^(?:tomorrow (?:is|i have|i['’]ve) .{2,40}?,? so )?(?:not |no )?(tomorrow|today|tonight)(?: (?:also|too))? (?:no|not)[.!]*$/i.exec(t))?.[1];
+  const quiet = off && skipWindow(off.toLowerCase(), c);
+  if (quiet?.at > c.now) return { act: 'notNow', ids: c.recent, ...quiet, single: 'turn', care: care.certain };
   m = /^(?:skip|leave out|(?:don'?t|do not|stop) remind(?:ing)? me (?:to|about|of)|(?:pause|mute|silence|no)) (.+?),? (?:for )?(today|tonight|tomorrow|this week|this time|(?:the |just the )?next (?:one|time)|once|until .+|till .+|for (?:the next )?.+ (?:days?|weeks?))$/i.exec(once.length ? `skip ${once[2]} ${once[1]}` : t);
   if (m) {
     const dated = /^(today|tonight|tomorrow)$/i.test(m[2]) && refer(`${m[1]} ${m[2]}`, c, 'named');

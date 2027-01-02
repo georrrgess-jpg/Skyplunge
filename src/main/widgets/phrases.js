@@ -10,6 +10,7 @@ const { rx, rxi } = require('../patterns');
 const { ANOTHER_TIME } = require('../sense/kind');
 const { isShopping, which } = require('./shopping');
 const { named: calledSo } = require('../talk/call-it');
+const { amended } = require('./amended');
 
 const BACK_MS = 300000; // and for this long what was taken off a list can be missed there
 const FRESH_MS = 120000; // for this long "it" may be the widget they just talked about
@@ -169,7 +170,8 @@ function called(text, c) {
     list: (said) => { const ids = said ? refer(said, c, { kinds: ['list'] }) : null; return said ? ids?.length === 1 && lists.find((w) => w.id === ids[0]) : last; },
     entry: (said, w) => entry(said, { ...c, shown: [w] })?.items[0] || null,
   });
-  return place || byName.reads(text, c.items) || (c.running ? null : byName.addsTo(text, c.items));
+  const said = c.recent && c.now - c.recent.at < FRESH_MS && c.items.find((w) => w.id === c.recent.id && w.kind === 'note');
+  return place || byName.reads(text.replace(/^how (?:does|do) (the|my) (.{2,40}?) (?:one|note) (?:go|read|look)(?: (?:now|again))*[?.!\s]*$/i, 'what does $1 $2 note say'), c.items) || (c.running ? null : byName.joins(text, c.items, said) || byName.addsTo(text, c.items));
 }
 
 /** With a meeting open, "note that ...", "we agreed ..." and "action item for Dana: ..." are for its own notes and list, and not for his memory. */
@@ -398,6 +400,9 @@ function sticky(text, c) {
   if (/^(?:open|start|launch|run|close|quit)(?: up)? (?:my |the )?sticky ?notes?(?: app)?$/i.test(text)) return null; // a program of Windows
   // "Note: call the plumber". Behind the colon everything is theirs, also a colour, a day or an order.
   const down = /^(?:(?:please )?(?:(?:make|take|write|add|jot|put|leave)(?: me)?(?: down)? )?(?:an? |another )?(?:quick |little |short |new )*note(?: to (?:self|myself))?|(?:write|jot|note)(?: (?:this|that|it))? down)(?:,? (?:word for word|exactly(?: as i say it)?|verbatim|as i say it))?\s*:\s*(\S.{1,300})$/i.exec(text);
+  // "Make a note called Garden: cut the hedge, order soil": the name is what it is asked for by afterwards, and no part of the text.
+  const own = /^(?:(?:please )?(?:make|take|write|add|put|start|create)(?: me)?(?: down)? )?(?:an? |another )?(?:quick |little |short |new )*note,? (?:called|named|titled|with the (?:title|name)) ["“]?([^:"”]{2,40}?)["”]?\s*(?::|,? (?:that (?:says|reads)|saying|which says|with the text)\b:?)\s*(\S.{1,300})$/i.exec(text);
+  if (own && !c.running) return { act: 'note', title: cap(strip(own[1])), text: cap(asSaid(own[2].trim())), look: {}, whole: true };
   if (down && !c.running) return { act: 'note', text: cap(asSaid(down[1].trim())), look: {}, whole: true };
   const { rest, look } = lookIn(text);
   const S = '(?:sticky(?: note)?|post-?it(?: note)?|note (?:widget|card))';
@@ -509,6 +514,8 @@ const dayAt = ({ day, times }) => {
 };
 
 // ----------------------------------------------------------------------- checklists ---
+/** More for a list that is there. What they take back in the same breath does not get onto it; when that is not clear, it is for the model. */
+const put = (id, said) => { const texts = amended(said, things); return texts && { act: 'put', id, texts }; };
 function list(text, c) {
   const looked = lookIn(text);
   const { rest, here } = cutHere(looked.rest.replace(/\bto do (?=(?:check ?)?list\b)/gi, 'to-do '));
@@ -524,16 +531,17 @@ function list(text, c) {
     if (ids?.length === 1 && (what || /check/i.test(noun) || c.shown.some((w) => w.id === ids[0] && (c.recent?.id === w.id || c.shown.filter((x) => x.kind === 'list').length === 1)))) {
       if (!what && /^(?:my|our)$/i.test(/\b(the|my|that|this|our) (?:check ?)?list$/i.exec(rest)?.[1] || '') && !/check/i.test(noun) && c.recent?.id !== ids[0]) return null; // "my list" is the one with the tasks
       if (/^to-?do|^task|^to do|^reminder/i.test(name.trim())) return null;
-      return { act: 'put', id: ids[0], texts: things(said) };
+      return put(ids[0], said);
     }
     if (ids || !what || !rxi`^(?:${NAMED})$`.test(what)) return null;
-    return { act: 'list', title: `${cap(what)} list`, texts: things(said) };
+    const texts = amended(said, things);
+    return texts && { act: 'list', title: `${cap(what)} list`, texts };
   }
   // "To the agenda", "to the action items": a list that is called just that
   m = /^(?:add|put|write) (.+?),? (?:to|on|onto|in|under) (?:the|my|our) (.{3,40})$/i.exec(rest);
   if (m && !/\b(?:this|these|those|it|them)\b/i.test(m[1])) {
     const ids = refer(m[2], c, { put: true, kinds: ['list'] });
-    if (ids?.length === 1 && c.shown.some((w) => w.id === ids[0])) return { act: 'put', id: ids[0], texts: things(m[1]) };
+    if (ids?.length === 1 && c.shown.some((w) => w.id === ids[0])) return put(ids[0], m[1]);
   }
   // "Add milk" straight after the list came up
   const last = c.recent && c.now - c.recent.at < FRESH_MS && c.shown.find((w) => w.id === c.recent.id && w.kind === 'list');
@@ -541,7 +549,7 @@ function list(text, c) {
     if (/^what(?:'s| is) on (?:it|there|the list)(?: now| again)?$/i.test(rest)) return { act: 'left', id: last.id, care: care.now };
     if (/^(?:read (?:it|that|the list|them)(?: out| back| to me| out loud)*)(?: now| again)?$/i.test(rest)) return { act: 'read', id: last.id, care: care.now };
     m = /^(?:put|stick|add) (?!(?:it|this|that|them)\b)(.{2,60}) (?:on|to) (?:it|there)(?:,? (?:as well|too|also))?$/i.exec(rest);
-    if (m) return { act: 'put', id: last.id, texts: things(m[1]) };
+    if (m) return put(last.id, m[1]);
     m = /^(?:remove|delete|scrap|drop|take out) (?:the )?(.+)$/i.exec(rest);
     const e = m && entry(m[1], { ...c, shown: [last] }, { sure: true });
     if (e) return { act: 'drop', id: e.id, items: e.items };
@@ -555,7 +563,7 @@ function list(text, c) {
   }
   if (last && /^(?:(?:and|also|no|oh)[\s,]+)*(?:leave|skip|drop|scratch|strike|forget|omit|don't|do not|never mind|stop|wait)\b/i.test(rest)) return null;
   m = last && /^(?:(?:and |also |then )?add|(?:and |also )?put|and|also|(?:oh )?and) (?!then\b)(.{2,120})$/i.exec(rest);
-  if (m && !/\b(?:to|on|into|in|at|as) (?:the|my|a|an|this|that)\b|\b(?:tasks?|to-?dos?|timer|note|reminder|event|column|row|slide|page|minutes?|hours?|it|them|this|that)\b/i.test(m[1]) && (/^(?:and |also |then )?add /i.test(rest) || m[1].split(' ').length < 4) && (c.front !== 'writing' || (c.now - c.recent.at < BARE_MS && things(m[1]).every((x) => x.split(' ').some((w) => GOODS.has(w.toLowerCase())))))) return { act: 'put', id: last.id, texts: things(m[1]) };
+  if (m && !/\b(?:to|on|into|in|at|as) (?:the|my|a|an|this|that)\b|\b(?:tasks?|to-?dos?|timer|note|reminder|event|column|row|slide|page|minutes?|hours?|it|them|this|that)\b/i.test(m[1]) && (/^(?:and |also |then )?add /i.test(rest) || m[1].split(' ').length < 4) && (c.front !== 'writing' || (c.now - c.recent.at < BARE_MS && things(m[1]).every((x) => x.split(' ').some((w) => GOODS.has(w.toLowerCase())))))) return put(last.id, m[1]);
 
   // --- a new one ---
   const kind = `((?:(?!(?:an?|the|my|of|for|to(?!-))\\b)[\\w'-]+ ){0,3}?)(check ?-?list|list)`;
@@ -567,7 +575,7 @@ function list(text, c) {
   const daily = /\b(?:daily|every ?day)\b/i.test(rest) || /^(?:morning|evening|bedtime|daily)$/i.test(name);
   // Their to-do list is the one with the reminders. "For today" makes it one to look at.
   const today = /^(?:to-?do|to do|task)$/i.test(name) && /^for (?:today|the day)\b(?:[:,]? (?:with|containing|including|that has)? ?(.+))?$/i.exec(tail);
-  if (today) return { act: 'list', key: 'today', title: 'Today’s list', texts: today[1] ? things(today[1]) : [], look: looked.look, exact: true };
+  if (today) return { act: 'list', key: 'today', title: 'Today’s list', texts: today[1] ? amended(today[1], things) || [] : [], look: looked.look, exact: true };
   if (/^(?:to-?do|to do|task|reminders?|contact|mailing|e-?mail|price|play|bullet|numbered|ordered|drop-?down|black|white|block)$/i.test(name)) return null;
   // "A list of books to read" has a name and is for them to fill; "of good books to read" is asked of him.
   const theirs = !name && /^of (?!(?:the|some|good|best|great|top|popular|cheap|new|\d+)\b)[\w'-]+ to (?:read|watch|visit|see|try|pack|buy|play|listen to|call|do)$/i.test(tail);
@@ -591,7 +599,7 @@ function list(text, c) {
     if (tail) {
       // "With everything I need", "with ten ideas": his to think up
       if (/\b(?:everything|anything|whatever|things (?:i|we)|ideas?|suggestions?|steps?|usual|common|typical|important|all the|what (?:i|we)|from|based|this|these|that|those|my last)\b/i.test(tail)) return null;
-      texts.push(...things(tail));
+      texts.push(...(amended(tail, things) || []));
       if (!texts.length || texts.length > 60 || texts.some((t) => t.split(' ').length > 14)) return null;
     }
   }
@@ -706,8 +714,8 @@ const mentions = (text) => /\b(?:check ?-?lists?|widgets?|stop ?-?watch|sticky|s
 function answers(raw) {
   const text = clean(String(raw).replace(/[‘’]/g, "'")).replace(/^(?:um+|uh+|well|okay|ok|let'?s see|maybe|just|add|put|i (?:need|want|have) (?:to )?|we need(?: to)?|that would be|there(?:'s| is))\b,? ?/i, '');
   if (!text || text.length > 400 || /[?]$|^(?:what|who|whom|whose|how|why|when|where|which|is|are|does|do you|can you|could you|tell me|show me|stop|cancel|never ?mind|nothing|no|yes|yeah|yep|sure|thanks|thank you|forget it|i don'?t know|not sure|hold on|wait)\b/i.test(text)) return null;
-  const list = things(text);
-  return list.length && list.every((t) => t.split(' ').length < 12) ? list : null;
+  const list = amended(text, things);
+  return list?.length && list.every((t) => t.split(' ').length < 12) ? list : null;
 }
 
 module.exports = { understand, answers, refer, named, entry, things, mentions, tokens, FRESH_MS };

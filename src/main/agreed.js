@@ -76,10 +76,13 @@ function spoken(question) {
 }
 
 const YES = /^(?:(?:hey |ok |okay )?bob[,!. ]+)?(?:yes|yeah|yep|yup|sure|ok|okay|fine|go ahead|do it|please do|right)(?:[,. ]+(?:please|do it|do that|go ahead|go on|all of them|delete them|remove them))?[,.; ]+/i;
-const KEEPS = /^(?:(?:but |just |only |and )*(?:keep|leave|not|don't (?:delete|remove|touch|take)|spare|skip|leave out)|(?:but )?(?:(?:all |everything |all of them )?(?:except(?: for)?|without|apart from|other than)|(?:all|everything) but))\s+(?:for )?(?!(?:it|them|that|those|this|me|now|yet|today|tomorrow|tonight|later|before|until|if|when|in|at|like|so|all|any\w*|to)\b)(.{2,60}?)(?: (?:out|alone|there|please|though|where (?:it|they) (?:is|are)))*[.!\s]*$/i;
+const KEEPS = /^(?:(?:but |just |only |and )*(?:keep|leave(?! out\b)|not|don't (?:delete|remove|touch|take)|spare|skip|leave out)|(?:but )?(?:(?:all |everything |all of them )?(?:except(?: for)?|without|apart from|other than)|(?:all|everything) but))\s+(?:for )?(?!(?:it|them|that|those|this|me|now|yet|today|tomorrow|tonight|later|before|until|if|when|in|at|like|so|all|any\w*|to)\b)(.{2,60}?)(?: (?:out|alone|there|please|though|where (?:it|they) (?:is|are)))*[.!\s]*$/i;
+// "Yes, but take Karl out, he's on holiday": out of what was asked about, and the reason is none of the names. "Remove" would be the deed itself.
+const TAKES_OUT = /^(?:(?:but|just|only|and) )*take (?!(?:it|them|that|those|this|me|all|any\w*)\b)(.{2,60}?) (?:out|off)(?: of (?:it|there|that)| (?:the )?list)?(?: please| though)*[.!\s]*$/i;
+const WHY = /(?:,? (?:because|since)|, (?:as|(?:he|she|it|that)(?:'s| is| has| was| won't| can't)|they(?:'re| are| have| won't| can't)|i(?:'m| have| don't)|we(?:'re| have| don't))) [^,;]*$/i;
 /** "Yes, but keep the train ticket", "yes, except the last two": what stays, or ''. Nothing else may be in it. */
 function spared(text) {
-  const t = String(text || '').replace(/[‘’]/g, "'").trim(), yes = YES.exec(t), what = yes && KEEPS.exec(t.slice(yes[0].length))?.[1] || '';
+  const t = String(text || '').replace(/[‘’]/g, "'").trim(), yes = YES.exec(t), rest = yes && t.slice(yes[0].length).replace(WHY, '').trim(), what = yes && (KEEPS.exec(rest) || TAKES_OUT.exec(rest))?.[1] || '';
   return /\b(?:also|then|send|open|make|add|delete|move|and (?:the|then|also)? ?\w+ (?:it|them))\b|\?/i.test(what) ? '' : what;
 }
 
