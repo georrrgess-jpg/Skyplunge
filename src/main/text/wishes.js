@@ -279,7 +279,7 @@ function plainly(said, text) {
   const change = (about) => ({ do: 'change', wish: said, ...about });
   if ((m = TRANSLATE.exec(t) || SPOKEN_IN.exec(t))) {
     const to = language(m[1] || m[3]);
-    return change({ to, ...saying(`Translating it to ${to}`, `It’s in ${to} now`) });
+    return change({ to, ...saying(`${/^plain /.test(to) ? 'Putting it in' : 'Translating it to'} ${to}`, `It’s in ${to} now`) });
   }
   for (const [about, rule] of QUESTIONS) {
     const q = rule.exec(t);
@@ -447,6 +447,13 @@ function followUp(text) {
   if (one) return { do: 'tweak', wish: t, only: one, mine: true, ...saying('Taking that from mine', 'That part is mine now, the rest is yours') };
   if ((p = part(SPARE)) || (p = /^but /i.test(core) && part(SPARE))) return { do: 'tweak', wish: t, spare: p, ...saying('Putting that back', 'That part is yours again') };
   if ((p = part(DROP))) return { do: 'tweak', wish: t, drop: p, ...saying('Taking that out', 'Took it out') };
+  // "Put it in British English", "say it in simpler words": what is left is a choice and nothing else, so it is no place.
+  const put = /^(?:(?:put|write|say|get|set|have) (?:it|this|that|them|the (?:text|whole thing|rest)) (?:all )?(?:back )?|(?:go )?back )(?=(?:in|into|at|to) )(.+)$/i.exec(core), asks = put && manner.read(put[1].replace(/^(?:into|to) /i, 'in '));
+  if (put && ((asks && (asks.step || Object.keys(asks.choice || {}).length) && !asks.left && !asks.hold && !asks.off && !asks.sentences) || new RegExp(`^(?:in|into|to) ${TONGUE}$`, 'i').test(put[1]))) return followUp(put[1].replace(/^(?:into|to) /i, 'in ')) || tweaked(t, put[1]);
+  if (/^make (?:the|its) (?:spelling|words) /i.test(core)) {
+    const f = followUp(core.replace(/^make (?:the|its) (spelling|words) (.+)$/i, 'use $2 $1'));
+    if (f?.dialectOnly) return f;
+  }
   if (!core || ELSEWHERE.test(core.replace(/\b(?:read|send)\b.*$/i, (x) => (/^say |^mention /i.test(core) ? '' : x))) || NO_TEXT.test(core)) return null;
   const only = manner.read(core); // "in British English" by itself is no translation
   if (only?.choice?.dialect && !only.left && !only.hold && !only.off && !only.step && !only.sentences && Object.keys(only.choice).length === 1) return tweaked(t, core);
@@ -464,7 +471,7 @@ function followUp(text) {
   if (how.choice && !Object.keys(how.choice).length) delete how.choice;
   if (how.choice?.dialect && !how.step && Object.keys(how.choice).length === 1) return finished({ do: 'tweak', wish: t }, t);
   const tongue = new RegExp(`^(?:in|to|into) ${TONGUE}`, 'i').exec(core);
-  if (tongue) return { do: 'tweak', wish: t, ...how, to: language(tongue[1]), demands: demands(t, { to: language(tongue[1]) }), ...saying(`Translating it to ${language(tongue[1])}`, `It’s in ${language(tongue[1])} now`) };
+  if (tongue && !(how.choice?.level || how.choice?.tone)) return { do: 'tweak', wish: t, ...how, to: language(tongue[1]), demands: demands(t, { to: language(tongue[1]) }), ...saying(`Translating it to ${language(tongue[1])}`, `It’s in ${language(tongue[1])} now`) };
   return { do: 'tweak', wish: t, ...how, demands: wants, ...(LISTS.test(core) && !wants.flat ? { shape: true } : {}), ...(new RegExp(`^(?:${ADJS}|${SIZE})$`, 'i').test(core) ? make(core) : saying('Changing it', 'Changed it')) };
 }
 
