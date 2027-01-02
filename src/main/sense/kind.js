@@ -393,10 +393,13 @@ const WHILE = /,? (?:while|as) (?:i|we)(?:'m|'re| am| are)? (?:do(?:ing)?|(?=(?:
 // "One for 5 and one for 10 minutes", "the first 5, the second 10 minutes": the number before has the same unit.
 const LENT = new RegExp(`\\b(?!(?:one|an?|half)\\b)(${NUMBER})(?=(?:,? and|,|,? then|,? or)? (?:(?:an?|another|one|the (?:other|second|third|next)(?: one)?)(?: timer)? )?(?:for |of |at |is |with )?(?:the [\\w ]{2,20} )?(?:${NUMBER}) (minutes?|mins?|hours?|seconds?|secs?)\\b)(?! (?:minutes?|mins?|hours?|seconds?|secs?|timers?)\\b)`, 'gi');
 const MORE_OF_IT = new RegExp(`(?:,| and| plus|, and)(?: then)? (?:one|another(?: one)?) (?:for|of) (?:${NUMBER})(?=,| and | plus |[.!]?$)`, 'gi');
+// "12 minutes for the pasta and 20 for the bread": the unit is said once, and what each is for twice.
+const LENDS = new RegExp(`\\b(minutes?|mins?|hours?|seconds?|secs?)( (?:for|on) [^,]{2,40}?)((?:,|,? and|,? plus)(?: then)?(?: (?:another|one))?(?: for)? ${NUMBER})(?= (?:for|on) (?!${NUMBER}))`, 'i');
 function shorter(t) {
   let s = SHORTER.reduce((all, [re, to]) => all.replace(re, to), t);
   if (/\btimers?\b/i.test(s) && !/\band a half\b/i.test(s)) {
     s = mended(s); // "for 20, no, 25 minutes": 20 is neither a time nor a name
+    for (let n = 0, was = ''; was !== s && n < 5; n++) (was = s), (s = s.replace(LENDS, '$1$2$3 $1'));
     const first = /\b(minutes?|mins?|hours?|seconds?|secs?)\b/i.exec(s)?.[1]; // "for 5 minutes, one for 10 and one for 15": the unit is said once
     if (first) s = s.replace(MORE_OF_IT, (all) => `${all} ${first.replace(/s?$/, 's')}`);
     if (/\btimers\b|\bone\b.*\bone\b|\b(?:another|other|second)\b/i.test(s)) for (let n = 0, was = ''; was !== s && n < 5; n++) (was = s), (s = s.replace(LENT, '$1 $2'));
@@ -588,8 +591,9 @@ function timers(body, t, drew, c) {
   if (wanted > 1 && w.ms.length && w.ms.length !== wanted) return { thing: 'timer', make: true, sure: 0.6, ...base };
   if (w.ms.length > 1) {
     // Two of them, each with its own name: "one for 10 minutes for the rice and one for 5 minutes".
-    if (!/\btimers\b|\b(?:and|also|plus)\b.*\b(?:an?|another|one)\b|\bone\b.*\bone\b/i.test(body) || w.ms.length > 6) return { thing: 'timer', make: true, sure: 0.6, ...base };
-    const all = parts(body, w.ms);
+    const all = parts(body, w.ms), called = all.map((x) => x.name.toLowerCase());
+    const each = called.every((n, i) => n && called.indexOf(n) === i) && (body.match(/\bfor (?:the |my |our )?\p{L}/giu) || []).length >= all.length; // each has something of its own to be for
+    if (!(each || /\btimers\b|\b(?:and|also|plus)\b.*\b(?:an?|another|one)\b|\bone\b.*\bone\b/i.test(body)) || w.ms.length > 6) return { thing: 'timer', make: true, sure: 0.6, ...base };
     return { thing: 'timer', all, ms: all[0].ms, name: all[0].name, ...base, sure: 0.92 };
   }
   const many = rxi`\\b(${NUMBER}|several|multiple|a few) (?:\\w+ )?timers\\b`.exec(body);
@@ -609,7 +613,7 @@ function parts(body, lengths) {
     const at = s.toLowerCase().indexOf(x.said, from), next = found[i + 1] ? s.toLowerCase().indexOf(found[i + 1].said, at + x.said.length) : s.length;
     const between = s.slice(at + x.said.length, next), cutAt = found[i + 1] ? /,? (?:and|also|plus)\b|,/i.exec(between) : null;
     const after = (cutAt ? between.slice(0, cutAt.index) : between), before = s.slice(from, at);
-    const named = /^ ?(?:timer )?(?:for|called|named|to) (.+)$/i.exec(after.trim() ? ` ${after.trim()}` : '')?.[1] || /\b(?:one |timer )?(?:for|called) (?:the |my )?([\p{L}' ]+?),? (?:for|at)? ?$/iu.exec(before)?.[1] || /(?:^|\b(?:an?|one|the) )([\p{L}']+)(?: timer)?(?: for)? ?$/iu.exec(before)?.[1] || '';
+    const named = /^ ?(?:(?:timer|one) )?(?:for|called|named|to) (.+)$/i.exec(after.trim() ? ` ${after.trim()}` : '')?.[1] || /\b(?:one |timer )?(?:for|called) (?:the |my )?([\p{L}' ]+?),? (?:for|at)? ?$/iu.exec(before)?.[1] || /(?:^|\b(?:an?|one|the) )([\p{L}']+)(?: timer)?(?: for)? ?$/iu.exec(before)?.[1] || '';
     const name = named.replace(/\b(?:timers?|minutes?|one|for|and|an?|the|another|two|three|set|of|with|other)\b/gi, ' ').replace(/\s+/g, ' ').trim();
     all.push({ ms: lengths[i], name: real(name) ? nameOf(name) : '' });
     from = at + x.said.length + (cutAt ? cutAt.index + cutAt[0].length : 0);

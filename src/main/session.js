@@ -17,7 +17,7 @@ const { clicksOf } = require('./pace');
 const { menuRoute } = require('./menus/spoken');
 const { open: openOffer, asQuestion } = require('./packs/offer');
 const { answered: toOffer, which } = require('./crew/offers');
-const { inFull } = require('./crew/unfold');
+const { inFull, whenOver } = require('./crew/unfold');
 const { Listener, LISTEN_PER_MINUTE, join, meant, GOES_ON } = require('./listen');
 const { aloud } = require('./spoken');
 const { judge, missing } = require('./over');
@@ -53,7 +53,7 @@ const { quieting } = require('./talk/quiet');
 const { numbered } = require('./sense/items');
 const { loses } = require('./sense/kept');
 const { halves, alarms } = require('./talk/halves');
-const { wishes, asking, some, skips, kindOf, theirWords, holds, inTurn } = require('./talk/wishes');
+const { sameDay, wishes, asking, some, skips, kindOf, theirWords, holds, inTurn } = require('./talk/wishes');
 const { reasoned, reasonFirst } = require('./talk/reason'), { straight } = require('./language');
 const { opening: openingIn, inFront } = require('./crew/opening'), { starts } = require('./crew/wishes');
 const unpraised = (t) => require('./crew/made').unpraised(t); // it brings all the workshops along, which a start can do without
@@ -529,7 +529,10 @@ class Session extends EventEmitter {
       // A launcher can still contain an earlier command. Splitting off a
       // later "paste" or "press Enter" would discard that context.
       if (read.parts?.some((p) => this.understand(p).steps.some((s) => s.launcher || s.editorId))) return { text, deep: true };
-      return read;
+      if (read.parts && whenOver(text)) return { text, deep: true }; // "when it's done, turn off the music": none of them waits
+      const parts = read.parts && sameDay(text, read.parts, (p) => this.knows(p));
+      if (read.parts && !parts) return { text, deep: true };
+      return parts ? { ...read, parts } : read;
     }));
   }
 
@@ -640,6 +643,7 @@ class Session extends EventEmitter {
     // What takes words of theirs along would swallow the next wish, see talk/wishes.js.
     const both = (p) => { const at = alarms(p); return at?.every((x) => this.knows(x)) ? at : null; }; // "set an alarm for 6:45 and one for 7"
     const own = wishes(text, { known: (p) => this.inBrief(p) || (both(p) ? p : asks(p)) }), takes = own?.parts?.slice(0, -1).some((p) => kindOf(p));
+    if (own?.deep) return { text, deep: true };
     if (own?.ask && !own.parts) return { text: own.whole, ask: own.ask };
     if (own && (takes || (!this.understand(text).complete && !['all', 'sees'].some((k) => this.skillFor(text)?.[k] && !this.skillFor(text).weak)))) return { text, parts: own.parts.flatMap((p) => both(p) || [p]), ...(own.ask && { ask: own.ask }) };
     const ways = pieces(text).filter((w) => holds(text, w));
@@ -1855,8 +1859,11 @@ class Session extends EventEmitter {
       return aside || (this.agent.running ? this.during.hear(text, { spoken, turn }) : this.agent.send(text));
     }
     const stopping = isStop(text);
-    this.lettingGo = stopping; // a deed of its own, though it has no number of its own: see undo/last.js
-    const gone = stopping && this.letGo?.(text); // it was only about the timer they have just set
+    // "Stop it, they're burnt already": the same with a reason behind it.
+    const why = !stopping && !guarded && !by && !reviewed && !this.agent.approval && reasoned(text), idle = !this.agent.running && !this.busy && !this.agent.studio?.job && !this.jobs.queue.length && !this.jobs.asides.some((j) => !j.ended);
+    const halt = why && isStop(why.order) ? why.order : '';
+    this.lettingGo = stopping || !!halt; // a deed of its own, though it has no number of its own: see undo/last.js
+    const gone = (stopping || (halt && idle)) && this.letGo?.(halt || text); // it was only about the timer they have just set
     this.lettingGo = false;
     if (gone) return this.say(text, gone);
     // "Drop the lighthouse, and the other one can wait": what is said of jobs beside the one in front, see crew/remarks.js.
@@ -1958,9 +1965,12 @@ class Session extends EventEmitter {
       deep = !!read.deep;
       if (read.parts) return this.together(read.parts, { spoken, during, turn, by, heard, onDrawing, direct: source, also: read.ask });
       if (read.ask) also = read.ask;
-      if (read.text !== text && isStop(read.text)) return this.submit(read.text, { spoken, by, whole: true });
-      if (read.text !== text) full = text;
-      text = read.text;
+      if (read.text !== text && isStop(read.text) && !(halt && idle)) return this.submit(read.text, { spoken, by, whole: true });
+      if (halt && idle) deep = true; // nothing of his goes on, so they mean something else, and silence would say that it was done
+      else {
+        if (read.text !== text) full = text;
+        text = read.text;
+      }
     }
     this.emit('asked', theirs || text, { spoken, by });
     const following = this.last?.page && !this.last.page.invalid && !by && searching(text);

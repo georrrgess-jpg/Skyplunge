@@ -214,6 +214,9 @@ function follow(text, c) {
       const was = (c.dropped?.(now.id) || []).filter((i) => !now.items.includes(i)), back = (said) => was.find((i) => hits(said, i)), said = m[1].split(/,? and |, /).map(back);
       const all = back(m[1]) ? [back(m[1])] : said.every(Boolean) ? said : [];
       if (all.length) return { first: true, run: () => now.can.more([...new Set(all)]) };
+      // It stands there with a tick: then it is wanted once more, and the tick goes.
+      const got = / back\b/i.test(s) && now.items.filter((i) => now.ticked?.(i) && hits(m[1], i));
+      if (got?.length === 1) return { first: true, run: async () => { await now.can.more(got); return `${got[0]} ${/s$/i.test(got[0]) && !/ss$/i.test(got[0]) ? 'are' : 'is'} to get again.`; } };
       if (/ back\b/i.test(s) && /^(?:the|my) /i.test(m[1]) && now.items.some((i) => hits(m[1], i))) return { first: true, run: () => `${cap(m[1].replace(/^(?:the|my) /i, ''))} is on ${whose(now)} already.` };
     }
     // "Take the basil off again", "we don't need the milk", "no basil"
@@ -239,7 +242,9 @@ function follow(text, c) {
     const gone = m && now.items.filter((i) => hits(m[1], i));
     if (gone?.length === 1) return { run: () => now.can.rename(gone[0], m[2]) };
     // "Make it cherry tomatoes", "not milk, oat milk", "change the eggs to six eggs"
-    const swap = change(s.replace(/^(?:buy|get|take|have|we need|i need) (?=.+,? (?:not|instead of) )/i, ''));
+    // "… on the list" at the end says where, and is no part of its new name. Another list than this one is not for here.
+    const where = / (?:on|in) (?:the|my|our|that) ((?:[\w'-]+ ){0,3})list$/i.exec(s), other = where?.[1].trim() && !telling(where[1]).some((w) => telling(`${now.name} ${now.words || ''}`).some((h) => near(w, h)));
+    const swap = !other && change((where ? s.slice(0, where.index) : s).replace(/^(?:buy|get|take|have|we need|i need) (?=.+,? (?:not|instead of) )/i, ''));
     if (swap) {
       const from = swap.from ? now.items.find((i) => hits(swap.from, i)) : now.items.filter((i) => telling(swap.to).some((w) => telling(i).some((h) => near(w, h)))).at(-1) || (/^(?:make (?:it|that)|i meant?|i mean)/i.test(s) && THING.test(swap.to) && c.fresh?.(now) && now.items.length === 1 ? now.items[0] : null);
       if (from && from.toLowerCase() !== swap.to.toLowerCase()) return { run: () => now.can.rename(from, whole(from, swap)) };

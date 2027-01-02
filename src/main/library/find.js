@@ -41,6 +41,9 @@ function wanted(said) {
   if (m && (m[2] || !/^(?:thing|one)$/i.test(m[3]))) return { act: /^(?:find|what)/i.test(m[1]) ? 'find' : 'open', what: `the latest ${/^(?:thing|one)$/i.test(m[3]) ? 'file' : m[3]}`, own: true };
   if ((m = THAT_DOES.exec(t))) return { act: 'holds', what: m[1] };
   m = LATELY.exec(t);
+  // "What did I write down about the boiler?" asks for what is in them, and not for the newest of them.
+  const on = m?.[2] && /^(?: down| up)? (?:about|on the subject of|regarding) (.+)$/i.exec(m[3]);
+  if (on) return { act: 'holds', what: on[1] };
   if (m) return { act: 'list', what: m[2] ? `${m[1] || 'files '}i ${/^download/i.test(m[2]) ? 'downloaded' : 'changed'} ${m[3]}` : t };
   if ((m = HOLDS.exec(t))) return { act: 'holds', what: m[1] };
   if ((m = HAVE.exec(t))) return clues(m[1]).text.replace(NOUN, '').trim() || clues(m[1]).when ? { act: 'holds', what: m[1] } : null;

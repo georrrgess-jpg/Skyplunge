@@ -23,7 +23,7 @@ const { nextAfter } = require('../tasks/when');
 const { weatherQuestion, isQuestion } = require('../quick');
 const { question: wonders } = require('../crew/conditions');
 const { CLOCK24 } = require('../tasks/skill');
-const { whose, by: namedBy } = require('../crew/whose');
+const { whose, apiece, by: namedBy } = require('../crew/whose');
 const { andAnew, plainOrder, forTheirs, toldApart } = require('../crew/order');
 const { wishes: apartIn, apart, akin, marked, needsWork, onlyNamed, starts, LEANS, FRONT } = require('../crew/wishes');
 const { opening: openingIn } = require('../crew/opening');
@@ -768,7 +768,9 @@ module.exports = (ctx) => {
   /** The part of a wish, or the running job, that a sentence means when nothing plainer says so. @returns a skill's answer, or null */
   function aimed(text) {
     if (!mine().some((j) => !j.own) && !past.some((p) => p.state === 'done' && Date.now() - p.over < FRESH_MS)) return null;
-    const now = whoseNow(), found = whose(text, now);
+    const now = whoseNow(), two = apiece(text, now);
+    if (two && !meansTheirs(text) && !(now.theirs && two.list.some((x) => x.items[0].kind === now.theirs))) return { care: 'certain', run: () => heeding(two) };
+    const found = whose(text, now);
     if (!found || (['change', 'more', 'unclear'].includes(found.act) && meansTheirs(text))) return null;
     // What is said about things that are made is heard by the one below, which knows more about them.
     const made = around(), plain = ctx.parts.craft && found.act !== 'again' ? aware(text, made) : null;
@@ -911,7 +913,7 @@ module.exports = (ctx) => {
     const told = (TELLS.test(t) && OF_RESULT.test(t)) || /^(?:remind|alert|notify) (?:me|us)(?: please)?$/i.test(t); // "tell me a joke then" is a thing of its own
     if (told && list.length > 1) { for (const x of list) x.job.wanted = t; return `I’ll tell you as soon as each of them is there.`; }
     if (told) return (job.wanted = t), /\bshort\b|\bsummar/i.test(t) ? `I’ll read you the short version of ${quoted(one)} as soon as it’s there.` : `I’ll tell you as soon as ${quoted(one)} is there.`;
-    const [p] = partsOf(t).parts, local = switchesOff(t) || atOnce(t), kind = local || !p || ['', 'now', 'front'].includes(p.kind) ? 'hands' : p.kind;
+    const [p, more] = partsOf(t).parts, local = switchesOff(t) || atOnce(t), kind = local || !p || more || ['', 'now', 'front'].includes(p.kind) ? 'hands' : p.kind;
     start({ kind, title: '', text: t.charAt(0).toUpperCase() + t.slice(1) }, { after: list.map((x) => x.job), group: job.group || 0, ...(local && { local: true }) });
     return `When ${names} ${is} there: “${short(t, 60)}”.`;
   }
@@ -1006,8 +1008,9 @@ module.exports = (ctx) => {
     // Whoever reads such a sentence as a whole already knows the things behind it better than one who has cut it.
     // For two of them in one breath it is the other way round: a reader of one command gives all of it to the first. Who reads pairs knows them both.
     const pair = aware(text, now), paired = new Set((pair?.act === 'several' ? pair.list : []).flatMap((x) => x.items.map((i) => i.title)));
-    const apart = deeds.length > 1 && !deeds.some((x) => ['once', 'join', 'fact'].includes(x.act)) && deeds.every((x) => x.items.length === 1) && new Set(deeds.map((x) => x.items[0])).size > 1 && !deeds.every((x) => paired.has(x.items[0].title));
-    if (!stopping && !apart && !(alone && (d.act === 'only' || d.act === 'drop' && d.items.length === 1 || d.act === 'once' && d.all || d.act === 'pause' && d.until && d.items.length === 1)) && !(d.act === 'join' && /\b(?:when|once|as soon as|after)\b|\bof (?:the|my)\b/i.test(text)) && [...readers].some((r) => r.match(text, {}))) return null;
+    // "When it's done, open it" begins like a question, and "… and drop the report" like a wish with two parts: who takes those as what they are not, comes later.
+    const waits = deeds.some((x) => x.act === 'once' && x.led), apart = deeds.length > 1 && !deeds.some((x) => ['once', 'join', 'fact'].includes(x.act)) && deeds.every((x) => x.items.length === 1) && new Set(deeds.map((x) => x.items[0])).size > 1 && !deeds.every((x) => paired.has(x.items[0].title));
+    if (!stopping && !apart && !(alone && (d.act === 'only' || d.act === 'drop' && d.items.length === 1 || d.act === 'once' && d.all || d.act === 'pause' && d.until && d.items.length === 1)) && !(d.act === 'join' && /\b(?:when|once|as soon as|after)\b|\bof (?:the|my)\b/i.test(text)) && [...readers].some((r) => { return !(waits && r.order > 10) && !!r.match(text, {}); })) return null;
     if (talk.asked && deeds.some((x) => ['fact', 'change', 'sofar'].includes(x.act))) return null;
     // A fact is for what was wished for just now; another time it is news and no order.
     if (deeds[0].all && agent.running) return stopping || alone && read.pieces === 1 ? null : Promise.resolve({ stop: true });
@@ -1026,7 +1029,7 @@ module.exports = (ctx) => {
       const lines = [];
       for (const [i, x] of deeds.entries()) {
         const same = i && deeds[i - 1].act === x.act && deeds[i - 1].items[0] === x.items[0];
-        if (same && x.act !== 'change') continue;
+        if (same && !['change', 'once'].includes(x.act)) continue;
         if (x.items.length > 1 && !(x.act === 'once' && x.all) && !['state', 'sofar', 'fact', 'pause', 'drop'].includes(x.act)) {
           const { text: ask } = await heeding({ act: x.act === 'enough' ? 'drop' : x.act, items: x.items, text: x.text }).then((r) => ({ text: r.answer }));
           lines.push(ask);
