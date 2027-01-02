@@ -404,8 +404,10 @@ function byEvent(text, c) {
 
 /** "Call Sam at 3 and to email Dana at 4", "the oven off in 20 minutes and the bread out in 30": two of them, each with its own time. */
 function several(text, c, first = {}) {
-  const timed = (x) => x.clock || x.rel?.ms || x.every;
+  const DAYS = ['date', 'wd', 'md', 'dom', 'rec'], clocked = (x) => x.clock || x.rel?.ms || x.every, dated = (x) => DAYS.some((k) => x[k] !== undefined);
   for (const m of text.matchAll(/,? and (?:then )?(?:also )?(?:remind me )?/gi)) {
+    // "Every Monday to water the plants and on Fridays to put the bins out": two days in front of two things need no hour.
+    const days = dated(first) && pull(text.slice(m.index + m[0].length), times(c, { ends: 'front' })), timed = days?.found && dated(days.spec) && /^to /i.test(days.rest) ? (x) => clocked(x) || dated(x) : clocked;
     const left = timed(first) ? { found: true, rest: text.slice(0, m.index), spec: first } : pull(text.slice(0, m.index), times(c, { ends: 'back' })), right = text.slice(m.index + m[0].length);
     if (!left.found || !timed(left.spec) || !isVerb(left.rest)) continue;
     if (first.found && !timed(first)) left.spec = { ...first, ...left.spec };
@@ -416,7 +418,7 @@ function several(text, c, first = {}) {
     const day = Object.fromEntries(['date', 'wd', 'md', 'dom', 'nextWeek', 'rec'].filter((k) => left.spec[k] !== undefined).map((k) => [k, left.spec[k]]));
     const own = ['date', 'wd', 'md', 'dom', 'rec', 'rel', 'every'].some((k) => late.spec[k] !== undefined);
     const two = [made(left.rest, left.spec, c, { ask: true }), made(late.rest, own ? late.spec : { ...day, ...late.spec }, c, { ask: true })];
-    return two.every((x) => x?.act === 'add' && !x.ask) ? { ...two[0], guessed: false, tasks: two.flatMap((x) => x.tasks) } : null;
+    return two.every((x) => x?.act === 'add' && !x.ask) ? { ...two[0], guessed: timed !== clocked && two.some((x) => x.guessed), tasks: two.flatMap((x) => x.tasks) } : null;
   }
   return null;
 }

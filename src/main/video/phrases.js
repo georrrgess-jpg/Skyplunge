@@ -2,6 +2,7 @@
 // What people say about a video: a question, the main points, a place to go to, being told when something comes, and
 // "do what this video does". Without the word "video" only while one has just been talked about.
 const { opened } = require('../opening');
+const { onceOver } = require('../language');
 
 /** An address of a page that may have a video, as it was typed or read out, or ''. */
 function linkIn(text) {
@@ -74,7 +75,7 @@ const subject = (s) => straight(s).replace(re(`^(?:in|from|on) ${THIS}[, ]+`), '
  */
 function read(text, { fresh = false, alert = false, words = () => 0 } = {}) {
   const link = linkIn(text), raw = straight(link ? text.replace(/(?:https?:\/\/|www\.)\S+|\b(?:youtu\.be|(?:m\.)?youtube\.com|vimeo\.com)\/\S+/i, 'LINK') : text);
-  if (!raw || raw.length > 400) return null;
+  if (!raw || raw.length > 400 || onceOver(raw)) return null;
   const s = plain(raw), about = ABOUT.test(SAYS.test(s) ? s : s.replace(OWN, 'mine')) || !!link, near = about || fresh, more = link ? { link } : {};
   let m;
   for (const f of FOLLOW) if ((m = f.exec(s))) return { act: 'follow', ...more, ...(m.groups?.file ? { file: m.groups.file } : {}) };

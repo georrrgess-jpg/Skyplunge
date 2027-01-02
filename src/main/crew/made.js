@@ -14,7 +14,7 @@ const { asOrder, last } = require('./last');
 const { opening } = require('./opening');
 const { checked } = require('./at-hand');
 const { deed, meant } = require('./on-paper');
-const { starts, usedFor, goesOn, MEANS, PROVIDED, OWN_IT, REWORKED, PAPER: FILES, begins, ASKED, JOINT, POLITE, LEAD, COUNTED, place, theirs, LEANS, FRONT, NAMED_FILE, PLAIN_TIME } = require('./wishes');
+const { starts, usedFor, goesOn, onRow, MEANS, PROVIDED, OWN_IT, REWORKED, PAPER: FILES, begins, ASKED, JOINT, POLITE, LEAD, COUNTED, place, theirs, LEANS, FRONT, NAMED_FILE, PLAIN_TIME } = require('./wishes');
 
 const straight = (t) => String(t).trim().replace(/[‘’]/g, "'").replace(/[ \t]+/g, ' ').replace(/[.!?\s]+$/, '').replace(/(?<!\b(?:say|says|saying|read|reads|write|with|a|an|big|add|the words?)),? (?:please|thanks|thank you)$/i, '');
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -252,6 +252,7 @@ function piecesOf(text) {
     p = asOrder(begun(p.replace(COUNTED, '').replace(POLITE, '').replace(WISHED, '').trim()));
     if (!p) continue;
     if (TUNE.test(p)) p = p.replace(/^write/i, 'compose');
+    if (before && onRow(p, before.text, next)) { before.bare ||= before.text; before.text += joint + raw; continue; }
     if (before && !next && usedFor(p, before.text, list[i + 2])) { before.bare ||= before.text; before.text += joint + raw; before.uses = true; continue; }
     if (before && checked(p)) { before.bare ||= before.text; before.text += joint + raw; continue; }
     const both = joined(p), was = before ? part(before.bare || before.text) : '';

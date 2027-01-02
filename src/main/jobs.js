@@ -103,6 +103,8 @@ const THEN = /^(?:(?:ok(?:ay)?|so|oh|bob)[, ]+)*(?:(?:and )?then|and after that|
 // He says when he is done anyway, so this is no job of its own.
 const TELL_ME = new RegExp(`^(?:please )?(?:(?:remind|tell|notify|call|ping) me|let me know|say so|say something|give me a shout|shout) (?:when|once|as soon as) (?:you(?:'re| are|'ve| have)|it(?:'s| is)|that(?:'s| is)) (?:all )?${DONE}(?: (?:with )?(?:that|this|it))?(?: please)?$`, 'i');
 const TAIL = new RegExp(`^(.+?),? (?:after (?:that|this)|afterwards|(?:when|once|as soon as) (?:you(?:'re| are)|that(?:'s| is)) ${DONE})(?: please)?$`, 'i');
+/** "Remind me an hour after that": when it is to be, and not that it has to wait for him. */
+const SPAN = /\b(?:seconds?|minutes?|hours?|days?|weeks?|months?|years?|the (?:morning|evening|night|weekend)|and a half|a (?:bit|while)|shortly|right)$/i;
 const ALSO = /^(?:(?:ok(?:ay)?|oh|and|bob)[, ]+)*also[, ]+(?:please )?(.+)$/i;
 const ASIDE = /^(?:(?:ok(?:ay)?|oh|and|bob)[, ]+)*(?:in the (?:meantime|background)|meanwhile|on the side|while you(?:'re| are) (?:at it|working|busy|doing (?:that|this|it))(?: on (?:that|this|it))?)[, ]+(.+)$/i;
 const ASIDE_TAIL = /^(.+?),? (?:in the background|in the meantime|on the side|while you(?:'re| are) (?:working|busy|doing (?:that|this|it)))(?: please)?$/i;
@@ -144,7 +146,7 @@ function sort(text, { job = '', env = null } = {}) {
   if (side && /in the background(?: please)?$/i.test(t) && (/^(?:what|who|where|when|why|which|how)\b/i.test(side[1]) || /\bwith (?:an?|the|some|lots of|two|three|my|our|us)\b/i.test(side[1]))) return null;
   if (side) return RESEARCH.test(side[1]) && !ON_SCREEN.test(side[1]) ? { kind: 'aside', text: capital(side[1]) } : null;
   const order = (s) => ORDER.test(s) && !isStop(s);
-  const plain = AFTER.exec(t) || TAIL.exec(t);
+  const tail = TAIL.exec(t), plain = AFTER.exec(t) || (tail && !(SPAN.test(tail[1]) && / after (?:that|this)(?: please)?$/i.test(t)) ? tail : null);
   if (plain && ITS_END.test(plain[1])) return null;
   if (plain && order(plain[1])) return { kind: 'later', text: capital(plain[1]) };
   const then = THEN.exec(t);

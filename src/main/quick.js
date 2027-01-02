@@ -2,7 +2,7 @@
 // Small talk, sums and weather questions that Bob answers by himself, and the
 // test for which other questions can skip the screen.
 
-const { figures } = require('./language');
+const { figures, onceOver } = require('./language');
 const { timeMaths } = require('./time-maths');
 const { confides, reacts, waits, orders, ANYBODY, WONDER, HOLDS_ON } = require('./sense/talk');
 const { sense } = require('./sense/kind');
@@ -263,7 +263,7 @@ const asAsked = (t) => t.replace(/^(?:if|whether) (it|that|there|this)['’]s /i
 /** @param after true when the last thing Bob did was answer such a question */
 function isQuestion(text, { after = false } = {}) {
   const t = text.trim().replace(/[‘’]/g, "'").replace(/^(?:(?:hey|hi|ok|okay|so|um|and)[ ,]+)*(?:bob[ ,.!]+)?(?:(?:can|could|would) you (?:please )?(?=tell|explain|define|translate|convert|name|give|recommend|suggest|say|spell|sing))?/i, '');
-  if (!t) return false;
+  if (!t || onceOver(t)) return false;
   const told = judged(text); // how things are, and then the question: what is asked decides, see sense/told.js
   if (told) return told === 'known' && !wantsMade(text);
   if (FINDS.test(t)) { const asks = t.replace(FINDS, ''); return !SOMEBODY.test(asks) && !/\band (?:then )?\w+ (?:it|them|that|me|the|my)\b/i.test(asks) && isQuestion(asAsked(asks)); }

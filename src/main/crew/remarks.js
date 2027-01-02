@@ -41,6 +41,7 @@ const DUE = /^(.+?) (?:(?:is|are|has|have|must|needs?)(?: to)?(?: be)? (?:due|re
 // "Only do the table for now": that one goes on and the others wait. It is no change of the table. "Just do the table" alone may be meant so or not.
 const DOES = '(?:do|make|finish|work on|write|go on with|carry on with|keep (?:doing|making|working on|going with|on with)|concentrate on|focus on)', FOR_NOW = '(?: for (?:now|the moment|the time being)| at the moment| right now)';
 const ONLY = [new RegExp(`^only (?:${DOES} )?(?!${DOES} )(.+?)${FOR_NOW}$`, 'i'), new RegExp(`^(?:only ${DOES}|${DOES} (?:only|nothing but)) (.+?)$`, 'i'), new RegExp(`^(?:just (?:${DOES} )?|(?:do|make|finish|work on|keep (?:doing|working on)) (?:just )?|(?:concentrate|focus) (?:only )?on )(?!${DOES} )(.+?)${FOR_NOW}$`, 'i')];
+const ALL_BUT = /^(?:please )?(?:drop|cancel|stop|forget|scrap|skip|abort|end|pause) (?:everything|all(?: of)?(?: (?:it|them|that|the (?:jobs|rest|others)))?|the (?:rest|others)|all jobs)(?: else)? (?:except|but|apart from|other than|besides)(?: for)? ((?:the|my|our|that) [^,;]{2,50}?)(?:,? please)?$/i;
 const SHORT = /^((?:the|my|our|that) .+?)((?: (?!(?:to|on|onto|in|into|at|for|of|with|from|by|is|are|was|has|can|will|should|one|and)\b)[\w'-]+){1,4})$/i;
 /** "When X is ready, …", and what is to come of it. */
 const ONCE = /^(?:when(?:ever)?|once|as soon as|after) (?:you(?:'re| are| have|'ve) (?:done with|finished(?: with)?|got) )?(.+?)(?:(?: (?:is|are|has|have)|'s|'re|'ve)(?: (?:been|all|finally))?)? (?:ready|done|finished|there|over|in|complete|made|written)(?:,? (.+))?$/i, GOT = /^(?:when|once|as soon as) you(?:'ve| have)(?: got)? (.+?)(?: (?:ready|done|finished|there))?(?:, (.+))?$/i;
@@ -91,6 +92,11 @@ const FACT = /^(?:it|that|this|they|the (?!one\b)[\w' -]{2,30}?)(?:'s| is| are|'
 const WHEN_WHERE = /\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|january|february|march|april|may|june|july|august|september|october|november|december|\d{1,2}(?::\d\d| ?[ap]m|(?:st|nd|rd|th))|o'clock|noon|midnight|(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|\w+teenth|twentieth|thirtieth)|euros?|dollars?|pounds?|street|road|avenue|hall|church|school|garden|park|town)\b|[$€£]\s?\d/i;
 const MAKES = (j) => /^craft(?::|$)/.test(j.kind || '') || (j.kind === 'think' && /^(?:write|draft|compose|make|prepare)\b/i.test(j.text || '') && !/\b(?:list|research|comparison)\b/i.test(j.text));
 
+/** A list, a calendar or a note of their own. */
+const INTO_THEIRS = /^(?:also |please )*(?:add|put|write|note|stick|enter|jot|copy|save|take|remove|delete|cross|tick) .+ (?:to|on|onto|in|into|from|off) (?:my|the|our) (?:[\w'-]+ ){0,3}(?:lists?|calendar|diary|notes?|basket|cart|to-?dos?|reminders?)\b/i;
+/** A piece with what still belongs to it, up to the next order. */
+const whole = (pieces, i) => { let t = pieces[i].trim(); for (let k = i + 2; k < pieces.length && !begins(pieces[k].trim()); k += 2) t += `${pieces[k - 1]}${pieces[k]}`; return t; };
+
 const SPLIT = /(\s*[;]\s*|(?<!\b(?:a\.?m|p\.?m|st|dr|mr|mrs|ms|no))[.!?]+\s+|\s+\.\.\.\s*|\.\.\.\s*|\s+[–—-]\s+|\s*,\s*(?:(?:and|but|so|then|because|since|also)\s+)*|\s+(?:and|but|because|since|then)\s+)/i;
 
 /** Those whose thing is called by its name in a sentence. */
@@ -123,9 +129,12 @@ function find(name, { live, at }) {
 function remarks(text, { live = [], done = [], programs = [], at = null, last = null, busy = false } = {}) {
   const t = straight(text);
   if (!live.length || t.length < 6 || t.length > 400) return null;
+  // "Drop everything except the slides": cut at its "but" it would be two halves that say the opposite.
+  const spared = ALL_BUT.exec(t.replace(HEY, '').replace(/[.!?\s]+$/, '')), stays = spared && live.length > 1 && find(spared[1], { live, at });
+  if (stays?.one) return { deeds: /^(?:please )?(?:stop|pause)/i.test(spared[0]) ? [{ act: 'only', items: [stays.one], text: '', spare: true }] : live.filter((j) => j !== stays.one).map((j) => ({ act: 'drop', items: [j], text: '', spare: true })), rest: [], halt: false, pieces: 2 };
   const halting = HALT.exec(t), halt = !!halting && /\b(?:stop|wait|halt|whoa|hold)\b/i.test(halting[0]) && halting[0].length < t.length;
   const pieces = clauses(t.replace(/[.!?\s]+$/, ''), SPLIT), deeds = [], rest = [];
-  let now = null, spoke = false, began = null, row = [], no = false; // no: what was said before is taken back
+  let now = null, spoke = false, began = null, row = [], no = false, elsewhere = false; // no: what was said before is taken back
   const see = () => ({ live, at: now || at });
   const add = (act, found, more = {}) => { const d = { act, items: found.one ? [found.one] : found.many, text: more.text || '', ...more }; deeds.push(d); if (found.one) now = found.one; return d; };
   for (let i = 0; i < pieces.length; i += 2) {
@@ -180,6 +189,10 @@ function remarks(text, { live = [], done = [], programs = [], at = null, last = 
       if (f?.many && name && IT.test(name) && ONLY_TOLD.test(back[1])) { add('once', f, { then: back[1], all: true }); continue; }
       if (f?.one || (f && all)) { add('once', f, { then: back[1], ...(f.many && { all: true }) }); continue; }
     }
+    // "… and add sponge and soap to my shopping list": goes somewhere else, and into none of them.
+    if (begins(c) && INTO_THEIRS.test(whole(pieces, i))) { rest.push(raw.replace(HEY, '')); elsewhere = true; continue; }
+    if (elsewhere && glue && !begins(c)) { rest[rest.length - 1] += `${joint}${raw}`; continue; }
+    elsewhere = false;
     const due = DUE.exec(c), what = due && find(due[1], see()), short = !!deeds.at(-1) && deeds.at(-1).act === 'change' && glue && SHORT.exec(c), other = short && find(short[1], { live, at: null });
     if (what?.one && pieces[i + 2]) { now = what.one; spoke = true; continue; }
     // By a word of its own: "the text bigger" is about the poster before it, whatever else is being written.

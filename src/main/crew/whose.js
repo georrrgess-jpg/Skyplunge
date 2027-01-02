@@ -52,6 +52,7 @@ const THE = "((?:the|my|that|this|your|our) [\\w' -]{2,50}?)", ANY = "((?:(?:the
 const re = (s) => new Opened(`^${s}$`, 'i');
 const NAME = `(?:${THE}|${IT})`;
 const DROP = [`(?:i|we) (?:(?:do not|don't|no longer|won't) (?:really )?(?:need|want)|can do without) ${NAME}(?: any ?more| any longer| at all| now)?`, `(?:stop|cancel|drop|skip|forget|forget about|scrap|abort|kill|leave out|leave|lose|ditch|never ?mind(?: about)?|don't (?:do|make|write|bother with|worry about)|do not (?:do|make|write|bother with)|no need for|enough with) ${NAME}(?: for (?:me|now|today)| any ?more| altogether| entirely)?`, `(?:(?:stop|quit) (?:looking|searching|hunting)|(?:don't|do not) (?:look|search|hunt)) for ${ANY}(?: for (?:me|now|today)| any ?more)?`, `${THE} (?:is not|isn't|is no longer|are not|aren't) (?:needed|necessary)(?: any ?more)?`, `we can (?:drop|skip|leave out|forget) ${NAME}`, `there(?:'s| is) no need for ${NAME}(?: any ?more)?`].map(re);
+const NEXT_ORDER = /(?:,|;| and| then) (?:(?:and|then|also|please) )*(?:add|put|set|open|close|remind|tell|play|turn|start|make|write|find|look up|show|read|send|print|create|check|drop|cancel|finish|do|go on|keep) (?:the|my|our|a|an|me|\d+|on|with|up|down|off|it|[\w'-]+ (?:and|to|on|off|up|down)\b)/i;
 const WAITS = [`(?:hold off(?: on| with)?|hold|pause|wait with|stop working on|take a break (?:from|with)|put off|leave|suspend|freeze) ${NAME}(?: (?:until|till|for (?:a|the|now|later|today|\\w+ min)|for later|while|on hold|as (?:it is|is))\\b.*)?`, `put ${NAME} on hold(?: .*)?`, `don't (?:start|begin|go on with) ${NAME} yet(?: .*)?`].map(re);
 const GOES = [`(?:resume|unpause|continue(?: with)?|go on with|carry on with|pick up|get back to|go back to) ${NAME}(?: again| now)?`].map(re);
 const SOON = [`(?:do|finish|make|start(?: with)?|begin with) ${NAME} (?:first|before (?:the|all|any).*|next)`, `(?:i|we) need ${NAME} (?:first|most urgently|the soonest)`].map(re);
@@ -86,15 +87,21 @@ const unhurried = (text) => (!/(?:\.{2,}|…)\s/.test(text) ? text : text.replac
   .replace(/(?:^|\s)(?:(?:oh|um+|uh+|er+m?|ah)[,\s]+)*(?:what(?:'s|’s| is) (?:it|that|the (?:word|name)) (?:called|again)(?: again)?|what(?:'s|’s| is) the (?:word|name)|what do (?:you|they|we) call (?:it|that)|how do (?:you|i) say(?: it| that)?|you know)[,.?]?(?=\s)/gi, ' ').replace(/(?<=^|\s)(?:um+|uh+|er+m?|hm+)[,.]?\s/gi, '')
   .replace(/^((?:bob[,\s]+)?(?:the|that|this|my) [\p{L}' -]{3,40}?),? it (?=(?:should|must|has to|needs|ought|says?)\b)/iu, '$1 ').replace(/\s+/g, ' ').trim());
 
-const BETWEEN = /(\s*[,;.]\s+(?:(?:and|but|also|then)\s+)*|\s+(?:and|but)\s+(?:also\s+)?)(?=(?:the|my|our|that|this) )/i, ASIDE = /,? by the way\b|^by the way,? /gi;
-/** "The concert is on the 14th, and the report only needs one page": half of it is none of the concert's business. @returns the changes, each with its own job, or null */
+const BETWEEN = /(\s*[,;.]\s+(?:(?:and|but|also|then)\s+)*|\s+(?:and|but)\s+(?:also\s+)?)(?=(?:(?:please |you can )?(?:forget|drop|skip|cancel|stop|pause|scrap|hold|abandon|make|give|put|keep|leave|use) )?(?:the|my|our|that|this) )/i, ASIDE = /,? by the way\b|^by the way,? /gi;
+/** "Skip the kettle that costs more than fifty": one of what is looked for goes, and not the search. */
+const ONE_OF = /^(?:(?:please|just) )*(?:skip|leave out|drop|forget|ignore|no|not) (?:the|any|all|every)(?: of the)? ([\w-]+) (?:that|which|who|with|under|over|above|below|from|by) \S/i, ACTS = ['change', 'drop', 'pause', 'resume', 'first', 'more'];
+/** "The concert is on the 14th, and the report only needs one page", "the slides should be green, and forget the ants": half of it is none of the slides' business. @returns what is to be done, each with its own job, or null */
 function apiece(text, known) {
   const said = clauses(unhurried(String(text)).replace(ASIDE, ''), BETWEEN).filter((_, i) => i % 2 === 0);
   if (said.length < 2) return null;
-  const list = said.map((p) => whose(p, known));
-  if (!list.every((x) => x?.act === 'change' && x.items.length === 1) || new Set(list.map((x) => x.items[0])).size < 2) return null;
+  const list = said.map((p) => {
+    const one = ONE_OF.exec(p), some = one ? by(one[1], known.live || []) : [];
+    return some.length === 1 ? { act: 'change', items: some, text: p } : one ? null : whose(p, known);
+  });
+  if (!list.some((x) => x?.act === 'change' || x?.act === 'more') || said.some((p) => /\bcan wait\b/i.test(p))) return null; // plain orders in a row have ./remarks.js, which knows more of them
+  if (!list.every((x) => ACTS.includes(x?.act) && x.items.length === 1) || new Set(list.map((x) => x.items[0])).size < 2) return null;
   const each = [];
-  for (const x of list) { const same = each.find((e) => e.items[0] === x.items[0]); if (same) same.text += `, and ${x.text}`; else each.push(x); }
+  for (const x of list) { const same = each.find((e) => e.items[0] === x.items[0]); if (same && (same.act !== 'change' || x.act !== 'change')) return null; if (same) same.text += `, and ${x.text}`; else each.push(x); }
   return { act: 'several', list: each };
 }
 
@@ -128,6 +135,8 @@ function whose(text, { live = [], lately = [], focus = null, busy = null } = {})
     if (act === 'drop' && /\b(?:until|till|for (?:later|now|a (?:moment|minute|while)))\b/i.test(t)) continue;
     const found = pick(act, r);
     // "Is it ready?" and "how long does pasta take?" name nothing of these and are left to others.
+    // "Put the flyer on hold and add soap to my list": one reader of one order would lose the second. ./remarks.js knows both.
+    if (found && act === 'pause' && NEXT_ORDER.test(t)) return null;
     if (found) return found;
   }
   if (/\?\s*$/.test(String(text).trim()) || /^(?:what|who|where|when|why|how|which|is|are|does|do (?:i|we|you|they|the)|did|can|could|should|was|were|will)\b/i.test(t)) return null;

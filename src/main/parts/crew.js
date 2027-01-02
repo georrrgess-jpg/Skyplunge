@@ -769,7 +769,18 @@ module.exports = (ctx) => {
   function aimed(text) {
     if (!mine().some((j) => !j.own) && !past.some((p) => p.state === 'done' && Date.now() - p.over < FRESH_MS)) return null;
     const now = whoseNow(), two = apiece(text, now);
-    if (two && !meansTheirs(text) && !(now.theirs && two.list.some((x) => x.items[0].kind === now.theirs))) return { care: 'certain', run: () => heeding(two) };
+    if (two && !meansTheirs(text) && !(now.theirs && two.list.some((x) => x.items[0].kind === now.theirs))) {
+      // One of them may be over already: that one is gone over again, and the others hear theirs.
+      const again = two.list.filter((x) => x.act === 'more'), others = two.list.filter((x) => x.act !== 'more');
+      if (again.some((x) => !jobs.room || x.items[0].past?.kind === 'hands' || retryReason(x.items[0].past))) return null;
+      return { care: 'certain', run: async () => {
+        for (const x of again) goOnFrom(x.items[0].past, x.text.charAt(0).toUpperCase() + x.text.slice(1));
+        const first = again.length ? `Okay, I’ll go over ${both(again.map((x) => quoted(x.items[0])))} again with that.` : '';
+        if (!others.length) return done(first);
+        const r = await heeding({ act: 'several', list: others });
+        return first ? { ...r, answer: `${first} ${r.answer || ''}`.trim() } : r;
+      } };
+    }
     const found = whose(text, now);
     if (!found || (['change', 'more', 'unclear'].includes(found.act) && meansTheirs(text))) return null;
     // What is said about things that are made is heard by the one below, which knows more about them.
@@ -1010,7 +1021,7 @@ module.exports = (ctx) => {
     const pair = aware(text, now), paired = new Set((pair?.act === 'several' ? pair.list : []).flatMap((x) => x.items.map((i) => i.title)));
     // "When it's done, open it" begins like a question, and "… and drop the report" like a wish with two parts: who takes those as what they are not, comes later.
     const waits = deeds.some((x) => x.act === 'once' && x.led), apart = deeds.length > 1 && !deeds.some((x) => ['once', 'join', 'fact'].includes(x.act)) && deeds.every((x) => x.items.length === 1) && new Set(deeds.map((x) => x.items[0])).size > 1 && !deeds.every((x) => paired.has(x.items[0].title));
-    if (!stopping && !apart && !(alone && (d.act === 'only' || d.act === 'drop' && d.items.length === 1 || d.act === 'once' && d.all || d.act === 'pause' && d.until && d.items.length === 1)) && !(d.act === 'join' && /\b(?:when|once|as soon as|after)\b|\bof (?:the|my)\b/i.test(text)) && [...readers].some((r) => { return !(waits && r.order > 10) && !!r.match(text, {}); })) return null;
+    if (!stopping && (!apart || d.spare) && !(alone && !d.spare && (d.act === 'only' || d.act === 'drop' && d.items.length === 1 || d.act === 'once' && d.all || d.act === 'pause' && d.until && d.items.length === 1)) && !(d.act === 'join' && /\b(?:when|once|as soon as|after)\b|\bof (?:the|my)\b/i.test(text)) && [...readers].some((r) => { return !(waits && r.order > 10) && !!r.match(text, {}); })) return null;
     if (talk.asked && deeds.some((x) => ['fact', 'change', 'sofar'].includes(x.act))) return null;
     // A fact is for what was wished for just now; another time it is news and no order.
     if (deeds[0].all && agent.running) return stopping || alone && read.pieces === 1 ? null : Promise.resolve({ stop: true });
