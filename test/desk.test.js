@@ -568,6 +568,21 @@ test('all windows in a grid, one alone, one on top, two away: and back again', a
   assert.equal(b.requests.length, 0);
 });
 
+test('of two that share the screen one gets more room when the other gives way, and “just Word” fills the screen', async (t) => {
+  const b = whole(t);
+  await b.say('Word on the left, Excel on the right');
+  assert.match(await b.say('Give Word a bit more room.'), /two thirds/);
+  assert.equal(b.at(2).w + b.at(3).w, 2560);
+  assert.ok(b.at(2).w > b.at(3).w);
+  await b.say('Right, now just Word.');
+  assert.equal(b.at(2).state, 'max');
+  assert.equal(b.at(3).state, 'normal', 'the other stays open behind it');
+  await b.say('Word on the left, Excel on the right');
+  await b.say('just Excel');
+  assert.equal(b.at(3).state, 'max');
+  assert.equal(b.requests.length, 0);
+});
+
 test('closing all the others is asked about first, and one that wants to be saved is told', async (t) => {
   const b = whole(t), asked = [];
   b.agent.askApproval = async (q) => (asked.push(q), { yes: b.yes });

@@ -143,6 +143,7 @@ module.exports = (ctx) => {
     const both = (words) => (!words ? told : { ...told, answer: /^Nothing /.test(told.answer) ? words : `${told.answer} ${words}` });
     return also?.then ? also.then(both) : both(also);
   };
+  skill.cleared = () => !!talk.jobs?.cleared?.();
   talk.use(skill);
   // "Never mind" right after a new task takes it back. The session has already dealt with the stop itself.
   talk.on('transcript', ({ text, final }) => {

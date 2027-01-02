@@ -30,6 +30,7 @@ const DEEDS_KNOWN = [
   ['ordered', claim('ordered|bought|purchased|booked|paid|reserved'), (did) => PRESSED('order|buy|book|pay|purchase|reserve|check ?out|confirm|place|submit|continue|complete|finish|ok|yes').test(did) || ENTER.test(did) || /^calendar\b/im.test(did)],
   ['moved', claim('moved|renamed'), (did) => /\b(?:move|rename|cut|drag|paste|archive|f2)\b|ctrl\+[xv]\b|^(?:disk|file|mail)\b/im.test(did) || ENTER.test(did)],
   ['cancelled', claim('cancell?ed'), (did) => PRESSED('cancel|end|stop|unsubscribe|confirm|yes|ok|continue|finish|submit|delete|remove|decline').test(did) || ENTER.test(did) || /^(?:calendar|mail|task)\b/im.test(did)],
+  ['signed out', claim('(?:signed|logged) (?:you )?out'), (did) => PRESSED('sign out|log ?out|log off|sign off|yes|ok|confirm|continue').test(did) || ENTER.test(did) || /alt\+f4|win\+l\b/i.test(did)],
   ['deleted', claim('deleted|erased|uninstalled|unsubscribed'), (did) => /\b(?:delete|del|remove|erase|clear|trash|bin|backspace|uninstall|unsubscribe|cut|empty)\b|ctrl\+x|^disk\b/im.test(did)],
 ];
 // The same on a button of a program in another language, and the one that says yes to anything there.
@@ -41,6 +42,7 @@ const ABROAD_BUTTONS = {
   ordered: '(?:ver)?buchen|bestellen|kaufen|(?:be)?zahlen|reservieren|eintragen|erfassen|commander|acheter|payer|réserver|comprar|pagar|pedir|reservar|encargar|acquista|compra|paga|ordina|prenota|kopen|betalen|reserveren|boeken|kup|zapłać|zarezerwuj|zamów',
   moved: 'verschieben|umbenennen|archivieren|déplacer|renommer|archiver|mover|renombrar|archivar|sposta|rinomina|archivia|verplaatsen|hernoemen|archiveren|renomear|arquivar|przenieś|zmień nazwę',
   cancelled: 'stornieren|kündigen|absagen|abbestellen|löschen|annuler|résilier|cancelar|anular|dar de baja|annulla|disdici|annuleren|opzeggen|anuluj|zrezygnuj',
+  'signed out': 'abmelden|ausloggen|déconnecter|déconnexion|cerrar sesión|salir|esci|disconnetti|afmelden|uitloggen|sair|wyloguj',
   deleted: 'löschen|entfernen|deinstallieren|leeren|supprimer|effacer|désinstaller|vider|eliminar|borrar|desinstalar|vaciar|elimina|cancella|disinstalla|svuota|verwijderen|wissen|leegmaken|excluir|apagar|remover|usuń|odinstaluj|opróżnij',
 };
 const pressedAbroad = (name) => new RegExp(`^(?:press|click|double)\\b.*(?<!\\p{L})(?:${ABROAD_BUTTONS[name]}|${YES})(?!\\p{L})`, 'imu');
@@ -49,7 +51,7 @@ const DEEDS = DEEDS_KNOWN.map(([name, claims, shows]) => {
   return [name, claims, (did, told) => shows(did, told) || abroad.test(did)];
 });
 // They said yes to it, and then he did something: whatever that button was called.
-const AGREED = { sent: 'send|submit|post|publish|share|reply|forward|invite|e-?mail', saved: 'save|export|download', printed: 'print', ordered: 'order|buy|book|pay|purchase|reserve', deleted: 'delete|remove|erase|clear|uninstall|unsubscribe|empty', moved: 'move|rename|archive', cancelled: 'cancel|end|stop' };
+const AGREED = { sent: 'send|submit|post|publish|share|reply|forward|invite|e-?mail', saved: 'save|export|download', printed: 'print', ordered: 'order|buy|book|pay|purchase|reserve', deleted: 'delete|remove|erase|clear|uninstall|unsubscribe|empty', moved: 'move|rename|archive', cancelled: 'cancel|end|stop', 'signed out': 'sign|log' };
 const agreed = (name, did) => new RegExp(`^confirm\\b.*\\b(?:${AGREED[name]})\\b.*\\n(?:.*\\n)*?(?:press|click|double|key|type)\\b`, 'im').test(did);
 /** He waited for these very words after what he did, and they came: "Paid in full" is what the page says about it. One word such as "Sent" may be a folder. */
 const appeared = (claims, did) => did.split('\n').some((l, i, all) => i && /^(?:expect|until) \S+ \S/i.test(l) && /^(?:press|click|double|key|type)\b/im.test(all.slice(0, i).join('\n')) && !NOT.test(l) && !FAILS.test(l) && claims.word.test(l));
@@ -88,6 +90,7 @@ function undone(words, did, told = '', wish = '') {
 /** The word with which he claimed it: what he says was booked is not called ordered a moment later. */
 const calledIt = (words, name) => {
   const claims = DEEDS.find(([n]) => n === name)?.[1], m = claims && sentences(words).map((s) => claims.exec(s)).find(Boolean);
+  if (name === 'signed out' && m) return `${/log/i.test(m[0]) ? 'logged' : 'signed'} out`;
   return m?.[0].match(/[\w-]+$/)?.[0].toLowerCase() || name;
 };
 

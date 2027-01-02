@@ -6,6 +6,7 @@ const { legible } = require('../outside');
 const { Aborted } = require('../input');
 const { named } = require('../craft/study/given');
 const voices = require('../craft/voices');
+const facts = require('../critic/facts');
 
 const MOST = 3; // things made for one wish without a question
 const counted = new WeakMap(); // agent -> { wish, n }
@@ -39,19 +40,28 @@ async function wanted(agent, batch, tool, text, { again = false } = {}) {
 /** All tools in one breath, for a thing whose name says nothing of who makes it. */
 const SHORT = { picture: 'anything designed or printed on a page or two', document: 'papers with text', slides: 'presentations', program: 'web pages, small apps', music: 'music', audio: 'their recordings', film: 'cuts of their clips', motion: 'animations', photo: 'edits of photos', blender: '3D scenes', shape: 'parts to 3D-print', circuit: 'electronics', notebook: 'data analysis', latex: 'papers for Overleaf', cards: 'Anki decks' };
 
+/** What is made without him in between is asked before it is begun, see unsure() in ../parts/craft.js. Here he has to know it himself. */
+const amiss = (text) => { const [w] = facts.weekdays(text); return w ? `\nLooked up: ${facts.dateOf(w.date)} is a ${facts.weekday(w.date)}, and they said ${w.said}. Ask which of the two it is before anything is made with it.` : ''; };
+
 const pack = (module.exports = {
   craft: null, // from ../parts/craft
   wanted,
   order: 73,
-  when: { test: (text) => (pack.fits = pack.craft?.fits(text) || []).length > 0 || (pack.open = !!pack.craft?.unknown?.(text)) },
+  when: { test(text) {
+    pack.fits = pack.craft?.fits(text) || [];
+    const some = pack.fits.length > 0 || (pack.open = !!pack.craft?.unknown?.(text));
+    pack.amiss = some ? amiss(text) : '';
+    return some;
+  } },
   fits: [],
+  amiss: '',
   open: false, // a thing is to be made that no table knows by its name
   get section() {
     if (!pack.fits.length) return `craft TOOL: REQUEST   a specialist makes a thing as a finished file in Documents\\Bob, out of sight, and he tells when it is ready: far better than clicking it together. Only if what they want is such a file, never for what is open in a window or on the web. Say all that is known of it.
 TOOL: ${(pack.craft?.here() || []).map((t) => `${t.key} (${SHORT[t.key] || t.makes.split(/[,:]/)[0]})`).join(', ')}`;
     const others = (pack.craft?.here() || []).filter((t) => !pack.fits.includes(t)).map((t) => t.key);
     return `craft TOOL: REQUEST   a specialist makes it as a file from the inside, with no window, while you or the user go on; several run side by side. Much better than clicking it together. Not for what is open in a window of theirs. Say all that is known about what they want, and what it is for. It lands in Documents\\Bob, and he tells when it is ready; \`gather\` only if you need the file now, to import it somewhere.
-TOOL: ${pack.tools()}${others.length ? `; also ${others.join(', ')}` : ''}`;
+TOOL: ${pack.tools()}${others.length ? `; also ${others.join(', ')}` : ''}${pack.amiss}`;
   },
   tools: () => pack.fits.map((t) => `${t.key} (${t.makes})`).join(', ') || pack.craft?.here().map((t) => t.key).join(', ') || 'none here',
   ops: {

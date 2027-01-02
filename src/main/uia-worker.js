@@ -316,7 +316,11 @@ function detail(el, urls = true, labelsOnly = false) {
     r.name = '';
   }
   if (!readInt(el, CACHED.IsEnabled)) r.off = true;
-  if (!labelsOnly && (VALUED.has(type) || type === DOCUMENT) && !r.password) r.value = String(property(el, VALUE) ?? '').slice(0, 300);
+  if (!labelsOnly && (VALUED.has(type) || type === DOCUMENT) && !r.password) {
+    const value = String(property(el, VALUE) ?? '');
+    r.value = value.slice(0, 300);
+    if (value.length > 300) r.more = true; // what the box holds goes on, which is not the same as a box that has cut it short
+  }
   const id = !r.password && property(el, OWN_ID);
   if (id) r.automationId = String(id).slice(0, 160);
   if (urls && type === LINK && !r.password) r.url = String(property(el, VALUE) ?? '').slice(0, 600);
