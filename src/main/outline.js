@@ -387,6 +387,31 @@ const COUNT = /\s*(?:[([]\s*\d[\d.,]*\+?(?:\s+\p{L}+){0,2}\s*[)\]]|,\s*\d[\d.,]*
 /** "Inbox (1.204 unread)" is the Inbox, as a name that is only followed by a count is that name. '' when there is none */
 const uncounted = (name) => (COUNT.test(name) ? plain(name.replace(COUNT, '')) : '');
 
+// The long box at the top of a browser. It is called after searching too, and whoever wants the search of the page does not mean it.
+const ADDRESS = /^(?:(?:address|location)(?: and search)?(?: bar| field)?|search or (?:enter|type) (?:an? )?(?:web )?(?:address|url)|search (?:with )?.{2,24} or (?:type|enter) (?:an? )?(?:web )?(?:address|url)|(?:adress|adres)-? ?(?:und |en )?(?:such|zoek)?(?:leiste|balk)|barre d.adresse.*|barra (?:de direcciones|degli indirizzi|de endereços?).*)$/iu;
+const SEARCHES = /^(?:the )?(?:search|find|suche?|buscar|cerca|recherche[r]?|zoeken?|procurar|pesquisar)(?: (?:box|field|bar|input|for|products?|here|term|words?|the (?:page|site|shop)))*$/iu;
+// What such a box is called where it is not called Search.
+const SEEKING = /\b(?:search|find|look(?:ing)? for|keywords?|query|what (?:are|do) you|such(?:e|en|begriff\p{L}*)|stichwort|cherche[rz]?|recherche[rz]?|busca[rs]?|búsqueda|cerca|trova|zoek\p{L}*|trefwoord|procura[r]?|pesquis\p{L}*|szukaj|поиск|найти)(?!\p{L})|検索|搜索/iu;
+const BOXES = new Set([EDIT, 50003]);
+
+/** What is left without the address bar, for somebody who wants to search the page in front: it has a box of its own. */
+function pageOwn(pool, wanted) {
+  if (!wanted.some((w) => SEARCHES.test(w.name)) || wanted.some((w) => /\b(?:address|url|location)\b/.test(w.name))) return pool;
+  const own = pool.filter((r) => !ADDRESS.test((r.name || '').trim()));
+  return own.length < pool.length && own.some((r) => BOXES.has(r.type)) ? own : pool;
+}
+
+/** The box to search in by what it is called, or as the only one that there is to write in. */
+function searchBox(pool, wanted) {
+  const w = wanted.find((x) => SEARCHES.test(x.name));
+  if (!w) return null;
+  const boxes = pool.filter((r) => BOXES.has(r.type) && !r.password && !ADDRESS.test((r.name || '').trim())), some = boxes.filter((r) => SEEKING.test(r.name || ''));
+  const hits = some.length ? some : boxes.length === 1 && boxes[0].type === EDIT && !/\b(?:name|e-?mail|phone|password|message|comment|date|address|amount|quantity|price)\b/i.test(boxes[0].name || '') ? boxes : [];
+  return hits.length ? { ...(hits.length === 1 ? { item: hits[0] } : { many: hits }), wanted: w.n, near: true } : null;
+}
+
+const ENDING = /(?<=\S)\.(?=\w*[a-z])\w{2,5}$/i;
+
 /**
  * The item that goes by one of these names, in order of preference.
  * @param exact only the whole name counts
@@ -394,27 +419,29 @@ const uncounted = (name) => (COUNT.test(name) ? plain(name.replace(COUNT, '')) :
  * @returns { item }, { many: [...] } when it isn't clear which, or null
  */
 function pick(items, names, { exact = false, types = null } = {}) {
-  const pool = types ? items.filter((r) => types.has(r.type)) : items;
-  const named = pool.map((item) => ({ item, name: plain(item.name) }));
   const wanted = names.map((n) => {
     const name = plain(n).replace(/^(?:the|a|my) (?=.)/, '');
     const hint = HINTS.find(([re]) => re.test(name));
-    return { n, name, bare: hint ? name.replace(hint[0], '') : null, kinds: hint?.[1] };
+    return { n, name, whole: plain(n), bare: hint ? name.replace(hint[0], '') : null, kinds: hint?.[1] };
   });
+  const pool = pageOwn(types ? items.filter((r) => types.has(r.type)) : items, wanted);
+  const named = pool.map((item) => ({ item, name: plain(item.name) }));
   const ways = [
+    ({ whole }, r) => r.name === whole,
     ({ name }, r) => r.name === name,
     ({ bare, kinds }, r) => bare && r.name === bare && kinds.includes(r.item.type),
     ({ name }, r) => r.item.name && uncounted(r.item.name) === name,
+    ({ name }, r) => ENDING.test(r.item.name || '') && plain(r.item.name.replace(ENDING, '')) === name, // a file, said without its ending
     ({ name }, r) => name.length > 1 && r.name.length < 60 && within(name, r.name),
     ({ bare, kinds }, r) => bare?.length > 1 && r.name.length < 60 && kinds.includes(r.item.type) && within(bare, r.name),
   ];
-  for (const [i, way] of (exact ? ways.slice(0, 1) : ways).entries()) {
+  for (const [i, way] of (exact ? ways.slice(0, 2) : ways).entries()) {
     for (const w of wanted) {
       const hits = likeliest(named.filter((r) => way(w, r)).map((r) => r.item), w.kinds);
-      if (hits.length) return { ...(hits.length === 1 ? { item: hits[0] } : { many: hits }), wanted: w.n, near: i > 2 };
+      if (hits.length) return { ...(hits.length === 1 ? { item: hits[0] } : { many: hits }), wanted: w.n, near: i > 4 };
     }
   }
-  return exact ? null : inOtherWords(named, wanted) || bySign(named, wanted);
+  return exact ? null : searchBox(pool, wanted) || inOtherWords(named, wanted) || bySign(named, wanted);
 }
 
 /** "Sign in" for what is called Log in here. */
@@ -477,4 +504,4 @@ function nearby(items, names, most = 6) {
   return (close.length ? close : some.filter((x) => !x.r.frame)).slice(0, most).map((x) => x.r);
 }
 
-module.exports = { isCloser, Outline, sort, stateOf, pick, plain, nearby, beside, follow, sameControl, holds, tidyName, kindOf, FIELDS, PRESSABLE, short, rowKey };
+module.exports = { ADDRESS, SEARCHES, isCloser, Outline, sort, stateOf, pick, plain, nearby, beside, follow, sameControl, holds, tidyName, kindOf, FIELDS, PRESSABLE, short, rowKey };

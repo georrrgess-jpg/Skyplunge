@@ -297,6 +297,10 @@ function browser(strips) {
     },
     async combo(keys) {
       b.log.push(keys.join('+'));
+      const w = by(b.front), way = { pageup: -1, pagedown: 1 }[keys.at(-1)], to = w.at + way;
+      if (!way || to < (b.pinned || 0) || to >= w.tabs.length) return;
+      for (const row of [w.tabs, w.ids]) [row[w.at], row[to]] = [row[to], row[w.at]];
+      w.at = to;
     },
   };
   const uia = {
@@ -322,6 +326,22 @@ function browser(strips) {
   b.titles = () => b.windows.map((w) => w.tabs.map(name));
   return b;
 }
+
+test('a tab goes to another place in its row, and it is said where it stopped', async () => {
+  const b = browser([['Mail', 'News', 'School timetable', 'Recipes', 'Trains']]);
+  assert.deepEqual(await b.tabs.move('timetable', 'first'), { name: 'School timetable', moved: true, there: true, at: 1 });
+  assert.deepEqual(b.titles()[0], ['School timetable', 'Mail', 'News', 'Recipes', 'Trains']);
+  assert.equal((await b.tabs.move('timetable', { after: 'recipes' })).at, 4);
+  assert.deepEqual(b.titles()[0], ['Mail', 'News', 'Recipes', 'School timetable', 'Trains']);
+  await b.tabs.move('trains', { before: 'news' });
+  assert.deepEqual(b.titles()[0], ['Mail', 'Trains', 'News', 'Recipes', 'School timetable']);
+  await b.tabs.move('mail', 'last');
+  assert.equal(b.titles()[0].at(-1), 'Mail');
+  b.pinned = 1;
+  const held = await b.tabs.move('timetable', 'first');
+  assert.deepEqual([held.there, held.at], [false, 2], 'a pinned tab stays in front');
+  await assert.rejects(b.tabs.move('timetable', { after: 'hotels' }), /don’t see a tab about hotels/);
+});
 
 test('a tab is found in any window, and one that is not certain is asked about', async () => {
   const b = browser([['Inbox - Gmail', 'BBC News'], ['Report', 'Cheap flights to Lisbon - Skyscanner']]);

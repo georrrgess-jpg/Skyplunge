@@ -283,19 +283,19 @@ class Engine extends EventEmitter {
     const change = this.follow(text, this.card());
     if (!change) return false;
     if (change.act === 'hush') return true; // it was understood, and whoever read it does what is to be done
-    const { data } = this.change(change);
+    const { data } = this.change(change, true);
     // It was meant as a correction, so it is no yes, even where nothing can be done about it.
     if (!data.changed && !data.said && change.act !== 'show') this.emit('said', outcome('asked', { changed: false, said: 'I can’t change that one.' }));
     return true;
   }
 
   /** @param change as follow.js reads it, or as a button of the card gives it ({ act: 'twin:add', id }) */
-  change(change) {
+  change(change, aloud = false) {
     const [act, how] = String(change?.act || '').split(':');
     if (act === 'show') { this.show(change.at).catch((e) => console.error('Carry over could not show it:', e.message)); return outcome('asked', { changed: false, said: '' }); }
     if (!this.plan || this.stage === 'writing') return outcome('asked', { changed: false, said: '' });
     const { plan, changed, said } = Plan.change(this.plan, act === 'over' && change.yes === undefined ? { ...change, act, yes: true } : { ...change, act, ...(how && { how }) });
-    const look = act === 'look' ? { id: change.id || this.plan.rows[0].id, key: change.key } : null, was = this.look;
+    const look = act === 'look' ? { id: change.id || this.plan.rows[0].id, key: change.key } : aloud && changed && (change.key || change.a) ? { id: change.id || plan.rows.find((r) => r.on)?.id || plan.rows[0].id, key: change.key || change.a } : null, was = this.look;
     this.look = look;
     if ((look || was) && !changed && this.asking) this.deal();
     if (changed) {

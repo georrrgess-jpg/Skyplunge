@@ -15,6 +15,7 @@ const { tablesIn } = require('../../office/lines');
 const BROWSER = /^(?:chrome|msedge|firefox|brave|opera|vivaldi|arc|chromium|iexplore)$/i;
 /** Windows that show no paper: what runs commands, holds code, plays music or belongs to Windows and Bob. */
 const NOT = /^(?:cmd|powershell|pwsh|windowsterminal|wt|conhost|putty|kitty|code|cursor|devenv|sublime_text|idea64|pycharm64|webstorm64|bob|electron|explorer|searchhost|searchapp|startmenuexperiencehost|shellexperiencehost|taskmgr|spotify|vlc|mstsc|calculatorapp|systemsettings|snippingtool)$/i;
+const TALKS = /^(?:signal|telegram|whatsapp(?:\.root)?|discord|slack|teams|ms-teams|threema|viber|messenger|element|skype|wechat|line)$/i, TALKS_PAGE = /\b(?:whatsapp|telegram|messenger|signal|discord|slack)\b/i; // read when they are in front or named, never because they lie behind
 const EDIT = 50004, COMBO = 50003, SPIN = 50016, BOXES = new Set([EDIT, COMBO, SPIN]);
 const LONGEST = 60, PRIVATE = 'That window is private, so I leave it alone.';
 const id = (w) => String(w.id);
@@ -24,6 +25,7 @@ module.exports = (ctx) => {
   const office = () => ctx.parts.office?.inside?.office || null;
   const windows = () => (input.listWindows?.() || []).filter((w) => w.title && !w.min && !w.minimized && !w.own && !input.ownWindow?.(w.id));
   const closed = (w) => offLimits(w) || isProtected(w.id);
+  const talks = (w) => TALKS.test(w.exe || '') || (/^applicationframehost$/i.test(w.exe || '') || BROWSER.test(w.exe || '') ? TALKS_PAGE.test(pageTitle(w.title)) : false);
   const nameOf = (w) => clear(pageTitle(w.title)).replace(/^\*/, '').slice(0, LONGEST) || w.exe || 'the window';
   const windowOf = (ref) => windows().find((w) => id(w) === String(ref.window)) || null;
 
@@ -159,5 +161,5 @@ module.exports = (ctx) => {
     const now = await read(ref).catch(() => null);
     return !!now && now.stamp === source.stamp;
   }
-  return { windows, kindOf, refOf, closed, nameOf, selection, clipboard, read, fresh };
+  return { windows, kindOf, refOf, closed, talks, nameOf, selection, clipboard, read, fresh };
 };

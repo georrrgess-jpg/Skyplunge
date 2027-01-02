@@ -10,6 +10,7 @@ const windows = require('../system');
 const { isBrowser } = require('../apps');
 const { PcSkill } = require('../pc/skill');
 const { Settings } = require('../pc/settings');
+const leaving = require('../pc/leaving');
 
 const PC = '(?:(?:the|my|this) )?(?:computer|pc|laptop|machine|windows)';
 const SOON = '(?: (?:now|down|up|again|please|for (?:me|the night)|for now))*';
@@ -20,11 +21,11 @@ const POWER = [
   ['leave', re(`(?:log|sign) (?:me )?(?:off|out)(?: of)? ${PC}|(?:log|sign) (?:me )?(?:off|out)(?: of (?:my )?(?:windows|account on ${PC}))?`)],
   ['sleep', re(`(?:put|send) ${PC} (?:to|into|in) sleep(?: mode)?|(?:make|let|have) ${PC} (?:go to )?sleep`)],
 ];
-const ASK = {
-  off: 'Shut down the computer? A program with unsaved work will ask you about it first.',
-  restart: 'Restart the computer? A program with unsaved work will ask you about it first.',
-  sleep: 'Put the computer to sleep?',
-  leave: 'Sign out of Windows? Everything that is open closes; a program with unsaved work asks you first.',
+const ASK = { off: 'Shut down the computer?', restart: 'Restart the computer?', sleep: 'Put the computer to sleep?', leave: 'Sign out of Windows?' };
+/** When nothing stands against it that he can see. */
+const ELSE = {
+  off: 'A program with unsaved work will ask you about it first.', restart: 'A program with unsaved work will ask you about it first.', sleep: '',
+  leave: 'Everything that is open closes; a program with unsaved work asks you first.',
 };
 const SAYS = { off: 'Shutting down in a moment. Say “stop” if you didn’t mean it.', restart: 'Restarting in a moment. Say “stop” if you didn’t mean it.', sleep: 'Going to sleep in a moment. Say “stop” if you didn’t mean it.', leave: 'Signing out in a moment. Say “stop” if you didn’t mean it.' };
 const GRACE_MS = 6000;
@@ -95,10 +96,11 @@ module.exports = (ctx) => {
   async function power(kind) {
     if (agent.running) return { answer: 'I’m still working on something. Say “stop” first, then ask me again.' };
     agent.halted = false; // an earlier stop is over
-    const { yes, why } = await agent.askApproval(ASK[kind]);
+    const lost = leaving.told(await leaving.atStake(ctx), kind) || ELSE[kind], question = `${ASK[kind]}${lost ? ` ${lost}` : ''}`;
+    const { yes, why } = await agent.askApproval(question);
     if (!yes) return why ? true : { answer: 'Okay, I won’t.' };
     const { epoch } = talk;
-    talk.say(ASK[kind], { answer: SAYS[kind] });
+    talk.say(question, { answer: SAYS[kind] });
     setTimeout(async () => {
       if (epoch !== talk.epoch || !talk.active || agent.running) return;
       if (!(await pc.power(kind))) talk.emit('caption', { kind: 'done', text: `Windows wouldn’t ${{ off: 'shut down', restart: 'restart', sleep: 'go to sleep', leave: 'sign you out' }[kind]}. The Start menu has a button for it.` });
@@ -143,7 +145,9 @@ module.exports = (ctx) => {
       if (!t || t.length > 90) return null;
       const own = VOICE.find(([, one]) => one.test(t) || one.test(straight(text).replace(/[\s.!?]+$/, '')));
       if (own) return { care: 'soon', run: async () => voice(own[0]) };
-      const kind = !/^(?:don'?t|do not)\b/i.test(t) && POWER.find(([, one]) => one.test(t))?.[0];
+      const unsure = leaving.wonders(text);
+      if (unsure) return practice ? { care: 'now' } : { care: 'now', run: async () => ({ answer: leaving.advice(await leaving.atStake(ctx), unsure) }) };
+      const kind = !/^(?:don'?t|do not)\b/i.test(t) && POWER.find(([, one]) => one.test(t) || one.test(unwrapped(leaving.unsaid(t))))?.[0];
       // "Log me out" is said to a website too.
       if (kind === 'leave' && !/windows|pc|computer|laptop|machine/i.test(t) && isBrowser(env.windows().find((w) => w.front) || {})) return null;
       if (kind) return brief ? null : { care: 'certain', run: () => power(kind) }; // nothing comes after that
