@@ -1,6 +1,7 @@
 'use strict';
 // What people say, and who is to do it, with every part of Bob there at once.
 // The table is the best of some eight hundred sentences that were tried.
+require('./by-day');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { everyone } = require('./all-parts');

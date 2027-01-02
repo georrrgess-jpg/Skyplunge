@@ -722,8 +722,18 @@ function skipWindow(how, c) {
   return {}; // "skip the next one" depends on which one they choose
 }
 
+/** "Only on weekdays", "every day, but Sunday no" straight after an alarm: written out, since they leave out what it is about. */
+function onThat(t, c) {
+  const one = c.recent?.length === 1 && c.list.get(c.recent[0]);
+  if (!one || kindOf(one) === 'timer') return t;
+  const s = t.replace(/[.!?]+$/, ''), days = /^(?:(?:but|and|so) )?(?:only|just) (?:on |for )?(weekdays|weekends)(?: please)?$/i.exec(s)?.[1];
+  if (days) return `make it ${days} only`;
+  const but = /^(?:(?:it|this|that)(?: is|['’]s) |is )?(?:for )?every ?day,? (?:but|only) (?:not )?(?:on )?(\w+day)s?(?: (?:no|not))?$/i.exec(s)?.[1];
+  return but ? `make it every day except ${but}` : t;
+}
+
 function manage(text, c) {
-  const t = text.replace(/\s+/g, ' ');
+  const t = onThat(text.replace(/\s+/g, ' '), c);
   const act = (name, ref, extra = {}, sure) => {
     const found = refer(ref, c, sure);
     if (found?.onDay && (name === 'remove' || (name === 'turn' && !extra.on))) {
@@ -787,6 +797,10 @@ function manage(text, c) {
   // "Cancel the standup reminder for tomorrow"
   const day = /^(?:cancel|drop|delete|skip) (?:my |the )?(.+? (?:reminder|alarm)) (?:for |just for |only for |just )?(today|tomorrow|tonight|this week)$/i.exec(t);
   if (day && !once.length) once.push('', day[2], day[1]);
+  // "Not tomorrow", "turn it off for tomorrow", "tomorrow is a free day, so tomorrow also no": of the one of just now.
+  const off = c.recent?.length === 1 && repeats(c.list.get(c.recent[0]).when) && (/^(?:(?:but|and|just|only) )*(?:not|skip|leave out|(?:turn|switch) (?:it|that) off(?: just| only)? for)(?: for)? (tomorrow|today|tonight)(?: (?:though|either|please))?[.!]*$/i.exec(t) || /^(?:tomorrow (?:is|i have|i['’]ve) .{2,40}?,? so )?(?:not |no )?(tomorrow|today|tonight)(?: (?:also|too))? (?:no|not)[.!]*$/i.exec(t))?.[1];
+  const quiet = off && skipWindow(off.toLowerCase(), c);
+  if (quiet?.at > c.now) return { act: 'notNow', ids: c.recent, ...quiet, single: 'turn', care: care.certain };
   m = /^(?:skip|leave out|(?:don'?t|do not|stop) remind(?:ing)? me (?:to|about|of)|(?:pause|mute|silence|no)) (.+?),? (?:for )?(today|tonight|tomorrow|this week|this time|(?:the |just the )?next (?:one|time)|once|until .+|till .+|for (?:the next )?.+ (?:days?|weeks?))$/i.exec(once.length ? `skip ${once[2]} ${once[1]}` : t);
   if (m) {
     const dated = /^(today|tonight|tomorrow)$/i.test(m[2]) && refer(`${m[1]} ${m[2]}`, c, 'named');

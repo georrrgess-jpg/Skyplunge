@@ -1,5 +1,6 @@
 'use strict';
 // One sentence of corpus/parts.js, said to a new Bob with all his parts, in the moment that it names in brackets.
+require('./by-day');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { SAID } = require('./corpus/parts');

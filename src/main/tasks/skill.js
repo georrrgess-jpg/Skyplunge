@@ -74,6 +74,7 @@ class TaskSkill {
   /** For session.use(): null, or what to do about it. `about.spoken` is only there once the sentence is complete. */
   match(text, about = {}) {
     if (this.runner?.submitting || ('spoken' in about && this.runner?.begins?.(text))) return null; // Bob is reading a task to himself
+    if (/^(?:(?:so|and|ok|okay),? )?what(?:[’']s| is) (?:still )?left(?: then| now)?[?.!\s]*$/i.test(text) && this.cleared?.()) return null; // of what was just cleared away, see ../parts/crew.js
     const c = this.context(about);
     const r = understand(text, c);
     if ('spoken' in about) this.offer(null); // "you do it" is only understood straight away

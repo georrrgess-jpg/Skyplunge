@@ -2212,6 +2212,7 @@ class Session extends EventEmitter {
 
   /** A question whose answer stands in the window in front goes to the model that sees it. */
   asksFront(text) {
+    if (/^(?:(?:so|and|ok|okay),? )?(?:what|how (?:many|much))\b.{0,40}\bleft\b/i.test(text) && this.jobs.cleared?.()) return true; // it has to be looked at
     const front = this.env?.front?.();
     return !!front?.title && !isPrivate(front.title) && aboutFront(text, pageTitle(front.title) || front.title);
   }

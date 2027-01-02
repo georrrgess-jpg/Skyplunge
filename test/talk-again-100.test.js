@@ -1,6 +1,7 @@
 'use strict';
 // Small things that went wrong when everyday talk was tried once more: an alarm that became an event, a note that lost its name,
 // "what’s still running?" without the timers, a yes with somebody taken out.
+require('./by-day');
 const test = require('node:test'), assert = require('node:assert/strict');
 const { command, entry } = require('../src/main/calendar/voice');
 const { find } = require('../src/main/calendar/requests');
@@ -104,6 +105,37 @@ test('what still runs has the timers in it, also after a job', async (t) => {
   await b.tell('set a timer for 20 minutes');
   await b.tell('tidy up this page for me');
   assert.match((await b.tell('So what’s still running?')).said.join(' '), /^A timer, with (?:20|19) minutes.* left\. Done: /);
+});
+
+test('“only on weekdays”, “Sunday no” and “not tomorrow” are about the alarm of just now', async (t) => {
+  const b = await day(t), { list } = b.ctx.parts.tasks.inside, days = (at) => list.open().find((x) => x.alarm && x.when.times[0] === at).when.days?.join('');
+  await b.tell('set an alarm for 6:45 tomorrow');
+  assert.match((await b.tell('Is for every day, but Sunday no.')).said.join(' '), /every day except Sunday at 6:45 AM/i);
+  assert.equal(days(405), '123456');
+  await b.tell('set an alarm for 5:30 tomorrow');
+  await b.tell('Only on weekdays.');
+  assert.equal(days(330), '12345');
+  await b.tell('Make it every day.');
+  assert.match((await b.tell('Not tomorrow.')).said.join(' '), /next on \w+day at 5:30 AM/i);
+  assert.equal(b.asked.length, 0);
+});
+
+test('what a search came to is told when they ask for it, and what is left after clearing up is looked at', async (t) => {
+  const b = await day(t), { jobs } = b.talk, research = jobs.research.bind(jobs);
+  jobs.research = (job) => ((job.work = async () => 'The Brompton at 1,400 fits best, it weighs 11 kilos.'), research(job)); // no web here
+  await b.tell('Can you look into folding bikes for my mum while I work?');
+  assert.match((await b.tell('So, did you find anything?')).said.join(' '), /^The Brompton at 1,400 fits best/);
+  await b.tell('get rid of the old pictures in this folder');
+  const { said, asked } = await b.tell("What's left then?");
+  assert.doesNotMatch(said.join(' '), /under way/);
+  assert.equal(asked[0]?.aside, false, 'the model that can look at the folder has it');
+});
+
+test('whom a text is for stays in the wish, a mere reason does not', () => {
+  const { reasoned } = require('../src/main/talk/reason');
+  assert.equal(reasoned("Shorter, please, it's for my little girl."), null, 'whom it is for says how it has to be');
+  assert.equal(reasoned("Make it simpler, she's only six"), null);
+  assert.equal(reasoned('Stop listening, the doctor is about to ring me').order, 'Stop listening');
 });
 
 test('a yes that takes somebody out is a yes to the others', () => {

@@ -1740,6 +1740,8 @@ module.exports = (ctx) => {
     const good = some.filter((p) => p.state === 'done'), bad = some.filter((p) => p.state === 'failed');
     return [good.length && `Done: ${both(names(good))}.`, ...bad.map((p) => `“${short(p.title, 44)}” did not work out: ${short(p.line, 90).replace(/[.\s]+$/, '')}.`)].filter(Boolean).join(' ');
   }
+  /** Something was deleted or tidied a moment ago: "what's left then?" asks about that place, which has to be looked at. */
+  jobs.cleared = () => past.some((p) => p.state === 'done' && Date.now() - p.over < 3 * 60e3 && past[0].over - p.over < 60e3 && /\b(?:delete|remove|erase|get rid of|throw|clear|clean|empty|tidy)\b/i.test(`${p.ask || ''} ${p.title}`));
   /** "Everything okay over there?", "are you still on that biology thing?", "what have you found so far?", "you can stop there". */
   function standsNow(text) {
     const s = stands(text), live = mine().filter((j) => !j.own && !j.ended), now = agent.running ? jobs.current : null; // the last one is kept after its end as well
@@ -1749,6 +1751,7 @@ module.exports = (ctx) => {
       if (live.length || now) return say(() => [jobs.status(), ctx.parts.tasks?.inside?.skill?.clocks?.({ named: true }), ended()].filter(Boolean).join(' '));
       const over = ended(OVER_MS / 2);
       if (!over) return null;
+      if (/\bleft\b/i.test(text) && jobs.cleared()) return null; // about what lies there now
       // A timer that runs and a reminder that rings are under way as well, see ./around.js.
       const ringing = ctx.parts.tasks?.inside?.runner?.ringing?.()?.length || 0, clocks = ctx.parts.tasks?.inside?.skill?.clocks?.({ named: true }) || '';
       return say(() => [ringing ? 'An alarm or reminder is ringing.' : '', clocks, clocks || ringing ? '' : 'Nothing is under way right now.', over].filter(Boolean).join(' '));
@@ -1762,6 +1765,9 @@ module.exports = (ctx) => {
     }
     const looking = live.filter((j) => j.found && j.state === 'background');
     if (s.kind === 'found') {
+      // It is over already: what it came to, and not only that it is.
+      const over = s.over && !live.length && !now && past.find((p) => Date.now() - p.over < OVER_MS && /^(?:web|think|hands)$/.test(p.kind) && /\b(?:find|look|search|check|compare|research|get)\b/i.test(`${p.ask || ''} ${p.title}`)), line = over ? short(aloudly(over.line || ''), 260) : '';
+      if (over) return line.split(' ').length > 2 ? say(() => (over.state === 'failed' ? `“${over.title}” did not work out: ${line}` : line)) : null;
       if (!looking.length) return null;
       return say(() => looking.slice(0, 3).map((j) => `${looking.length > 1 ? `“${short(j.title, 44)}”: ` : ''}${bestOf(j.found(), (t) => short(aloudly(t), 220)) || `Nothing to show yet, ${jobs.standing(j)}.`}`).join(' '));
     }

@@ -16,6 +16,8 @@ const THANKS = /[\s,.;!–-]+(?:(?:please|thanks|thank you|cheers|ta|bob|now)(?:
 /** After "stop" and "drop" what they need is a reason, and no order: "stop everything, I need the computer". */
 const HALTS = /^(?:(?:please|bob|ok(?:ay)?|no|just)[\s,]+)*(?:stop|drop|forget|cancel|pause|hold|abort|scrap|quit|be quiet|quiet|shh?|hush)\b/i, NEEDS = /^(?:i|we) (?:really |just )?(?:need (?:the|my|some|this|that|quiet|silence|peace|to)|want to)\b/i;
 const isWhy = (s, halts = false) => CLAUSE.test(s) && !/^(?:what|who|where|when|how|which|why|let)\b/i.test(s) && (!WISHES.test(s) || (halts && NEEDS.test(s)));
+const FITS = /\b(?:short|simpl|eas|long|clear|plain|nic|kind|friendl|polite|formal|funn|slow|big|small|colou?rful)(?:e?r|ier|ly|e|y)?\b/i;
+const FOR_WHOM = /^(?:it|this|that|they)(?:'s| is|'re| are) for (?!me\b)|^(?:he|she|they|my \S+)(?:'s| is|'re| are) (?:only |just )?(?:\d+|(?:three|four|five|six|seven|eight|nine|ten)$|an?|\w+ years?)\b/i;
 const end = (s) => s.replace(/[\s,.;:!…–-]+$/, '').trim();
 
 /**
@@ -30,6 +32,8 @@ function reasoned(text) {
     const order = end(t.slice(0, m.index)), why = t.slice(m.index + m[0].length).trim();
     if (order.length < 3) continue;
     if (word && order.length >= word[1].length) break;
+    // "Shorter, please, it's for my little girl": whom a text is for says how it has to be, so that is no reason to leave out.
+    if (FITS.test(order) && FOR_WHOM.test(why)) return null;
     if (isWhy(why, HALTS.test(order)) && !MORE_TO_DO.test(why)) return { order: end(order.replace(THANKS, '')), why };
   }
   if (word && CLAUSE.test(word[3]) && !MORE_TO_DO.test(word[3]) && !/\b(?:time|long|well|soon|far|much|many|good|same|such|just)$/i.test(word[1])) return { order: end(word[1]), why: `${word[2]} ${word[3]}` };
