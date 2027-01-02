@@ -53,7 +53,7 @@ const SWAPS = /^(?:use|take|put in|have|do|make (?:them|it all)|go for) (?!(?:th
 const swaps = (text) => SWAPS.test(straight(String(text)).replace(HI, '').replace(/[.!?\s]+$/, '').replace(ON, '').trim());
 
 // What is done to a text, and what it consists of.
-const TEXTS = /\b(?:paragraphs?|sentences?|words?|headings?|title|headline|line|lines|text|font|letters|page|pages|slide|shorter|longer|simpler|bold|italic|underlined?|bigger|smaller|formal|spelling|typos?)\b/i;
+const TEXTS = /\b(?:paragraphs?|sentences?|words?|headings?|title|headline|line|lines|text|font|letters|page|pages|slide|shorter|longer|simpler|bold|italic|underlined?|formal|spelling|typos?)\b/i;
 const PARTS = new Set('the and for with about from into more less bit last first second third next previous title heading headline paragraph sentence word line text font letter page section chapter document doc file part end beginning top bottom make delete remove change'.split(' '));
 const bits = (s) => (String(s).toLowerCase().match(/[\p{L}\d]{3,}/gu) || []).map((w) => w.replace(/(?<=\w{3})(?:es|s)$/, ''));
 /** With a document of their own in front: whether a change is meant for that, as it names no job and is about text. */

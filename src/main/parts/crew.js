@@ -439,7 +439,8 @@ module.exports = (ctx) => {
   /** A text of their own is in front, where "the last paragraph" and "the title" are as well. */
   function writes(made) {
     const w = agent.front?.(), app = w ? appOf(w) : '';
-    return !!w && (/^(?:word|gdocs|docs|powerpoint|gslides|notepad|onenote|notion|wordpad)$/.test(app) || /(?:- (?:Word|Google Docs|Google Slides|Notepad|PowerPoint|LibreOffice Writer|OneNote)\b)/i.test(w.title || '')) && !made.some((x) => x.title && String(w.title || '').toLowerCase().includes(x.title.toLowerCase().slice(0, 40)));
+    const own = !!w && (/^(?:word|gdocs|docs|powerpoint|gslides|notepad|onenote|notion|wordpad)$/.test(app) || /(?:- (?:Word|Google Docs|Google Slides|Notepad|PowerPoint|LibreOffice Writer|OneNote)\b)/i.test(w.title || '')) && !made.some((x) => x.title && String(w.title || '').toLowerCase().includes(x.title.toLowerCase().slice(0, 40)));
+    return !own ? '' : /powerpoint|gslides/.test(app) || /- (?:PowerPoint|Google Slides)\b/.test(w.title) ? 'slides' : 'text';
   }
   function around() {
     const { craft } = ctx.parts, of = (j) => ({ n: `job:${j.id}`, kind: j.kind === 'craft' ? `craft:${j.tool || ''}` : j.kind || 'hands', text: j.text || '', title: j.title || '', job: j, wish: j.group ? `g${j.group}` : '' });
@@ -453,10 +454,10 @@ module.exports = (ctx) => {
     const others = (jobs.results || []).filter((j) => j.ended === 'done' && !j.own && j.kind !== 'craft').map(of);
     return { live, made, others, theirs: ofTheirs(made), writing: writes(made), focus: near, fresh: past.some((p) => p.made && p.state === 'done' && Date.now() - p.over < FRESH_MS), stray: agent.running, programs: craft ? [...craft.craft.tools.values()].map(({ key, name }) => ({ key, name })) : [] };
   }
-  /** "Delete the last paragraph", with a document of their own in front: that one, unless they name a job, or spoke of it or asked for it just now. */
+  /** "Delete the last paragraph", with a document of their own in front: that one, unless they name a job, or spoke of it, asked for it or got it just now. */
   function meansTheirs(text, now = around()) {
     const { live, made, writing, focus: last } = now;
-    return !!writing && !last && !live.some((x) => Date.now() - (x.job.at || x.job.since || 0) < 20e3) && forTheirs(text, [...live, ...made]);
+    return !!writing && !last && !live.some((x) => Date.now() - (x.job.at || x.job.since || 0) < 20e3) && !made.some((x) => Date.now() - (x.entry?.at || x.past?.over || 0) < FRESH_MS) && (!/\bslides?\b/i.test(text) || writing === 'slides') && forTheirs(text, [...live, ...made]);
   }
   const quoted = (x) => `“${short(x.title, 40)}”`, both = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a.at(-1)}` : a[0] || '');
   const cost = (usd) => (usd < 0.0005 ? 'nothing yet' : usd < 0.01 ? 'less than a cent' : usd < 1 ? `${Math.round(usd * 100)} cent${Math.round(usd * 100) === 1 ? '' : 's'}` : `$${usd.toFixed(2)}`);
