@@ -12,6 +12,7 @@ const { read, meant } = require('../crew/phrases');
 const planner = require('../crew/plan');
 const { deal, missing, unsure, twin } = require('../crew/deal');
 const { whose, by: namedBy } = require('../crew/whose');
+const { andAnew, plainOrder, forTheirs, toldApart } = require('../crew/order');
 const { wishes: apartIn, apart, akin, marked, needsWork, onlyNamed, LEANS, FRONT } = require('../crew/wishes');
 const { about } = require('../crew/about');
 const { namesOf, made: madeIn, isCraft } = require('../crew/made');
@@ -435,6 +436,11 @@ module.exports = (ctx) => {
     if (!w || made.some((x) => x.title && String(w.title || '').toLowerCase().includes(x.title.toLowerCase().slice(0, 40)))) return '';
     return /^(?:powerpoint|gslides)$/.test(app) ? 'craft:slides' : SHEETS.has(app) || isBrowser(w) || /^(?:outlook|notepad|pdf|onenote|notion)$/.test(app) ? 'page' : '';
   }
+  /** A text of their own is in front, where "the last paragraph" and "the title" are as well. */
+  function writes(made) {
+    const w = agent.front?.(), app = w ? appOf(w) : '';
+    return !!w && (/^(?:word|gdocs|docs|powerpoint|gslides|notepad|onenote|notion|wordpad)$/.test(app) || /(?:- (?:Word|Google Docs|Google Slides|Notepad|PowerPoint|LibreOffice Writer|OneNote)\b)/i.test(w.title || '')) && !made.some((x) => x.title && String(w.title || '').toLowerCase().includes(x.title.toLowerCase().slice(0, 40)));
+  }
   function around() {
     const { craft } = ctx.parts, of = (j) => ({ n: `job:${j.id}`, kind: j.kind === 'craft' ? `craft:${j.tool || ''}` : j.kind || 'hands', text: j.text || '', title: j.title || '', job: j, wish: j.group ? `g${j.group}` : '' });
     const live = [...jobs.asides.filter((j) => !j.own && !j.goal && !j.ended), ...jobs.queue].map(of), busy = new Set(live.map((x) => x.job.project).filter(Boolean));
@@ -445,7 +451,12 @@ module.exports = (ctx) => {
     made.sort((a, b) => (a.entry?.at || a.past?.over || 0) - (b.entry?.at || b.past?.over || 0));
     const near = focus && Date.now() - focus.at < SPOKEN_MS ? [...live, ...made].find((x) => x.n === focus.n) : null;
     const others = (jobs.results || []).filter((j) => j.ended === 'done' && !j.own && j.kind !== 'craft').map(of);
-    return { live, made, others, theirs: ofTheirs(made), focus: near, fresh: past.some((p) => p.made && p.state === 'done' && Date.now() - p.over < FRESH_MS), stray: agent.running, programs: craft ? [...craft.craft.tools.values()].map(({ key, name }) => ({ key, name })) : [] };
+    return { live, made, others, theirs: ofTheirs(made), writing: writes(made), focus: near, fresh: past.some((p) => p.made && p.state === 'done' && Date.now() - p.over < FRESH_MS), stray: agent.running, programs: craft ? [...craft.craft.tools.values()].map(({ key, name }) => ({ key, name })) : [] };
+  }
+  /** "Delete the last paragraph", with a document of their own in front: that one, unless they name a job, or spoke of it or asked for it just now. */
+  function meansTheirs(text, now = around()) {
+    const { live, made, writing, focus: last } = now;
+    return !!writing && !last && !live.some((x) => Date.now() - (x.job.at || x.job.since || 0) < 20e3) && forTheirs(text, [...live, ...made]);
   }
   const quoted = (x) => `“${short(x.title, 40)}”`, both = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a.at(-1)}` : a[0] || '');
   const cost = (usd) => (usd < 0.0005 ? 'nothing yet' : usd < 0.01 ? 'less than a cent' : usd < 1 ? `${Math.round(usd * 100)} cent${Math.round(usd * 100) === 1 ? '' : 's'}` : `$${usd.toFixed(2)}`);
@@ -571,6 +582,8 @@ module.exports = (ctx) => {
       if (back) return back;
       const now = around(), found = (!agent.running && takesBack(text) && changedNow(now)) || aware(text, now);
       if (!found) return null;
+      if (found.act !== 'several' && found.act === 'change' && meansTheirs(text, now)) return null;
+      if (found.items?.length > 1 && !['cost', 'list', 'where'].includes(found.act)) found.items = toldApart(text, found.items);
       const list = found.act === 'several' ? found.list : [found];
       if (found.act === 'change' && found.items.some((i) => !i.job && i.entry && require('../know/studio').inEditor(text, i.entry, input))) return null;
       // "Turn the essay into slides" makes slides, and leaves the essay as it is.
@@ -588,19 +601,19 @@ module.exports = (ctx) => {
   // --- which of them is meant ------------------------------------------------------------------------
   /** What ../crew/whose.js looks at: what is under way or waits, and what was looked up or written a moment ago. */
   function whoseNow() {
-    const kin = (x) => [...namesOf({ text: x.text, title: x.title }).is], also = (x) => ({ ...x, also: kin(x) }), { live, theirs, focus: near } = around();
+    const kin = (x) => [...namesOf({ text: x.text, title: x.title }).is], also = (x) => ({ ...x, also: kin(x) }), { live, theirs, writing, focus: near } = around();
     const lately = past.filter((p, i) => p.state === 'done' && p.kind !== 'craft' && p.ask && Date.now() - p.over < FRESH_MS && past.findIndex((x) => x.title === p.title) === i).map((p) => also({ n: `past:${p.id}`, kind: p.kind, text: p.ask.split('\n')[0], title: p.title, past: p }));
     const mine = live.map(also);
-    return { live: mine, lately, theirs, focus: near && mine.find((x) => x.n === near.n), busy: agent.running ? { text: jobs.current?.text || agent.wish || '', title: '' } : null };
+    return { live: mine, lately, theirs, writing, focus: near && mine.find((x) => x.n === near.n), busy: agent.running ? { text: jobs.current?.text || agent.wish || '', title: '' } : null };
   }
   /** The part of a wish, or the running job, that a sentence means when nothing plainer says so. @returns a skill's answer, or null */
   function aimed(text) {
     if (!mine().some((j) => !j.own) && !past.some((p) => p.state === 'done' && Date.now() - p.over < FRESH_MS)) return null;
     const now = whoseNow(), found = whose(text, now);
-    if (!found) return null;
+    if (!found || (['change', 'more', 'unclear'].includes(found.act) && meansTheirs(text))) return null;
     // What is said about things that are made is heard by the one below, which knows more about them.
     const made = around(), plain = ctx.parts.craft && found.act !== 'again' ? aware(text, made) : null;
-    if (plain && aboutMade(plain.act === 'several' ? plain.list : [plain], made) && !(found.act === 'pause' && plain.act === 'change') && (plain.act === 'several' || plain.items.length === 1)) return null;
+    if (plain && aboutMade(plain.act === 'several' ? plain.list : [plain], made) && !(found.act === 'pause' && plain.act === 'change') && (plain.act === 'several' || plain.items.length === 1 || found.act === 'unclear' || plain.items.every((x) => x.kind === plain.items[0].kind))) return null;
     const [one] = found.items || [], { act } = found;
     // Slides of their own are in front: "no pictures on the slides" is about those, for all he knows.
     if (['change', 'more', 'unclear'].includes(act) && now.theirs && found.items.some((x) => x.kind === now.theirs)) return null;
@@ -652,6 +665,15 @@ module.exports = (ctx) => {
     return list.length ? `Others are at these for the same user, so leave them alone: ${standings(list)}. If what the user asks is a change to one of them, that is one command: tell TITLE: THE CHANGE.` : '';
   });
 
+  /** The same said plainly, when it is about his jobs: without the reason, and as an order where it was put as a question. See ../crew/order.js. */
+  talk.jobOrder = (text) => {
+    if (placed() || within || !mine().some((j) => !j.own)) return '';
+    const two = !agent.running && andAnew(text);
+    if (two && /^(?:drop|pause)$/.test(whose(two[0], whoseNow())?.act || aware(two[0], around())?.act || '')) return two;
+    const plain = plainOrder(text), about = () => { const a = aware(plain, around()) || whose(plain, whoseNow()) || control(plain); return !!a; };
+    if (!plain || (!/^(?:stop|pause) everything$/.test(plain) && (agent.running || !about()))) return '';
+    return plain;
+  };
   /** Whether a sentence is for one of the jobs under way, whatever question is open. */
   talk.aimed = (text) => !!mine().length && ['drop', 'pause', 'resume', 'first', 'change'].includes(whose(text, whoseNow())?.act);
   /** It is about these jobs, and the words do not tell which: one small question to the model, that is only asked while there are such jobs. */
@@ -1510,6 +1532,7 @@ module.exports = (ctx) => {
       if (practice || talk.passing || jobs.submitting()?.fromSide) return null;
       const said = read(text), here = !['split', 'behind', 'study'].includes(said?.act) && control(text);
       if (here) return here;
+      if (meansTheirs(text)) return null;
       const some = together(text, said);
       if (some) return some;
       if (!said) return null;
@@ -1616,7 +1639,7 @@ module.exports = (ctx) => {
   const alone = (text) => { const p = !within && madeOf(text), [one] = p?.parts || []; return p?.whole && p.sure && p.parts.length === 1 && one.more && !p.jobs.size && !p.said.length && isCraft(one.kind) ? one : null; };
   /** Whether this is about something else than the thing with this title. */
   const elsewhere = (text, title) => { const { live, made, others } = around(); return names(text, [...made, ...others, ...live], title); };
-  const api = { several, alone, elsewhere, placed, minds: (text) => !!minding.match(text) || !!failed(text), partsOf, broken, goOnWith, pace, desk: theDesk, start, split, hear, asking, ask: (question, signal, job) => asking.ask(question, signal, job), goOnFrom, moveBehind, canMove, changed, able, view, handlers, live, past, openPage, taken, again, saving: () => writing };
+  const api = { several, alone, elsewhere, placed, meansTheirs, minds: (text) => !!minding.match(text) || !!failed(text), partsOf, broken, goOnWith, pace, desk: theDesk, start, split, hear, asking, ask: (question, signal, job) => asking.ask(question, signal, job), goOnFrom, moveBehind, canMove, changed, able, view, handlers, live, past, openPage, taken, again, saving: () => writing };
   agent.crew = packs.crew.crew = api;
   return api;
 };

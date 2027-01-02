@@ -155,6 +155,7 @@ module.exports = (ctx) => {
     talk.emit('caption', { kind: 'done', text: 'Okay, I took it off your list.' });
   });
 
+  talk.on('hushed', () => runner.hush());
   talk.on('stopped', (busy) => {
     skill.asked = null; // whatever he wanted to know about a task
     if (!busy) runner.hush();

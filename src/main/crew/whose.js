@@ -7,6 +7,8 @@
 // It answers only when the words name one job and say what is to become of it. What could as well be a new wish, or is about
 // several, is left alone or given back as unclear, so that he asks, or lets the small model tell (see ask below).
 const { headOf } = require('./made');
+const { swaps } = require('./order');
+const { VERB } = require('../sense/verbs');
 
 // "No pictures on the slides" and "just green" are what they want; "no, skip it" and "no skip it" begin with a no.
 const LEAD = /^(?:(?:oh|ah|hm+|uh|um|er|wait|(?:no|just|maybe)(?=\s*[,.;:!…–—-]|\s+(?:stop|cancel|drop|skip|forget|make|keep|use|pause|hold|leave|write|put|change|wait|please|actually|the|my)\b)|nope|nah|sorry|stop|okay|ok|well|so|and|but|hey|bob|please|actually|hold on|hang on|one (?:sec|second|moment)|on second thoughts?|come to think of it|scratch that|never ?mind that|by the way|also|can you|could you|would you|i mean|i meant|you know what|let's|i think)(?:\s*[,.;:!…–—-]+\s*|\s+))+/i;
@@ -38,7 +40,9 @@ function by(name, live) {
     if (!said.every((w) => all.has(w))) return { j, s: 0 };
     return { j, s: 1 + (said.includes(head) ? 2 : 0) + (said.length > 1 ? 0.5 : 0) };
   }).filter((r) => r.s).sort((a, b) => b.s - a.s);
-  return rated.filter((r) => r.s === rated[0].s).map((r) => r.j);
+  // The last word settles which sort of thing is meant, not which of two of that sort: “the climate slides” may be either.
+  const heads = (j) => new Set(words(headOf(String(j.text).split('\n')[0])));
+  return rated.filter((r) => r.s === rated[0].s || (r.j.kind === rated[0].j.kind && said.every((w) => heads(r.j).has(w)))).map((r) => r.j);
 }
 
 const THE = "((?:the|my|that|this|your|our) [\\w' -]{2,50}?)", ANY = "((?:(?:the|my|that|this|your|our|an?|any) )?[\\w' -]{2,50}?)", IT = '(it|that|this|them)';
@@ -64,6 +68,9 @@ const ANEW = /\b(?:another|a (?:second|third|new|different|separate)|one more|al
 const ELSEWHERE = /\b(?:volume|brightness|window|tab|browser|timer|alarm|widget|screen|calendar|reminder|clipboard|desktop|folder|downloads|playlist|to-?do|shopping list|bluetooth|wi-?fi)\b/i;
 const CALLED = /^(?:make|write|create|draw|design|build|do|produce|find)(?: me| us)? (?:a second|a third|another|one more|a new|a different) ([\w' -]{2,40}?)(?: (?:for|about|of|with|on|in|that|which|from) .+)?$/i;
 
+/** "Forget the logo and make a poster instead": a second wish, which is nobody's name. */
+const GOES_ON = new RegExp(` (?:and|but|then) (?:then |also |please |instead )*${VERB} (?:an?|the|my|it|me|some|\\w+ an?)\\b`, 'i');
+
 /**
  * @param live [{ kind, text, title, also: words that also mean it, … }] what is under way or waits  @param lately the same of what was over a moment ago
  * @param focus the one they spoke of last  @param busy the job at the mouse, as { text }, or null
@@ -78,7 +85,7 @@ function whose(text, { live = [], lately = [], focus = null, busy = null } = {})
   const first = (list, m) => list.find((x, i) => i && x) || '';
   const pick = (act, r, more = {}) => {
     const m = r.exec(t), name = m && first([...m]);
-    if (!name) return undefined;
+    if (!name || GOES_ON.test(name)) return undefined;
     // "Stop the music" is about what plays, whatever is being made.
     if (['drop', 'pause', 'resume'].includes(act) && /^(?:the|my|that|this) (?:music|songs?|tracks?|videos?|films?|movies?|sounds?|audio|playlist|recording|recorder|timer|alarm)$/i.test(name)) return undefined;
     if (/^(?:it|that|this|them)$/i.test(name)) return focus && live.includes(focus) && !busy ? { act, items: [focus], text: t, ...more } : undefined;
@@ -121,6 +128,8 @@ function whose(text, { live = [], lately = [], focus = null, busy = null } = {})
     // "Make it bigger" may be any of them, and no model knows better: whoever asks which one asks at once.
     return words(it[1]).filter((w) => !/^(?:size|color|colour|text|bit|little|more|less|\w+er)$/.test(w)).length > 1 || /\d/.test(it[1]) ? { act: 'unclear', items: live, text: t } : null;
   }
+  // "Use drawings instead of photos from now on": of the only thing that is being made.
+  if (swaps(t) && !busy && live.length === 1 && /^(?:think|craft:)/.test(live[0].kind)) return change(live);
   // Something is put right, and it is about none of them by name.
   return turned && live.length && LIMIT.test(t) ? { act: 'unclear', items: live, text: t } : null;
 }

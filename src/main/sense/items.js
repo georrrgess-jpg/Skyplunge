@@ -31,15 +31,15 @@ function takeOut(text, item) {
   return null;
 }
 
-const COUNT = 'one two three four five six seven eight nine ten'.split(' ');
-const MARK = /(^|[.!?;:,]\s+|\s[–—-]\s+)(?:and |then )?(?:number |no\. ?)?(one|two|three|four|five|six|seven|eight|nine|ten|[1-9])(?:[,:)]|\.(?!\d)|\s[–—-])\s+(?=\S)/gi;
+const COUNT = 'one two three four five six seven eight nine ten'.split(' '), NTH = 'first second third fourth fifth sixth'.split(' ');
+const MARK = /(^|[.!?;:,]\s+|\s[–—-]\s+)(?:and |then )?(?:number |no\. ?)?(one|two|three|four|five|six|seven|eight|nine|ten|(?:first|second|third|fourth|fifth|sixth)(?:ly)?(?: of all)?|[1-9])(?:[,:)]|\.(?!\d)|\s[–—-])\s+(?=\S)/gi;
 const LEADS = /^(?:(?:ok(?:ay)?|right|so|well|now|hey|alright|all right|please|bob|listen)[\s,.!]+)*(?:(?:i(?:'ve| have)?(?: got)?|there are|you have|here are|do) )?(?:just |these |a )?(?:one|two|three|four|five|six|seven|eight|nine|ten|few|couple(?: of)?|some|\d+) (?:\w+ )?(?:things?|jobs?|tasks?|wishes|requests|points?|favou?rs?)(?: (?:for you|to do|please|today|now))*[\s,.:;!–—-]*$/i;
 
 /** "Okay, three things. One, dentist at three. Two, …" @returns the wishes, when they are numbered from one on without a gap; or null */
 function numbered(text) {
   const t = straight(String(text || '')), marks = [];
   for (const m of t.matchAll(MARK)) {
-    const n = COUNT.indexOf(m[2].toLowerCase()) + 1 || Number(m[2]);
+    const said = m[2].toLowerCase(), n = COUNT.indexOf(said) + 1 || NTH.indexOf(said.replace(/ of all$|ly$/g, '').replace(/ly$/, '')) + 1 || Number(m[2]);
     if (n === marks.length + 1) marks.push({ from: m.index, to: m.index + m[0].length });
   }
   if (marks.length < 2) return null;

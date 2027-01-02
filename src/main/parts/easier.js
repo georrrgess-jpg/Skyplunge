@@ -5,6 +5,7 @@
 const { execFile } = require('child_process');
 const { wish, spells } = require('../easier/wishes');
 const { flat } = require('../easier/numbers');
+const { quieting } = require('../talk/quiet');
 const { EASE } = require('../ease');
 
 const DONE = /(?:^|[\s,.;!?])(?:that(?:'s| is) (?:all|it)(?: bob)?|(?:okay |ok )?bob,? go|go(?: ahead)?,? bob|i(?:'m| am) (?:done|finished))[\s.!]*$/i, SCRAP = /^(?:never ?mind|forget it|scrap that|start over|cancel)[\s.!]*$/i;
@@ -47,7 +48,15 @@ module.exports = (ctx) => {
       if (OWN_WINDOW.test(text) && home.window?.()?.isVisible?.()) return null; // the window itself, and not what is written in it: ./placing.js
       const w = wish(text, now());
       if (w && (w.patch && 'voiceSpeed' in w.patch ? ctx.parts?.speech : FILM.test(text))) return null; // see below
+      if (w?.patch?.voiceVolume || /quietest/.test(w?.says || '')) return { care: 'soon', run: async () => {
+        // "Shh, the baby is asleep": softer, and no word aloud about what is over in the meantime. "Speak up" ends that.
+        const soft = quieting(text);
+        if (soft?.softer) talk.hush?.(soft); else if (w.patch?.voiceVolume > (settings.get('voiceVolume') ?? 1)) talk.softUntil = 0;
+        return soft?.softer && /\b(?:sh+|hush|quiet|silent|asleep|sleep\w*|whisper)\b/i.test(text) ? { ...done(w), voice: '' } : done(w);
+      } };
       if (w) return { care: 'soon', run: async () => done(w) };
+      const quiet = quieting(text);
+      if (quiet) return { care: 'soon', run: async () => (talk.hush?.(quiet), { answer: 'Okay.', voice: '' }) };
       const s = /^(?:please )?spell (?:that|it|this|the (?:word|name|address|last word))\b/i.test(flat(text)) ? spells(text, last) : null;
       return s && { care: 'soon', run: async () => (s.none ? { answer: 'Which word shall I spell?' } : { answer: `${s.word}: ${s.says}`, voice: `${s.voice}.` }) };
     },
