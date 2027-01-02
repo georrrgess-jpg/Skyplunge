@@ -232,7 +232,7 @@ class Craft {
     const source = original && original !== text ? original : text, same = source === text;
     const bad = met(out, source, same ? wants : { ...wants, than: undefined });
     if (!same && wants.than) bad.push(...met(out, text, wants).filter((x) => x.what === 'length'));
-    if (w.to) return [...checked(out, source, wants), ...bad];
+    if (w.to) return [...checked(out, source, wants), ...bad, ...(choice.dialect ? manner.judge(source, out, { choice: { dialect: choice.dialect }, translated: true, less: true, free: true }).filter((x) => x.what === 'dialect') : [])];
     // A shape or a size that they named has its own rules, see ./demands.js.
     const sized = !!(wants.than || wants.size), formed = !!(w.shape || w.titled || FORMS.test(w.wish)), less = !!wants.loses, free = !!wants.free;
     const quote = isQuote(source);
@@ -336,7 +336,7 @@ class Craft {
   /**
    * For the live typing: a text or the rest of one in other words, checked like every rewrite.
    * @param o { wish, choice, step, sentences, around: { before, after }, signal, onCost,
-   *   onPiece(text): the new text as it comes, whole sentences with the space behind them, each only once its facts are right }
+   *   onPiece(text): the new text as it comes, whole sentences with the space before them, each only once its facts are right }
    * @returns { out, bad, kept }, or null when it can't be done
    */
   async rework(text, { wish, choice = {}, step = 0, sentences: built = null, around = null, signal, onCost, onPiece, rich = false } = {}) {
@@ -371,7 +371,7 @@ class Craft {
   /** One part of it, handed on sentence by sentence. A pair of old and new is ready once the next one has begun, as only then is it clear what belongs together. */
   async flowing(text, w, { choice, ...how }, onPiece) {
     const wants = w.demands, less = !!wants.loses;
-    let gone = '', kept = 0, told = 0, out = '';
+    let gone = '', kept = 0, told = 0, out = '', space = ''; // what stands between two sentences goes along with the second one
     const ready = (all, end) => {
       const list = pairs(text, all, { bare: true }), last = end ? list.length : list.findLastIndex((p) => p.was[1] > p.was[0] && p.is[1] > p.is[0]);
       const begun = sentences(all).length;
@@ -383,7 +383,7 @@ class Craft {
         if (is) is = manner.restore(was, is, { choice }).text;
         const lost = was && !is ? !less && manner.facts(was, '', {}).length : false;
         if ((was && is && !wants.free && manner.facts(was, is, { less }).length) || (is && !was && !wants.free && manner.facts('', is, { less: true }).length) || lost) (is = was), kept++;
-        if (is) onPiece(is + gap), (out += is + gap);
+        if (is) onPiece(space + is), (out += space + is), (space = gap);
         told = i + 1;
       }
     };
@@ -396,7 +396,7 @@ class Craft {
     if (reply === null) {
       // It broke off, or cannot be done: what was not handed on yet stays theirs.
       const list = pairs(text, undressed(gone, text), { bare: true }), from = told ? list[Math.min(told, list.length - 1)].was[0] : 0, rest = told >= list.length ? '' : text.slice(from);
-      if (rest) onPiece(rest), (out += rest);
+      if (rest) onPiece(space + rest), (out += space + rest);
       return { out: out.trimEnd() || text, kept: kept + sentences(rest).length, bad: [] };
     }
     ready(reply, true);
