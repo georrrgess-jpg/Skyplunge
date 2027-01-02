@@ -1,0 +1,29 @@
+{
+ "about": "Four made-up texts, each written anew by hand in three ways: touched lightly, said clearly differently, and built wholly anew.",
+ "texts": [
+  {
+   "was": "The meeting on Friday has been moved to the larger room because more people want to come than we had planned for. Please bring your own chair if you have one, and tell the others in your team about the change. We will start at nine and finish before lunch.",
+   "lightly": "The meeting on Friday has been moved to the larger room because more people want to come than we had planned. Please bring your own chair if you have one, and tell the others on your team about the change. We will start at nine and finish before lunch.",
+   "clearly": "Friday’s meeting will now take place in the larger room, since more people want to come than we had planned for. If you have a chair of your own, please bring it, and let the rest of your team know about the change. We begin at nine and will be done before lunch.",
+   "wholly": "So many of you have signed up that the small room no longer fits us. On Friday we therefore meet in the bigger one, from nine until just before lunch. Chairs are short: anyone who can spare one should carry it along. Spread the word among your colleagues."
+  },
+  {
+   "was": "Our shop will be closed next week while the floor is being replaced. Orders that were placed before Monday will still be sent out on time. If you need something urgently, write to us and we will do our best to help. We are sorry for the trouble and look forward to showing you the new floor.",
+   "lightly": "Our shop will be closed next week while the floor is replaced. Orders placed before Monday will still be sent out on time. If you need something urgently, write to us and we will do our best to help. We are sorry for the trouble and look forward to showing you the new floor.",
+   "clearly": "Next week our shop stays closed because we are having the floor replaced. Anything you ordered before Monday will still go out on time. Should you need something urgently, just write to us and we will do our best to help. We are sorry for the inconvenience and can’t wait to show you the new floor.",
+   "wholly": "A new floor is going in, and for that we have to shut the doors for a week. Does that affect what you have bought? Not if you did so by Sunday: your parcel leaves as promised. For anything pressing, send a message, and someone will see what can be done. Thank you for your patience. Come and admire the result."
+  },
+  {
+   "was": "The children planted forty trees along the road in spring. Most of them survived the dry summer because the neighbors watered them every evening. In autumn the school wants to plant twenty more and is looking for people who can lend a spade. Anyone who would like to help can come to the yard on Saturday morning.",
+   "lightly": "The children planted forty trees along the road in spring. Most of them survived the dry summer because the neighbors watered them each evening. In autumn the school wants to plant twenty more and is looking for people who can lend a spade. Anyone who wants to help can come to the yard on Saturday morning.",
+   "clearly": "In spring the children planted forty trees along the road. Since the neighbors watered them every evening, most came through the dry summer. The school would like to plant twenty more in autumn and needs people who can lend a spade. If you would like to help, come to the yard on Saturday morning.",
+   "wholly": "Forty young trees have lined the road since spring, all put there by children. That so few dried up in the heat is thanks to the people next door, who carried out their cans night after night. Twenty further ones are to follow once it gets cooler. What is missing are spades. Could you spare one, or lend a hand yourself? Then be at the yard on Saturday before noon."
+  },
+  {
+   "was": "You asked me last week whether the report could be ready by the end of the month. I have looked at what is still missing and I think it can be done if the figures from the office arrive by Wednesday. Without them I would need another week. Could you ask them to hurry, or should I call them myself?",
+   "lightly": "Last week you asked me whether the report could be ready by the end of the month. I have looked at what is still missing, and I think it can be done if the figures from the office arrive by Wednesday. Without them I would need another week. Could you ask them to hurry, or should I call them myself?",
+   "clearly": "Last week you wanted to know if the report could be ready by the end of the month. Having looked at what is still missing, I think it can be done, provided that the office sends the figures by Wednesday. Without those I will need one more week. Could you ask them to hurry, or shall I call them?",
+   "wholly": "About your question from last week: yes, you can have the report this month, on one condition. The office has to send me its figures no later than Wednesday, as everything else hangs on those. Should they come later, count on a delay of seven days. Who gives them a push, you or me?"
+  }
+ ]
+}

@@ -16,7 +16,7 @@ function book(tongue) {
     const { KEYS, rows, OPEN, ISE } = require('./english'), key = (k) => `en-${k.toUpperCase()}`;
     b = {
       keys: ['en-GB', 'en-US', 'en-CA', 'en-AU', 'en-NZ', 'en-IE', 'en-IN'], loose: ISE,
-      rows: rows.map((r) => ({ kind: r.kind, never: new Set([...r.never].map(flat)), forms: Object.fromEntries(KEYS.map((k) => [key(k), r[k]])) })),
+      rows: rows.map((r) => ({ kind: r.kind, back: r.back, never: new Set([...r.never].map(flat)), forms: Object.fromEntries(KEYS.map((k) => [key(k), r[k]])) })),
       open: OPEN.flatMap((o) => o.to.split(' ').map((to) => ({ ...o, word: to === 'us' ? o.gb : o.us, is: to === 'us' ? o.us : o.gb, kind: o.word ? 'word' : 'spelling', to: key(to) }))),
       phrases: [], grammar: {},
     };
@@ -39,7 +39,7 @@ function book(tongue) {
 }
 function wordsFor(b, key) {
   if (b.to.has(key)) return b.to.get(key);
-  const map = new Map(), right = new Set(b.rows.map((r) => flat(r.forms[key])));
+  const map = new Map(), right = new Set(b.rows.filter((r) => !r.back || r.forms[key] === r.forms['en-GB']).map((r) => flat(r.forms[key]))); // a word that is only the way back from Britain is not the word of the others
   for (const r of b.rows) for (const k of b.keys) {
     const f = flat(r.forms[k]);
     if (f !== flat(r.forms[key]) && !r.never.has(f) && !right.has(f) && !map.has(f)) map.set(f, { is: r.forms[key], kind: r.kind });
