@@ -29,7 +29,7 @@ const CALM = {
   personalize: {}, 'personalize-close': {}, keys: {}, around: {}, 'around-next': {}, 'around-end': {},
   'goals-open': {}, 'goals-back': {}, 'goals-tick': {}, 'goals-steps': {}, 'goals-pause': {}, 'goals-begin': {},
   'carry-in': {}, 'carry-reads': {}, 'carry-ready': {}, 'carry-doubt': {}, 'carry-writes': {}, 'carry-done': {}, 'carry-undone': {}, 'carry-batch': {}, 'carry-stopped': {}, 'carry-trouble': {}, 'carry-away': {},
-  'settings-to-history': { but: /^button$/ }, 'names-turned': BADGE, 'names-closing-turned': BADGE, 'two-pages': {}, 'finder-clears': {}, 'finder-math': {}, 'personalize-tab': {}, 'keys-close': {}, 'carry-other': {}, 'carry-again': {},
+  'settings-to-history': { but: /^button$/ }, 'names-turned': BADGE, 'names-closing-turned': BADGE, 'two-pages': {}, 'finder-clears': {}, 'finder-math': {}, 'personalize-tab': {}, 'personalize-working': { but: /frame-comet/ }, 'keys-close': {}, 'carry-other': {}, 'carry-again': {}, 'carry-trouble-narrow': {},
   'start-answer': {}, 'start-answer-shut': {}, 'start-ticked': {}, 'start-job': {}, 'start-needs': {}, 'start-task': {}, 'start-lately': {},
 };
 for (const [name, { but = /$^/, kick = 0.25 } = {}] of Object.entries(CALM)) test(`the window is calm: ${name}`, async (t) => {

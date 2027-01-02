@@ -253,8 +253,8 @@ function holderOf(el) {
   for (let e = el; e && e !== document.body && e !== document.documentElement; e = e.parentElement) if (cuts(e)) return e.parentElement;
   return document.body;
 }
-/** How wide the cells of a table's row are, and how what is in them stands; null for all else. */
-const colsOf = (el) => (el.localName === 'tr' && el.isConnected ? [...el.children].map((c) => [rectOf(c).w, getComputedStyle(c).verticalAlign]) : null);
+/** How wide the cells of a table's row are, and how what is in them stands; null for all else, such as a row that a narrow window lays out by itself. */
+const colsOf = (el) => (el.localName === 'tr' && el.isConnected && getComputedStyle(el).display === 'table-row' ? [...el.children].map((c) => [rectOf(c).w, getComputedStyle(c).verticalAlign]) : null);
 /** What it looks like just now, to be shown while it goes. @param o.rect where it is seen  @param o.bare its words without its ground
  *  @param o.up its parent, when it has been taken out already  @param o.lost what it lay in until then, when that is out of the page as well: its look may go by it
  *  @param o.over what it is shown over, when that is more than its own place: what it lies in will be gone
@@ -297,7 +297,11 @@ function copyOf(el, { rect = rectOf(el), bare = false, up = el.parentElement, lo
   const lay = new Map([[el, rect], ...[...chain, host].map((e) => [e, at(e)])]); // what it lay on, and where that was at this moment
   chain.unshift(...lost);
   const shells = chain.map((e) => e.cloneNode(false)); // as they are now: what it stands in may look otherwise by the time it is shown
-  return { node, el, rect, host, chain, shells, lay, opacity, scrolled: old.map((e, i) => (e.scrollTop ? [all[i], e.scrollTop] : null)).filter(Boolean) };
+  const rooms = chain.map((e) => { // what it stands in may lay it out by how wide it is itself (@container)
+    const c = getComputedStyle(e);
+    return c.containerType && c.containerType !== 'normal' && e.isConnected ? [e.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight), e.clientHeight - parseFloat(c.paddingTop) - parseFloat(c.paddingBottom)] : null;
+  });
+  return { node, el, rect, host, chain, shells, rooms, lay, opacity, scrolled: old.map((e, i) => (e.scrollTop ? [all[i], e.scrollTop] : null)).filter(Boolean) };
 }
 /** The layer over a box. It is there only while something leaves. */
 function layerOf(host) {
@@ -327,7 +331,7 @@ function floors(copies) {
 /** Shows a copy and lets it fade. @param y how far it goes meanwhile */
 function away(copy, { time = 130, y = 0 } = {}) {
   if (!copy) return null;
-  const { node, rect, host, chain, shells } = copy, layer = layerOf(host), base = copy.base || rectOf(layer);
+  const { node, rect, host, chain, shells, rooms } = copy, layer = layerOf(host), base = copy.base || rectOf(layer);
   copy.base = null; // the next time it may begin somewhere else
   Object.assign(node.style, { left: px(rect.x - base.x), top: px(rect.y - base.y) });
   let top = node; // in empty shells of what it stood in, so that it keeps its look
@@ -340,7 +344,7 @@ function away(copy, { time = 130, y = 0 } = {}) {
     if (!e.isConnected) shell.removeAttribute('id');
     shell.dataset.shell = ''; // nor what ::before and ::after draw
     shell.hidden = false;
-    shell.style.cssText += ';display:contents!important;overflow:visible!important;clip-path:none!important';
+    shell.style.cssText += `;overflow:visible!important;clip-path:none!important;${rooms[i] ? `display:block!important;position:absolute!important;inset:0 auto auto 0!important;box-sizing:content-box!important;width:${px(rooms[i][0])}!important;min-width:0!important;max-width:none!important;height:${px(rooms[i][1])}!important;min-height:0!important;max-height:none!important;margin:0!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important;transform:none!important;opacity:1!important;animation:none!important` : 'display:contents!important'}`;
     shell.append(top);
     top = shell;
   }
