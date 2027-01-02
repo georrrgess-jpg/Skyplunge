@@ -44,10 +44,13 @@ module.exports = (ctx, it) => {
   /** Whether nothing else has been done since: an essay that came later, or a wish on the screen, is what "shorter" means then. */
   const newest = (p) => p.job || !((agent.actedAt || 0) > it.since(p) + 1500 || (jobs.results || []).some((j) => j.kind !== 'craft' && (j.endedAt || 0) > it.since(p)));
   const front = () => { try { return agent.input?.front?.() || null; } catch { return null; } };
+  /** Whether the window in front shows the thing: by the name of its file, or a word of its title. */
+  const isIt = (w, p) => (p.files || []).some((f) => String(w.title || '').includes(path.parse(f.path).name)) || (p.title.toLowerCase().match(/[\p{L}\d]{4,}/gu) || []).some((x) => String(w.title || '').toLowerCase().includes(x));
   /** What is in front is a document of theirs in a program of its own, and not the thing. */
-  const theirs = (w, p) => !!w && (new RegExp(`^(?:${KIN[p.tool] || TEXTS})$`, 'i').test(String(w.exe || '').replace(/\.exe$/i, '')) || (!KIN[p.tool] && / [-–—] Google (?:Docs|Slides|Sheets)\b/i.test(w.title || ''))) && !(p.files || []).some((f) => String(w.title || '').includes(path.parse(f.path).name))
-    && !(p.title.toLowerCase().match(/[\p{L}\d]{4,}/gu) || []).some((x) => String(w.title || '').toLowerCase().includes(x));
+  const theirs = (w, p) => !!w && (new RegExp(`^(?:${KIN[p.tool] || TEXTS})$`, 'i').test(String(w.exe || '').replace(/\.exe$/i, '')) || (!KIN[p.tool] && / [-–—] Google (?:Docs|Slides|Sheets)\b/i.test(w.title || ''))) && !isIt(w, p);
 
+  /** No title of a window goes along: whose letter lies there is nobody's business, and the program says enough. */
+  const inFront = (p) => { const w = front(); return !w ? '' : isIt(w, p) ? 'what was made' : String(w.title || '').split(/ [-–—] /).at(-1).slice(0, 30); };
   async function change(p, text) {
     const job = p.job || live().find((j) => j.project === p.id);
     if (job && !job.ended) return jobs.steer(job.id, cap(text)) ? { answer: `Okay, I’ll work that into “${job.title}”.` } : null;
@@ -60,7 +63,7 @@ module.exports = (ctx, it) => {
     let reply = '';
     try {
       const said = (agent.history || []).filter((h) => h.text && h.text !== text).slice(-5);
-      reply = await ctx.parts.web.think({ id: `about-${jobs.next++}`, title: 'What it is about', kind: 'think', by: talk.by || null, spent: { usd: 0, searches: 0 } }, { ...(!agent.thrift.refused.has('luna') && { model: LUNA }), input: question({ made: p, name: craft.tools.get(p.tool)?.makes?.split(',')[0] || '', text, said, front: front()?.title || '' }), reasoning: { effort: 'none' } }, { signal: ctl.signal, asked: text, stuck: 0, kind: 'crew' });
+      reply = await ctx.parts.web.think({ id: `about-${jobs.next++}`, title: 'What it is about', kind: 'think', by: talk.by || null, spent: { usd: 0, searches: 0 } }, { ...(!agent.thrift.refused.has('luna') && { model: LUNA }), input: question({ made: p, name: craft.tools.get(p.tool)?.makes?.split(',')[0] || '', text, said, front: inFront(p) }), reasoning: { effort: 'none' } }, { signal: ctl.signal, asked: text, stuck: 0, kind: 'crew' });
     } catch (e) { if (!ctl.signal.aborted) console.error('Not weighed:', e.message); } finally { clearTimeout(timer); }
     if (epoch !== talk.epoch || !talk.active) return true;
     return answer(reply) ? change(p, text) : null;
