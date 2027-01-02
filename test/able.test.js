@@ -90,7 +90,11 @@ test('of two alarms with one name the time says which', async (t) => {
   await b.tell('set an alarm for 9 am tomorrow');
   const times = () => b.list.open().filter((x) => x.title === 'Alarm').map((x) => x.when.times[0]).sort((p, q) => p - q);
   assert.deepEqual(times(), [420, 540]);
-  const r = await b.tell('Make the seven o’clock alarm six thirty instead and remind me to take the blue folder when it rings.');
+  const r = await b.tell('Make the seven o’clock alarm a bit earlier, half an hour or so, as I have to shower first.');
   assert.match(r.asked[0].all, /put the time behind the TITLE/);
   assert.deepEqual(times(), [390, 540]);
+  const asked = b.asked.length;
+  await b.tell('Make the nine o’clock alarm eight thirty instead and remind me to take the blue folder when it rings.');
+  assert.deepEqual([times(), b.asked.length], [[390, 510], asked], 'with an hour that is named it needs no model');
+  assert.deepEqual(b.list.open().find((x) => /folder/.test(x.title)).when.times, [510]);
 });
