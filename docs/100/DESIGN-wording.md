@@ -302,3 +302,10 @@ Other accents and dialects than those in 3.2; mixing versions freely ("a bit of 
 - **Words that a program puts in itself** count as they stand there: for the next sentence, for the undo and for the comparison.
 - **A document that was closed** ends the typing at once, and the rest is kept. An `input.raw` without `exists` waits as before.
 - **After "stop"** in the middle of live rewriting he says how many sentences are new, as nothing else tells them.
+
+**EXAMINER OF THE WORDING** (60 cases, then 30 new ones, said to the whole Bob by `test/wording-exam.js`; 38 and 23 were right at the first try, and all are now; one test for each kind of fault in `test/wording-exam.test.js`):
+- `facts` looks at more: who did it to whom and who is quoted, at least and up to (also `<`, `>` and "not more than"), ranks, shares and "doubled", from here to there, versions, a reason nobody gave (`reason`), a sentence that came out of nowhere (`added`, not where the text is made easy or longer), who signed. An hour and a half is 90 minutes. A "not" is looked at clause by clause, and other ways to say no count.
+- Three clauses on "and" are a chain only from 22 words on. A paper is "too simple" only when it got simpler or hardly changed, and its contractions are written out on the PC.
+- `own` in `text/compare.js` gives `kept: 0` when all that was wrong is a sentence that was added: it is out again, and nothing of theirs had to come back.
+- More ways to ask: who speaks little English, "too many ands", "tie them together", "say it another way", "cut this to half". "Polite and clear" is one wish (`one`), so that no other part takes "clear" for a second order.
+- **The limit of `facts`**: it compares words and has no sense of meaning. "Not on Sundays" and "Monday to Saturday" are still two things to it, and a fact told wrongly in wholly other words gets through.

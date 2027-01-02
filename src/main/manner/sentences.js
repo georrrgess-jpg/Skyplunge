@@ -5,7 +5,7 @@
 const { tongueOf } = require('../text/tongue');
 const { running, counted } = require('./levels');
 
-const LONG = 40, NEAR = 2, LIKE = 3, SAME_LENGTH = 5;
+const LONG = 40, CHAIN = 22, NEAR = 2, LIKE = 3, SAME_LENGTH = 5;
 const AND = { en: 'and|but|so|then', de: 'und|aber|also|dann', fr: 'et|mais|donc|puis|alors', es: 'y|pero|así que|entonces|luego', it: 'e|ma|quindi|poi|allora', pt: 'e|mas|então|depois', nl: 'en|maar|dus|toen|dan', sv: 'och|men|så|sedan', da: 'og|men|så' };
 // What begins a clause of its own behind such a word.
 const WHO = {
@@ -49,7 +49,8 @@ function faults(text, { most = LONG, tongue = tongueOf(text) } = {}) {
     const raw = text.slice(s.from, s.to).replace(/’/g, "'").replace(/["“”„«»][^"“”„«»]*["“”«»]/g, (q) => 'x'.repeat(q.length)), n = s.words.length;
     if (n > most) add('long', s.from, s.to, n);
     if (!known) continue;
-    if ([...raw.matchAll(chainRule(t))].length >= 2) add('chain', s.from, s.to, n);
+    const links = [...raw.matchAll(chainRule(t))].length; // three short ones are no chain yet
+    if (links >= 3 || (links === 2 && n > CHAIN)) add('chain', s.from, s.to, n);
     if (SPLICE[t]) for (const m of raw.matchAll(SPLICE[t])) {
       const before = raw.slice(0, m.index).split(/[;:—–]|, /).at(-1).trim(), start = raw.slice(0, m.index).trim();
       if (before.split(' ').length < 2 || !FULL[t].test(before) || UNDER[t].test(before) || UNDER[t].test(start) || /(?:^|, )(?:and|or|nor|und|oder) [^,]*$/i.test(before)) continue;

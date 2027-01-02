@@ -77,7 +77,7 @@ function brief(choice = {}, { text = '', step = 0, sentences: how = null } = {})
 }
 
 // --- what is not right -------------------------------------------------------------------------------------------
-const KINDS = { number: 'numbers', date: 'numbers', time: 'numbers', name: 'names', quote: 'quotes', code: 'code', link: 'links', citation: 'citations', not: 'meaning' };
+const KINDS = { number: 'numbers', date: 'numbers', time: 'numbers', name: 'names', quote: 'quotes', code: 'code', link: 'links', citation: 'citations', not: 'meaning', reason: 'added', added: 'added' };
 const SAY = {
   long: (s) => `Too long: “${few(s)}”. Split it.`, chain: (s) => `Strung together with “and”: “${few(s)}”. Split it or link it by sense.`, splice: (s) => `Two sentences glued with a comma: “${few(s)}”. Part them.`,
   alike: (s, n) => `${n} sentences begin with the same word, from “${few(s, 5)}” on. Begin them differently.`, even: (s) => `The sentences from “${few(s, 5)}” on are all equally long. Vary them.`, empty: (s) => `Empty phrase: “${few(s)}”. Leave it out.`,
@@ -95,7 +95,8 @@ function judge(was, is, { choice = {}, step = 0, sentences: how = null, less = f
   const from = tongueOf(was), to = tongueOf(is), other = translated ?? (!!from && !!to && from !== to), wishes = listOf(how), lean = less || choice.length === 'shorter';
 
   // Facts. One line for each kind, so that it costs little to say.
-  const wrong = facts(was, is, { less: lean }).filter((f) => !(free && !f.was)), by = new Map();
+  const easy = step < 0 || /^(?:plain|simple|grade-[1-8])$/.test(choice.level || ''); // there a term is explained, and that is a sentence more
+  const wrong = facts(was, is, { less: lean }).filter((f) => !(free && !f.was) && !(f.kind === 'added' && (easy || choice.length === 'longer'))), by = new Map();
   for (const f of wrong) by.set(KINDS[f.kind], [...(by.get(KINDS[f.kind]) || []), f]);
   for (const [what, all] of by) {
     const say = [], gone = all.filter((f) => !f.is).map((f) => f.was), turned = all.filter((f) => f.was && f.is), fresh = all.filter((f) => !f.was).map((f) => f.is);
@@ -109,7 +110,7 @@ function judge(was, is, { choice = {}, step = 0, sentences: how = null, less = f
     add(what, say.join(' '), { grave: true, facts: all, ...(at ? { from: at.at, to: at.at + at.is.length } : {}) });
   }
 
-  const before = level(was), now = level(is), easy = step < 0 || /^(?:plain|simple|grade-[1-8])$/.test(choice.level || '');
+  const before = level(was), now = level(is);
   const hardest = () => now.hardest.map((h) => `“${few(is.slice(h.from, h.to))}” (${h.words} words)`).join(', ');
   if (choice.level && now?.grade !== null && now) {
     const l = levelOf(choice.level);
@@ -117,7 +118,7 @@ function judge(was, is, { choice = {}, step = 0, sentences: how = null, less = f
     else if (l && /^(?:academic|expert)$/.test(l.key)) {
       const loose = [...new Set([...outside(is, CONTRACTED), ...outside(is, SLANG)])];
       if (loose.length) add('level', `Too loose for a paper: ${quoted(loose)}.`);
-      else if (now.grade < 9) add('level', `It reads at grade ${number(now.grade)}, too simply for ${l.key === 'expert' ? 'experts' : 'a paper'}. Use the exact terms; the sentences need not be longer.`);
+      else if (now.grade < 9 && (now.grade < (before?.grade ?? 9) - 1 || (keptOf(was, is) ?? 0) > 0.8)) add('level', `It reads at grade ${number(now.grade)}, too simply for ${l.key === 'expert' ? 'experts' : 'a paper'}. Use the exact terms; the sentences need not be longer.`);
     }
   } else if ((choice.level && easy || (step && !choice.level && now?.grade === null)) && !other) { // with a grade it is said below
     const went = moved(before, now, step || -1);
@@ -197,7 +198,18 @@ function putBack(was, is, kind) {
 /** How they spell themselves, outside what they quote. */
 const ownWords = (was) => new Set(spans(was).reduceRight((t, s) => (s.kind === 'number' ? t : `${t.slice(0, s.from)} ${t.slice(s.to)}`), was).toLowerCase().match(/[\p{L}\p{M}]+/gu));
 
-/** @returns { text, did: ['remarks' | 'quotes' | 'code' | 'links' | 'names' | 'dialect' | 'paragraphs'] } */
+const SHORTS = { "won't": 'will not', "can't": 'cannot', "shan't": 'shall not', gonna: 'going to', wanna: 'want to', gotta: 'have to', "let's": 'let us' }, ENDS = { "n't": ' not', "'re": ' are', "'ve": ' have', "'ll": ' will', "'m": ' am' };
+/** "It won't" is "it will not" in a paper. Those that may be two things ("he'd", "it's" before a deed) are left to the model. */
+function full(text) {
+  const all = spans(text, { tongue: 'en' }).filter((s) => s.kind !== 'name');
+  return text.replace(/\b(?:won['’]t|can['’]t|shan['’]t|let['’]s|gonna|wanna|gotta|\p{L}+n['’]t|(?:i|we|you|they|he|she|it|that|there|who)['’](?:re|ve|ll|m)|(?:it|that|there|what)['’]s(?= (?:an?|the|not|no|very|too|so|also|only|clear|important|possible|likely)\b))(?!\p{L})/giu, (w, at) => {
+    if (/^ain/i.test(w) || all.some((s) => s.from <= at && s.to > at)) return w;
+    const low = w.toLowerCase().replace('’', "'"), is = SHORTS[low] || (/'s$/.test(low) ? `${low.slice(0, -2)} is` : low.replace(/(?:n't|'(?:re|ve|ll|m))$/, (e) => ENDS[e]));
+    return /^\p{Lu}/u.test(w) ? is[0].toUpperCase() + is.slice(1) : is.replace(/^i\b/, 'I');
+  });
+}
+
+/** @returns { text, did: ['remarks' | 'quotes' | 'code' | 'links' | 'names' | 'dialect' | 'contractions' | 'paragraphs'] } */
 function restore(was, is, { choice = {} } = {}) {
   was = String(was || '');
   let text = String(is || '');
@@ -222,6 +234,7 @@ function restore(was, is, { choice = {} } = {}) {
       step('dialect', swap(text, key, { spelling: !choice?.dialect, oxford, keep: choice?.dialect ? null : ownWords(was) }).text);
     }
   }
+  if (/^(?:academic|expert)$/.test(choice?.level || '') && tongueOf(text) === 'en') step('contractions', full(text));
   const gaps = (t) => (t.trim().match(/\n[ \t]*\n/g) || []).length;
   if (gaps(was) && !gaps(text) && (text.trim().match(/\n/g) || []).length === gaps(was) && !/\n(?![ \t]*\n)/.test(was.trim().replace(/\n[ \t]*\n/g, ''))) step('paragraphs', text.trim().replace(/\n/g, '\n\n'));
   return { text, did };
