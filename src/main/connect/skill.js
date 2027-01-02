@@ -237,7 +237,8 @@ class Skill {
     // "Has Dana answered yet?" with a chat in front is about the chat, and "she" is whose mail he has just told of.
     const plainly = /mail/.test(t), elsewhere = () => !plainly && !!this.chatting?.();
     const told = this.told && this.now() - this.told.at < FOLLOW_MS ? [...new Set(this.told.mails.map((x) => x.from?.address))] : [];
-    const whom = (name) => (/^(?:he|she|they)$/.test(name) ? (told.length === 1 && told[0]) || null : name);
+    // Nobody is called Anybody: whether "anybody" has answered takes a look at all that came.
+    const whom = (name) => (/^(?:any|some|no|every)(?:body|one)(?: else)?$/i.test(name) ? null : /^(?:he|she|they)$/.test(name) ? (told.length === 1 && told[0]) || null : name);
     m = HAS_REPLIED.exec(t);
     if (m) return !whom(m[1]) || elsewhere() ? null : () => this.replied(whom(m[1]), !plainly);
     m = REPLIED_ON.exec(t);

@@ -48,3 +48,9 @@ test('“bigger letters” right after a sign was made are those of the sign', a
   t.after(() => { craft.last = last; });
   assert.doesNotMatch((await p.turn('bigger letters')).said, /My text is/);
 });
+
+test('a few words in front of an order that say what “it” is are not taken off it', async (t) => {
+  const p = await someone(t, { windows: ['Harbour map - Google Chrome'] });
+  for (const s of ['the map is stuck, refresh it', 'the captcha won’t load, can you refresh it', 'the second paragraph is wrong, undo it', 'the chat window is annoying, close it', 'get rid of the blank page at the end']) assert.deepEqual((await p.turn(s)).handed, [s], s);
+  for (const s of ['the page is stuck, refresh it', 'the kids are asleep, turn it down', 'this tab is useless, close it']) assert.deepEqual((await p.turn(s)).handed, [], s);
+});
