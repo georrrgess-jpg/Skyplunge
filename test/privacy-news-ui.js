@@ -66,7 +66,7 @@ for (const [width, look] of [[1240, 'light'], [520, 'dark']]) {
     // what needs a page that this Bob doesn't have is not.
     const areas = await p.evaluate(() => [...document.querySelectorAll('#page [data-area]')].map((x) => x.dataset.area));
     assert.ok(areas.includes('studio') && areas.includes('crew') && !areas.includes('aides'), areas.join(' '));
-    assert.equal(await p.evaluate(() => document.querySelector('.nw-lead').dataset.area), 'studio');
+    assert.equal(await p.evaluate(() => document.querySelector('.nw-lead').dataset.area), 'crew'); // goals and carry-over, which come before it, are not in this Bob
     await p.evaluate(() => window.tell({ version: '8.0.0', on: true, looked: 1, newer: { version: '8.0.1' }, doing: '', part: 0 }));
     await p.waitFor(() => /Bob 8\.0\.1 is ready to install/.test(document.querySelector('#page').textContent));
     await p.evaluate(() => [...document.querySelectorAll('#page .btn')].find((b) => b.textContent === 'Update now').click());
