@@ -89,11 +89,28 @@ function kindOf(t) {
 }
 
 /**
+ * After a full stop, what nobody would do but him: something on the PC, or a search, a booking or a letter with all its words.
+ * "Close the windows", "Take the blue folder" and "Send her the photos" may well go on with the reminder.
+ */
+const ON_PC = "(?:browser|window|tabs?|app|program|programme|(?:word |excel |pdf )?(?:document|file)|spreadsheet|inbox|e-?mails?|mails?|recycle bin|downloads(?: folder)?|screenshots?|website|web ?page|volume|wi-?fi|bluetooth|taskbar|desktop)";
+const FOR_HIM = new RegExp(`^(?:(?:shut|close|quit|exit|open|start|launch|minimi[sz]e|maximi[sz]e|hide|restart|refresh|reload|empty|clear|delete|move|rename|sort|print|save|check|read(?: me| out)?|go through) (?:the |my |all |this |up )*(?:[\\w'-]+ ){0,2}?${ON_PC}(?: down)?|find me .+|(?:search|look) (?:online|the (?:web|internet)) .+|(?:write|draft|compose) (?:me )?(?:an? |the )(?:[\\w'-]+ ){0,2}(?:e-?mail|message|letter|text|reply|post|speech|poem|summary|report) .+)$`, 'i');
+const BOOKS = /^(?:book|reserve) (?:me |us )?(?:an? |the |two |three |four |some |\d+ )?(?:[\w'-]+ ){0,2}?(?:table|room|flights?|hotel|trains?|tickets?|seats?|taxi|cab|court|appointment|slot)\b/i;
+/** Somebody or some place that the reminder is about, where the booking or the letter may be for. */
+const ABOUT_ONE = /\b(?:ring|call|phone|e-?mail|text|write to|message|contact|see|visit|meet|ask|tell|speak (?:to|with)|talk (?:to|with)|go (?:to|by)|stop (?:at|by)|pop (?:in|into|to)) (?:(?:the|my|our) )?(?!back\b|up\b|again\b|(?:at|on|in|by|tomorrow|tonight|later)\b)\p{L}/iu;
+/** @returns 'cut', 'ask' or '' */
+function forHim(tail, head) {
+  const writes = /^(?:write|draft|compose)\b/i.test(tail);
+  if (hangs(writes ? tail.replace(/ (?:that|saying|to say) .*$/i, '') : tail)) return '';
+  if (BOOKS.test(tail) || (writes && FOR_HIM.test(tail))) return ABOUT_ONE.test(head) ? 'ask' : 'cut';
+  return FOR_HIM.test(tail) ? 'cut' : '';
+}
+
+/**
  * Whether the second half is a wish of its own.
- * @param joint { strong, stop }: more than an "and"; a full stop and nothing else  @param own it is said to him: "can you", "please"
+ * @param joint { strong, stop }: more than an "and"; a full stop and nothing else  @param own it is said to him: "can you", "please"  @param head the words before it
  * @returns 'cut', 'ask' when both can be meant, or 'keep'
  */
-function verdict(kind, sort, tail, { strong, stop }, own) {
+function verdict(kind, sort, tail, { strong, stop }, own, head = '') {
   const named = sort === 'opens' && !hangs(tail);
   if (kind === 'rule') return own && stop ? 'cut' : 'keep';
   if (kind === 'dictated' || kind === 'typed') return (KEY.test(tail) && kind === 'dictated') || (sort === 'clock' && (strong || own || kind === 'typed')) || (own && strong && named) ? 'cut' : 'keep';
@@ -102,6 +119,7 @@ function verdict(kind, sort, tail, { strong, stop }, own) {
   if (kind === 'reminder' || kind === 'note') {
     if (sort === 'question') return strong || own ? 'cut' : 'question';
     if (['clock', 'sound', 'now'].includes(sort) || own) return 'cut';
+    if (kind === 'reminder' && stop && forHim(tail, head)) return forHim(tail, head);
     if (kind === 'note' && stop) return sort === 'opens' ? 'ask' : 'keep'; // the next line of what they dictate, or not
     if (HARSH.test(tail)) return sort === 'opens' && !hangs(tail) && !/ (?:the|my|all|every|our) /i.test(tail) ? 'ask' : 'keep'; // a program by its name, and not "close the windows"
     if (named) return strong || kind === 'note' ? 'cut' : 'ask';
@@ -132,7 +150,7 @@ function joints(text) {
   const plain = unquoted(text), out = [];
   for (const m of plain.matchAll(JOINT)) {
     const from = m.index, to = from + m[0].length, rest = text.slice(to).replace(POLITE, '');
-    if (from < 3 || to >= text.length || !/[\s,.;!?…]$/.test(m[0]) || !(ORDER.test(rest) || QUESTION.test(rest))) continue;
+    if (from < 3 || to >= text.length || !/[\s,.;!?…]$/.test(m[0]) || !(ORDER.test(rest) || QUESTION.test(rest) || BOOKS.test(rest))) continue;
     const words = m[0].replace(/[\s,.;!?…:]+/g, ' ').trim().toLowerCase(), stop = /[.;!?…]/.test(m[0]);
     if (!words && !stop && !/,/.test(m[0])) continue;
     out.push({ from, to, oh: stop && /\b(?:oh|also|another thing|one more thing|plus)\b/.test(words), strong: stop || !!words.replace(/\b(?:and|um+|uh+)\b/g, '').trim(), stop: stop && !words });
@@ -164,10 +182,11 @@ function wishes(text, { known }) {
       if (LIST.test(plain(head)) && !/\blists?\b/i.test(head) && ENDS_ON_LIST.test(plain(t.slice(ends[i].to, ends[i + 1].from))) && !LIST.test(plain(t.slice(ends[i].to)))) continue; // "add milk, get-well cards and tape to my list"
       const kind = kindOf(plain(head)), next = t.slice(ends[i].to), tail = plain(t.slice(ends[i].to, ends[i + 1].from)), last = plain(next);
       // What a piece is shows in its first words; whether it hangs on what stands before in all of it.
-      const own = TO_HIM.test(next) || ends[i].oh || (kind !== 'dictated' && / please$/i.test(t.slice(ends[i].to, ends[i + 1].from))), sort = sortOf(tail), says = kind ? verdict(kind, sort === 'other' ? sortOf(last) : sort, tail, ends[i], own) : hangs(tail) && !own && sort !== 'clock' ? 'leave' : 'cut';
+      const own = TO_HIM.test(next) || ends[i].oh || (kind !== 'dictated' && / please$/i.test(t.slice(ends[i].to, ends[i + 1].from))), sort = sortOf(tail), says = kind ? verdict(kind, sort === 'other' ? sortOf(last) : sort, tail, ends[i], own, head) : hangs(tail) && !own && sort !== 'clock' ? 'leave' : 'cut';
       if (says === 'keep' || (says === 'question' && ASKS.test(head))) continue;
       if (says === 'leave') return null;
-      const rest = from(ends[i].to, !kind || kind === 'timer' || kind === 'play' || (ends[i].strong && !ASKS.test(head))) || ((ends[i].oh || (TO_HIM.test(next) && !start)) && kind && !hangs(last) && last.split(' ').length > 1 ? [last] : null); // "..., and can you open the second tab": whoever that is for, it is no part of the reminder
+      const his = kind === 'reminder' && ends[i].stop && !!forHim(tail, head);
+      const rest = from(ends[i].to, !kind || kind === 'timer' || kind === 'play' || (ends[i].strong && !ASKS.test(head))) || ((ends[i].oh || (TO_HIM.test(next) && !start) || his) && kind && (his || !hangs(last)) && last.split(' ').length > 1 ? [last] : null); // "..., and can you open the second tab": whoever that is for, it is no part of the reminder
       if (!rest) continue;
       if (says === 'ask') {
         if (rest.length === 1) asks.push(rest[0]);
@@ -246,7 +265,7 @@ function some(text, { known }) {
   for (let i = 1; i < pieces.length; i++) {
     const [a, b] = [pieces[i - 1], pieces[i]];
     if (!!a.does === !!b.does) continue;
-    const says = a.kind ? verdict(a.kind, b.sort, b.tail, a.joint, b.own || !!a.joint.oh) : 'cut'; // in a long row each of them is one of the row
+    const says = a.kind ? verdict(a.kind, b.sort, b.tail, a.joint, b.own || !!a.joint.oh, a.said) : 'cut'; // in a long row each of them is one of the row
     if (says !== 'cut' && !(['ask', 'question'].includes(says) && pieces.length > 3)) return null;
     if (a.does && hangs(b.tail)) return null;
   }
@@ -287,7 +306,7 @@ function holds(text, parts) {
     const kind = kindOf(parts[n].replace(POLITE, '')), between = t.slice(at[n][1], at[n + 1][0]), next = parts[n + 1], tail = next.replace(POLITE, '').replace(TAIL, '');
     if (!kind || !['typed', 'dictated', 'rule', 'note', 'how', 'reminder'].includes(kind)) continue;
     const stop = /[.;!?]/.test(between), words = between.replace(/[^a-z']+/gi, ' ').replace(/\b(?:and|um+|uh+)\b/gi, '').trim();
-    if (!['cut', 'question'].includes(verdict(kind, sortOf(tail), tail, { strong: stop || !!words, stop: stop && !words }, TO_HIM.test(next) || TO_HIM.test(between)))) return false;
+    if (!['cut', 'question'].includes(verdict(kind, sortOf(tail), tail, { strong: stop || !!words, stop: stop && !words }, TO_HIM.test(next) || TO_HIM.test(between), parts[n]))) return false;
   }
   return !/^\W*$/.test(parts[0]);
 }

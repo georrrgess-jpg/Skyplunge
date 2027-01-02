@@ -9,6 +9,7 @@ const path = require('path');
 const shown = require('./pictured');
 const { findWindow, isBrowser, pickTab, shortNames } = require('./apps');
 const { classifyAnswer } = require('./risk');
+const { inFront: beforeThem } = require('./in-front');
 const calmYes = require('./calm-yes');
 const { echoes, spared } = require('./agreed');
 const { activeLauncher, launcherInFront, editorField } = require('./active-field');
@@ -130,6 +131,7 @@ class Session extends EventEmitter {
     super();
     this.setMaxListeners(80); // each part of him listens to it
     Object.assign(this, { agent, socket, screen, input, apps, uia, settings, saveScreenshot, voice, chat, weather });
+    if (chat) chat.front ||= () => beforeThem(this); // a question may be about what they are looking at
     this.skills = [];
     this.combining = new AsyncLocalStorage();
     this.requests = new AsyncLocalStorage();

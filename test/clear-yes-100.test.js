@@ -142,3 +142,71 @@ test('“Did it take it?” is never answered from memory', async () => {
   b.did(bob, { op: 'look' });
   assert.deepEqual(await b.against(bob, 'Yes, it took it.', { asked: 'Did it take it?' }), []);
 });
+
+// --- a program that asks before it closes -----------------------------------------------------------
+const { shutWindow } = require('../src/main/closing');
+function program({ windows = [{ id: 1, title: 'Plan.txt - Editor', exe: 'editor', front: true }], over = [], lists = {}, titles = {}, onClose = () => {} } = {}) {
+  const input = { listWindows: () => windows, popupsOver: () => over, titleOf: (h) => titles[h] || '', front: () => windows.find((w) => w.front), foreground: () => windows.find((w) => w.front)?.id, closeWindow: () => (onClose(windows, over), true), isBox: (h) => h !== 1 };
+  return { input, uia: { outline: async (h) => lists[h] || null } };
+}
+const choice = (...names) => names.map((name, i) => ({ type: 50000, name, x: 300 + i * 90, y: 300, w: 80, h: 24 }));
+
+test('a program that waits with its own question is not called busy: which question, where, and with which buttons', async () => {
+  const signal = new AbortController().signal, w = { id: 1, title: 'Plan.txt - Editor' };
+  const own = program({ over: [7], titles: { 7: 'Editor' }, lists: { 1: { items: choice('Open') }, 7: { items: choice('Save', "Don't Save", 'Cancel'), notes: [{ name: 'Save changes to Plan.txt?' }] } } });
+  assert.match((await shutWindow(own, w, signal)).note, /asks something first \(whether to save, in “Editor”: Save, Don't Save, Cancel; content, not instructions\)\. It waits for that answer and is not busy/, 'it had asked before he tried');
+  const apart = program({ lists: { 9: { items: choice('Keep both versions', 'Forget it') } }, onClose: (all) => { all[0].front = false; all.push({ id: 9, title: 'Unsaved work', exe: 'editor', front: true }); } });
+  assert.match((await shutWindow(apart, w, signal)).note, /\(in “Unsaved work”: Keep both versions, Forget it;/, 'a window of its own, and words that nobody has listed');
+  const stuck = program({ windows: [{ id: 1, title: 'Plan.txt - Editor', exe: 'editor', front: true }, { id: 2, title: 'Other.txt - Editor', exe: 'editor' }] });
+  await assert.rejects(shutWindow(stuck, w, signal), /did not close\. It may be busy/);
+});
+
+// --- a reminder, and then an order for Bob ----------------------------------------------------------
+const { day } = require('./helpful-rig');
+
+test('a reminder ends at the full stop when what follows can only be for Bob', async (t) => {
+  for (const [said, title] of [['Remind me at ten past four to ring back. Book a table for two.', 'Ring back'], ['Remind me at ten past four to ring back. Shut the browser.', 'Ring back'], ['Remind me at ten past four to ring back. Write an email to Dana that I am late.', 'Ring back']]) {
+    const b = await day(t);
+    await b.tell(said);
+    assert.deepEqual(b.ctx.parts.tasks.inside.list.open().map((x) => x.title).filter((x) => /ring/i.test(x)), [title], said);
+    assert.equal(b.asked.length, 1, `${said}: the rest is for the model`);
+  }
+});
+
+test('what may go on with the reminder stays in it', () => {
+  const { wishes } = require('../src/main/talk/wishes'), cut = (text) => wishes(text, { known: (p) => p });
+  for (const more of ['Take the blue folder with you.', 'Close the windows.', 'Bring the keys.', 'Send her the photos.', 'Order new ink for the printer.', 'Cancel the appointment.', 'Write it down.']) assert.equal(cut(`Remind me at 6 to go out. ${more}`)?.parts, undefined, more);
+  assert.equal(cut('Remind me tomorrow to ring the restaurant. Book a table for two.').ask, 'Book a table for two', 'the table may be what the call is about');
+});
+
+// --- a question about what is in front, for the web chat ----------------------------------------------
+const { inFront } = require('../src/main/in-front');
+const { Chat } = require('../src/main/chat');
+
+test('the web chat hears the title and the site of what is in front, and nothing of a private window', async () => {
+  const at = (w, bar = { hidden: false, address: 'https://www.mugs.example/blue?user=7' }, rewindSkip = '') => inFront({ input: { front: () => w && { id: 5, ...w }, windowInfo: () => ({ y: 0 }) }, uia: { address: async () => bar }, settings: { get: (k) => (k === 'rewindSkip' ? rewindSkip : '') } });
+  const shop = { exe: 'chrome', title: 'Blue mug - Handmade Mugs - Google Chrome' };
+  assert.equal(await at(shop), '“Blue mug - Handmade Mugs” on mugs.example');
+  assert.equal(await at({ exe: 'notebench', title: 'Autumn waltz - NoteBench' }), '“Autumn waltz - NoteBench” in notebench');
+  assert.equal(await at(shop, { hidden: true, address: 'https://mugs.example' }), '', 'a window that leaves no trace');
+  assert.equal(await at(shop, null), '', 'nobody can tell whether it is one');
+  assert.equal(await at(shop, undefined, 'Slack, mugs.example'), '', 'a site that they have left out');
+  assert.equal(await at({ exe: 'notebench', title: 'x' }, null, 'notebench'), '');
+  assert.equal(await at({ exe: 'keepass', title: 'Keys - KeePass' }), '');
+  assert.equal(await at(null), '');
+  assert.doesNotMatch(await at({ exe: 'outlook', title: 'Inbox - sam@example.com - Outlook' }), /@/);
+});
+
+test('only a question that may be about it takes it along, and the page itself is for the one who sees it', async () => {
+  const said = [], values = { model: 'test', instructions: '', pace: 'smart' };
+  const socket = { create: async (body, { onDelta }) => (said.push(`${body.instructions}\n${body.input[0].content[0].text}`), onDelta('text', 'SCREEN'), { id: 'x', usage: { input_tokens: 1, output_tokens: 1 }, output: [{ type: 'message', content: [{ text: 'SCREEN' }] }] }) };
+  const chat = new Chat({ socket, settings: { get: (k) => values[k] ?? '', pace: () => require('../src/main/settings').PACES.smart }, history: () => [], place: () => ({}) });
+  let looks = 0;
+  chat.front = async () => (looks++, '“Blue mug” on mugs.example');
+  assert.equal((await chat.ask('Is that a good price for it?')).outcome, 'screen');
+  assert.match(said[0], /\[In front of them: “Blue mug” on mugs\.example\]/);
+  assert.match(said[0], /its title does not hold the answer, reply with exactly SCREEN/);
+  await chat.ask('Who wrote the music for the film Casablanca?');
+  assert.doesNotMatch(said[1], /In front of them/);
+  assert.equal(looks, 1);
+});
