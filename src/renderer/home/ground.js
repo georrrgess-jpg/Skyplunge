@@ -4,8 +4,8 @@
 import { MOVE, flow as move, morph } from '../motion.js';
 
 const lent = new WeakMap(); // element -> takes it back
-/** Draws the look of a box in its ::before until it stands still again. */
-function lend(el) {
+/** Draws the look of a box in its ::before until it stands still again. flow() does so for the boxes round it; one that only comes with the change says so itself. */
+export function lend(el) {
   if (lent.has(el)) return lent.get(el)();
   if (el.classList.contains('ground') || getComputedStyle(el, '::before').content !== 'none') return;
   const s = getComputedStyle(el), { background, boxShadow } = s;

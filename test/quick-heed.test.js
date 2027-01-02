@@ -51,8 +51,8 @@ test('what was found for one sentence is not used once something has changed', a
 
 test('he gets ready mostly while nobody types, and gives up once he is spoken to', async (t) => {
   const { talk } = await everyone(t, { real: true, budget: 1e6 }), seen = counted(talk);
-  let still = false, waits = 0;
-  const done = warm(talk, { said: SAID.slice(0, 1), still: () => still, pause: () => (waits++, new Promise((r) => setImmediate(r))) });
+  let still = false, waits = 0, ms = 0; // each look takes a millisecond: a quick computer gets through more of them in the same time
+  const done = warm(talk, { said: SAID.slice(0, 1), still: () => still, clock: () => ms++, pause: () => (waits++, new Promise((r) => setImmediate(r))) });
   while (waits < 20) await new Promise((r) => setImmediate(r));
   assert.ok(seen.calls < talk.skills.length / 2, `they are typing: ${seen.calls}`); // a little now and then all the same, or the first sentence would take two seconds
   still = true;

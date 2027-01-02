@@ -999,7 +999,7 @@ class Agent extends EventEmitter {
   /** Before a step that found nothing is given up: something may be in the way, or still be on its way. @returns true when it is worth another try */
   async secondChance(batch, e, cmd) {
     const { signal } = batch;
-    if (await carry.clear(this, batch)) return true;
+    if (await carry.clear(this, batch, { came: e.came })) return true;
     if (await this.coming(batch)) {
       await this.settle({ quiet: 110, max: 1100 }, signal);
       return !signal.aborted;
@@ -1738,7 +1738,7 @@ class Agent extends EventEmitter {
     // One that has just gone leaves nothing in front for a moment.
     for (const end = Date.now() + 300; !this.inFrontNow() && Date.now() < end; ) await sleep(15);
     if (this.inFrontNow() === batch.home) return;
-    throw Object.assign(new Error(`“${short(this.input.foregroundTitle() || 'the desktop', 60)}” has come to the front by itself since you last looked, so no keys were sent. Deal with it if it is in the way, or bring the right window back with \`focus\``), { missing: true, waited: true });
+    throw Object.assign(new Error(`“${short(this.input.foregroundTitle() || 'the desktop', 60)}” has come to the front by itself since you last looked, so no keys were sent. Deal with it if it is in the way, or bring the right window back with \`focus\``), { missing: true, waited: true, came: true });
   }
 
   /** What he brought to the front may be on another monitor than the one he looks at. @returns true when he looks elsewhere now */

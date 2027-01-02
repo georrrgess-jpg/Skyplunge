@@ -41,6 +41,14 @@ const CASES = {
   'job-leaves-early': ['', NEAR + jobs(A, B, C), { again: [18, jobs(A, C)] }], // while the drawer is still opening
   'job-last': [NEAR + jobs(A), jobs()],
   interrupted: ['', NEAR, { again: [6, AWAY] }],
+  // While the list of jobs is open, and when several things go at once
+  'jobs-answer': [NEAR + jobs(A, B, C), say('The second phone is better and forty euros cheaper.')],
+  'jobs-ask': [NEAR + jobs(A, B, C), `${STATE('asking')} ${ASK}`],
+  'jobs-type': [NEAR + jobs(A, B), TYPE(true)],
+  'jobs-type-ends': [NEAR + jobs(A, B) + TYPE(true), TYPE(false)],
+  'two-leave': [NEAR + jobs(A, B, C), jobs(B)],
+  'answer-away': [NEAR + say('It opens at nine, and the café inside at ten.'), AWAY],
+  'long-to-short': [say(LONG), say('Yes.')],
 };
 
 function preload(ease) {
@@ -59,8 +67,14 @@ async function bar(browser, t, { motion = 'auto', textSize = 100, look = 'dark' 
     await document.fonts.ready;
   }, look);
   await wait(700);
+  await atRest(p);
   return p;
 }
+/** Until nothing is on its way any more: on a busy computer the first bar may still be coming up after that time, and would be filmed along with the change. */
+const atRest = (p) => p.evaluate(async () => {
+  const moving = () => document.getAnimations().some((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime)), until = performance.now() + 5000;
+  for (let still = 0; still < 6 && performance.now() < until; still = moving() ? 0 : still + 1) await new Promise((r) => setTimeout(r, 30));
+});
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 /** @param what the name of a case, or [before, change, { again }] */
 async function film(browser, t, what, o = {}) {

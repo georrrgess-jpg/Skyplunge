@@ -79,6 +79,17 @@ class Found {
     return early && Date.now() - early.at < EARLY_MS ? early.rows : this.explorer();
   }
 
+  /** They may have selected it since Explorer was asked: before he says that he cannot tell, he asks once more. */
+  async sure(look) {
+    const { early } = this;
+    try {
+      return await look();
+    } catch (e) {
+      if (!e.said || e.pass || !early || this.early === early) throw e; // it was not used
+      return look();
+    }
+  }
+
   front() {
     const all = this.windows();
     return all.find((w) => w.front) || all.find((w) => !w.minimized) || null;
@@ -94,8 +105,8 @@ class Found {
       for (const w of want.both) all.push(...(await this.find(w)).files);
       return { files: [...new Set(all)], how: 'both' };
     }
-    if (want.dir) return this.dirs(want);
-    const got = want.pointed ? await this.pointed(want, part) : want.latest ? await this.latest(want) : want.all ? await this.all(want) : await this.named(want);
+    if (want.dir) return this.sure(() => this.dirs(want));
+    const got = want.pointed ? await this.sure(() => this.pointed(want, part)) : want.latest ? await this.latest(want) : want.all ? await this.all(want) : await this.named(want);
     const files = [...new Set(got.files)];
     if (files.length > most) throw no(most === 1 ? `That is one file at a time, and ${files.length} are selected.` : `Those are ${files.length} files, and I take ${most} at a time.`);
     return { ...got, files };
