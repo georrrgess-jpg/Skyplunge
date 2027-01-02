@@ -189,9 +189,16 @@ const WHO = '(?:boss|mate|pal|love|chief|sir|ma\'am|lad|lass|hen|bro|man)';
 const YES_THERE = new RegExp(`^(?:(?:och |oh )?aye(?:[\\s,.!]+(?:aye|yes|please|go on(?: then)?|go for it|do it|${WHO}|that's (?:fine|grand|it)))*|(?:yes|yeah|yep|yup|sure|ok|okay|go on|go ahead)[\\s,.!]+(?:please[\\s,.!]+)?${WHO})[\\s.!]*$`, 'i');
 const NO_THERE = new RegExp(`^(?:(?:och |oh |ah )?(?:naw|nae|nah)(?:[\\s,.!]+(?:naw|nah|no|thanks|ta|cheers|leave it|${WHO}))*|(?:naw[\\s,.!]+)?(?:dinnae|dinna|don't) (?:bother|dae it|do it)(?: with (?:it|that))?)[\\s.!]*$`, 'i');
 
+const NO_REFUSAL = /\b(?:no (?:problem|worries|bother|objections?)(?: (?:at all|with (?:that|it|me)))?|not a problem|why not)\b(?=[\s,.!?]*(?:$|(?:go|do|send|please|sure|yes|yeah|ok|okay)\b))/gi;
+const ASKS_BACK = /^(?:(?:wait|hold on|hang on|not sure|hmm|(?:just )?a (?:sec|second|moment)|one (?:sec|second|moment))[\s,.!-]+)+(?:(?:so|and|but)[\s,]+)?(?:what|who|which|where|when|why|how|is|are|does|did|was|were|will|can|has|have)\b(?! not\b)/i;
+
 /** Only an unmixed yes counts. Anything with a "no" or "wait" in it refuses. */
 function classifyAnswer(text) {
   const t = text.trim().replace(/[‘’]/g, "'").replace(/^(hey |ok |okay )?bob\b[,!. ]*/i, '').replace(/[,!. ]*\bbob[.!]*$/i, '');
+  // "Sure, why not" and "yes, no problem" refuse nothing; without a yes of their own they say too little.
+  const plain = t.replace(NO_REFUSAL, ' ').replace(/^[\s,.!]+|[\s,.!]+$/g, '');
+  if (plain !== t.replace(/[\s,.!]+$/, '')) return plain ? classifyAnswer(plain) : 'other';
+  if (ASKS_BACK.test(t)) return 'other'; // "wait, what does it say": that wants an answer, and the question stays open
   if (REFUSAL.test(t)) return t.split(/\s+/).length <= 5 ? 'no' : 'other'; // longer ones carry a new instruction
   if (NO_PLAINLY.test(t) || NO_THERE.test(t)) return 'no';
   return (YES.test(t) && YES_WORDS.test(t)) || YES_PLAINLY.test(t) || YES_THERE.test(t) ? 'yes' : 'other';

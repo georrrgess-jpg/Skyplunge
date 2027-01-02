@@ -84,3 +84,13 @@ test('with all of Bob: the reminder rings with the timer, and nothing goes to th
   assert.ok(titles.includes('Call Ada') && titles.includes('Coffee') && !titles.some((x) => /tea|wait/i.test(x)), titles.join(' | '));
   assert.equal(b.asked.length, 0);
 });
+
+test('"put this in British English" is said of a text, and not of the search that runs behind it', () => {
+  const at = (live, t) => whose(t, { live: live.map((text, i) => ({ id: `${i}`, kind: 'hands', text, title: text })) })?.act ?? null;
+  for (const t of ['Put this in British English', 'make it grade 6', 'write this in shorter sentences']) {
+    assert.equal(at(['Find a quiet dishwasher'], t), null, t);
+    assert.equal(at(['Find a quiet dishwasher', 'Sort the photos'], t), null, t);
+    assert.equal(at(['Write a letter to the bank in Word'], t), 'change', t);
+  }
+  assert.equal(at(['Find a quiet dishwasher'], 'make it a cheaper one'), 'change');
+});
