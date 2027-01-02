@@ -135,12 +135,24 @@ class Runner extends EventEmitter {
   }
 
   ring(task, at = this.now(), line = timeFor(task)) {
+    const others = this.company?.now() || {}, full = line, timer = kindOf(task) === 'timer';
+    // With others looking on it is nobody's business what it is about: that there is one, and the rest afterwards.
+    if (others.seen) line = timer ? 'A timer is up.' : 'There is a reminder for you.';
     this.list.mark(task.id, { rang: at });
     this.set(task.id, { state: 'ringing', text: '', at, heard: 0 });
-    this.chime(kindOf(task) === 'timer' ? 'timer' : 'reminder');
+    if (!others.taped) this.chime(timer ? 'timer' : 'reminder');
     const rings = () => this.live.get(task.id)?.state === 'ringing' && this.live.get(task.id).at === at;
     const heard = (said) => said && rings() && this.set(task.id, { heard: this.now(), request: this.talk.request || 0 });
-    const said = this.say(line, undefined, rings);
+    const said = this.say(line, others.heard ? '' : undefined, rings);
+    if (others.seen) {
+      this.company.after(() => {
+        if (!rings()) return;
+        const told = this.say(full, this.company.now().heard ? '' : undefined, rings);
+        told === true ? heard(true) : told.then(heard);
+        this.emit('told', task.id);
+      });
+      return;
+    }
     said === true ? heard(true) : said.then(heard);
     if (this.presence() === 'here') return;
     this.notify(kindOf(task) === 'timer' ? 'Time’s up' : task.title, kindOf(task) === 'timer' ? task.title : line, task.id);

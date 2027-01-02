@@ -7,6 +7,8 @@ const { memorySkill } = require('../memory/skill');
 const { sureOf } = require('../self/sure');
 const { toYou } = require('../memory/facts');
 const pack = require('../packs/memory');
+const { within, line: birthdays } = require('../memory/birthdays');
+const { dayName } = require('../connect/days');
 
 module.exports = (ctx) => {
   const { app, agent, talk, settings, home } = ctx;
@@ -92,5 +94,7 @@ module.exports = (ctx) => {
       tell();
     },
   });
-  return { memory, skill };
+  /** The birthdays he was told of, for the answer about these days; `events` are said already. */
+  const born = (from, to, about = {}) => (on() ? birthdays(within(memory.items, from, to), { dayName: (ms) => dayName(ms, Date.now()), now: Date.now(), ...about }) : '');
+  return { memory, skill, born };
 };

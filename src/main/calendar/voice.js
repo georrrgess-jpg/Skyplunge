@@ -199,7 +199,7 @@ function stated(words, now, connected = false, known = () => false) {
     return sound(said, now, true) ? { words: said } : undefined;
   }
   // “Dentist Wednesday at quarter past three”: what it is, the day and the hour, and nothing else.
-  if (/^(?:(?:an?|my|the) )?(?:\p{L}[\p{L}'’-]+ ){0,2}?$/iu.test(words.slice(0, KIND.exec(words)?.index ?? 0)) && !/^(?:when|what|who|how|why|where|is|are|was|can|no|not|i|we|call (?!with\b))\b/i.test(words) && !VERB.test(words) && dateWords.test(words) && words.split(' ').length < 12 && !known(words.replace(/ (?:on |at |next |this |tomorrow|today|tonight|\w+day\b).*$/i, '')) && sound(words, now, true)) return { words };
+  if (/^(?:(?:an?|my|the) )?(?:\p{L}[\p{L}'’-]+ ){0,2}?$/iu.test(words.slice(0, KIND.exec(words)?.index ?? 0)) && !/^(?:when|what|who|whose|which|how|why|where|is|are|am|was|were|do|does|did|has|have|had|can|could|will|would|shall|should|may|might|must|if|no|not|i|we|call (?!with\b))\b/i.test(words) && !VERB.test(words) && dateWords.test(words) && words.split(' ').length < 12 && !known(words.replace(/ (?:on |at |next |this |tomorrow|today|tonight|\w+day\b).*$/i, '')) && sound(words, now, true)) return { words };
   m = /^(?:put|note|pop|stick) (?!(?:me|us|him|her|them|it|this|that) )(?:(?:an?|my|the|our) )?(.+)$/i.exec(words);
   if (m && !/\b(?:list|note|board|document|page|slide|sheet|table|screen|desktop|folder|volume|light|lights|heating|oven|music|on at|off at|on (?:today|tomorrow|tonight)$)\b/i.test(m[1]) && sound(m[1], now, true)) return { words: m[1] };
 }
@@ -214,6 +214,7 @@ function sound(words, now, hour = false) {
 
 /** The words that a calendar hangs on, as they are often typed. */
 const spelled = (text) => text.replace(/\bcal(?:a|e|i)nd(?:e|a|o)r\b/gi, 'calendar').replace(/\bt(?:o|oo)m+[oa]r+[oa]w?\b/gi, 'tomorrow').replace(/\bw(?:ends|ensd|ednes|ednsd|edns|ensde|edness?)a?d?ay\b/gi, 'Wednesday').replace(/\bth(?:rus|urs|ues|rs|usr)day\b/gi, 'Thursday').replace(/\btu(?:es|se|rse|e|ese)day\b/gi, 'Tuesday').replace(/\bsat(?:er|u|ru)day\b/gi, 'Saturday').replace(/\bap+oint?ment\b/gi, 'appointment').replace(/\bme+ting\b/gi, 'meeting');
+const CHANGES = new Set(['cancel', 'move', 'later', 'earlier', 'resize', 'extend', 'shorten', 'rename', 'place']);
 // Short replies are meaningful only straight after an event was made, moved or told of.
 // A provider name, guest action or a different app always belongs to its own route.
 /** @param recent one event was just spoken of  @param several more than one was, and he asked which  @param known(name) whether one that is called so is in the book */
@@ -257,14 +258,18 @@ function command(text, { connected = false, recent = false, several = null, know
   }
   // Calendar creation was already local in 6.2, including on PCs with a
   // connected read-only overlay. Keep existing connector questions and edits.
-  if (connected && !explicitLocal && !/^(?:add|schedule|put|create|make|set up|pencil in|enter) /i.test(words)) return;
+  if (connected && !explicitLocal && !/^(?:add|schedule|put|create|make|set up|pencil in|enter) /i.test(words)) {
+    // Something that stands in the book of this PC under that name is changed here all the same.
+    const own = command(text, { recent, several, known, now, near, title, day });
+    return own?.name && CHANGES.has(own.kind) && known(own.name) ? own : undefined;
+  }
   const jump = /^(?:go|jump|take me|switch) to (.+?) (?:on|in) (?:my |the )?calendar$/i.exec(words);
   if (jump) return { kind: 'show', when: jump[1] };
   const scope = /\bcalendar\b/i.test(words);
   const clean = words.replace(/\b(?:on|in|from|to) (?:my |the )?calendar\b/i, '').replace(/\s+/g, ' ').trim().replace(/^(\w+(?: \w+)?) ?: ?(?=\D)/, '$1 ');
   let m = /^(?:what(?:'s| is) (?:(?:on|in) (?:my |the )?(?:calendar|schedule|agenda)|my (?:schedule|agenda))|(?:show(?: me)?|read(?: me)?|check|list) (?:my |the )?(?:schedule|agenda|(?:calendar )?events)|what (?:do i have|have i got)(?: (?:scheduled|planned))?(?: on(?: (?:my |the )?calendar)?)?|do i have (?:anything|any events)(?: scheduled)?)(?: (.+))?$/i.exec(words);
   if (m && (scope || (m[1] ? period(m[1], now) : /schedule|agenda|events/i.test(words)))) return { kind: 'list', when: m[1] || 'today' };
-  m = /^(?:what(?:'s| is) on|do i have (?:anything|any events))(?: for)? (.+)$/i.exec(clean);
+  m = /^(?:what(?:'s| is)(?: happening| going)? on|what(?:'s| is) happening|(?:(?:do i have|have i got|i(?:'ve)? got|got|is there|are there|have we got) )?(?:anything|any events|something)(?: (?:on|planned|scheduled|happening|going on|in))?)(?: for)? (.+)$/i.exec(clean);
   if (m && period(m[1], now)) return { kind: 'list', when: m[1] };
   m = /^what (?:does|will) my (day|week|month|calendar|schedule) look like(?: (.+))?$/i.exec(words);
   if (m) return { kind: 'list', when: m[2] || (/^(week|month)$/i.test(m[1]) ? m[1] : 'today') };
@@ -298,7 +303,7 @@ function command(text, { connected = false, recent = false, several = null, know
   // A name alone, without a word for an appointment, is an event only if one is called so and nothing else can be meant.
   const dated = (value) => BARE_DAY.test(value) || !!period(value, now);
   const target = (name, value) => scope || /\b(?:meeting|appointment|event|dentist|doctor|lunch|dinner|breakfast|standup|stand-up|rehearsal|practice|haircut|lesson|checkup|interview)\b/i.test(name) ||
-    (recent && /^(?:it|that|that one|this one|the first one|the second one|the third one)$/i.test(name) && (value === undefined || /^rename/i.test(clean) || dated(value) || !!duration(value))) ||
+    (recent && (near || !/^(?:that|this)(?: one)?$/i.test(name)) && /^(?:it|that|that one|this one|the first one|the second one|the third one)$/i.test(name) && (value === undefined || /^rename/i.test(clean) || dated(value) || !!duration(value))) ||
     (value === undefined ? /^(?:cancel|call off|delete|remove|when|what time)/i.test(clean) : dated(value) || !!duration(value)) && known(name);
   // “Skip yoga next Monday”, “no yoga this Friday”, “yoga is off on the 22nd”: that one date.
   m = /^(?:skip|leave out|miss|drop|call off|no|there(?:['’]s| is) no) (?:my |the )?(.+?) ((?:on |for |this |next |today\b|tonight\b|tomorrow\b|\w+day\b|the \d).*)$/i.exec(words) ||

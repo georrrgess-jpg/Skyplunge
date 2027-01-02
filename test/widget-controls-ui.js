@@ -84,3 +84,26 @@ test('The appearance controls fit a narrow widget at 200% and remain visible whe
     return [sheet.checkVisibility(), sheet.scrollWidth <= sheet.clientWidth + 1, sheet.getBoundingClientRect().bottom <= innerHeight];
   }), [true, true, true]);
 });
+
+test('dragged by its head a widget stays where it was let go, and a click moves nothing', async (t) => {
+  const p = await open(t), cdp = await p.context().newCDPSession(p);
+  const mouse = (type, x, y) => cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+  await p.evaluate(() => { const { send } = bobApi; window.moves = []; bobApi.send = (name, data) => { if (/:(?:grab|drop|let)$/.test(name)) moves.push([name.slice(8), data]); return send(name, data); }; });
+  const drag = async (select, dx, dy) => {
+    const [x, y] = await p.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, select);
+    await mouse('mousePressed', x, y);
+    for (let i = 1; i <= 6; i++) await mouse('mouseMoved', x + (dx * i) / 6, y + (dy * i) / 6);
+    await mouse('mouseReleased', x + dx, y + dy);
+  };
+  const at = () => p.evaluate(() => { const r = document.querySelector('.w').getBoundingClientRect(); return [r.x, r.y]; }), was = await at();
+  await drag('.w-title', 300, 180);
+  await p.waitFor(() => moves.length > 1);
+  const [, [name, put]] = await p.evaluate(() => moves);
+  assert.equal(name, 'drop', 'its place is told, or the next change would bring it back');
+  assert.ok(put.x > was[0] + 200 && put.y > was[1] + 100, JSON.stringify(put));
+  assert.equal(put.id, 'a');
+  await p.evaluate(() => { moves.length = 0; });
+  await drag('.w-title', 1, 1);
+  await p.waitFor(() => moves.length > 1);
+  assert.deepEqual(await p.evaluate(() => moves.map((m) => m[0])), ['grab', 'let'], 'a click has moved nothing');
+});

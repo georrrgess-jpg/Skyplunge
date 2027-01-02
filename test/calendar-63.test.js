@@ -132,7 +132,7 @@ test('ambiguous, stale, recurring, unfocused, unavailable and rejected changes h
   result = pending();
   b.focus(false); // the yes may come from the bar, with another window in front; what counts is that the event is the same
   resolve({ yes: true });
-  assert.equal((await result).answer, 'Deleted Private appointment and its reminder.');
+  assert.equal((await result).answer, 'Deleted Private appointment.', 'it had no reminder');
   b.focus(true);
   assert.equal(b.view().items.length, 2);
   b.allow(false);

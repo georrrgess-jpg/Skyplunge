@@ -280,7 +280,8 @@ class PcSkill {
     const m = full && this.hw.memory(), how = m ? `${Math.round((m.used / m.size) * 100)}% of the memory is in use. ` : '';
     return { answer: top.length ? `${how}Most ${by === 'bytes' ? 'memory' : 'of the processor'} goes to ${list(top.map(line))}.${free ? ' Closing one of them frees it. Tell me which, and I will.' : ''}` : 'Nothing is keeping the processor busy right now.' };
   }
-  async do_slow() {
+  /** @param need they ask whether it takes a new one  @param loud it is the fan or the heat that troubles them */
+  async do_slow({ need = false, loud = false } = {}) {
     const [all, drives] = await Promise.all([this.hw.heavy(), this.hw.drives()]), m = this.hw.memory(), why = [];
     if (!all?.length) return null;
     const cpu = [...all].sort((a, b) => b.cpu - a.cpu)[0], mem = [...all].sort((a, b) => b.bytes - a.bytes)[0], sum = all.reduce((n, p) => n + p.cpu, 0);
@@ -289,6 +290,12 @@ class PcSkill {
     for (const d of drives) if (d.free / d.size < 0.06) why.push(`drive ${d.drive} has only ${size(d.free)} left`);
     const up = this.hw.uptime() * 1000;
     if (up > 7 * 864e5) why.push(`it has been on for ${span(up)}, and a restart helps with that`);
+    if (loud || need) {
+      const busy = Math.min(100, sum), now = why.length ? `${cap(list(why))}.` : `Right now the processor is ${busy}% busy and ${size(m.size - m.used)} of memory is free, so nothing stands out.`;
+      const fan = !loud ? '' : sum > 40 ? ' With that much to do a fan gets loud, and that is normal.' : ' A fan that is loud with so little to do often has dust in it, or the air can’t get out below.';
+      const buy = !need ? '' : why.length ? ' That can be mended without a new one. See how it is after that.' : ` Nothing of this speaks for a new one. Ask me again at the moment when it is ${loud ? 'loud' : 'slow'}, then I see what it is.`;
+      return { answer: `${now}${fan}${buy}` };
+    }
     return { answer: why.length ? `${cap(list(why))}.` : `Nothing stands out: the processor is ${Math.min(100, sum)}% busy and ${size(m.size - m.used)} of memory is free. If it’s one program or page that is slow, tell me which.` };
   }
   async do_state() {

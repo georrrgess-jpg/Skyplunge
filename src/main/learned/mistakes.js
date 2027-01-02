@@ -4,6 +4,7 @@
 // said themselves and of the steps in the form that routines.js would keep them in. Nothing
 // else that was on the screen gets in, as that may be private and must never tell Bob what to do.
 const { keyOf, likeness, keepable, saidIn, pointsBack, endWords } = require('../routines');
+const { FORM } = require('./phrases');
 const { isSecret, isDelicate } = require('../memory/secrets');
 const { stem } = require('../memory/words');
 const { read, writeSync } = require('../safe-file');
@@ -136,14 +137,14 @@ class Mistakes {
   about(text, { chat = false } = {}) {
     const key = keyOf(text);
     if (!key || pointsBack(text)) return [];
-    return this.list.filter((l) => !!l.chat === chat).map((l) => ({ l, s: keyOf(l.ask) === key ? 2 : nearness(keyOf(l.ask), key) })).filter((x) => x.s >= ALIKE).sort((a, b) => b.s - a.s || b.l.at - a.l.at).slice(0, TOLD).map((x) => x.l);
+    return this.list.filter((l) => !!l.chat === chat && (!chat || l.by === 'mine' || FORM.test(l.said))).map((l) => ({ l, s: keyOf(l.ask) === key ? 2 : nearness(keyOf(l.ask), key) })).filter((x) => x.s >= ALIKE).sort((a, b) => b.s - a.s || b.l.at - a.l.at).slice(0, TOLD).map((x) => x.l);
   }
 
   /** One line for the model, or ''. */
   words(lessons) {
     if (!lessons.length) return '';
     const one = (l) => `asked “${l.ask}”${l.did.length ? `, you did \`${l.did.join(' → ')}\`` : ''}${l.said ? `, and they said: “${l.said}”` : ', and that was wrong'}${l.route.length ? `. What was right then: \`${l.route.join(' → ')}\`` : ''}`;
-    return `Learned from this user's own corrections; where it fits, do it right the first time and do not mention it: ${lessons.map(one).join('. Also: ')}`;
+    return `Learned from this user's own corrections; where it fits, do it right the first time and do not mention it: ${lessons.map(one).join('. Also: ')}${lessons.some((l) => l.chat) ? '. That is about the form of an answer; what is true stays true, also when they had doubted it' : ''}`;
   }
 
   /** The very same request again, with steps that can be gone by themselves. */
