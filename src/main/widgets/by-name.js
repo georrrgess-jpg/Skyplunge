@@ -85,7 +85,7 @@ const DOES = [['tick', /^(?:cross|tick|check|strike|scratch|mark)(?: off| out)? 
  */
 function byPlace(text, { list, entry, fresh = false }) {
   const before = ON.exec(text), behind = !before && BEHIND.exec(text), rest = before ? before[2] : behind ? behind[1] : text, w = list(before ? before[1] : behind ? behind[2] : '');
-  if (!w?.data.items.length) return null;
+  if (!w || !w.data?.items?.length) return null;
   for (const [act, r, done] of DOES) {
     const m = r.exec(rest);
     if (!m) continue;

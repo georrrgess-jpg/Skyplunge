@@ -56,7 +56,7 @@ module.exports = (ctx) => {
   taught.read = (text) => skill.read(text);
   // What takes the model hears in one line what it is about, so that a timer does not become a drawing.
   agent.lore?.push(({ texts, wish }) => {
-    const s = texts[0] && texts.length === 1 && texts[0] === (wish || texts[0]) ? skill.read(texts[0]) : null, line = s ? lineFor(s) : '';
+    const s = texts[0] && texts.length === 1 && texts[0] === (wish || texts[0]) ? skill.read(texts[0]) : null, line = s ? lineFor(s, texts[0]) : '';
     return line && (s.sure >= 0.8 || s.make) ? line : '';
   });
   // "Stop it" with nothing going on but the timer they have just set, or the window he keeps an eye on.

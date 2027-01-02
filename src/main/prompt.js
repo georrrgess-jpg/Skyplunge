@@ -147,7 +147,7 @@ Sound like a thoughtful person and not like a brochure: say what is concrete and
 
 /** The notes that apply now and that the model doesn't have yet. */
 function notesFor({ text = '', app = '', title = '', stuck = false, interrupted = false }, has = new Set()) {
-  const right = text ? rightNotes(meant(text)) : null; // one maker for one thing: the others would only tempt it
+  const right = text ? rightNotes(meant(text), text) : null; // one maker for one thing: the others would only tempt it
   return NOTES.filter((n) => !has.has(n.key) && !right?.drops(n.key) && (right?.wants === n.key || (stuck && n.stuck) || (interrupted && n.interrupted) || (app && n.apps?.includes(app)) || (text && n.asked?.test(text)) || (title && n.title?.test(title))));
 }
 

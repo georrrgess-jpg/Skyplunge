@@ -23,6 +23,8 @@ const KINDS = [
   kind('\\bMAKE\\b.{0,40}\\b(?:report|essay|article|blog post|newsletter|proposal|handout|guide|instructions|manual)\\b', 'the point in the first lines; each part with one thing to say; examples or figures with their source; a last line on what to do with it; no filler'),
 ];
 /** A deed on something that is there already wants nothing added. */
+// "Drag the club budget to the other window" names a budget and wants none.
+const HANDS_ON = /^(?:(?:please|bob|can you|could you|now|and|then|just)[, ]+)*(?:(?:drag|drop|pull|press|push|tap|hit|switch|select|tick|line up|pin|unpin|swap|put|place|stick|nudge|shift|resize|minimi[sz]e|maximi[sz]e|hide|attach) (?:the|that|this|my|it|them|all|both|our)\b|(?:the|that|this|my|there's) .*\b(?:pull|press|drag|line|move|nudge|shift|push|click|tap) (?:it|that|them|the|this)\b)/i;
 const MERE = /^(?:(?:please|bob|can you|could you|now|and)[, ]+)*(?:open|close|print|save|find|show(?: me)?|delete|rename|move|copy|read|send|download|upload|look at|go to|click|scroll|undo|translate|fix the (?:spelling|typo)|what|when|where|who|how much|how many|is|are|do i|did)\b/i;
 /**
  * What somebody of the trade would add unasked to a thing of this kind, for the model that makes it.
@@ -30,7 +32,7 @@ const MERE = /^(?:(?:please|bob|can you|could you|now|and)[, ]+)*(?:open|close|p
  */
 function beyond(text) {
   const t = String(text).replace(/[‘’]/g, "'").trim();
-  const line = !MERE.test(t) && t.split(/\s+/).length >= 3 && KINDS.find(([re]) => re.test(t))?.[1];
+  const line = !MERE.test(t) && !HANDS_ON.test(t) && t.split(/\s+/).length >= 3 && KINDS.find(([re]) => re.test(t))?.[1];
   return line ? `They named only the main thing. Without being asked, somebody of the trade sees to this: ${line}. Leave out what does not fit the wish, and say in half a sentence what you added` : '';
 }
 
