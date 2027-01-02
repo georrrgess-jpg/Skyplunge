@@ -724,7 +724,7 @@ class Watch {
 
   /** Whether all of it has arrived at its place, once the last letter is out. What went elsewhere is still to come then. */
   async arrived(signal) {
-    const { now, pen } = this, due = () => now.at < now.list.length || now.turns.length;
+    const { now, pen } = this, due = () => now.at < now.list.length || now.turns.length || pen.more?.();
     for (let i = 0; i < 4 && this.sees && !due(); i++) {
       await this.looking;
       await this.glance(true);

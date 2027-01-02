@@ -7,6 +7,7 @@ const { isRange, isCell } = require('./markup');
 const { OPS } = require('./ops');
 const { stepOf } = require('./showme/steps');
 const pointing = require('./pointing');
+const { Feed } = require('./pen/feed');
 
 function num(token) {
   const n = Number(token);
@@ -342,11 +343,28 @@ function goesOn(line, writing) {
 
 // Turns streamed text into complete lines.
 class LineStream {
-  /** @param onLong told once when a long piece of writing has begun */
-  constructor(onLine, onLong) {
+  /**
+   * @param onLong told once when a long piece of writing has begun
+   * @param onFeed (line, feed) takes the beginning of a text that is to be typed live, and the rest as it comes, see pen/feed.js  @returns whether it did
+   */
+  constructor(onLine, onLong, onFeed) {
     this.buffer = '';
     this.onLine = onLine;
     this.onLong = onLong;
+    this.onFeed = onFeed;
+  }
+
+  /** `live` begins with its first whole sentence, while the model is still writing the others. */
+  feedLive() {
+    const m = this.onFeed && !this.held && !this.drawing && !this.unfed && /^live\s+((?:\+(?:slow|fast|clean)\b\s*)*)(?=[^\s+])/i.exec(this.buffer);
+    if (!m) return;
+    this.trial ||= new Feed({ how: m[1] });
+    this.trial.add(this.buffer.slice(m[0].length + this.trial.raw.length));
+    if (!this.trial.all) return;
+    const feed = this.trial;
+    this.trial = null;
+    if (!this.onFeed(`live ${m[1]}${feed.all.replace(/\\/g, '\\\\').replace(/\n/g, '\\n')}`, feed)) return void (this.unfed = true);
+    Object.assign(this, { feed, buffer: '' });
   }
 
   // Long text starts appearing while the model is still writing it.
@@ -362,13 +380,23 @@ class LineStream {
   }
 
   push(delta) {
+    if (this.feed && !this.held) {
+      // Still on the line of the text that is being typed.
+      const end = delta.indexOf('\n');
+      this.feed.add((end < 0 ? delta : delta.slice(0, end)).replace(/\r$/, ''));
+      if (end < 0) return;
+      Object.assign(this, { held: 'live', writing: 'live', gap: '' });
+      delta = delta.slice(end + 1);
+    }
     this.buffer += delta;
     let i;
     while ((i = this.buffer.indexOf('\n')) >= 0) {
       const line = this.buffer.slice(0, i);
       this.buffer = this.buffer.slice(i + 1);
+      this.trial = this.unfed = null;
       this.take(line);
     }
+    this.feedLive();
     // The first word of the next line tells whether the text is over.
     if (this.held && /^\S+\s/.test(this.buffer) && !(this.writing === 'paste' && IN_CODE.test(/^\S+/.exec(this.buffer)[0])) && !goesOn(this.buffer, this.writing)) this.release();
     if (this.onLong && this.buffer.length > 60) {
@@ -378,9 +406,16 @@ class LineStream {
     this.flushTyping();
   }
 
+  /** The reply broke off: what has come of a text is all there is of it. */
+  breaks() {
+    this.feed?.end(true);
+    this.feed = null;
+  }
+
   end() {
     const line = this.buffer;
     this.buffer = '';
+    this.trial = this.unfed = null;
     if (line.trim()) this.take(line);
     this.release();
     this.close();
@@ -391,7 +426,9 @@ class LineStream {
     if (this.held && goesOn(line, this.writing)) {
       if (!line.trim()) this.gap += '\\n';
       else if (!/^\s*```/.test(line)) {
-        this.held += `${this.gap}\\n${line.replace(/\r$/, '')}`;
+        const more = `${this.gap}\\n${line.replace(/\r$/, '')}`;
+        if (this.feed) this.feed.add(more);
+        else this.held += more;
         this.gap = '';
       }
       return;
@@ -405,8 +442,9 @@ class LineStream {
   }
 
   release() {
-    const { held } = this;
+    const { held, feed } = this;
     this.held = '';
+    if (feed) return void ((this.feed = null), feed.end());
     if (held) this.give(held);
   }
 

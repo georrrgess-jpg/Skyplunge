@@ -116,8 +116,8 @@ test('cards, rules, plans, holograms, tutorials, pictures, phone talk and reword
     phone.emit('seconds', 30);
   });
   await late('typing', 'think', (wake) => {
-    const { Typist } = require('../src/main/pen/typist'), typist = Object.create(Typist.prototype);
-    Object.assign(typist, { talk, agent, pen: { left: { rest: 'Some words.' }, emit() {} }, writer: () => ({ change: async (rest, wish, { onCost }) => { wake(); onCost(0.01, 'think'); throw new Error('that is all'); } }) });
-    return typist.reword('shorter').catch(() => {});
+    const { Reworder } = require('../src/main/pen/reword');
+    const typed = new Reworder({ talk, agent, pen: { left: { rest: 'Some words.', ends: '' }, emit() {}, on() {} }, writer: () => ({ change: async (rest, wish, { onCost }) => { wake(); onCost(0.01, 'think'); throw new Error('that is all'); } }) });
+    return typed.reword('shorter').catch(() => {});
   });
 });
