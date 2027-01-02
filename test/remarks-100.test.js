@@ -5,6 +5,7 @@ require('./own-home');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { bob } = require('./crew-rig');
+const { everyone } = require('./all-parts');
 const { sleep } = require('./rig');
 const { remarks } = require('../src/main/crew/remarks');
 
@@ -93,6 +94,30 @@ test('a stop in front of a correction holds the files at once, and the job goes 
   assert.equal(steps[0], 'held');
   assert.match(steps[1], /^Not by year, by place\./);
   assert.equal(steps[2], 'goes on');
+});
+
+test('a reader of one command does not swallow the second half', async (t) => {
+  const b = await bob(t), dino = aside(b, 'Birthday picture of a dinosaur'), song = aside(b, 'Instrumental song'), report = aside(b, 'Report on heat pumps');
+  await sleep(20);
+  const told = [], { steer } = b.talk.jobs;
+  b.talk.jobs.steer = function (id, text) { told.push([id, text]); return steer.call(this, id, text); };
+  await b.talk.submit('Can the song be a bit faster, and the dinosaur green?', { direct: 'typed' });
+  assert.deepEqual(told.map(([id, text]) => [id, /faster/i.test(text), /green/i.test(text)]), [[song.id, true, false], [dino.id, false, true]]);
+  await b.talk.submit('Forget the dinosaur, and the song can wait.', { direct: 'typed' });
+  assert.deepEqual(open(b), ['Instrumental song', 'Report on heat pumps']);
+  assert.equal(song.sooner, -1);
+  await b.talk.submit('Stop the song and the report.', { direct: 'typed' });
+  assert.deepEqual(open(b), []);
+  assert.ok(report.ended || !b.talk.jobs.asides.includes(report));
+});
+
+test('a second order is not taken for the reason of the first', async (t) => {
+  const b = await everyone(t), { jobs } = b.talk;
+  const job = (id, title, text, tool) => ({ id, kind: 'craft', tool, title, text, state: 'background', at: Date.now() - 30e3, spent: { usd: 0 }, after: [], steps: [], detail: 'Thinking' });
+  jobs.asides.push(job('j1', 'Low-poly fox', 'Build a low-poly fox in Blender', 'blender'), job('j2', 'Calm beat', 'Make a calm beat', 'music'));
+  assert.equal(b.talk.jobOrder('forget the fox, my son wants something else now'), 'forget the fox');
+  assert.equal(b.talk.jobOrder('forget the fox, and the beat can wait'), '');
+  jobs.asides.length = 0;
 });
 
 test('everything can be held with a reason, and nothing of it is lost', async (t) => {
