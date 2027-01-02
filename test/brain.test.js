@@ -57,8 +57,10 @@ test('an else after something that worked is not run, and one that fails as well
   const r = at(t, { app: { ...APP, buttons: { Save: 'saved', Back: null } }, saved: { ...APP, title: 'Saved - Word', buttons: { Back: null } } }, 'app');
   await r.do('put this letter away', 'press Save\nelse press Back\nexpect Saved\npress Keep | Hold\nelse press Print\ntype never\ndone no', 'done It is saved.');
   assert.ok(!r.pc.did.some((x) => /never/.test(x)));
-  assert.match(r.lastText(), /press Keep.*nothing called.*press Print.*nothing called/);
-  assert.match(r.lastText(), /2 later commands were not run/);
+  const told = JSON.stringify(r.requests[1].input);
+  assert.match(told, /press Keep.*nothing called.*press Print.*nothing called/);
+  assert.match(told, /2 later commands were not run/);
+  assert.match(r.lastText(), /“type never” was never done/, 'and a “done” right behind it is asked about once');
 });
 
 test('an if that does not apply goes on with its else', async (t) => {
