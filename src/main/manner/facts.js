@@ -50,6 +50,15 @@ const UNITS = [
   ['s', /^(?:s|secs?|seconds?|sekunden?|secondes?|segundos?)(?!\p{L})/iu], ['min', /^(?:min|mins|minutes?|minuten|minutos?)(?!\p{L})/iu], ['h', /^(?:h|hrs?|hours?|stunden?|heures?|horas?)(?!\p{L})/iu], ['day', /^(?:days?|tage?n?|jours?|d[ií]as?)(?!\p{L})/iu], ['week', /^(?:weeks?|wochen?|semaines?|semanas?)(?!\p{L})/iu], ['month', /^(?:months?|monate?n?|mois|mes(?:es)?)(?!\p{L})/iu], ['year', /^(?:years?|jahren?|ans?|années?|años?|anos?)(?!\p{L})/iu],
 ];
 const unitAt = (rest) => UNITS.find(([, r]) => r.test(rest))?.[0] || '';
+/** How long, in minutes, when it is put in more than one number or in none: "an hour and a half", "2 h 15 min". */
+const LASTS = /(?<![\p{L}\p{N}.,])(?:(half an hour|(?:a )?quarter of an hour|three quarters of an hour)|(an?|\d+|one|two|three|four|five|six|seven|eight|nine|ten) ?(?:and a half hours|(?:h|hrs?|hours?)(?: (and a half|and a quarter)|,? (?:and )?(\d{1,2}|ten|fifteen|twenty|thirty|forty|fifty) ?(?:m|mins?|minutes?))?))(?!\p{L})/giu;
+function lasting(text) {
+  return [...even(text).matchAll(LASTS)].map((m) => {
+    const n = (w) => (/^an?$/i.test(w) ? 1 : Number(w) || worth(w));
+    const min = m[1] ? (/^half/i.test(m[1]) ? 30 : /three/i.test(m[1]) ? 45 : 15) : n(m[2]) * 60 + (/and a half/i.test(m[0]) ? 30 : m[3] ? 15 : m[4] ? n(m[4]) : 0);
+    return { from: m.index, to: m.index + m[0].length, min };
+  });
+}
 const BEFORE = /(US\$|A\$|C\$|\$|€|£|¥|₹|USD|EUR|GBP|CAD|AUD|CHF|Fr\.) ?$/;
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
@@ -151,7 +160,9 @@ const NOT = /\b(?:not|no|never|none|nothing|nobody|nowhere|neither|nor|without|c
 /** Other ways to say it. They prove nothing by themselves, but where one of them has come, the "not" is no longer missed. */
 const NOT_ELSE = /\b(?:forbid\w*|forbidden|prohibit\w*|ban(?:s|ned)?|impossible|illegal|invalid|incorrect|incomplete|insufficient|irregular|un(?!der|i|cle)\w{3,}|dis(?!t|c)\w{4,}|fail\w*|refus\w*|avoid\w*|lack\w*|absen\w*|missing|miss(?:es|ed)?|skip\w*|ignor\w*|declin\w*|den(?:y|ies|ied)|stop\w*|keep (?:\w+ )?(?:from|off|out|away)|free (?:of|from)|only|except\w*|until|till|unless|before|once|after|wait\w*|rather than|instead|few|little|rarely|seldom|scarcely|too|yet to|still open|open question|remains? to|whether|if|closed|empty|quiet|silent|against|worthless|\w+less|zero|end(?:s|ed)?|verboten|untersagt|un\w{4,}|interdit\w*|prohibid\w*|vietat\w*)\b/giu;
 const SMALL = /^(?:a|an|the|of|to|in|on|at|is|are|was|were|be|been|and|or|but|that|this|it|its|do|does|did|has|have|had|will|would|can|could|should|i|we|you|he|she|they|them|us|me|my|our|your|his|her|their|for|with|as|by|from|so|if|then|than|very|really|just|also|not|no|never|there|please|nobody|somebody|anybody|everybody|nothing|something|anything|everything|none|some|any|t|s|re|ve|ll|d|m)$/;
-const nots = (s) => (even(s).replace(/\b(?:(?:do not|don't|never) forget|not only|no doubt|no longer than|why not|whether or not|no matter|if not)\b/gi, ' ').match(NOT) || []).length;
+/** "You must not bring more than 2" sets a limit, and `bounds` looks after that. */
+const LIMITS = new RegExp(`\\b(?:not|never|cannot|no|\\w+n't)\\b(?=[^.;,!?]{0,40}\\b(?:more|less|fewer) than (?:\\d|${WORDS}))`, 'gi');
+const nots = (s) => (even(s).replace(LIMITS, ' ').replace(/\b(?:(?:do not|don't|never) forget|not only|no doubt|no (?:more|less|fewer|longer|later|earlier|sooner) than|why not|whether or not|no matter|if not)\b/gi, ' ').match(NOT) || []).length;
 const stem = (w) => w.replace(/(?:ing|ed|es|s|ly)$/, '').slice(0, 7);
 const core = (s) => new Set((even(s).toLowerCase().replace(/\b\w+n't\b/g, (w) => w.replace("n't", '')).match(/[\p{L}\p{N}]+/gu) || []).filter((w) => !SMALL.test(w)).map(stem));
 function alike(a, b) {
@@ -240,12 +251,13 @@ function roles(old, now, was, is) {
   }
   return out.slice(0, 4);
 }
-const LEAST = { before: /\b(?:at least|no (?:fewer|less) than|not (?:fewer|less) than|(?:a |the )?minimum (?:of|is)|more than|mindestens|wenigstens|au moins|al menos|por lo menos|almeno|pelo menos) $/i, after: /^(?: [\p{L}-]+){0,2}? (?:or more|or over|and up|at least|minimum|oder mehr|ou plus|o más|ou mais|o più|en meer)(?!\p{L})/iu };
-const MOST = { before: /\b(?:at most|up to|no more than|not more than|no longer than|(?:a |the )?maximum (?:of|is)|less than|fewer than|höchstens|maximal|bis zu|au plus|jusqu'à|como máximo|hasta|al massimo|no máximo|até) $/i, after: /^(?: [\p{L}-]+){0,2}? (?:or less|or fewer|or under|at most|maximum|oder weniger|ou moins|o menos|ou menos|o meno)(?!\p{L})/iu };
+const LEAST = { before: /\b(?:at least|no (?:fewer|less) than|not (?:fewer|less) than|(?:a |the )?minimum (?:of|is)|(?<!\bno |\bnot )more than|mindestens|wenigstens|au moins|al menos|por lo menos|almeno|pelo menos) $|[>≥]=? ?$/i, after: /^(?: [\p{L}-]+){0,2}? (?:or more|or over|and up|at least|minimum|oder mehr|ou plus|o más|ou mais|o più|en meer)(?!\p{L})/iu };
+const MOST = { before: /\b(?:at most|up to|no more than|not more than|no longer than|(?:a |the )?maximum (?:of|is)|(?<!\bno |\bnot )(?:less|fewer) than|höchstens|maximal|bis zu|au plus|jusqu'à|como máximo|hasta|al massimo|no máximo|até) $|[<≤]=? ?$/i, after: /^(?: [\p{L}-]+){0,2}? (?:or less|or fewer|or under|at most|maximum|oder weniger|ou moins|o menos|ou menos|o meno)(?!\p{L})/iu };
 const SOME_BOUND = /\b(?:min(?:imum)?|max(?:imum)?|least|most|more|less|fewer|under|over|above|below|up to|within|limit\w*|cap(?:ped|acity)?|exceed\w*|beyond|upwards?|ceiling|reach\w*|as (?:much|many)|room for|space for|seats?|fits?|holds?|allow\w*|may|top|mindest\w*|höchst\w*|maximal|bis|moins|plus|menos|más|massimo|almeno|hasta|até)\b/i;
 /** "At least 5" is not "5", and not "at most 5" either. */
 function bounds(old, now, was, is) {
-  const of = (x, text) => { const b = even(text.slice(Math.max(0, x.from - 24), x.from)), a = even(text.slice(x.to, x.to + 40)); return LEAST.before.test(b) || LEAST.after.test(a) ? 1 : MOST.before.test(b) || MOST.after.test(a) ? -1 : 0; }, out = [];
+  const turn = /\b(?:not|never|cannot|no|\w+n't)\b[^.;,!?]{0,40}\b(?:more|(less|fewer)) than $/i;
+  const of = (x, text) => { const t = turn.exec(even(text.slice(Math.max(0, x.from - 60), x.from))); if (t) return t[1] ? 1 : -1; const b = even(text.slice(Math.max(0, x.from - 24), x.from)), a = even(text.slice(x.to, x.to + 40)); return LEAST.before.test(b) || LEAST.after.test(a) ? 1 : MOST.before.test(b) || MOST.after.test(a) ? -1 : 0; }, out = [];
   for (const x of old) {
     const way = x.kind === 'number' && !x.nth ? of(x, was) : 0;
     if (!way) continue;
@@ -253,7 +265,7 @@ function bounds(old, now, was, is) {
     if (!ones.length || ways.includes(way)) continue;
     const bad = ones.find((n, i) => ways[i] === -way && !/\b(?:more|less|fewer) than $/i.test(is.slice(Math.max(0, n.from - 12), n.from))) || (ones.every((n) => !SOME_BOUND.test(even(is.slice(Math.max(0, n.from - 50), n.from)).split(/[.;,!?\n]|\b(?:and|but)\b/i).at(-1)) && !SOME_BOUND.test(even(is.slice(n.to, n.to + 50)).split(/[.;,!?\n]|\b(?:and|but)\b/i)[0])) && ones[0]);
     if (!bad) continue;
-    const lead = (way > 0 ? LEAST : MOST).before.exec(even(was.slice(Math.max(0, x.from - 24), x.from)))?.[0] || '', tail = lead ? '' : (way > 0 ? LEAST : MOST).after.exec(even(was.slice(x.to, x.to + 40)))[0], head = (way > 0 ? MOST : LEAST).before.exec(even(is.slice(Math.max(0, bad.from - 24), bad.from)))?.[0] || '';
+    const lead = (way > 0 ? LEAST : MOST).before.exec(even(was.slice(Math.max(0, x.from - 24), x.from)))?.[0] || '', tail = lead ? '' : (way > 0 ? LEAST : MOST).after.exec(even(was.slice(x.to, x.to + 40)))?.[0] || '', head = (way > 0 ? MOST : LEAST).before.exec(even(is.slice(Math.max(0, bad.from - 24), bad.from)))?.[0] || '';
     out.push({ kind: 'number', was: `${lead}${was.slice(x.from, x.to)}${tail}`, is: `${head}${is.slice(bad.from, bad.to)}`, at: bad.from - head.length, in: x.from });
   }
   return out;
@@ -359,6 +371,10 @@ function facts(was, is, { less = false } = {}) {
       if (x.unit === 'min' && list.some((n) => n.unit === 'h' && near(n.value * 60, x.value))) return true;
       if (x.unit === 'h' && list.some((n) => n.unit === 'min' && near(n.value, x.value * 60))) return true;
       const said = plain === plainOld ? was : is;
+      if (/^(?:min|h)$/.test(x.unit)) {
+        const whole = lasting(said === is ? was : is).find((l) => l.from <= x.from && l.to >= x.to), min = whole ? whole.min : x.value * (x.unit === 'h' ? 60 : 1);
+        if (lasting(said).some((l) => near(l.min, min)) || list.some((n) => near(n.value * ({ min: 1, h: 60 }[n.unit] || 0), min))) return true;
+      }
       if (x.value === 2 && LIKE_TWO.test(said)) return true;
       if (x.value === 50 && x.unit === '%' && HALF.test(said)) return true;
       if (x.nth && new RegExp(`\\b${NTHS[x.value] || x.raw}\\b`, 'i').test(said)) return true;

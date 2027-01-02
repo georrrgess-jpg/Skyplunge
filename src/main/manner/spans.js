@@ -43,6 +43,7 @@ const NUMBER = [
   new RegExp(`(?:(?:US|A|C|NZ)?[$€£¥₹]|(?:USD|EUR|GBP|CAD|AUD|CHF|Fr\\.|Rs\\.?) ?)${FIGURE}(?: ?(?:million|billion|trillion|thousand|mio\\.?|mrd\\.?|[kmb]n?\\b))?`, 'gi'),
   new RegExp(`(?<![\\w.])[-−+±]?${FIGURE}(?: ?(?:[%‰°]C?F?|[$€£¥]|(?:million|billion|trillion|hundred|thousand|percent|per cent|USD|EUR|GBP|CAD|AUD|CHF|km\\/h|mph|kph|k?m[²³]?|cm|mm|k?g|mg|lbs?|oz|ml|l|k?W|k?Wh|[KMGT]B|[GMk]Hz|V|ms|s|h|min|ft|px|pt)(?![\\w/])))?(?:st|nd|rd|th)?`, 'g'),
 ];
+const GOODBYE = /^\s*(?:(?:with |my |many )?(?:(?:kind|best|warm|kindest|warmest|many) )?(?:regards|wishes|thanks)|(?:yours|sincerely|faithfully|cheers|love|respectfully|thank you|take care|see you)\b[^.!?]{0,20}|(?:mit )?(?:freundlichen|besten|lieben|herzlichen|viele|liebe|beste) grüßen?|cordialement|bien à vous|saludos|atentamente|cordiali saluti|atenciosamente|met vriendelijke groet)[,.!]?\s*$/iu;
 const ALONE = /^(?:i|i'\w+|ok|okay|o|a|tv|ps|re|fw|fyi|asap|btw|mr|mrs|ms|dr|prof)$/i;
 /** Words that greet or belong to nobody although they stand with a capital: "Hi Mom,", "Dear Neighbors". */
 const SOFT = /^(?:mom|mum|mommy|mummy|mam|mother|father|dad|daddy|grandma|grandpa|neighbou?rs?|colleagues?|all|team|everyone|everybody|sir|madam|friends?|customers?|customers|i|i'\w+)$/i;
@@ -59,10 +60,13 @@ function titled(line) {
 
 /** Names by their capitals. German writes every noun with one, so there only what follows a title or stands in a pair counts. */
 function names(text, german, add) {
-  let from = 0;
+  let from = 0, signs = false;
   for (const line of text.split('\n')) {
-    const at = from;
+    const at = from, signed = signs && /^\s*\p{Lu}[\p{L}'’.-]+(?: \p{Lu}[\p{L}'’.-]*){0,3}\s*$/u.test(line);
     from += line.length + 1;
+    if (line.trim()) signs = GOODBYE.test(line);
+    // Under "Kind regards," stands who wrote it.
+    if (signed) { add(at + /^\s*/.exec(line)[0].length, at + line.trimEnd().length, 'name'); continue; }
     const words = [...line.matchAll(/\p{L}[\p{L}\p{M}\p{N}]*(?:['’-]\p{L}[\p{L}\p{M}\p{N}]*)*/gu)].map((m) => ({ w: m[0], a: m.index, b: m.index + m[0].length, big: /^\p{Lu}/u.test(m[0]) }));
     if (!words.some((w) => w.big)) continue;
     const head = titled(line.replace(/^\s*(?:#{1,6}|[-*•]|\d+[.)])\s+/, ''));
