@@ -64,6 +64,8 @@ class Day {
 
 /** Questions whose answer hangs on what is on that day. */
 const ABOUT_DAY = /\b(?:ready|get ready|prep(?:are)?|late|forget|forgot|forgotten|miss(?:ed)?|swamped|overwhelmed|busy|so much to do|plan (?:my|the|for)|where do i start|what (?:do i need|should i (?:do|pack|bring|wear|know|take))|before i (?:leave|go)|today|tonight|tomorrow|this (?:morning|afternoon|evening|week|weekend)|next week|next meeting|meeting|appointment|stand-?up|interview|flying|flight|trip|travel(?:ling|ing)?|exam|deadline|schedule|on time|free time|squeeze in|fit in|my (?:day|morning|afternoon|evening|week|weekend)|(?:on|by|until|before) (?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/i;
+/** "Is there anything I have to do before five?" It hangs on their list, and "what do I have to do to get a visa" does not. */
+const ABOUT_DOING = /\b(?:anything|something|what(?: else| all)?|how much|lots?|much)\b[^.?!]{0,30}\b(?:to do|to get done|to finish|coming up|due)\b(?= (?:before|by|until|till|after|at|still|left|later|first|next|now|for the rest)\b|[\s.?!]*$)/i;
 /** The world's day and not theirs: the news, a match, the weather. */
 const ABOUT_WORLD = /\b(?:news|headlines?|weather|forecast|scores?|won|win(?:s|ning)?|match|playing|stocks?|prices?|bitcoin|exchange rate|president|elections?|released?|movie|film|episode|holiday is it|time is it|date is it|day is it)\b/i;
 /** Time itself is asked for, and it can only be theirs: "when would be good for a run". */
@@ -85,7 +87,7 @@ const MOVES = /\b(?:move|shift|push|postpone|reschedule|bring forward|put off|ca
 const THEIRS = /\b(?:i|i'm|i've|i'd|i'll|me|my|we|we're|us|our)\b/i;
 /** “Sunday I’m doing this lasagne, nine guests”: what they are up to on a day of its own. */
 const UP_TO = /\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b(?=.*\b(?:i'm|i am|we're|we are|i'll|we'll|i have to|we have to|guests|people coming|coming over|hosting)\b)|\b(?:i'm|i am|we're|we are|i'll|we'll|hosting)\b(?=.*\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b)/i;
-const aboutDay = (text) => { const t = String(text).replace(/[‘’]/g, "'"); return !ABOUT_WORLD.test(t) && (SEEKS_TIME.test(t) || MOVES.test(t) || (THEIRS.test(t) && (ABOUT_DAY.test(t) || ABOUT_TO.test(t) || UP_TO.test(t)))); };
+const aboutDay = (text) => { const t = String(text).replace(/[‘’]/g, "'"); return !ABOUT_WORLD.test(t) && (SEEKS_TIME.test(t) || MOVES.test(t) || (THEIRS.test(t) && (ABOUT_DAY.test(t) || ABOUT_DOING.test(t) || ABOUT_TO.test(t) || UP_TO.test(t)))); };
 
 /** Twenty past midnight, and they have not slept: "tomorrow" is then mostly the day that has just begun. A line for a model, or ''. */
 function afterMidnight(text, now = new Date()) {

@@ -151,8 +151,8 @@ function tabs(t, got, raw) {
     const how = (m[1] || m[3]).toLowerCase().replace('silence', 'mute'), a = tabOf(`${(m[2] || 'this ').trim()} tab`, { act: 'tabs', how });
     return a;
   }
-  // Its place in the row: "put the timetable tab right at the front, just after the pinned ones".
-  if ((m = exactly`(?:put|move|bring|shift|slide|drag|get) (.+? )?${TAB} (?:to |at |all the way to |all the way at |right at |right to )*(?:the )?(?:very )?(front|start|beginning|first(?: place| spot| position)?|end|back|last(?: place| spot| position)?)(?: of (?:the |my )?(?:row|tabs|tab bar|window|browser))?(?:,? (?:just |right )?(?:after|behind) the pinned (?:ones|tabs))?`.exec(t))) {
+  // Its place in the row: "put the timetable tab right at the front, just after the pinned ones". A "page at the end" is one of a document.
+  if ((m = exactly`(?:put|move|bring|shift|slide|drag|get(?! rid\\b)) (.+? )?tab (?:to |at |all the way to |all the way at |right at |right to )*(?:the )?(?:very )?(front|start|beginning|first(?: place| spot| position)?|end|back|last(?: place| spot| position)?)(?: of (?:the |my )?(?:row|tabs|tab bar|window|browser))?(?:,? (?:just |right )?(?:after|behind) the pinned (?:ones|tabs))?`.exec(t))) {
     return tabOf(`${(m[1] || 'this ').trim()} tab`, { act: 'tabs', how: 'move', place: /^(?:end|back|last)/i.test(m[2]) ? 'last' : 'first' });
   }
   // "go to the tab about flights"

@@ -81,7 +81,7 @@ function sure(text, about = {}) {
 
 /** "I don't need this tab, close it", "this screen's blinding, tone it down": the "it" is what they have just named. */
 function named(text) {
-  const m = /^(.*?)[,;.] *(?:so |just |now |and |then |please )*(.*\bit\b.*)$/i.exec(text), what = m && /\b(tab|page|window|screen|volume|music|sound|app|program(?:me)?|timer|alarm|laptop|computer|pc)(?:'s)?\b/i.exec(m[1]);
+  const m = /^(.*?)[,;.] *(?:so |just |now |and |then |please )*(.*\bit\b.*)$/i.exec(text), what = m && /\b(?:(?:the|my|this|that) )?((?:(?!(?:the|my|this|that|whole|current|bloody|damn|stupid|old)\b)(?<=\b(?:the|my|this|that) )\S+ )?(?:tab|page|window|screen|volume|music|sound|app|program(?:me)?|timer|alarm|laptop|computer|pc))(?:'s)?\b/i.exec(m[1]); // "the chat window" is not the one in front
   return what && m[2].split(' ').length < 8 && !/\b(?:tab|page|window|screen|volume|music|sound)\b/i.test(m[2]) ? m[2].replace(/\bit\b/i, `the ${what[1].toLowerCase()}`) : text;
 }
 
