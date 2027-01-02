@@ -10,6 +10,9 @@ const answer = (title, source, options = '') => `title: ${title}\n${options ? `o
 const study = (name) => { const [head, ...replies] = text('jobs', 'study', `${name}.txt`).split(/^=====$/m).map((s) => s.trim()); return { say: /^wish: (.*)$/m.exec(head)[1], replies: replies.slice(0, 1) }; };
 const design = (name) => { const t = text('picture-designs', name), [, title] = /^title: (.*)$/m.exec(t), options = /^options: (.*)$/m.exec(t)?.[1]; return answer(title, t.replace(/^(?:request|title|options): .*\n/gm, ''), options); };
 
+// The weekday of the next 12 June: of one that is wrong Bob asks which is meant, and this wish is not about that.
+const JAZZ = (() => { const now = new Date(), d = new Date(now.getFullYear(), 5, 12, 23); return new Date(d < now ? now.getFullYear() + 1 : now.getFullYear(), 5, 12).toLocaleDateString('en-US', { weekday: 'long' }).toLowerCase(); })();
+
 /** A bill that Bob has to reckon himself: 6 x 35 = 210, 19 % of it 39.90, together 249.90. */
 const INVOICE = `type: invoice
 theme: forest
@@ -76,7 +79,7 @@ function wishes({ dir, load }) {
   voice(sound);
   photo(beach, load('src/main/craft/picture/png.js').encode);
   return [
-    { tool: 'picture', say: 'make a poster for our jazz night, friday 12 june at 8 pm in the Old Boiler House, tickets are 15 dollars, A3', replies: [design('01-jazz-poster.txt')], files: ['.png', '.pdf'] },
+    { tool: 'picture', say: `make a poster for our jazz night, ${JAZZ} 12 june at 8 pm in the Old Boiler House, tickets are 15 dollars, A3`, replies: [design('01-jazz-poster.txt')], files: ['.png', '.pdf'] },
     { tool: 'slides', say: 'make a slide deck about our robotics club', replies: [answer('Robotics club: Año 1', text('decks', 'club.deck'))], files: ['.pptx'] },
     { tool: 'document', say: 'make an invoice for 6 hours of gardening at 35 euros plus 19% VAT for Bäckerei & Söhne', replies: [answer('Rechnung Nº 7', INVOICE)], files: ['.pdf', '.docx'], holds: ['Bäckerei & Söhne', 'Gardening', '210.00', '39.90', '249.90'] },
     { tool: 'motion', say: 'make a short animated intro for my channel Zoë bäckt, as a video and as a gif', replies: [answer('Zoë bäckt', INTRO)], files: ['.gif', /\.(?:mp4|html)$/], lacks: ['.mp4', 'ffmpeg'], plays: true },

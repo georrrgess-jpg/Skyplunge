@@ -3,6 +3,7 @@
 // It never presses anything, never reads what stands in a field and never gives labels back to the caller. The words come from
 // main/daily/guide.js, so that only known sentences are ever read aloud.
 import { ICONS } from '../icons.js';
+import { arrive, held, part, shared, vanish } from '../motion.js';
 
 /** Where the parts of a page are that carry no data-guide of their own. */
 const PLACES = {
@@ -59,8 +60,8 @@ export function wayfinder({ ui, pageOf, above, go, editStyle, current, announce,
     removeEventListener('resize', reposition);
     document.removeEventListener('keydown', key, true);
     const held = card.contains(document.activeElement);
-    card.remove();
-    ring.remove();
+    vanish(ring, () => ring.remove(), { y: 0 });
+    vanish(card, () => card.remove());
     if (aloud) read(null);
     if (held && visible(target)) focusAt(target);
     card = target = null;
@@ -105,7 +106,7 @@ export function wayfinder({ ui, pageOf, above, go, editStyle, current, announce,
   function draw({ still = false } = {}) {
     const { key: at, title, text, node, link } = steps[index];
     if (!visible(node)) return close();
-    const held = card.contains(document.activeElement) && document.activeElement.dataset.act;
+    const had = card.contains(document.activeElement) && document.activeElement.dataset.act, was = card.firstChild && { card: held(card), ring: held(ring) };
     target = node;
     node.scrollIntoView({ block: node.offsetHeight > innerHeight * 0.6 ? 'start' : 'center', inline: 'nearest', behavior: 'instant' });
     const last = index === steps.length - 1, many = steps.length > 1;
@@ -127,8 +128,10 @@ export function wayfinder({ ui, pageOf, above, go, editStyle, current, announce,
     observer.observe(card);
     observer.observe(node);
     place();
-    if (held) (card.querySelector(`[data-act="${held}"]`) || card.querySelector('[data-act=next]'))?.focus({ preventScroll: true });
-    if (!still && !ui.calm()) ring.animate([{ opacity: 0.3, transform: 'scale(1.03)' }, { opacity: 1, transform: 'none' }], { duration: 220 });
+    if (had) (card.querySelector(`[data-act="${had}"]`) || card.querySelector('[data-act=next]'))?.focus({ preventScroll: true });
+    // It comes up once; after that the card goes along from part to part, and the ring is put round the next one.
+    if (!was) arrive(card, { y: 8 }), arrive(ring, { y: 0, scale: 1.03 });
+    else if (!still) shared(was.card, card), part(was.ring), arrive(ring, { y: 0, scale: 1.03 });
     if (aloud && at && !still) read(at);
     clearTimeout(timer);
     if (!many) timer = setTimeout(() => { if (!card?.contains(document.activeElement)) close(); }, 60000);
