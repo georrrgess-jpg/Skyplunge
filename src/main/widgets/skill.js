@@ -43,7 +43,7 @@ class WidgetSkill {
 
   context({ running = false } = {}) {
     const { store } = this;
-    return { items: store.items, shown: store.shown(), recent: this.recent, now: this.now(), h24: this.h24, monthFirst: this.monthFirst, running, front: this.front(), zoneOf: this.zoneOf, undoable: !running && this.undoable(), pair: this.pair, monitorIn: this.monitorIn, gone: store.gone.length > 0 && this.now() - store.gone.at(-1).at < FRESH_MS };
+    return { off: this.off, items: store.items, shown: store.shown(), recent: this.recent, now: this.now(), h24: this.h24, monthFirst: this.monthFirst, running, front: this.front(), zoneOf: this.zoneOf, undoable: !running && this.undoable(), pair: this.pair, monitorIn: this.monitorIn, gone: store.gone.length > 0 && this.now() - store.gone.at(-1).at < FRESH_MS };
   }
 
   /** @returns the ids of those on the screen that go by these words */
@@ -89,7 +89,7 @@ class WidgetSkill {
     if (words.some((w) => w && tellsSecret(w))) return { answer: NO_SECRETS }; // a card on the screen can be read by anybody
     const was = UNDONE.has(r.act) ? { at: this.now(), turn: this.turn(), items: this.store.kept() } : null;
     const done = await this[`do_${r.act}`](r);
-    if (!['left', 'read', 'buy'].includes(r.act)) this.before = was;
+    if (!['left', 'read', 'say', 'buy'].includes(r.act)) this.before = was;
     return typeof done === 'string' ? { answer: done } : done;
   }
 
@@ -146,6 +146,7 @@ class WidgetSkill {
   do_drop({ id, items }) {
     const names = this.store.get(id).data.items.filter((i) => items.includes(i.id)).map((i) => i.text);
     this.store.drop(id, items);
+    this.off = { id, names, at: this.now() };
     this.touch(id);
     return `Took ${say(names)} off the list.`;
   }
@@ -279,6 +280,13 @@ class WidgetSkill {
     this.touch(w.id);
     if (!text) this.write(w.id);
     return text ? 'It’s on your screen.' : 'Here’s a note. Type away, or tell me what to write.';
+  }
+  /** What a note says, as it stands there, and the note beside it. */
+  do_say({ id }) {
+    const w = this.store.edit(id, { open: true }), text = w.data.text.trim();
+    this.touch(id);
+    if (!text) return 'There is nothing in that note yet.';
+    return { answer: `${w.title && w.title !== 'Note' ? `Your note “${w.title}” says` : 'Your note says'}: ${text}`, ...(text.length > 320 ? { voice: 'Here is your note.' } : {}) };
   }
   do_jot({ id, text, anew }) {
     const w = this.store.get(id);

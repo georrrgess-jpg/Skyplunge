@@ -150,7 +150,7 @@ Sound like a thoughtful person and not like a brochure: say what is concrete and
 function notesFor({ text = '', app = '', title = '', stuck = false, interrupted = false }, has = new Set()) {
   // Several wishes in one breath: what each of them needs is looked up for itself, as some ways are only known by how a sentence ends.
   const said = text ? [text, ...(text.length > 50 ? outlineOf(text).parts.map((p) => p.text) : [])] : [];
-  const right = text ? rightNotes(meant(text)) : null; // one maker for one thing: the others would only tempt it
+  const right = text ? rightNotes(meant(text), text) : null; // one maker for one thing: the others would only tempt it
   return NOTES.filter((n) => !has.has(n.key) && !right?.drops(n.key) && (right?.wants === n.key || (stuck && n.stuck) || (interrupted && n.interrupted) || (app && n.apps?.includes(app)) || said.some((s) => n.asked?.test(s)) || (title && n.title?.test(title))));
 }
 

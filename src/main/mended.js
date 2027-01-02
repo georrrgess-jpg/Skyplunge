@@ -3,6 +3,8 @@
 // what counts. It is only touched when what follows is of the same kind as something before it - a day for
 // a day, a number for a number, a name for a name - and everything else is left to whoever understands more.
 
+const { VERB } = require('./sense/verbs');
+
 const WEEKDAY = '(?:(?:next|this|coming) )?(?:mon|tues|wednes|thurs|fri|satur|sun)day(?: (?:morning|afternoon|evening|night))?';
 const MONTH = '(?:january|february|march|april|may|june|july|august|september|october|november|december)';
 const DAY = `(?:${WEEKDAY}|today|tonight|tomorrow(?: (?:morning|afternoon|evening|night))?|the day after tomorrow|next (?:week|month|year|weekend)|${MONTH} \\d{1,2}(?:st|nd|rd|th)?|(?:the )?\\d{1,2}(?:st|nd|rd|th)(?: of ${MONTH})?)`;
@@ -83,10 +85,31 @@ function mended(text) {
 }
 
 const FIRST = new RegExp(`^(?:(?:${FILL}|bob|hey bob|okay|ok|yes|yeah)[\\s,.]+)*(?:${SAYS})[\\s,.:…–—-]+(?=\\S)`, 'iu');
+// What can stand in the place of something said before: "no Tuesday", "no, three".
+const INSTEAD = new RegExp(`^(?:${DAY}|${NUMBER}(?![\\p{L}\\d])|(?:on|at|in|to|for|from|by|the|my|a|an|it|it's|its|that|that's|this|i|i'm|we|you|he|she|they|not|no|wait|sorry|make|rather|actually|instead|leave|stop|don't|thanks|thank|please|bob|yes|okay|red|blue|green|yellow|black|white|orange|purple|pink|brown|gr[ae]y)(?![\\p{L}\\d]))`, 'iu');
+const ORDERS = new RegExp(`^${VERB}\\b`, 'i');
+const LED = /^(?:(?:and|but|oh|ah|also|so|well|um+|uh+|please|ok(?:ay)?|bob|plus)[\s,.]+)*/i, MORE_OF_IT = /^(?:[\s\S]*?[\s,.])?(?:and|but|also|plus)[\s,.]+$/i;
+/**
+ * "And no interest, he's my brother", "no flowers, she's allergic", "no, nothing to eat either": what must not be in it, which was
+ * taken for "no, interest" and became its opposite. @returns whether it is such a limit, and no correction
+ */
+function limits(text) {
+  const t = text.trim().replace(/[‘’]/g, "'"), led = LED.exec(t)[0], m = /^no([\s,.]+)(?=\S)/i.exec(t.slice(led.length));
+  if (!m) return false;
+  const rest = t.slice(led.length + m[0].length);
+  if (/^(?:nothing|none|never|no(?= \p{L})(?! (?:wait|i|it|not)\b)|neither|without|nobody|not (?:that|a|an|any|another|with|for|too)) ?\b/iu.test(rest)) return /[,.]/.test(m[1]) && !/^no\b[\s,]*(?:i|it|wait|sorry)\b/i.test(rest) && !/^not (?:that|a|an|any|another|with|for|too)\b.*, /i.test(rest);
+  if (/[,.]/.test(m[1]) || INSTEAD.test(rest)) return false;
+  if (/ instead\W*$/i.test(rest)) return false;
+  if (MORE_OF_IT.test(led)) return true;
+  if (ORDERS.test(rest)) return false; // "no open Word" is a wish
+  if (/^\p{Ll}[\p{L}'-]*(?: [\p{L}'-]+){2,}$/u.test(rest.replace(/[.!\s]+$/, ''))) return true; // "no photos of the kids"
+  return /,|\b(?:please|either|at all|whatsoever|anywhere|in (?:it|there|them)|on (?:it|there|them)|this time|for (?:me|him|her|them|us))\W*$|^more\b/i.test(rest);
+}
+
 /** "No, I mean Tuesday." by itself. @returns "Tuesday", or '' when it is no correction */
 function corrects(text) {
-  const m = FIRST.exec(text.trim());
+  const m = !limits(text) && FIRST.exec(text.trim());
   return m ? text.trim().slice(m[0].length).replace(/[.!?\s]+$/, '') : '';
 }
 
-module.exports = { mended, corrects };
+module.exports = { mended, corrects, limits };
