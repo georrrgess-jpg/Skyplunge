@@ -172,7 +172,11 @@ class Desk {
         return moved ? did(`Moved ${count(moved, 'window')} to ${this.monitors.call(to)}.${left(stayed)}`) : stayed ? says(`Windows won’t let me move ${stayed === 1 ? 'that one' : 'those'}.`) : did(`Everything is on ${this.monitors.call(to)} already.`);
       }
       case 'size': {
-        const w = await this.window(r.what), got = await this.mover.size(w.id, r.way, w.name, r.factor);
+        if (r.way === 'max') return did(await this.put([{ ...r.what, spot: 'max' }], signal)); // "just Word"
+        const w = await this.window(r.what), other = !r.factor && /^(?:bigger|wider|smaller|narrower)$/.test(r.way) && this.beside(w);
+        // Of two that fill a screen together one only gets more when the other gives way.
+        if (other) return did(await this.share({ what: w, rest: other, much: /bigger|wider/.test(r.way) ? '23' : '13' }));
+        const got = await this.mover.size(w.id, r.way, w.name, r.factor);
         if (got.full) return says(`${cap(w.name)} fills the screen already.`);
         if (got.same && r.factor) return says('That window is at its size limit.');
         return got.fixed ? says(`${cap(w.name)} only comes in one size.`) : did(r.way === 'restore' ? 'Back to its usual size.' : `Made ${w.name} ${r.way}.`);
@@ -372,6 +376,14 @@ class Desk {
     const last = this.mover.last?.was;
     if (last?.length === 2 && last.every((w) => this.mover.windows().some((x) => x.id === w.id && !x.minimized))) return last.map((w) => ({ id: w.id, name: nameOf(this.mover.windows().find((x) => x.id === w.id)) }));
     return this.recent(2);
+  }
+
+  /** The one that shares the screen half and half with this window, as the two were set last, or null. */
+  beside(w) {
+    const two = this.mover.last?.was?.length === 2 && this.mover.last.was.some((x) => x.id === w.id) ? this.pair() : [], other = two.find((x) => x.id !== w.id);
+    if (!other || two.length !== 2) return null;
+    const a = this.mover.where(w.id), b = this.mover.where(other.id), { work } = a.monitor, near = (x, y) => Math.abs(x - y) < 24;
+    return [a, b].every((x) => x.state === 'normal' && near(x.w, work.w / 2) && near(x.h, work.h)) && near(Math.abs(a.x - b.x), work.w / 2) ? other : null;
   }
 
   async put(things, signal) {

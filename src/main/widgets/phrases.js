@@ -170,7 +170,8 @@ function called(text, c) {
     list: (said) => { const ids = said ? refer(said, c, { kinds: ['list'] }) : null; return said ? ids?.length === 1 && lists.find((w) => w.id === ids[0]) : last; },
     entry: (said, w) => entry(said, { ...c, shown: [w] })?.items[0] || null,
   });
-  return place || byName.reads(text, c.items) || (c.running ? null : byName.addsTo(text, c.items));
+  const said = c.recent && c.now - c.recent.at < FRESH_MS && c.items.find((w) => w.id === c.recent.id && w.kind === 'note');
+  return place || byName.reads(text.replace(/^how (?:does|do) (the|my) (.{2,40}?) (?:one|note) (?:go|read|look)(?: (?:now|again))*[?.!\s]*$/i, 'what does $1 $2 note say'), c.items) || (c.running ? null : byName.joins(text, c.items, said) || byName.addsTo(text, c.items));
 }
 
 /** With a meeting open, "note that ...", "we agreed ..." and "action item for Dana: ..." are for its own notes and list, and not for his memory. */
@@ -399,6 +400,9 @@ function sticky(text, c) {
   if (/^(?:open|start|launch|run|close|quit)(?: up)? (?:my |the )?sticky ?notes?(?: app)?$/i.test(text)) return null; // a program of Windows
   // "Note: call the plumber". Behind the colon everything is theirs, also a colour, a day or an order.
   const down = /^(?:(?:please )?(?:(?:make|take|write|add|jot|put|leave)(?: me)?(?: down)? )?(?:an? |another )?(?:quick |little |short |new )*note(?: to (?:self|myself))?|(?:write|jot|note)(?: (?:this|that|it))? down)(?:,? (?:word for word|exactly(?: as i say it)?|verbatim|as i say it))?\s*:\s*(\S.{1,300})$/i.exec(text);
+  // "Make a note called Garden: cut the hedge, order soil": the name is what it is asked for by afterwards, and no part of the text.
+  const own = /^(?:(?:please )?(?:make|take|write|add|put|start|create)(?: me)?(?: down)? )?(?:an? |another )?(?:quick |little |short |new )*note,? (?:called|named|titled|with the (?:title|name)) ["“]?([^:"”]{2,40}?)["”]?\s*(?::|,? (?:that (?:says|reads)|saying|which says|with the text)\b:?)\s*(\S.{1,300})$/i.exec(text);
+  if (own && !c.running) return { act: 'note', title: cap(strip(own[1])), text: cap(asSaid(own[2].trim())), look: {}, whole: true };
   if (down && !c.running) return { act: 'note', text: cap(asSaid(down[1].trim())), look: {}, whole: true };
   const { rest, look } = lookIn(text);
   const S = '(?:sticky(?: note)?|post-?it(?: note)?|note (?:widget|card))';

@@ -96,6 +96,12 @@ function understand(raw, c) {
     const c1 = new Date(c.now + first.ms), c2 = new Date(c.now + first.ms + next.ms), at = (d) => `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')} ${d.getHours() < 12 ? 'am' : 'pm'}`;
     if (c1.getDate() === c2.getDate()) text = `${text.slice(0, again.index)}at ${at(c1)} and again at ${at(c2)}${again[4] || ''}`;
   }
+  // "In 45 minutes, and again in 55 minutes": both count from now.
+  const both = /\bin ([^,]{2,24}?(?:minutes?|mins?|hours?))\b(.*?),? and (?:then )?again in ([^,]{2,24}?(?:minutes?|mins?|hours?))[.!]*$/i.exec(text), b1 = both && readSpan(both[1].toLowerCase()), b2 = both && readSpan(both[3].toLowerCase());
+  if (b1?.ms && b2?.ms > b1.ms && REMIND.test(text)) {
+    const one = understand(`${text.slice(0, both.index)}in ${both[1]}${both[2]}`, c);
+    if (one?.act === 'add' && !one.ask && one.tasks.length === 1) return { ...one, tasks: [one.tasks[0], { ...one.tasks[0], when: { type: 'at', at: c.now + b2.ms } }] };
+  }
   // "Set an alarm for 20 minutes" is in 20 minutes, not at 8 PM.
   const wait = /^((?:(?:set|put|make|give|start|create|add)(?: me)? )?(?:an?|another|my|the) (?:new |quick )?(?:alarm|wake-?up(?: call)?|reminder)) for (.+?)(?: from now)?$/i.exec(text.replace(/[.!]+$/, '')), span = wait && spanIn(wait[2]);
   if (span?.ms && span.said.trim().toLowerCase() === wait[2].toLowerCase()) text = `${wait[1]} in ${wait[2]}`;
@@ -124,8 +130,8 @@ function withoutWhy(text, c) {
   if (found?.act !== 'add' || !found.tasks.every((t) => t.when) || loud) return found?.act === 'add' ? found : null;
   return { ...found, tasks: found.tasks.map((t) => ({ ...t, title: `${t.title}, ${got.why}`.slice(0, 140) })) };
 }
-const ONCE_MORE = /^(.+?),? and (?:then )?(?:(?:remind|wake|tell|nudge|ping) me )?again (.{3,30}?) (?:later|after(?:wards?| that| it)?)(?:,? (?:(?:just )?in case|if|so|because|as|since|when)\b.*)?$/i;
-/** "Remind me at six to take the bread out, and again ten minutes after that in case I ignore the first one": both of them. */
+const ONCE_MORE = /^(.+?),? and (?:then )?(?:(?:(?:remind|wake|tell|nudge|ping) me )?again|(?:another|a second|one more)(?: one| alarm| reminder)?) (.{3,30}?) (?:later|after(?:wards?| that| it)?)(?:,? (?:(?:just )?in case|if|so|because|as|since|when)\b.*)?$/i;
+/** "Remind me at six to take the bread out, and again ten minutes after that in case I ignore the first one", "an alarm for 5:45 and another one ten minutes later": both of them. */
 function andAgain(text, c) {
   const m = RINGS.test(text) && ONCE_MORE.exec(text), by = m && readSpan(m[2].toLowerCase().replace(/^(?:another|a further) /, 'one '))?.ms;
   const one = by && understand(m[1], c), t = one?.act === 'add' && !one.ask && one.tasks.length === 1 && one.tasks[0], at = t && t.when && !repeats(t.when) && nextAfter(t.when, c.now);
@@ -733,8 +739,18 @@ function skipWindow(how, c) {
   return {}; // "skip the next one" depends on which one they choose
 }
 
+/** "Only on weekdays", "every day, but Sunday no" straight after an alarm: written out, since they leave out what it is about. */
+function onThat(t, c) {
+  const one = c.recent?.length === 1 && c.list.get(c.recent[0]);
+  if (!one || kindOf(one) === 'timer') return t;
+  const s = t.replace(/[.!?]+$/, ''), days = /^(?:(?:but|and|so) )?(?:only|just) (?:on |for )?(weekdays|weekends)(?: please)?$/i.exec(s)?.[1];
+  if (days) return `make it ${days} only`;
+  const but = /^(?:(?:it|this|that)(?: is|['’]s) |is )?(?:for )?every ?day,? (?:but|only) (?:not )?(?:on )?(\w+day)s?(?: (?:no|not))?$/i.exec(s)?.[1];
+  return but ? `make it every day except ${but}` : t;
+}
+
 function manage(text, c) {
-  const t = text.replace(/\s+/g, ' ');
+  const t = onThat(text.replace(/\s+/g, ' '), c);
   const act = (name, ref, extra = {}, sure) => {
     const found = refer(ref, c, sure);
     if (found?.onDay && (name === 'remove' || (name === 'turn' && !extra.on))) {
@@ -798,6 +814,10 @@ function manage(text, c) {
   // "Cancel the standup reminder for tomorrow"
   const day = /^(?:cancel|drop|delete|skip) (?:my |the )?(.+? (?:reminder|alarm)) (?:for |just for |only for |just )?(today|tomorrow|tonight|this week)$/i.exec(t);
   if (day && !once.length) once.push('', day[2], day[1]);
+  // "Not tomorrow", "turn it off for tomorrow", "tomorrow is a free day, so tomorrow also no": of the one of just now.
+  const off = c.recent?.length === 1 && repeats(c.list.get(c.recent[0]).when) && (/^(?:(?:but|and|just|only) )*(?:not|skip|leave out|(?:turn|switch) (?:it|that) off(?: just| only)? for)(?: for)? (tomorrow|today|tonight)(?: (?:though|either|please))?[.!]*$/i.exec(t) || /^(?:tomorrow (?:is|i have|i['’]ve) .{2,40}?,? so )?(?:not |no )?(tomorrow|today|tonight)(?: (?:also|too))? (?:no|not)[.!]*$/i.exec(t))?.[1];
+  const quiet = off && skipWindow(off.toLowerCase(), c);
+  if (quiet?.at > c.now) return { act: 'notNow', ids: c.recent, ...quiet, single: 'turn', care: care.certain };
   m = /^(?:skip|leave out|(?:don'?t|do not|stop) remind(?:ing)? me (?:to|about|of)|(?:pause|mute|silence|no)) (.+?),? (?:for )?(today|tonight|tomorrow|this week|this time|(?:the |just the )?next (?:one|time)|once|until .+|till .+|for (?:the next )?.+ (?:days?|weeks?))$/i.exec(once.length ? `skip ${once[2]} ${once[1]}` : t);
   if (m) {
     const dated = /^(today|tonight|tomorrow)$/i.test(m[2]) && refer(`${m[1]} ${m[2]}`, c, 'named');

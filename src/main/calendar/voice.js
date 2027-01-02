@@ -35,10 +35,18 @@ function loosely(words, now) {
   return { t: t.trim(), how, but };
 }
 const UNREAD = /\b(?:on|for|by|until) the (?:\w+(?:st|nd|rd|th)|\w+first|second|\w+ second|third|\w+ third)$|\b(?:next|this) (?:week|month|weekend)\b|\bthe \d{1,2}(?:st|nd|rd|th)\b/i;
+/** “Every other Tuesday, starting next week”: the Tuesday of next week, as a date. Weeks begin on Monday in such a sentence. */
+function fromNextWeek(words, now) {
+  const day = /\bevery (?:other |second |\w+ )?(mon|tues|wednes|thurs|fri|satur|sun)days?\b/i.exec(words), from = day && /,? (?:and )?(?:starting|beginning|from|as of)(?: from)? next week\b/i.exec(words);
+  if (!from) return words;
+  const d = new Date(now), want = ['mon', 'tues', 'wednes', 'thurs', 'fri', 'satur', 'sun'].indexOf(day[1].toLowerCase());
+  d.setDate(d.getDate() - (d.getDay() + 6) % 7 + 7 + want);
+  return words.replace(from[0], ' starting ' + d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }));
+}
 function entry(words, now, color, length = 60) {
   let minutes = length, alert = null, place = '', timed = false;
   const more = loosely(words, now);
-  words = more.t;
+  words = fromNextWeek(more.t, now);
   if (/\b(?:either|or|and then|instead|except|around|about \d+(?! ?(?:min|hour|hr))|by \d|first available|next free|next available|when i|sometime|before noon|after noon|time zone|utc|gmt|[epcm][sd]t)\b/i.test(words) ||
       (words.match(/\b(?:today|tomorrow|yesterday|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d{4}-\d\d-\d\d)\b/ig) || []).length > 1) return;
   let text = words.replace(/^(?:(?:my|an?|the|our) )+/i, '').replace(/^(?:new )?(?:calendar )?(?:event|entry) (?:called |named |for )?/i, '')
@@ -132,9 +140,15 @@ function onIt(words, now, { near = true, title = '', raw = words } = {}) {
   let m = new RegExp('^(?:cancel|delete|remove|scrap|drop) ' + IT + '$', 'i').exec(t);
   if (m && !near && /(?:this|that)$/i.test(t)) return;
   if (m) return { kind: 'cancel', name };
-  m = /^(?:remind|notify|alert|tell|warn) me (?:about it )?(.+?) (?:before(?:hand)?|earlier|ahead|early|in advance)(?: (?:it|that))?$/i.exec(t);
-  if (m) return alerts.includes(duration(m[1])) || /^(?:a|one) day$/i.test(m[1]) ? { kind: 'alert', name, value: /day$/i.test(m[1]) ? '24 hours' : m[1] } : undefined;
-  m = new RegExp('^(?:repeat ' + IT + '|make ' + IT + ' repeat|make ' + IT + '|(?:it|that) (?:repeats|is))(?: (?:happen|repeat))? ?(?:every )?(day|weekday|week|month|year|daily|weekly|monthly|yearly)$', 'i').exec(t);
+  m = /^(?:remind|notify|alert|tell|warn) me (?:about it )?(.+?) (?:before(?:hand)?|earlier|ahead|early|in advance)(?: (?:it|that))?(?: (?:to|that|about) (.+))?$/i.exec(t);
+  if (m) {
+    const size = duration(m[1]), day = /^(?:an?|one|the) day$/i.test(m[1]), span = day ? { days: 1 } : readSpan(m[1].toLowerCase());
+    if (!m[2] && (day || (size && alerts.includes(size)))) return { kind: 'alert', name, value: day ? '24 hours' : m[1] };
+    // “Two days before to get her something”: an event itself rings a day ahead at most, so this is a reminder on the list, counted from it.
+    return span ? { kind: 'ahead', name, span, value: m[2] || '' } : undefined;
+  }
+  // “Every week, actually” alone is about it as well, as long as it is the very last thing.
+  m = new RegExp('^(?:repeat ' + IT + '|make ' + IT + ' repeat|make ' + IT + '|(?:it|that) (?:repeats|is))(?: (?:happen|repeat))? ?(?:every )?(day|weekday|week|month|year|daily|weekly|monthly|yearly)$', 'i').exec(t) || (near && /^every (day|weekday|week|month|year)$/i.exec(t));
   if (m && /every|ly$/i.test(t)) return { kind: 'repeat', name, value: EVERY[m[1].toLowerCase()] };
   const called = named(t);
   if (called?.off) return called.loose && !near ? undefined : { kind: 'cancel', name };
@@ -256,6 +270,8 @@ function sound(words, now, hour = false) {
 
 /** The words that a calendar hangs on, as they are often typed. */
 const spelled = (text) => text.replace(/\bcal(?:a|e|i)nd(?:e|a|o)r\b/gi, 'calendar').replace(/\bt(?:o|oo)m+[oa]r+[oa]w?\b/gi, 'tomorrow').replace(/\bw(?:ends|ensd|ednes|ednsd|edns|ensde|edness?)a?d?ay\b/gi, 'Wednesday').replace(/\bth(?:rus|urs|ues|rs|usr)day\b/gi, 'Thursday').replace(/\btu(?:es|se|rse|e|ese)day\b/gi, 'Tuesday').replace(/\bsat(?:er|u|ru)day\b/gi, 'Saturday').replace(/\bap+oint?ment\b/gi, 'appointment').replace(/\bme+ting\b/gi, 'meeting');
+// “To next week, same time”: the hour stays, and says nothing about the day.
+const SAME = /,? (?:and )?(?:(?:at |keep |with )?the |at )?same (?:time|hour)(?: as (?:before|now))?$/i;
 /** "Two hours for the tax return, whenever it fits": that needs a look at what is free, and is no event for the whole day. */
 const WHEREVER = /\b(?:whenever|when|wherever|where) (?:it|that|this)(?:'s| is)? (?:\w+ )?(?:fits?|suits?|works?|possible|free|convenient)\b|\bwhen(?:ever)? (?:i(?:'m| am| have| can| get)|there(?:'s| is)|you find) |\bwhere there(?:'s| is) (?:room|time|a gap)\b/i;
 const MONTHS = '(?:january|february|march|april|may|june|july|august|september|october|november|december)', BIRTH = `(?:on )?(?:the )?(\\d{1,2})(?:st|nd|rd|th)?(?: of)? (${MONTHS})|(?:on )?(${MONTHS}) (?:the )?(\\d{1,2})(?:st|nd|rd|th)?`;
@@ -331,7 +347,7 @@ function command(text, { connected = false, recent = false, several = null, know
     if (told) return { kind: 'follow', when: dayKey(/before/i.test(next[0]) ? new Date(told.from - 12 * 36e5) : new Date(told.to)), whole: true };
   }
   const after = recent && onIt(words, now, { near, title, raw: String(text).trim() });
-  if (after) return after;
+  if (after) return { ...after, whole: true }; // it has read all of the sentence, the “actually” at its end as well
   if (!explicitLocal || !connected) {
     const said = stated(words, now, connected && !explicitLocal, known);
     if (said) return { ...said, told: true };
@@ -381,7 +397,7 @@ function command(text, { connected = false, recent = false, several = null, know
   m = /^make (.+?) ((?:an?|half an?|\d+|one|two|three)(?: and a half)?[- ](?:minutes?|mins?|hours?)(?: and a half)?)(?: long)?$/i.exec(clean);
   if (m && duration(m[2]) && known(m[1])) return { kind: 'resize', name: m[1], value: m[2] };
   // A name alone, without a word for an appointment, is an event only if one is called so and nothing else can be meant.
-  const dated = (value) => BARE_DAY.test(value) || !!period(value, now) || (/^[\w:.' ]{1,20}$/.test(value) && !!period('at ' + value, now));
+  const dated = (said, value = said.replace(SAME, '')) => BARE_DAY.test(value) || !!period(value, now) || (/^[\w:.' ]{1,20}$/.test(value) && !!period('at ' + value, now));
   const target = (name, value) => scope || /\b(?:meeting|appointment|event|dentist|doctor|lunch|dinner|breakfast|standup|stand-up|rehearsal|practice|haircut|lesson|checkup|interview)\b/i.test(name) ||
     (recent && (near || !/^(?:that|this)(?: one)?$/i.test(name)) && /^(?:it|that|that one|this one|the (?:first|second|third|last) one)$/i.test(name) && (value === undefined || /^rename/i.test(clean) || dated(value) || !!duration(value))) ||
     (value === undefined ? /^(?:cancel|call off|delete|remove|when|what time)/i.test(clean) : dated(value) || !!duration(value)) && known(name);
