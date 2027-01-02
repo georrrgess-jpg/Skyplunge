@@ -5,6 +5,7 @@ const { meant } = require('./found');
 const { KINDS, ANY, kindOf } = require('./kinds');
 const { LETTER } = require('./letters');
 const pages = require('./pages');
+const { spokenName } = require('../library/spoken-name');
 
 const POLITE = /^(?:(?:hey|hi|ok(?:ay)?|so|um|and|now|please|bob|can you|could you|would you|will you|can we|i want you to|i need you to|i'd like you to|i want to|i need to|i'd like to|help me|let's|go ahead and|just|quickly)[ ,]+)+/i;
 const AFTER = /(?:[ ,]+(?:for me|please|bob|thanks|thank you|quickly|right now|real quick))+$/i;
@@ -299,7 +300,10 @@ function understand(text, { made = '', folder = false } = {}) {
     const g = get(m);
     if (!g.to) return null;
     w = sure(which(g.what));
-    if (w && w.pointed && !w.many && w.kind && /^rename (?:this|that)/i.test(s)) return /^[^\\/:*?"<>|]{1,80}$/.test(m[2] || '') ? { do: 'rename', to: m[2].trim(), what: { ...w, loose: true } } : null;
+    if (w && w.pointed && !w.many && w.kind && /^rename (?:this|that)/i.test(s)) {
+      const to = spokenName(m[2] || '');
+      return to.name && to.name.length <= 80 ? { do: 'rename', to: to.name, ...(to.off.length && { off: to.off }), what: { ...w, loose: true } } : null;
+    }
     if (w && (w.pointed ? w.many && (w.kind || made) : w.all || (w.latest && w.n > 1))) return { do: 'rename', to: g.to, what: w };
   }
 

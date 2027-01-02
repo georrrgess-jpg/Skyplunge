@@ -2553,6 +2553,13 @@ class Session extends EventEmitter {
     } else if (step.kind === 'volume') {
       step.was = await this.loudness();
       still();
+      // "Turn it up to eleven" is a saying, and eleven percent would be quieter. Otherwise the figure counts, and he says that it went the other way.
+      if (step.way && Number.isFinite(step.was) && step.was >= 0 && (step.way === 'up' ? step.level < step.was : step.level > step.was)) {
+        if (step.way === 'up' && step.level === 11) {
+          step.level = Math.max(step.was, Math.min(80, step.was + 30));
+          step.note = `Volume at ${step.level}%. Eleven percent would have been quieter`;
+        } else step.note = `Volume at ${step.level}%. It was ${step.was}% before`;
+      }
       // Without Windows' own control: all the way down, then up. One press is two percent.
       if (!this.system.setVolume(step.level)) {
         for (let i = 0; i < 50 + Math.round(step.level / 2); i++) {

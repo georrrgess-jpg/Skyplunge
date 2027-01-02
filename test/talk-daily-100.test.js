@@ -1,0 +1,66 @@
+'use strict';
+// Small things of a day as people say them: signs that are spoken, two songs at once, a saying about the sound, who nags, how
+// many rounds are left.
+require('./own-home');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const dialect = require('../src/main/dialect');
+const { readings } = require('../src/main/plainer');
+const { spokenName, offSaid } = require('../src/main/library/spoken-name');
+const { asSaid } = require('../src/main/dictation/words');
+const { understand } = require('../src/main/widgets/phrases');
+const { rig, sleep } = require('./rig');
+
+test('the words for signs become signs in a name, and what Windows allows in none becomes the nearest', () => {
+  for (const [said, name, off] of [
+    ['Invoice May slash June, colon, paid, question mark', 'Invoice May-June - paid', '/:?'], ['Plan B underscore final', 'Plan B_final', ''], ['Minutes colon board', 'Minutes - board', ':'],
+    ['What now?', 'What now', '?'], ['AC slash DC', 'AC-DC', '/'], ['Smith, comma, John', 'Smith, John', ''],
+    ['Colon cancer study', 'Colon cancer study', ''], ['My dash to the coast', 'My dash to the coast', ''], ['Tom & Jerry v2.1', 'Tom & Jerry v2.1', ''],
+  ]) {
+    const got = spokenName(said);
+    assert.equal(got.name, name, said);
+    assert.equal(got.off.join(''), off, said);
+  }
+  assert.equal(offSaid([]), '');
+  assert.match(offSaid(['/', '?']), /no \/ and \? in names/);
+});
+
+test('a note has the signs that were spoken, and everyday words stay words', () => {
+  assert.equal(asSaid('Aunt May said, quote, never wash a good pan, unquote, and she was right.'), 'Aunt May said, "never wash a good pan", and she was right.');
+  assert.equal(asSaid('Call at nine, full stop'), 'Call at nine.');
+  for (const s of ['Ask for a quote for the roof.', 'The Victorian period was long.', 'Add a dash of salt, and stir']) assert.equal(asSaid(s), s);
+});
+
+test('other ways to say it that are plainly the same', () => {
+  const one = (t) => dialect.readings(t)[0];
+  assert.equal(one('Bit quieter.'), 'a bit quieter');
+  assert.equal(one('Skip this song and the next one as well.'), 'skip the next two songs');
+  assert.equal(one('I have to feed the cat at six every single day, weekends too. Can you nag me?'), 'remind me to feed the cat at six every single day');
+  assert.equal(one('Pester me at four to call the vet'), 'remind me at four to call the vet');
+  assert.equal(one('Shopping list: mac and cheese, salt and vinegar crisps, and bread.'), 'add mac and cheese, salt and vinegar crisps, and bread to my shopping list');
+  for (const t of ['He always nags me.', 'Don’t bug me until six.', 'Stop nagging me.', "Shopping list: what's on it?"]) assert.ok(!dialect.readings(t).some((r) => /^(?:remind|add)/.test(r)), t);
+  assert.ok(readings('The letters are far too small for me here.', { browser: true }).includes('zoom in a lot'));
+  assert.ok(!readings('The letters are far too small for me here.', { browser: false }).some((r) => /zoom/.test(r)), 'only a page is made larger like that');
+});
+
+test('"up to eleven" is louder, and a figure that goes the other way is done and said', async (t) => {
+  const b = rig(t), set = [];
+  let level = 40;
+  b.uia.sound = async () => ({ level, muted: false });
+  b.talk.system = { ...b.talk.system, setVolume: (n) => (set.push(n), (level = n), true) };
+  await b.talk.start();
+  const say = async (text) => { b.say(text); await b.idle(); for (let i = 0; i < 60 && !/Volume at/.test(b.captions.at(-1) || ''); i++) await sleep(20); return b.captions.splice(0).join(' '); };
+  assert.match(await say('Turn it up to eleven!'), /70%.*[Ee]leven percent would have been quieter/);
+  assert.match(await say('Turn it up to 20.'), /20%. It was 70% before/);
+  assert.doesNotMatch(await say('Turn it down to 11.'), /before|quieter/);
+  assert.deepEqual(set, [70, 20, 11]);
+});
+
+test('how many more: only while rounds are running, and bare only for sport', () => {
+  const now = Date.now(), at = (text, data) => understand(text, { now, recent: null, shown: data ? [{ id: 'f', kind: 'focus', data }] : [], items: [] });
+  const sport = { mode: 'interval', rounds: 8, round: 2, phase: 'work', ends: now + 9e4 }, work = { rounds: 4, round: 1, phase: 'work', ends: now + 9e5 };
+  for (const t of ['How many more?', 'how many rounds are left', 'how many to go', 'what round am i on']) assert.equal(at(t, sport)?.how, 'left', t);
+  assert.notEqual(at('how many more?', work)?.how, 'left');
+  assert.equal(at('how many more rounds', work)?.how, 'left');
+  assert.notEqual(at('how many more?', null)?.how, 'left');
+});
