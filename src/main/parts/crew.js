@@ -433,20 +433,21 @@ module.exports = (ctx) => {
   function dealing(text) {
     if (agent.running) return null;
     const { parts, doubts, jobs: from } = madeOf(text) || manyOf(text);
-    return deal({ parts, doubts, jobs: from }, { front: before(), able: able(), spot: (p) => !moves(p) || !!talk.skillFor(p, { brief: true }), here: (p) => /^(?:write|draft|compose)\b/i.test(p) && !NOT_HERE.test(p) && PAPERS.has(appOf(agent.front())) });
+    return deal({ parts, doubts, jobs: from }, { front: before(), able: able(), spot: (p) => !moves(p) || atHand(p), here: (p) => /^(?:write|draft|compose)\b/i.test(p) && !NOT_HERE.test(p) && PAPERS.has(appOf(agent.front())) });
   }
 
   /** What is begun just now is a part of a wish that was taken apart already: it is done as it was meant then. */
   const placed = () => { const j = jobs.submitting(); return !!j && (j.fromSide || j.one || !!j.group); };
   /** What a wish consists of, with what a tool makes as parts of their own. `jobs`: those that it goes on from, "put it into the essay". */
   const { made: madeOf, many: manyOf, worth: worthAsking, all: partsOf } = (() => {
-    let seen = {}; // the same words are looked at by several skills, one right after the other
+    let seen = new Map(); // the same words are looked at by several skills, one right after the other
     const once = (name, look) => (text) => {
       const key = `${name}${within ? '-' : ''}${talk.passing ? '~' : ''}`; // what is found while the others are asked is only true then
-      if (seen[key]?.text === text) return seen[key].found;
-      if (!Object.keys(seen).length) setImmediate(() => (seen = {}));
-      const mine = (seen[key] = { text, found: null });
-      return (mine.found = look(text));
+      // The whole and its parts are looked at by turns, so each of them is kept, and not only the last.
+      if (!seen.size) setImmediate(() => (seen = new Map()));
+      const id = `${key} ${text}`;
+      if (!seen.has(id)) seen.set(id, null), seen.set(id, look(text));
+      return seen.get(id);
     };
     // Whether a part is done on this PC at once is asked of everybody, which takes longer than all the rest. It is only asked when
     // the words alone leave something for the background: "open Spotify, turn it up and set a timer" is none of this.
@@ -920,6 +921,13 @@ module.exports = (ctx) => {
     const key = p.toLowerCase().replace(/[.!\s]+$/, '');
     if (!clausesSeen) (clausesSeen = new Map()), setImmediate(() => (clausesSeen = null));
     if (!clausesSeen.has(key)) clausesSeen.set(key, askAll(p));
+    return clausesSeen.get(key);
+  }
+  /** One who does it at a stroke knows it. The same piece is asked about by everybody who reads the wish, so the answer is kept with the others. */
+  function atHand(p) {
+    if (within || !clausesSeen) return !!talk.skillFor(p, { brief: true });
+    const key = `brief ${p}`;
+    if (!clausesSeen.has(key)) clausesSeen.set(key, !!talk.skillFor(p, { brief: true }));
     return clausesSeen.get(key);
   }
   function askAll(p) {

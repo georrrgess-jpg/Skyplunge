@@ -4,7 +4,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { everyone, sleep } = require('./all-parts');
-const { SAY, HELD } = require('./pace-bench');
+const { SAY, HELD, SEVERAL } = require('./pace-bench');
 
 const ROUNDS = 5; // how often all parts together may be asked about one sentence; it was 9 in 9.2
 
@@ -37,6 +37,27 @@ test('the parts are not asked the same thing again after he has waited', async (
   t.diagnostic(`rounds: ${rounds.map((x) => x.toFixed(1)).join(' ')}; of these after he was sure: ${after.map((x) => x.toFixed(1)).join(' ')}`);
   assert.ok(mean(rounds) < ROUNDS, String(mean(rounds)));
   assert.ok(mean(after) < 1.2, String(mean(after)));
+});
+
+test('of several wishes in one, no piece is asked about again by everybody who reads the sentence', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  for (const text of SEVERAL) {
+    const { talk } = await everyone(t, { budget: 100, real: true }), { skillFor } = talk, asked = new Map();
+    talk.skillFor = function (p, about) {
+      if (p !== text && !this.passing) { const key = `${about?.brief ? 'brief ' : ''}${p}`; asked.set(key, (asked.get(key) || 0) + 1); }
+      return skillFor.call(this, p, about);
+    };
+    talk.lastTalk = Date.now();
+    talk.speechStart();
+    talk.sounded({ quiet: 0, held: 0, bends: 0, sinks: 0 });
+    talk.speechEnd(true);
+    talk.onFinal(text);
+    talk.skillFor = skillFor;
+    const often = [...asked].filter(([, n]) => n > 2);
+    t.diagnostic([...asked].map(([p, n]) => `${n} ${p.slice(0, 50)}`).join(' | '));
+    assert.deepEqual(often, [], 'asked about more than twice');
+    talk.end();
+  }
 });
 
 test('for somebody who talks straight on, the model is asked while he still waits, and with exactly what it is asked then', async (t) => {
