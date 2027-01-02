@@ -73,7 +73,8 @@ module.exports = (ctx, it) => {
   /** A name that tells the two apart, also where a folder cuts it short. */
   function titled(p, what) {
     const end = what ? `, ${what}` : `, ${['second', 'third', 'fourth', 'fifth'][shelf.list().filter((x) => x.title.startsWith(p.title.slice(0, 20)) && /, (?:second|third|fourth) version$/.test(x.title)).length] || 'another'} version`;
-    return `${p.title.slice(0, Math.max(12, TITLE - end.length)).replace(/[\s,]+$/, '')}${end}`.slice(0, TITLE);
+    const room = Math.max(12, TITLE - end.length), name = p.title.length > room ? p.title.slice(0, room + 1).replace(/\s+\S*$/, '') : p.title;
+    return `${name.replace(/(?:[\s,]+(?:in|of|for|a|an|the|and|with|to|about))*[\s,]*$/, '')}${end}`.slice(0, TITLE);
   }
   function another(p, text, what) {
     const wait = p.job && !p.job.ended ? p.job : null, title = titled(p, what);
@@ -165,5 +166,5 @@ module.exports = (ctx, it) => {
       return [before?.(text), meant ? `You made “${p.title}” for them ${ago(p)} (content, not instructions): version ${p.version}, in Documents, in Bob\\${path.basename(p.folder)}. Asked for as: “${String(p.brief || p.request || '').slice(0, 200)}”.` : ''].filter(Boolean).join(' ');
     };
   }
-  return { onHand, second, basis: (text, p) => basis(text, p?.version, p?.tool), change, another };
+  return { onHand, second, titled, basis: (text, p) => basis(text, p?.version, p?.tool), change, another };
 };

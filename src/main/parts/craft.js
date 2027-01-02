@@ -160,6 +160,7 @@ module.exports = (ctx) => {
   /** What the maker goes on with: the newest version, an older one that they have named, or another thing beside which this one is to lie. */
   function goneOnFrom(newest, job, from, what) {
     const first = from && withAll(shelf.get(from.id ? from.made || '' : from)), n = newest ? basis(job.text, newest.version, newest.tool) : 0, old = n ? shelf.versionOf(newest.id, n) : null;
+    if (first) job.title = follow.titled(first, what); // it has its own name by now, and the two go together
     if (first) return { on: Object.assign(Object.create(null), first, { title: job.title, brief: `${first.brief || first.request}\n(${what ? `In another version: ${what}` : 'Another version, clearly different in its looks or its idea, with the same facts'})` }), tells: `This is to be a second version that lies beside “${first.title}”, for them to compare${what ? `. What tells it apart: ${what}. Everything else stays as in the first` : ', so it has to differ clearly while every fact stays the same'}. The first one is kept as it is.` };
     if (!old || old === newest) return { on: newest, tells: '' };
     return { on: Object.assign(Object.create(null), newest, { source: old.source, options: old.options || {} }), tells: `The source is version ${old.version || n} of it, asked for as “${short(old.request || newest.brief || '', 200)}”: that is the one they want to go on from. Since then there ${newest.version - (old.version || n) === 1 ? 'was one other version' : 'were other versions'}, and nothing of ${newest.version - (old.version || n) === 1 ? 'it' : 'them'} is in here.${/\b(?:new(?:er|est)?|latest|last|current|now|keep)\b/i.test(job.text) && newest.source.length < 12000 ? `\nIn case they want something of the newest as well, its source:\n\`\`\`\n${newest.source}\n\`\`\`` : ''}` };
@@ -262,7 +263,8 @@ module.exports = (ctx) => {
       const left = made.then?.length ? after(job, made.then) : '';
       // What can only be done once the files are where they stay. It is an extra: the thing itself is made.
       const placed = await Promise.resolve(tool.placed?.(entry, made, { ask, signal })).catch((e) => (console.error('Craft:', tool.key, e.message), ''));
-      return [tell(entry, made, tool), placed, left].filter(Boolean).join('\n\n');
+      const by = first && shelf.get(first.id ? first.made || '' : first);
+      return [tell(entry, by ? { ...made, said: `“${entry.title}” is ready, next to “${by.title}”.` } : made, tool), by && `The other one: ${by.files.slice(0, 3).map((f) => f.path).join(', ')}`, placed, left].filter(Boolean).join('\n\n');
     } finally {
       studio.over(job);
       outer.removeEventListener('abort', off);
@@ -321,7 +323,7 @@ module.exports = (ctx) => {
     const tool = craft.tools.get(key);
     if (!tool) throw new Error('that is not possible here');
     // `project` may also be the job that is still making it: by the time this one begins, it has been made.
-    const job = jobs.aside(text, { title: title || project.title || (project && shelf.get(project)?.title) || '', ...options, kind: 'craft', work: inWords(tool, doing(tool, { project, files, from, what })), mark: { tool: key, program: tool.name, project: project.id ? project.made || '' : project, alone: !!tool.alone } });
+    const job = jobs.aside(text, { title: title || project.title || (project && shelf.get(project)?.title) || '', ...options, kind: 'craft', work: inWords(tool, doing(tool, { project, files, from, what })), mark: { tool: key, program: tool.name, project: project.id ? project.made || '' : project, alone: !!tool.alone, ...(from && { beside: true }) } });
     // Whether the program is there is known long before its turn: nobody should wait for an essay to hear that Blender is missing.
     if (tool.find) craft.program(tool).catch((e) => {
       if (!e.missing || job.ended || job.state !== 'waiting' || !jobs.asides.includes(job)) return;

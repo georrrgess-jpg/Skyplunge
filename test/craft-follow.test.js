@@ -68,10 +68,10 @@ test('the small question holds what is needed, and only a clear answer counts', 
 const thing = (key, file) => ({ ...TOOLS.get(key), key, find: undefined, needs: undefined, lacks: undefined, missing: undefined, without: undefined, prepare: undefined, critic: null, details: undefined, words: undefined, paths: undefined, whole: false, reread: undefined, check: () => [], finish: undefined, asks: '', open: (p) => p.files[0].path,
   async make({ source, dir }) { const to = path.join(dir, file); fs.writeFileSync(to, source); return { files: [{ path: to, what: 'it', kind: 'file' }], pictures: [], facts: {}, notes: [] }; } });
 /** A Bob whose maker writes down what it was sent, and whose small model says `says`. */
-async function home(t, key, file, { says = 'CHANGE' } = {}) {
+async function home(t, key, file, { says = 'CHANGE', ms } = {}) {
   const b = await journey(t, { fake: { [key]: thing(key, file) }, settings: { craftOk: [key], ends: 'last', critic: 'off' } }), sent = [];
   let n = 0;
-  b.answers.push({ re: /New sentence:/, reply: () => { sent.asked = (sent.asked || 0) + 1; return says; } }, { tool: key, reply: (body, all) => { sent.push(all.join('\n')); n++; return `title: Calm piano\n\`\`\`\nsource number ${n}\n\`\`\``; } });
+  b.answers.push({ re: /New sentence:/, reply: () => { sent.asked = (sent.asked || 0) + 1; return says; } }, { tool: key, ms, reply: (body, all) => { sent.push(all.join('\n')); n++; return `title: Calm piano\n\`\`\`\nsource number ${n}\n\`\`\``; } });
   const shelf = b.ctx.parts.craft.shelf;
   return { ...b, sent, shelf, say: async (text) => { await b.tell(text); await b.over(); return b.said().at(-1) || ''; } };
 }
@@ -129,4 +129,17 @@ test('a second version is a thing of its own beside the first, made from it', as
   assert.match(b.sent[1], /source number 1/);
   assert.match(all[0].brief, /calm little piano piece/, 'it knows the wish of the first');
   assert.notEqual(all[0].folder, all[1].folder);
+});
+
+test('said while the first is still being made, it waits for it, goes on from it, and both are told of', async (t) => {
+  const b = await home(t, 'music', 'piece.wav', { ms: 400 });
+  await b.tell('Make me a calm little piano piece, about a minute, in C major.');
+  await b.tell('Ooh, do a second version too, in a minor key, so I can compare.');
+  await b.over();
+  const all = b.shelf.list();
+  assert.equal(all.length, 2, 'nothing was worked into the first');
+  assert.doesNotMatch(b.sent[0], /second version/);
+  assert.match(b.sent[1], /source number 1/);
+  const last = `${b.said().slice(-2).join(' ')} ${(b.agent.history || []).map((h) => h.text).join(' ')}`;
+  for (const p of all) assert.ok(last.includes(p.title), `${p.title} in: ${last.slice(0, 600)}`);
 });

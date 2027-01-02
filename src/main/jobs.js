@@ -1358,7 +1358,7 @@ class Jobs {
     if (failed) job.fell = true;
     // A tool writes into a folder of its own, so another try with the same files does no harm, see again() in parts/crew.js.
     if (state === 'failed' && ((job.after?.length && job.kind !== 'craft') || job.changed || job.agreed)) job.retryBlocked = true;
-    const inner = this.waitingFor(job).length > 0;
+    const inner = this.waitingFor(job).some((j) => !j.beside); // another version lies next to it and takes nothing of it away
     this.retire(job, state);
     job.settle(job);
     this.settled(job, state);
