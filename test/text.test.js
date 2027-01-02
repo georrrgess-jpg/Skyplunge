@@ -33,7 +33,7 @@ async function desk(t, { win = NOTEPAD, replies = [], approval, slow = 0, ...abo
   const selected = new Selected({ input: b.input, uia: b.uia, clip, clipboard: b.board, agent: b.agent, times });
   const writer = new Writer({ socket: b.agent.socket, settings: b.agent.settings });
   const reader = new Reader({ speaker: b.voice, talk: b.talk, agent: b.agent, settings: b.agent.settings });
-  const card = { shown: false, now: null, show(a) { this.shown = true; shown.push((this.now = a)); }, hide() { this.shown = false; }, send() {} };
+  const card = { shown: false, now: null, show(a) { this.now = a; if ((this.shown = a.mode !== 'strip')) shown.push(a); }, hide() { this.shown = false; }, send() {} };
   const watch = { textOf: async () => (await new Promise((r) => setTimeout(r, slow)), `t${e.text}`) };
   const lane = new Lane({ talk: b.talk, agent: b.agent, selected, writer, reader, card, copy: async (text) => (kept.held ? Promise.reject(kept.held) : kept.push(text)), undo: () => ({ journal, watch }) });
   b.talk.use({ order: 8, match: (x, a) => lane.control(x, a) });

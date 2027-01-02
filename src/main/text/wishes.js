@@ -7,6 +7,8 @@ const { tidy } = require('../language');
 const { linear } = require('../linear');
 const { lineWish } = require('./lines');
 const { NUMBER, SCOPE, scopeIn, demands } = require('./demands');
+const ways = require('./ways');
+const manner = require('../manner');
 
 const PART = '(?:text|part|bit|passage|paragraphs?|sentences?|words?|lines?|section|piece|selection|phrase|quote|wording|copy|draft)';
 const NOTE = '(?:e-?mail|mail|message|letter|reply|note|post|comment|description|bio|intro(?:duction)?|title|headline|caption|essay|answer|text message)';
@@ -140,16 +142,82 @@ function make(how) {
   return saying(`Making it ${low(how)}`, `Made it ${low(how)}`);
 }
 
-/** What the sentence says to do with a text, or null. @returns { do: 'change', wish, doing, done, local?, to? } | { do: 'ask', about, wish, to? } | { do: 'read' } */
+/**
+ * What the sentence says to do with a text, or null. @returns { do: 'change', wish, doing, done, local?, to?, choice?, step?, sentences?, versions?, live? } |
+ *   { do: 'ask', about, wish, to? } | { do: 'read' }
+ */
 function understand(text) {
   const t = tidy(text);
   if (!t || t.length > 320) return null;
   const lines = lineWish(t);
   if (lines) return lines;
+  const asked = manner.read(bare(t)); // "how hard is this to read" goes to no model
+  if (asked && /^(?:level|dialect)$/.test(asked.asks) && objectOf(asked.left, t)) return { do: 'ask', about: asked.asks, wish: t };
+  const unseen = ways.live(t), w = unseen && understand(unseen);
+  if (w) return w.do === 'change' && !w.local && !w.swap ? { ...w, wish: t, live: true } : w;
+  return whole(t, text) || beyond(t, text);
+}
+function whole(t, text) {
+  const some = signed(bare(t)), several = ways.several(some.t);
+  if (several) {
+    const one = several.rest ? whole(`make this ${several.rest.replace(/^[ ,;]*(?:that (?:is|are|sounds?)|which are|but|and)?\s*/i, '')}`.trim(), text) : null, part = scopeIn(t);
+    return finished({ ...(one?.do === 'change' ? { choice: one.choice, step: one.step, sentences: one.sentences } : {}), do: 'change', wish: t, versions: several.count, ...(part ? { part: part.part } : {}), ...saying('Writing a few versions', 'Here are the versions') }, t);
+  }
   const w = plainly(t, text);
   if (w && w.do !== 'change') return w;
   if (w && !scopeIn(t)) return finished(w, t);
   return partly(t, text) || (w && finished(w, t));
+}
+
+/**
+ * "Write this more politely" says how, while "write this more milk" is to be written down. A colon or any words
+ * that are no manner leave it with the dictation, see ../parts/compose.js.
+ */
+function saysHow(text) {
+  const t = bare(tidy(text));
+  if (!/^write this [^:]+$/i.test(t) || t.length > 140) return false;
+  const r = manner.read(t), s = signed(t).t;
+  if (r && !r.hold && !r.off && !r.asks && /^(?:this)?$/i.test(r.left) && (r.step || r.sentences || r.doubt || Object.keys(r.choice || {}).length)) return true;
+  return WORDED.test(s) || SIZED.test(s) || /^write this (?:as if (?:it's |it is |it was )?(?:for |to |written by )|like (?:an? |the )|without (?:any |the |so much )?(?:jargon|slang|emojis?|contractions|buzzwords|clich[eé]s|filler|repetitions?))[\w' -]{0,40}$/i.test(t);
+}
+
+// --- beyond the rules below: what ../manner knows -------------------------------------------------------
+const DOING = /^(?:please |can you |could you |let's |now )*(?:make|put|write|use|change|turn|switch|convert|rewrite|re-write|reword|rephrase|paraphrase|translate|fix|mend|correct|split|break|join|combine|merge|connect|link|tie|vary|mix|add|improve|work on|sort out|clean up|shorten|lengthen|simplify|raise|lower|restructure|reorgani[sz]e|re-?order|rearrange|begin|start|lead|open|anglici[sz]e|americani[sz]e|britishi[sz]e|canadiani[sz]e|dumb|bring|get|give|keep|adapt|adjust|set|say|word|have|cut|chop|swap|do|check|no|fewer|less|more|stop)\b/i;
+const SENTENCES = /\b(?:sentences?|run-?ons?|paragraphs?|transitions?|wording|spelling|phrasing)\b/i;
+const REBUILT = re(`(?:restructure|reorgani[sz]e|re-?build|re-?order|rearrange) ${IT}(?: (?:better|logically|properly|a (?:bit|little)|from scratch|completely))?|break ${IT} up(?: (?:a (?:bit|little)|more))?|(?:restructure|reorgani[sz]e|rearrange|re-?order) (?:the|my) (?:text|paragraph|sentences?|wording)`, 'restructure|reorgani[sz]e|re-?build|re-?order|rearrange|break');
+/** "This sounds clunky", "this reads like a robot wrote it": what is wrong with it is what he is to mend. */
+const COMPLAINT = re(`(?:[\u0001-\u0003\u0005]|this|these|that) (?:(?:still |just |all )?(?:sounds?|reads?|feels?|comes across(?: as)?|is|are)) ((?:${BIT})?(?:clunky|awkward|stilted|choppy|wordy|robotic|repetitive|long-?winded|rambling|wooden|stiff|jumbled|hard to (?:read|follow)|badly (?:written|worded)|poorly (?:written|worded))|like (?:a |an )?(?:robot|machine|ai|a\\.i\\.|lawyer|textbook)\\b.{0,40}|all over the place)${TAIL}`, '[\u0001-\u0005]|this|these|that');
+const WHOLE_TEXT = /^(?:the|my|this|that) (?:whole |entire )?(?:text|paragraph|passage|wording|draft|selection|sentences?|lot)$/i;
+/** What is left of a sentence once its manner was taken out: nothing, the text, a part of it, or something that is none of his. */
+function objectOf(left, t) {
+  const l = signed(left.trim()).t.trim();
+  if (!l) return DOING.test(t) || SENTENCES.test(t) ? { all: true, bare: true } : null;
+  if (/^(?:[\u0001-\u0003\u0005]|this|that|these|those|it|them|all(?: of (?:this|that|it))?)$/i.test(l) || WHOLE_TEXT.test(left)) return { all: true };
+  if (/^(?:fix|change|mend|correct|improve|sort) (?:this|that|it)$/i.test(l)) return { all: true };
+  const some = scopeIn(left);
+  return some && !left.replace(some.words, '').replace(/\b(?:only|just|in|of|this|that|it|the|text|make|put|to)\b/gi, '').trim() ? { part: some.part, words: some.words } : null;
+}
+function beyond(t) {
+  const u = bare(t), r = manner.read(u);
+  const change = (about) => {
+    const w = finished({ do: 'change', wish: t, ...about }, t);
+    return { ...w, ...(about.doing ? {} : ways.saying(w)) };
+  };
+  if (r && !r.hold && !r.off) {
+    const on = objectOf(r.left || '', u);
+    if (r.asks) return null;
+    if (on && (r.sentences || r.step || Object.keys(r.choice || {}).length) && !ELSEWHERE.test(u) && !SCREENS.test(u) && (!on.bare || r.sentences || r.choice?.dialect || SENTENCES.test(u))) {
+      // "Merge the first two sentences" was understood whole, and still is about those two.
+      const part = on.part || scopeIn(u)?.part;
+      return change({ ...(part ? { part } : {}) });
+    }
+    if (r.doubt && on) return { do: 'change', wish: t, doubt: r.doubt, ...ways.saying({}) };
+  }
+  const s = signed(u);
+  if (REBUILT.test(s.t)) return change({ sentences: [/^break/i.test(u) ? 'split' : 'order'] });
+  const m = COMPLAINT.exec(s.t);
+  if (m) return change({ sentences: ['flow'], ...saying('Smoothing it out', 'Smoothed it out') });
+  return null;
 }
 
 /** "Make the second paragraph shorter" is "make this shorter", and only about that one. "But keep the first line" is about all the others. */
@@ -166,8 +234,18 @@ function partly(t, text) {
   return finished({ ...w, wish: whole, part: some.part, said: some.words.toLowerCase().replace(/ (?:of|in) (?:this|it|the text|that|this text)$/, '') }, whole);
 }
 const finished = (w, t) => {
-  const d = demands(t, { to: w.to });
-  return { ...w, ...(d.to ? { to: d.to } : {}), demands: d };
+  const d = demands(t, { to: w.to }), kept = ways.stays(t);
+  if (kept.length) d.keep = kept;
+  const { left, ...how } = w.local || w.swap ? {} : ways.mannerOf(t);
+  if (w.fix) delete how.choice?.change, delete how.step;
+  if (d.size || d.than) delete how.choice?.length; // that is measured by ./demands.js
+  // Nothing but a dialect: the words of it may well be enough, and those the PC knows.
+  const only = how.choice?.dialect && Object.keys(how.choice).length === 1 && !how.step && !how.sentences && !Object.keys(d).some((k) => !/^(?:to|spoken|free|keep)$/.test(k)) && ((w.do === 'tweak' && !left) || objectOf(left, t));
+  if (only) Object.assign(w = { ...w }, { only: 'dialect' }, d.to || w.versions ? {} : ways.saying(how));
+  if (only || how.sentences) delete d.free; // "change this to British spelling" adds nothing
+  const made = { ...how, ...w, ...(how.choice || w.choice ? { choice: { ...how.choice, ...w.choice } } : {}), ...(d.to ? { to: d.to } : {}), demands: d };
+  for (const k of ['choice', 'step', 'sentences']) if (made[k] === undefined || (k === 'choice' && !Object.keys(made[k]).length)) delete made[k];
+  return made;
 };
 const SPARED = new RegExp(`(?:,|;| -)? ?(?:(?:and|but|just|only) )*(?:keep|leave|don't (?:touch|change|alter)|do not (?:touch|change)|except(?: for)?|apart from|not|without (?:touching|changing)) (?:${SCOPE})(?: (?:alone|as (?:it is|it was|is)|the way it (?:is|was)|unchanged|untouched|the same|out of it))?`, 'i');
 
@@ -303,10 +381,41 @@ function freely(core) {
   if (AWAY.test(t) || SCREENS.test(t) || NO_TEXT.test(t)) return false;
   return SOME_LINE.test(t) || SOME_MARKS.test(t) || (HANDS.test(t) && /^(?:\w+ )(?:\w+ )?(?:it|this|that|these|them|the (?:opening|opener|ending|closing|tone|wording|greeting|headline|title|conclusion|intro(?:duction)?))\b/i.test(t) && !/^(?:move|switch|start)\b/i.test(t) && (OF_TEXT.test(t.replace(/\b(?:to|in|into|from) word\b/i, '')) || SOME_ENDS.test(t)));
 }
+/** What only makes sense right after a change, and goes before all else: what went missing, a part once more, more versions. */
+function later(t, core) {
+  const part = ways.partAgain(t) || ways.partAgain(core);
+  if (part) return { do: 'again', part, doing: 'Trying that part again', done: 'Here’s another version of that.' };
+  const gone = ways.lost(t);
+  if (gone) return { do: 'tweak', mend: true, wish: t, lost: gone, doing: 'Putting that back in', done: 'It’s in there again.' };
+  if (ways.meaning(t)) return { do: 'tweak', mend: true, wish: t, doing: 'Going back to what yours says', done: 'I stayed closer to your text.' };
+  const keep = ways.onlyStays(core).length ? ways.onlyStays(core) : ways.onlyStays(t);
+  if (keep.length) return { do: 'tweak', mend: true, wish: t, demands: { keep }, doing: 'Keeping those', done: 'They’re all in there now.' };
+  const more = ways.moreOnes(core) || ways.moreOnes(t);
+  if (more) return { do: 'versions', versions: more.count, more: more.more, wish: t, ...saying('Writing a few versions', 'Here are the versions') };
+  if (/^(?:do|show|make|write|put in) (?:it|that|this)(?: again)? live(?: (?:again|please|instead))*$/i.test(t)) return { do: 'live' };
+  return null;
+}
+/** A level, a dialect or a wish about the sentences by itself: "grade 6", "Canadian instead", "merge the first two". */
+function tweaked(t, core) {
+  const two = /^(?:merge|join|combine|connect) the (?:first|last) (?:two|three)$/i.test(core) ? `${core} sentences` : core;
+  const r = manner.read(two);
+  if (r && !r.hold && !r.off && !r.asks && (r.sentences || r.step || Object.keys(r.choice || {}).length)) {
+    const on = /^(?:that(?:'s| is))?$/i.test(r.left) ? { all: true } : objectOf(r.left, two), some = scopeIn(two)?.part;
+    if (!on) return null;
+    const how = finished({ do: 'tweak', wish: two, ...(on.part || some ? { part: on.part || some } : {}) }, two);
+    return { ...how, ...ways.saying(how) };
+  }
+  if (/^(?:it |that |this )?(?:still )?(?:sounds?|reads?) like (?:a |an )?(?:robot|machine|ai|a\.i\.|lawyer|textbook)\b/i.test(core) || COMPLAINT.test(signed(core).t)) return finished({ do: 'tweak', wish: t, sentences: ['flow'], ...saying('Smoothing it out', 'Smoothed it out') }, t);
+  if (/^(?:as if|like|so that it's|suitable|fit) (?:it's |it is |it was |meant )?for (?:an? |the |my |our )?[\w -]{2,40}$/i.test(core)) return finished({ do: 'tweak', wish: t, ...saying('Changing it', 'Changed it') }, t);
+  return null;
+}
+
 /** What is said about the text that he has just changed or explained. @returns { do: 'again' | 'original' } or { do: 'tweak', wish, doing, done } or null */
 function followUp(text) {
   const t = bare(text), core = t.replace(LEAD, '').trim();
   if (!t || t.length > 200) return null;
+  const mine = later(t, core);
+  if (mine) return mine;
   for (const [which, rule] of VERSIONS) {
     const m = rule.exec(t) || rule.exec(core);
     if (m) return { do: 'version', which: which || { first: 1, second: 2, third: 3, fourth: 4 }[(m[1] || m[2] || m[3]).toLowerCase()] };
@@ -335,13 +444,17 @@ function followUp(text) {
   const swap = /^(?:change|replace|swap|make) (?!(?:it|this|that)\b)(.{1,50}?) (?:to|with|for|by|into) (.{1,50})$/i.exec(core);
   if (swap && !AWAY.test(swap[1])) return { do: 'tweak', wish: t, swap: [unquoted(swap[1]), unquoted(swap[2])], demands: { free: true }, ...saying(`Changing it to ${unquoted(swap[2])}`, `It says ${unquoted(swap[2])} now`) };
   const m = TWEAK.exec(core) || MORE_TWEAKS.exec(core) || freely(core) || freely(t);
-  if (!m) return null;
+  if (!m) return tweaked(t, core);
   const same = /^(?:the )?same .*?(?:in|to) (.+)$/i.exec(core);
   if (same && new RegExp(`^${TONGUE}$`, 'i').test(same[1])) return followUp(`in ${same[1]}`);
-  const wants = demands(t);
+  const wants = demands(t), kept = ways.stays(t), { left: _, ...how } = ways.mannerOf(t);
+  if (kept.length) wants.keep = kept;
+  if (wants.size || wants.than) delete how.choice?.length;
+  if (how.choice && !Object.keys(how.choice).length) delete how.choice;
+  if (how.choice?.dialect && !how.step && Object.keys(how.choice).length === 1) return finished({ do: 'tweak', wish: t }, t);
   const tongue = new RegExp(`^(?:in|to|into) ${TONGUE}`, 'i').exec(core);
-  if (tongue) return { do: 'tweak', wish: t, to: language(tongue[1]), demands: demands(t, { to: language(tongue[1]) }), ...saying(`Translating it to ${language(tongue[1])}`, `It’s in ${language(tongue[1])} now`) };
-  return { do: 'tweak', wish: t, demands: wants, ...(LISTS.test(core) && !wants.flat ? { shape: true } : {}), ...(new RegExp(`^(?:${ADJS}|${SIZE})$`, 'i').test(core) ? make(core) : saying('Changing it', 'Changed it')) };
+  if (tongue) return { do: 'tweak', wish: t, ...how, to: language(tongue[1]), demands: demands(t, { to: language(tongue[1]) }), ...saying(`Translating it to ${language(tongue[1])}`, `It’s in ${language(tongue[1])} now`) };
+  return { do: 'tweak', wish: t, ...how, demands: wants, ...(LISTS.test(core) && !wants.flat ? { shape: true } : {}), ...(new RegExp(`^(?:${ADJS}|${SIZE})$`, 'i').test(core) ? make(core) : saying('Changing it', 'Changed it')) };
 }
 
 // --- while the card with a text is up, or he is reading one ------------------------------------------
@@ -368,4 +481,4 @@ const READING = [
 ];
 const onReading = (text) => READING.find(([, r]) => r.test(bare(text)))?.[0] || null;
 
-module.exports = { understand, followUp, onCard, onReading, language };
+module.exports = { understand, followUp, onCard, onReading, language, bare, saysHow };

@@ -6,6 +6,7 @@ const { isStop } = require('../local');
 const { prepare, rewrite } = require('../writing/clean');
 const { polish } = require('../writing/compose-model');
 const { pin, verify, write, here, fingerprint } = require('../writing/compose-field');
+const { saysHow } = require('../text/wishes');
 
 const WAIT = 45000, KEEP = 90000;
 const FOCUS = 'Click in an editable text field first. I leave private and password fields alone.';
@@ -172,7 +173,7 @@ module.exports = (ctx, { now = Date.now } = {}) => {
     match(text, about = {}) {
       const t = text.trim().replace(LEAD, '');
       // “Write this down for me” belongs to the word-for-word scribe.
-      const startAt = !/^write this (?:down|in|into|on|for|to|as|about)\b/i.test(t) && WRITE.exec(t);
+      const startAt = !/^write this (?:down|in|into|on|for|to|as|about)\b/i.test(t) && !saysHow(t) && WRITE.exec(t); // “write this more politely” is for the rewriter
       const change = !startAt && fresh() && CHANGES.find(([r]) => r.test(t.replace(/(?:,? please)?[.?!]*$/i, '')))?.[1];
       if (!startAt && !change) return null;
       const { epoch, account } = talk;

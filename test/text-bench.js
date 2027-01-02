@@ -39,7 +39,8 @@ async function desk({ text, selected = text, answer, times = { copy: 40, sure: 4
     return { usage: { input_tokens: tokens(body.instructions + body.input[0].content[0].text), output_tokens: tokens(said) }, output: [{ type: 'message', content: [{ text: said }] }] };
   };
   const selection = new Selected({ input: b.input, uia: b.uia, clip: b.agent.clip, clipboard: b.board, agent: b.agent, times });
-  const cards = [], card = { shown: false, now: null, show(a) { this.shown = true; cards.push((this.now = a)); }, hide() { this.shown = false; }, send() {} };
+  const cards = [], card = { shown: false, now: null, strip: null, // the narrow row beside a text is no card that waits for them
+    show(a) { this.now = a; this.shown = a.mode !== 'strip'; this.strip = a.mode === 'strip' ? a : null; if (this.shown) cards.push(a); }, hide() { this.shown = false; this.strip = null; }, send() {} };
   const reader = new Reader({ speaker: b.voice, talk: b.talk, agent: b.agent, settings: b.agent.settings });
   const lane = new Lane({ talk: b.talk, agent: b.agent, selected: selection, writer: new Writer({ socket: b.agent.socket, settings: b.agent.settings }), reader, card, copy: async () => {}, undo: () => null });
   b.talk.use({ heeds: 'limits', order: 8, match: (x, a) => lane.control(x, a) });

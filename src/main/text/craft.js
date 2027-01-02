@@ -2,13 +2,19 @@
 // Makes the new words for a text: what needs no model is done here, only the part they mean is touched, a long
 // text goes in parts at the same time, and what can be checked of a wish is checked, and mended once.
 const { letters, core } = require('./fit');
-const { demands, together, check, locate, items, lines, paragraphs, sentences, countOf, EMOJI, SIGN } = require('./demands');
+const { demands, together, met, checked, locate, items, lines, paragraphs, sentences, countOf, EMOJI, SIGN } = require('./demands');
 const { editsIn, apply, differences, likeness } = require('./mistakes');
-const { undressed } = require('./writer');
+const { undressed, apart } = require('./writer');
+const { own, pairs } = require('./compare');
+const { codeOf, tongueOf } = require('./tongue');
+const manner = require('../manner');
 
 const PIECE = 2400; // letters; a longer text goes in parts of this size, so that it takes no longer than one of them
 const LONG = 4000;
 const SIDE_BY_SIDE = 6;
+const BESIDE = 150; // letters of the sentence before a part and of the one after it, which the model sees and does not repeat
+const PLANNED = 150; // words, from which on a text that is built anew is thought out first
+const TOO_ALIKE = 0.6; // of the runs of three words: then two versions are no choice
 /** These are about the text as a whole and mean nothing for a part of it. */
 const WHOLE = /\b(?:title|headline|subject|slogan|tagline|e-?mail|mail|letter|post|tweet|memo|poem|haiku|song|rap|story|summar\w+|sum up|gist|table|outline|agenda|minutes|faqs?|one-?liner|caption|speech|script|greeting|sign-?off|order|structure|rearrange|bullets?|points|list|half|intro(?:duction)?|conclusion|call to action|add|include|insert|mention|opening|ending|closing|thank\w*|first|last|merge|combine|repeat\w*|repetitions?|start|beginning|end|finish|complete|the (?:bit|part)|anything)\b/i;
 const NEATER = /\b(?:formal|professional|proper|polish|improve|better|grammar|correct|fix|proofread|email|letter|sentence|title|business\w*)\b/i;
@@ -111,8 +117,16 @@ class Craft {
   async make(text, w, how = {}) {
     const near = this.near(text, w);
     if (near !== undefined) return near === null ? null : { out: near, bad: [] };
+    w = toDialect(w, how.original || text);
     if (w.part || w.spare) return this.partly(text, w, how);
+    if (w.only === 'dialect' && !w.versions) {
+      const made = await this.respelled(text, w, how);
+      if (made || how.signal?.aborted) return made;
+    }
     const wants = how.demands ? together(how.demands, w.demands || demands(w.wish, w)) : w.demands || demands(w.wish, w);
+    how = { ...how, choice: choiceOf(w, how.choice) };
+    if (how.choice.length && !wants.size && !wants.than && !w.to) Object.assign(wants, { than: how.choice.length, ...(how.choice.length === 'shorter' ? { loses: true } : {}) });
+    if (w.versions) return this.several(text, w, { ...how, wants });
     if (w.fix && !how.again) {
       const made = await this.fixed(text, w, how);
       if (made || how.signal?.aborted) return made;
@@ -135,7 +149,8 @@ class Craft {
     const { part, spare, ...bare } = w, [a, b] = at;
     const rest = { ...bare, demands: w.demands };
     if (part) {
-      const made = await this.make(text.slice(a, b), rest, { ...how, original: '', onText: how.onText && ((t) => how.onText(text.slice(0, a) + t)) });
+      const made = await this.make(text.slice(a, b), rest, { ...how, original: '', than: undefined, around: beside(text, a, b), onText: how.onText && ((t) => how.onText(text.slice(0, a) + t)) });
+      if (made?.list) return { ...made, list: made.list.map((t) => text.slice(0, a) + t + text.slice(b)), out: text.slice(0, a) + made.out + text.slice(b) };
       return made?.out ? { ...made, out: text.slice(0, a) + made.out + text.slice(b) } : made;
     }
     const sides = [core(text.slice(0, a)), core(text.slice(b))];
@@ -146,8 +161,10 @@ class Craft {
   }
 
   /** @returns undefined when the reply was of no use, and it has to be written anew after all */
-  async fixed(text, w, { rich, signal, onText, onCost }) {
-    const parts = text.length > LONG ? cut(text, PIECE * 2) : [text];
+  async fixed(text, w, { rich, signal, onText, onCost, choice }) {
+    const parts = text.length > LONG ? cut(text, PIECE * 2) : [text], own = choice?.dialect || manner.dialect(text)?.key;
+    /** A spelling of another dialect is no mistake, and one that is put there in passing neither. */
+    const ours = (edits) => (own ? edits.map(([a, b]) => [a, manner.swap(b, own, { spelling: true }).text]).filter(([a, b]) => a !== b) : edits);
     const all = await sideBySide(parts, async (part) => {
       const { lead, words, trail } = core(part);
       if (!words) return { text: part, done: [] };
@@ -155,7 +172,7 @@ class Craft {
       const { edits, whole, none } = editsIn(reply);
       if (none) return { text: part, done: [] };
       if (whole !== undefined) return likeness(words, whole) > 0.6 ? { text: lead + undressed(whole, words) + trail, done: differences(words, whole) } : null;
-      const made = apply(words, edits);
+      const made = apply(words, ours(edits));
       return made.lost.length ? null : { ...made, text: lead + made.text + trail };
     }, signal);
     if (all.some((x) => !x)) return undefined;
@@ -168,43 +185,273 @@ class Craft {
       const open = sofar.findIndex((t, i) => !done.has(i));
       how.onText?.(sofar.slice(0, open < 0 ? undefined : open + 1).join(''));
     }, done = new Set();
-    let none = 0;
+    let none = 0, kept = 0;
+    // Only where the text is built anew does each part have to know where the whole is going.
+    const way = how.choice.change === 'wholly' || w.sentences?.some((s) => /^(?:links|flow)$/.test(s)) ? opening(text) : '';
     const all = await sideBySide(parts, async (part, i) => {
-      const { lead, words, trail } = core(part);
-      const made = words && (await this.whole(words, w, { ...how, place: [i + 1, parts.length], onText: (t) => ((sofar[i] = lead + t), show()) }));
-      if (!made) none++;
+      const { lead, words, trail } = core(part), from = parts.slice(0, i).join('').length + lead.length;
+      const made = words && (await this.whole(words, w, { ...how, place: [i + 1, parts.length], around: { before: beside(text, from, from).before }, way, onText: (t) => ((sofar[i] = lead + t), show()) }));
+      if (!made?.out) none++;
+      kept += made?.kept || 0;
       done.add(i);
       return { out: (sofar[i] = lead + (made?.out ?? words) + trail), bad: made?.bad || [] };
     }, how.signal);
     if (none === parts.length) return null;
     const left = none ? [{ what: 'left', say: `${none} of ${parts.length} parts could not be done and stayed as they were.` }] : [];
-    return { out: all.map((x) => x.out).join(''), bad: [...left, ...all.flatMap((x) => x.bad)], parts: parts.length };
+    return { out: all.map((x) => x.out).join(''), bad: [...left, ...all.flatMap((x) => x.bad)], parts: parts.length, kept };
   }
 
-  /** One reply for all of it, and a second one when something that can be checked is not right. */
-  async whole(text, w, { wants, ...how }) {
-    const { signal } = how, first = await this.writer.change(text, w.wish, { ...how, titled: w.titled });
-    if (first === null || signal?.aborted) return null;
-    const right = (t) => {
-      let out = settled(t, text, w);
-      if (wants.plain === 'emoji') out = NEAR.emoji(out);
-      if (w.titled && lines(out).length === 1 && text.length > out.length * 1.5) out = `${out}\n\n${text}`; // only the title came
-      return out;
-    };
-    let out = right(first), bad = check(out, how.original || text, how.original ? { ...wants, than: undefined } : wants);
-    if (how.original && wants.than) bad.push(...check(out, text, wants).filter((x) => x.what === 'length'));
-    if (!bad.length) return { out, bad };
-    const second = await this.writer.change(text, w.wish, { ...how, onText: undefined, mend: { out: first, bad: bad.map((x) => x.say) } }).catch((e) => {
-      if (signal?.aborted) throw e;
-      return null; // the first one is still something
-    });
-    if (signal?.aborted) return null;
-    if (second) {
-      const next = right(second), still = check(next, how.original || text, how.original ? { ...wants, than: undefined } : wants);
-      if (still.length <= bad.length) (out = next), (bad = still);
-    }
-    return { out, bad, mended: true };
+  /** What a reply looks like once the PC has put right what it can: see ../manner. */
+  righted(t, text, w, { wants, choice }) {
+    let out = settled(t, text, w);
+    if (!w.to) out = manner.restore(text, out, { choice }).text;
+    else if (choice?.dialect) out = swappedTo(out, choice.dialect);
+    if (wants.plain === 'emoji') out = NEAR.emoji(out);
+    if (w.titled && lines(out).length === 1 && text.length > out.length * 1.5) out = `${out}\n\n${text}`; // only the title came
+    return out;
   }
+
+  /** What is not right about it: [{ what, say, fact, at }], the worst first. `say` is for the model. */
+  judged(out, text, w, { wants, choice, original }) {
+    const source = original && original !== text ? original : text, same = source === text;
+    const bad = met(out, source, same ? wants : { ...wants, than: undefined });
+    if (!same && wants.than) bad.push(...met(out, text, wants).filter((x) => x.what === 'length'));
+    if (!w.shape && !w.titled && !wants.loses && !wants.free && !FORMS.test(w.wish) && paragraphs(source).length > 1 && paragraphs(out).length < paragraphs(source).length) bad.push({ what: 'paragraphs', say: `The text has ${paragraphs(source).length} paragraphs, yours ${paragraphs(out).length}. Keep them apart as they are.` });
+    const much = countOf(out, 'letter') / Math.max(1, countOf(source, 'letter'));
+    if (!w.to && !w.shape && !w.titled && !wants.than && !wants.size && !wants.free && !FORMS.test(w.wish) && countOf(source, 'word') > 40 && much > (w.step < 0 || /^(?:plain|simple|grade-[1-7])$/.test(choice.level) ? 1.6 : 1.25)) bad.push({ what: 'grown', say: `It is ${Math.round(much * 100)}% as long as the text. Keep it about as long as that is, and add nothing.` });
+    if (w.to) return [...checked(out, source, wants), ...bad];
+    const { length, ...how } = choice, less = !!wants.loses, free = !!wants.free;
+    let more = manner.judge(source, out, { choice: how, sentences: w.sentences, less, free });
+    if (w.step) more = [...more.filter((x) => x.what !== 'level'), ...manner.judge(text, out, { choice: {}, step: w.step, less: true, free: true }).filter((x) => x.what === 'level')];
+    if (less && wants.keep) more.push(...manner.judge(source, out, { less: false, free: true }).filter((x) => keeps(wants.keep, x) && !more.some((y) => y.say === x.say)));
+    const gone = w.lost ? missing(w.lost, source, out) : null;
+    if (gone) bad.push(gone);
+    return [...more.filter((x) => !bad.some((y) => y.what === x.what)).map((x) => ({ ...x, fact: isFact(x) })), ...bad].sort((a, b) => !!b.fact - !!a.fact);
+  }
+
+  /** One reply for all of it, and a second one when something that can be checked is not right. What is still wrong about a fact then stays as they wrote it. */
+  async whole(text, w, { wants, ...how }) {
+    const { signal } = how, choice = how.choice || {}, source = how.original || text, all = { ...how, wants, choice };
+    const words = countOf(text, 'word');
+    const plan = !how.place && !w.titled && !w.shape && words >= PLANNED && (choice.change === 'wholly' || !!w.sentences?.some((s) => s === 'order' || s === 'point'));
+    const brief = w.to ? inTongue(choice) : manner.brief(choiceSaid(choice, wants), { text, step: w.step, sentences: w.sentences });
+    const about = { ...how, titled: w.titled, manner: brief, plan };
+    const first = await this.writer.change(text, w.wish, about);
+    if (first === null || signal?.aborted) return null;
+    const right = (t) => this.righted(t, source, { ...w, wish: w.wish }, all), look = (t) => this.judged(t, text, w, all);
+    let out = right(first), bad = look(out), mended = false;
+    const worth = bad.filter((x) => x.grave !== false);
+    if (worth.length) {
+      const second = await this.writer.change(text, w.wish, { ...about, onText: undefined, onPlan: undefined, plan: false, mend: { out: first, bad: worth.slice(0, 6).map((x) => x.say) } }).catch((e) => {
+        if (signal?.aborted) throw e;
+        return null; // the first one is still something
+      });
+      if (signal?.aborted) return null;
+      mended = true;
+      if (second) {
+        const next = right(second), still = look(next), facts = (list) => list.filter((x) => x.fact).length;
+        if (facts(still) < facts(bad) || (facts(still) === facts(bad) && still.length <= bad.length)) (out = next), (bad = still);
+      }
+    }
+    return { ...this.safe(out, source, bad, look, { to: w.to, wants }), ...(mended ? { mended } : {}) };
+  }
+
+  /** A fact that is still wrong: their own sentence takes its place again. `kept` tells how many, or 'all' when none of it could be used. */
+  safe(out, source, bad, look, { to, wants }) {
+    if (to || wants.free || !bad.some((x) => x.fact && x.hard !== false)) return { out, bad };
+    const less = !!wants.loses, mended = own(source, out, { less });
+    if (!mended) return { out: null, bad, kept: 'all' };
+    return { out: mended.text, bad: look(mended.text).filter((x) => x.what !== 'change'), kept: mended.kept };
+  }
+
+  /** A few versions in one reply. One with a wrong fact falls out, and so does one that is too much like another. */
+  async several(text, w, { wants, ...how }) {
+    const { signal } = how, choice = how.choice || {}, all = { ...how, wants, choice }, source = how.original || text;
+    const brief = w.to ? inTongue(choice) : manner.brief(choiceSaid(choice, wants), { text, step: w.step, sentences: w.sentences });
+    const good = [], others = (how.than || []).map(runs), seen = (list) => list.map((t) => this.righted(t, source, { ...w, wish: w.wish }, all)).filter((t) => t.trim() && t.trim() !== text.trim());
+    const take = (list) => {
+      for (const t of list) {
+        const mine = runs(t), bad = this.judged(t, text, w, all);
+        if (good.length >= w.versions || bad.some((x) => x.fact || x.what === 'language') || [...others, ...good.map((g) => g.runs)].some((r) => shared(mine, r) > TOO_ALIKE && mine.size > 3)) continue;
+        good.push({ text: t, runs: mine, bad });
+      }
+    };
+    const about = { ...how, manner: brief, versions: w.versions };
+    const first = await this.writer.change(text, w.wish, { ...about, onText: how.onVersions && ((t) => how.onVersions(apart(t))), onPlan: undefined });
+    if (first === null || signal?.aborted) return null;
+    take(seen(first));
+    let mended = false;
+    if (good.length < Math.min(2, w.versions)) {
+      const second = await this.writer.change(text, w.wish, { ...about, onText: undefined, onPlan: undefined, mend: { out: first.map((t, i) => `=== ${i + 1}\n${t}`).join('\n'), bad: ['They were too much alike, or a fact had changed in them.', ...new Set(first.flatMap((t) => this.judged(t, text, w, all).filter((x) => x.fact).map((x) => x.say)))].slice(0, 5) } }).catch((e) => {
+        if (signal?.aborted) throw e;
+        return null;
+      });
+      if (signal?.aborted) return null;
+      mended = true;
+      take(seen(second || []));
+    }
+    if (!good.length) return { out: null, bad: [], kept: 'all' };
+    return { out: good[0].text, list: good.map((g) => g.text), bad: [], ...(mended ? { mended } : {}) };
+  }
+
+  /** Another dialect of the same language: what the tables know for nothing, the words that depend on the sense in one small request. @returns undefined when it has to be written anew */
+  async respelled(text, w, { signal, onCost, original }) {
+    const key = w.choice.dialect, spelling = /\bspell/i.test(w.wish), made = manner.swap(text, key, { spelling });
+    if (made.how === 'whole') return undefined;
+    let out = made.text;
+    const sense = spelling ? [] : [...new Set((made.open || []).map((o) => o.word))], asked = made.how === 'pairs' && sense.length > 0;
+    if (asked) {
+      const reply = await this.writer.senses(out, sense, manner.say(key), { signal, onCost }).catch((e) => {
+        if (signal?.aborted) throw e;
+        return ''; // the spelling is right all the same
+      });
+      if (signal?.aborted) return null;
+      const held = (t) => sense.some((s) => t.toLowerCase().includes(s.toLowerCase()));
+      const next = apply(out, editsIn(reply).edits.filter(([a, b]) => held(a) && b && b.length < a.length * 2 + 20)).text;
+      if (!manner.facts(original || text, next, {}).length) out = next;
+    }
+    return { out, bad: [], changes: out === text ? [] : differences(text, out), free: !asked, dialect: key };
+  }
+
+  /**
+   * For the live typing: a text or the rest of one in other words, checked like every rewrite.
+   * @param o { wish, choice, step, sentences, around: { before, after }, signal, onCost,
+   *   onPiece(text): the new text as it comes, whole sentences with the space behind them, each only once its facts are right }
+   * @returns { out, bad, kept }, or null when it can't be done
+   */
+  async rework(text, { wish, choice = {}, step = 0, sentences: built = null, around = null, signal, onCost, onPiece, rich = false } = {}) {
+    const { lead, words, trail } = core(text);
+    if (!words) return null;
+    const w = toDialect({ wish, choice, step, sentences: built, demands: demands(wish) }, words), how = { rich, around, signal, onCost, choice: choiceOf(w, {}) };
+    const wrap = (made) => (made?.out ? { ...made, out: lead + made.out + trail, kept: made.kept || 0 } : made && made.kept === 'all' ? { out: text, bad: made.bad, kept: 'all' } : null);
+    const parts = words.length > PIECE ? cut(words, PIECE) : [words];
+    if (!onPiece) return wrap(await this.make(words, w, how));
+    const waiting = parts.map(() => []), closed = parts.map(() => false);
+    let turn = 0, said = false;
+    const say = (i, t) => {
+      waiting[i].push(t);
+      while (turn < parts.length) {
+        for (const x of waiting[turn].splice(0)) (onPiece(said ? x : lead + x), (said = true));
+        if (!closed[turn]) return;
+        turn++;
+      }
+    };
+    const all = await sideBySide(parts, async (part, i) => {
+      const c = core(part), from = parts.slice(0, i).join('').length + c.lead.length, near = i ? { before: beside(words, from, from).before } : around;
+      const made = await this.flowing(c.words, w, { ...how, around: near, place: parts.length > 1 ? [i + 1, parts.length] : null }, (t) => say(i, t));
+      closed[i] = true;
+      say(i, c.trail);
+      return { ...made, out: c.lead + made.out + c.trail };
+    }, signal);
+    if (signal?.aborted) return null;
+    const out = all.map((x) => x.out).join('');
+    return { out: lead + out + trail, bad: this.judged(out, words, w, { wants: w.demands, choice: how.choice }).filter((x) => x.what !== 'change'), kept: all.reduce((n, x) => n + x.kept, 0) };
+  }
+
+  /** One part of it, handed on sentence by sentence. A pair of old and new is ready once the next one has begun, as only then is it clear what belongs together. */
+  async flowing(text, w, { choice, ...how }, onPiece) {
+    const wants = w.demands, less = !!wants.loses;
+    let gone = '', kept = 0, told = 0, out = '';
+    const ready = (all, end) => {
+      const list = pairs(text, all, { bare: true }), last = end ? list.length : list.findLastIndex((p) => p.was[1] > p.was[0] && p.is[1] > p.is[0]);
+      const begun = sentences(all).length;
+      if (!end && begun < 3) return;
+      for (let i = told; i < last; i++) {
+        const p = list[i], was = text.slice(...p.was);
+        let is = all.slice(...p.is);
+        const gap = /^\s*/.exec(all.slice(p.is[1]))[0] || (i < list.length - 1 ? ' ' : '');
+        if (is) is = manner.restore(was, is, { choice }).text;
+        const lost = was && !is ? !less && manner.facts(was, '', {}).length : false;
+        if ((was && is && !wants.free && manner.facts(was, is, { less }).length) || (is && !was && !wants.free && manner.facts('', is, { less: true }).length) || lost) (is = was), kept++;
+        if (is) onPiece(is + gap), (out += is + gap);
+        told = i + 1;
+      }
+    };
+    const brief = w.to ? inTongue(choice) : manner.brief(choiceSaid(choice, wants), { text, step: w.step, sentences: w.sentences });
+    const reply = await this.writer.change(text, w.wish, { ...how, manner: brief, onText: (t) => ((gone = t), /[.!?…:]["”’)]?\s$|\n$/.test(t) && ready(undressed(t, text), false)) }).catch((e) => {
+      if (how.signal?.aborted || !gone) throw e;
+      return null; // what has come is used, the rest stays as it was
+    });
+    if (how.signal?.aborted) return { out, kept, bad: [] };
+    if (reply === null) {
+      // It broke off, or cannot be done: what was not handed on yet stays theirs.
+      const list = pairs(text, undressed(gone, text), { bare: true }), from = told ? list[Math.min(told, list.length - 1)].was[0] : 0, rest = told >= list.length ? '' : text.slice(from);
+      if (rest) onPiece(rest), (out += rest);
+      return { out: out.trimEnd() || text, kept: kept + sentences(rest).length, bad: [] };
+    }
+    ready(reply, true);
+    return { out: out.trimEnd(), kept, bad: [] };
+  }
+}
+
+// --- what a wish means for this very text ----------------------------------------------------------------------
+/** "Put this in British English" is a translation only when the text is in another language. */
+function toDialect(w, text) {
+  const key = w.choice?.dialect, aim = key ? key.slice(0, 2) : w.to && w.choice?.level ? codeOf(w.to) : '';
+  if (!aim) return w;
+  const mine = tongueOf(text), same = mine ? mine === aim : sameTongue(text, aim, key);
+  const { to, spoken, ...d } = w.demands || {};
+  if (same) return { ...w, to: undefined, demands: d, ...(w.to && key ? { same: true } : {}) };
+  const name = w.to || manner.dialectOf?.(key)?.name || manner.say(key);
+  return { ...w, only: undefined, to: name, demands: { ...d, to: name } };
+}
+/** A few words are too few to tell a language by. Then the words of the dialect, or the small ones, have to say it. */
+function sameTongue(text, aim, key) {
+  const its = manner.dialect(text)?.key;
+  if (its) return its.startsWith(aim);
+  if (key && manner.swap(text, key).changes.length) return true;
+  return aim === 'en' ? /\b(?:the|and|are|of|to|it|you|we|for|my|our|your|this|that|with|on|not|have)\b/i.test(text) && !/[^\x00-\x7f‘’“”–—…•]/.test(text) : false;
+}
+/** All that holds for it: what was chosen before, and what they say now. */
+function choiceOf(w, before = {}) {
+  const c = { ...before, ...w.choice };
+  if (w.step && !w.choice?.level) delete c.level; // from where it stands, not from a level of before
+  return c;
+}
+/** The length is said only when nothing more exact is known about it. */
+const choiceSaid = (choice, wants) => (wants.size || !choice.length ? { ...choice, length: undefined } : choice);
+const inTongue = ({ dialect, level }) => [dialect && `Write it as it is written in ${manner.say(dialect)}.`, level && manner.brief({ level }, { text: '' })].filter(Boolean).join('\n');
+const swappedTo = (text, key) => { const made = manner.swap(text, key); return made.how === 'whole' ? text : made.text; };
+
+/** The sentence before and the one behind a place, which the model sees so that the new words fit between them. */
+function beside(text, a, b) {
+  const all = sentences(text), before = all.filter(([, e]) => e <= a).at(-1), after = b < text.length && all.find(([s]) => s >= b);
+  const cutTo = (t, end) => (t.length <= BESIDE ? t : end ? `…${t.slice(-BESIDE)}` : `${t.slice(0, BESIDE)}…`);
+  return { before: before ? cutTo(text.slice(...before), true) : '', after: after ? cutTo(text.slice(...after)) : '' };
+}
+const OPENING = 10, WAYS = 24; // words of each paragraph, and how many paragraphs
+const opening = (text) => paragraphs(text).slice(0, WAYS).map(([a, b]) => text.slice(a, b).split(/\s+/).slice(0, OPENING).join(' ')).join('\n');
+
+/** Which of the findings are about facts, and which of these are sure enough to give a sentence back for. */
+const FACTS = /^(?:facts?|numbers?|names?|quotes?|links?|code|citations?|dates?|money|units?|titles?|not|negations?|added|missing fact)$/;
+const isFact = (x) => x.fact ?? FACTS.test(x.what);
+const keeps = (kinds, x) => isFact(x) && (kinds.includes('all') || kinds.some((k) => x.what.startsWith(k) || x.kind === k || (k === 'number' && /^(?:money|unit|date)/.test(x.what)) || (k === 'date' && /^(?:number|time)/.test(x.what))));
+/** These have a shape or a length of their own. */
+const FORMS = /\b(?:e-?mail|mail|letter|memo|post|tweet|poem|haiku|song|rap|story|speech|script|prose|paragraphs?|faqs?|summar\w+|sum up|gist|outline|expand|elaborate|detail\w*|flesh|examples?|explain\w*|bullets?|points|list|table|lines?|merge|combine)\b/i;
+const NOTHING = /^(?:the|a|an|my|our|his|her|their|its|your|and|or|of|in|on|at|to|for|about|with|that|this|all|bit|part|thing|line|sentence|word)$/i;
+/** "You lost the budget": the sentence of theirs that has it, when it is not in the new text. @returns undefined when it is there, null when it never was */
+function missing(what, source, out) {
+  const words = (what.match(/[\p{L}\p{N}$€£.,%-]+/gu) || []).map((x) => x.replace(/[.,]+$/, '')).filter((x) => x && !NOTHING.test(x));
+  const has = (t) => words.length > 0 && words.every((x) => t.toLowerCase().includes(x.toLowerCase().replace(/(?<=\w{3})s$/, '')));
+  if (has(out)) return undefined;
+  const at = sentences(source).map((s) => source.slice(...s)).find(has);
+  return at ? { what: 'missing fact', fact: true, hard: false, say: `“${what}” has to be in it. The text says: “${at}”` } : undefined;
+}
+/** Whether their text ever had it. */
+const had = (what, source) => missing(what, source, '') !== undefined;
+
+/** Which facts of these kinds are no longer as they were. */
+const kept = (kinds, source, out) => manner.judge(source, out, { less: false, free: true }).filter((x) => keeps(kinds, x));
+
+const runs = (text) => {
+  const all = text.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || [];
+  return new Set(all.slice(2).map((w, i) => `${all[i]} ${all[i + 1]} ${w}`));
+};
+function shared(a, b) {
+  if (!a.size || !b.size) return 0;
+  let n = 0;
+  for (const x of a) if (b.has(x)) n++;
+  return n / Math.min(a.size, b.size);
 }
 
 const shown = (edits) => edits.map(([a, b]) => `${a} → ${b}`).join('\n');
@@ -222,4 +469,4 @@ async function sideBySide(all, work, signal) {
   return out;
 }
 
-module.exports = { Craft, settled, cut, spliced, without, swapped, EMOJI };
+module.exports = { Craft, settled, cut, spliced, without, swapped, toDialect, beside, had, kept, EMOJI };

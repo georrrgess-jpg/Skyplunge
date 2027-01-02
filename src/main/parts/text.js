@@ -34,6 +34,8 @@ module.exports = (ctx) => {
     copy: press(() => take(card)),
     replace: press(() => lane.replaceCard()),
     read: press(async () => (reader.active ? (reader.stop(), null) : lane.read(card.now.text))),
+    /** A level, another version, old and new side by side: see 7.1 of docs/100/DESIGN-wording.md. What comes of it is said on the bar. */
+    act: (what, value) => press(() => lane.act(what, value))(),
   });
   // An answer that is kept on the screen, from the bar: a card of its own, in the corner, until it is closed. A few at once.
   const KEPT = 3, kept = [];
@@ -69,6 +71,11 @@ module.exports = (ctx) => {
   }
   lane = new Lane({
     talk, agent, selected, writer, reader, card, copy, undo: () => ctx.parts.undo?.inside || null,
+    manner: (about) => ctx.parts.manner?.inForce?.(about),
+    over: (...about) => {
+      const typist = ctx.parts['live-typing']?.inside?.typist;
+      return typist?.over ? typist.over(...about) : Promise.resolve(null);
+    },
     newer: (time) => !!ctx.parts.canvas?.attention?.().fresh && (ctx.parts.canvas.current()?.at || 0) > time,
   });
 
@@ -85,6 +92,7 @@ module.exports = (ctx) => {
   talk.use({ heeds: 'limits', order: 16.01, match: (text, about) => lane.follow(text, about) });
   talk.use({ heeds: 'limits', order: 26, yields: 'it', match: (text, about) => lane.begin(text, about) }); // after the mails: "read it to me" may be about one
   pack.reword = (wish, how) => lane.reword(wish, how);
+  pack.adopt = (about) => lane.adopt(about);
   onQuit(() => {
     lane.dismissReview();
     reader.close();

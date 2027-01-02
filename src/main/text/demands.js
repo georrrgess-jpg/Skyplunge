@@ -71,8 +71,8 @@ const countOf = (text, unit) => (unit === 'word' ? (text.match(/[\p{L}\p{N}][\p{
 // --- what a wish demands --------------------------------------------------------------------
 const SIZE_IN = new RegExp(`(under|below|within|at most|no more than|not more than|no longer than|less than|fewer than|up to|max(?:imum)?(?: of)?|at least|more than|over|about|around|roughly|approximately|exactly|only|just)? ?(?:\\b(${NUMBER})(?: ?(?:or|to|and|-) ?(${NUMBER}))? (?:(?:short|long|single|simple|clear|quick) )*(words?|sentences?|lines?|paragraphs?|characters?|chars|letters|bullets?|bullet[- ]?points?|points|items)\\b)(?: long)?( or less| or fewer| at most| max(?:imum)?| tops| or more| at least)?`, 'gi');
 const UNIT_OF = (u) => (/^word/.test(u) ? 'word' : /^sent/.test(u) ? 'sentence' : /^line/.test(u) ? 'line' : /^para/.test(u) ? 'paragraph' : /^(?:char|letter)/.test(u) ? 'letter' : 'item');
-const LOSES = /\b(?:short(?:er|en)?|brief(?:er|ly)?|concise|condense|summar\w+|sum up|gist|key points|cut|trim|tight\w*|slim|pare|boil|tweet|title|headline|subject|slogan|tagline|haiku|poem|rap|limerick|song|one-?liner|caption|half|third|quarter|outline|bullet\w*|points|too long|long-?winded|wordy|remove|delete|drop|without|leave out|take out|get rid|strip|replace|swap|instead of|anonymi\w+|generic|vague|template|too much)\b/i;
-const FREE = /\b(?:add|mention|say|include|change .+ to|replace|swap|call (?:him|her|them|it)|number|poem|story|song|rap|haiku|limerick|pirate|expand|(?<!no )longer|elaborate|detail\w*|flesh|example)\b/i;
+const LOSES = /\b(?:short(?:er|en)?(?! (?:sentences|words|paragraphs|lines))|brief(?:er|ly)?|concise|condense|summar\w+|sum up|gist|key points|cut|trim|tight\w*|slim|pare|boil|tweet|title|headline|subject|slogan|tagline|haiku|poem|rap|limerick|song|one-?liner|caption|half|third|quarter|outline|bullet\w*|points|too long|long-?winded|wordy|remove|delete|drop|without|leave out|take out|get rid|strip|replace|swap|instead of|anonymi\w+|generic|vague|template|too much)\b/i;
+const FREE = /\b(?:add|mention|say(?! (?:it|this|that|these|[\u0001-\u0005])(?: |$))|include|change (?!(?:it|this|that) to ).+ to|replace|swap|call (?:him|her|them|it)|number|poem|story|song|rap|haiku|limerick|pirate|expand|(?<!no )longer|elaborate|detail\w*|flesh|example)\b/i;
 
 const NAMED = Object.keys(CODES).join('|');
 const SO = '(?:(?:proper|good|better|simple|simpler|plain|easy|formal|informal|correct|fluent|clear|natural|perfect|basic|everyday|polite) )*';
@@ -157,10 +157,11 @@ const flat = (s) => s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]/gu,
 const list = (all) => all.slice(0, 6).map((x) => `“${x}”`).join(', ');
 
 /**
- * What is not right about a new version. @param source the text it was made of  @param d see demands()
+ * What was asked for and is not so: the language, the length, a word, a list. Facts, level and sentences are for ../manner.
+ * @param source the text it was made of  @param d see demands()
  * @returns [{ what, say }]: `say` tells the model, `what` is one word for it
  */
-function check(out, source, d = {}) {
+function met(out, source, d = {}) {
   const bad = [], add = (what, say) => bad.push({ what, say });
   const now = tongueOf(out), was = tongueOf(source), aim = codeOf(d.to);
   if (d.to ? aim && now && now !== aim : !d.spoken && now && was && now !== was) add('language', `It is to be in ${d.to || nameOf(was)}, and it is not.`);
@@ -169,13 +170,21 @@ function check(out, source, d = {}) {
     if (n > d.size.max || n < d.size.min) add('length', `It has ${n} ${n === 1 ? name.slice(0, -1) : name}. ${d.size.max === Infinity ? `At least ${d.size.min}` : d.size.min && d.size.min !== d.size.max ? `${d.size.min} to ${d.size.max}` : d.size.min ? `Exactly ${d.size.max}` : `At most ${d.size.max}`} ${d.size.max === 1 ? name.slice(0, -1) : name} are wanted.`);
   } else if (d.than && !(d.to && !['half', 'double'].includes(d.than))) {
     const n = countOf(out, 'letter') / Math.max(1, countOf(source, 'letter')), words = countOf(source, 'word');
-    const off = { shorter: n >= 0.97, longer: n <= 1.05, half: n > 0.68, double: n < 1.5 }[d.than];
-    if (off && words > 3) add('length', `It is ${Math.round(n * 100)}% as long as the text. It is to be ${{ shorter: 'clearly shorter', longer: 'clearly longer', half: 'about half as long', double: 'about twice as long' }[d.than]}.`);
+    const some = words > 12; // of a few words nobody can take a fifth away
+    const off = { shorter: n >= (some ? 0.86 : 0.97), longer: n <= (some ? 1.15 : 1.05), half: n > 0.68, double: n < 1.5 }[d.than];
+    if (off && words > 3) add('length', `It is ${Math.round(n * 100)}% as long as the text. It is to be ${{ shorter: 'clearly shorter, at most 80%', longer: 'clearly longer, at least 120%', half: 'about half as long', double: 'about twice as long' }[d.than]}.`);
   }
   for (const w of d.without || []) if (new RegExp(`(?<![\\p{L}\\p{N}])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'iu').test(out)) add('word', `“${w}” is still in it.`);
   if (d.plain === 'emoji' && (out.match(EMOJI) || []).length) add('emoji', 'There are still emojis in it.');
   if (d.flat && items(out).length) add('list', 'It still has list items. Write it as running text.');
   if (d.bullets && !items(out).length) add('list', 'It is to be a list with one point a line.');
+  if (!d.loses && countOf(source, 'word') > 60 && countOf(out, 'letter') < countOf(source, 'letter') * (d.to ? 0.35 : 0.5)) add('missing', 'A good part of the text is missing. Give all of it.');
+  return bad;
+}
+
+/** What can be told of the facts when the new text is in another language: numbers and links, as names may be written otherwise there. */
+function checked(out, source, d = {}) {
+  const bad = [], add = (what, say) => bad.push({ what, say, fact: true, hard: false });
   const links = [...new Set(source.match(LINK) || [])].filter((l) => !out.toLowerCase().includes(l.toLowerCase()));
   if (links.length && !d.loses) add('links', `These must stay exactly as they are: ${list(links)}.`);
   else if (links.length && (out.match(LINK) || []).some((l) => !source.toLowerCase().includes(l.toLowerCase()))) add('links', `Links must not be changed: ${list(links)}.`);
@@ -187,12 +196,12 @@ function check(out, source, d = {}) {
     const told = source.replace(/[^\d\s]/g, ''), fresh = [...new Set(has)].filter((n) => !told.includes(n) && !hours.has(Number(n) - 12) && had.join('') !== has.join('') && !(d.size && Number(n) === d.size.max));
     if (fresh.length) add('numbers', `These numbers are not in the text and must not be added: ${list(fresh)}.`);
   }
-  if (!d.loses && !d.to && now === was && was !== 'de') {
+  if (!d.loses && !d.to && tongueOf(out) === tongueOf(source) && tongueOf(source) !== 'de') {
     const there = flat(out), gone = namesIn(source).filter((n) => !there.includes(flat(n).slice(0, Math.max(3, flat(n).length - 1))));
     if (gone.length) add('names', `These are missing: ${list(gone)}.`);
   }
-  if (!d.loses && countOf(source, 'word') > 60 && countOf(out, 'letter') < countOf(source, 'letter') * (d.to ? 0.35 : 0.5)) add('missing', 'A good part of the text is missing. Give all of it.');
   return bad;
 }
+const check = (out, source, d) => [...met(out, source, d), ...checked(out, source, d)];
 
-module.exports = { NUMBER, SCOPE, scopeIn, locate, demands, together, check, sentences, lines, paragraphs, items, countOf, LINK, EMOJI, SIGN, HELLO };
+module.exports = { NUMBER, SCOPE, scopeIn, locate, demands, together, check, met, checked, sentences, lines, paragraphs, items, countOf, LINK, EMOJI, SIGN, HELLO };
