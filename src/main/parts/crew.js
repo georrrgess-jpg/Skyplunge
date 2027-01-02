@@ -16,6 +16,8 @@ const { last, switchesOff } = require('../crew/order');
 const { remarks, TELLS } = require('../crew/remarks');
 const { tellAt, promise } = require('../crew/tell-at');
 const { nextAfter } = require('../tasks/when');
+const { weatherQuestion } = require('../quick');
+const { question: wonders } = require('../crew/conditions');
 const { CLOCK24 } = require('../tasks/skill');
 const { whose, by: namedBy } = require('../crew/whose');
 const { wishes: apartIn, apart, akin, marked, needsWork, onlyNamed, LEANS, FRONT } = require('../crew/wishes');
@@ -400,6 +402,8 @@ module.exports = (ctx) => {
     // A plan that leaves out a part would leave it undone, and nobody would hear of it.
     const from = list.length && !simple.length && found.parts.length > 1 ? missing(leads.length ? left : found.parts.filter((p) => p.kind !== 'now'), list) : [];
     for (const p of from) list.push({ n: Math.max(leads.length, ...list.map((j) => j.n)) + 1, kind: p.kind || planner.kindOf(p.text), title: '', text: p.text, after: LEANS.test(p.text) && list.length ? [list.at(-1).n] : [] });
+    // An alarm, the calendar, a list, music and the weather are Bob's own: the plan knows of no such kind and gives them to the mouse or the web.
+    for (const p of list) if (['hands', 'pc'].includes(p.kind) ? atOnce(p.text) : p.kind === 'web' && weatherQuestion(p.text)) Object.assign(p, { kind: 'hands', local: true });
     // Without a plan the rest is one job, which gets what the ones before it bring.
     const whole = !list.length;
     if (whole) list = leads.length ? [{ n: leads.length + 1, kind: 'hands', title: '', text: left.map((p) => p.text.split('\n')[0]).join('. '), after: left.some((p) => LEANS.test(p.text)) ? [...first.keys()] : [...new Set(left.flatMap((p) => p.after.map((n) => leads.findIndex((l) => l.was === n) + 1)))].filter((n) => first.has(n)) }] : [{ n: 1, kind: own ? 'hands' : planner.kindOf(text), title: '', text, after: [] }];
@@ -887,7 +891,7 @@ module.exports = (ctx) => {
     try {
       if (agent.running) return talk.knows(p, true);
       // The same brief skills are consulted by knows(). Share their result only for this decision.
-      return talk.weigh(() => !!talk.skillFor(p, { brief: true }) || (!/^(?:look (?:up|for)|search|find|google|check)\b/i.test(p) && talk.knows(p, true)));
+      return talk.weigh(() => !!talk.skillFor(p, { brief: true }) || (!/^(?:look (?:up|for)|search|find|google|check)\b/i.test(wonders(p) || p) && talk.knows(wonders(p) || p, true)));
     } finally {
       within = false;
     }
@@ -959,7 +963,13 @@ module.exports = (ctx) => {
         continue;
       }
       const run = () => instantly(p.text, { background, group: list[0]?.group || group }).catch((e) => (console.error('In between:', e.message), { failed: true, line: 'I couldn’t finish that step.' }));
+      // "Check if it's raining. If it is, …": who does the second has to know what came of the first, which was only said.
+      const waits = parts.filter((x) => x.cond && x.after.includes(p.n)).map((x) => list.of.get(x.n)).filter(Boolean), heard = [], hear = (c) => c?.kind === 'done' && c.text && heard.push(c.text);
+      if (waits.length) talk.on('caption', hear);
       const { result: { line, failed, job }, helpers } = gate ? await jobs.duringPart(run) : { result: await run() };
+      talk.off('caption', hear);
+      const came = short([...heard, line].filter(Boolean).join(' '), 600);
+      for (const j of came ? waits : []) j.note = [j.note, `“${p.text}” was looked at for this: ${came} If what they make it depend on is not so, change nothing and say that in a few words`].filter(Boolean).join('\n');
       if (epoch !== talk.epoch || !talk.active) break;
       if (failed) undone.add(p.n);
       if (job) list.push(job);
@@ -1649,6 +1659,8 @@ module.exports = (ctx) => {
     // "Put the box into Tinkercad", and the box is there: that is one request for the hands, now, and not something that waits.
     if (made?.whole && made.parts.length === 1 && made.parts[0].kind === 'hands' && !made.said.length && [...made.jobs.values()].every((j) => j.ended)) return null;
     if (made?.whole) return made.sure && (made.parts.length > 1 || made.jobs.size || made.said.length) && (able() || !made.parts.some((p) => p.kind === 'pc')) && !made.parts.some((p) => p.kind === 'hands' && !needsWork(p, made.parts)) ? made : null;
+    // "Check if it's raining. If it is, move my run, and wake me at six either way": Bob knows the sky himself, and only the deed waits for it.
+    if (/\bif\b|\bin that case\b|\botherwise\b/i.test(text)) { const all = manyOf(text); if (all.sure && all.parts.some((p) => p.cond && all.parts[p.after[0] - 1]?.kind === 'now') && !all.parts.some((p) => p.kind === 'hands' && !p.cond && !needsWork(p, all.parts))) return { parts: all.parts }; }
     if (!said && !worthAsking(text)) return null;
     const { parts, sure } = manyOf(said?.text || text), side = parts.filter((p) => ['web', 'think', 'pc'].includes(p.kind));
     if (!sure || parts.length < 2 || (!able() && side.some((p) => p.kind === 'pc'))) return null;

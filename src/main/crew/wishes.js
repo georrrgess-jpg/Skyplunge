@@ -10,6 +10,7 @@ const { kindOf, HERE, ONLINE, KNOWN, MOST } = planner;
 const { unfold } = require('./unfold');
 const { opening, placed } = require('./opening');
 const { checked, pointsAt } = require('./at-hand');
+const conditions = require('./conditions');
 const { asOrder, switchesOff, last } = require('./order');
 
 const straight = (t) => String(t).trim().replace(/[‘’]/g, "'").replace(/[ \t]+/g, ' ').replace(/[.!?\s]+$/, '');
@@ -103,8 +104,11 @@ const NEEDED = /^(?:i|we)(?: also)? ?(?:(?:need|want|have|have got|'ve got|got|w
 /** Whether a piece in front of all others is something to do. */
 const starts = (p) => { const t = p.replace(POLITE, '').replace(NEEDED, '').replace(COUNTED, '').trim(); return !!t && (begins(t) || ASKED.test(t) || PROVIDED.test(`${t},`)); };
 function cutUp(text) {
+  /** The last thing with an answer, when this is a condition on it. */
+  const hangs = (out) => !!out.length && (conditions.asks(out.findLast((x) => !x.cond)?.text || '') || out.some((x) => x.cond));
   const out = [], pieces = clauses(straight(unfold(straight(text))).replace(LEAD, ''), JOINT);
   if (MEANS.test(straight(text)) || PROVIDED.test(straight(text))) return [];
+  let always = false;
   for (let i = 0; i < pieces.length; i += 2) {
     const joint = pieces[i - 1] || '';
     let p = pieces[i].trim().replace(POLITE, '');
@@ -116,6 +120,21 @@ function cutUp(text) {
     p = asOrder(p.replace(COUNTED, '').replace(POLITE, '').replace(NEEDED, '').trim());
     if (!p || /^while you(?:'re| are) at it$/i.test(p)) continue;
     p = p.replace(/,? while you(?:'re| are) at it$/i, '');
+    // A condition stays with its deed, and "if not, leave it" with the one before it. See ./conditions.js.
+    const bare = p.replace(/^(?:(?:and|but|so|then)[, ]+)+/i, ''), hung = hangs(out), if1 = hung && conditions.both(p, begins);
+    /** All that depends on the same answer is one thing: whoever has it knows which of them is meant. */
+    const hang = (t) => (out.at(-1).cond ? (out.at(-1).text += `. ${capital(t)}`) : out.push({ text: t, next: false, cond: true }));
+    if (if1) { if (!if1.nothing || out.at(-1).cond) hang(bare); continue; }
+    if (out.length && pieces[i + 2] && conditions.waiting(p)) {
+      const deed = pieces[i + 2].trim().replace(/^then /i, ''), none = conditions.nothing(deed);
+      if (hung && (none || begins(deed.replace(POLITE, '')))) { i += 2; if (!none || out.at(-1).cond) hang(`${bare}, ${deed}`); continue; }
+      // "Write the letter. If it is too long, shorten it": whoever writes it sees that himself.
+      if (!hung && /^if (?:it|they|that|there)\b/i.test(bare) && /\b(?:it|them|that)\b/i.test(deed)) { i += 2; out.at(-1).text += `${joint}${pieces[i - 2].trim()}, ${deed}`; continue; }
+    }
+    if (conditions.onlyAlways(p)) { always = true; continue; }
+    const ever = always ? p : conditions.always(p);
+    always = false;
+    if (ever && begins(ever)) { out.push({ text: ever, next: false, ever: true }); continue; }
     if (out.length && !out.at(-1).made && TAKES.test(out.at(-1).text) && MAKES_OF.test(p)) { Object.assign(out.at(-1), { text: out.at(-1).text + joint + pieces[i].trim(), made: true }); continue; }
     if (out.length && checked(p)) { out.at(-1).text += joint + pieces[i].trim(); continue; } // how that one is to be done, see ./at-hand.js
     // Behind another thing to do a question may as well be what that one is about: "find out who won and what it cost".
@@ -131,7 +150,7 @@ function cutUp(text) {
     }
     else return [];
   }
-  return eachStudied(out.flatMap(eachSought)).map(({ text: t, next, alone = false, sought = false }) => ({ text: t, next, ...(alone && { alone }), ...(sought && { sought }) }));
+  return eachStudied(out.flatMap(eachSought)).map(({ text: t, next, alone = false, sought = false, cond = false, ever = false }) => ({ text: t, next, ...(alone && { alone }), ...(cond && { cond }), ...(ever && { ever }), ...(sought && { sought }) }));
 }
 
 // --- where each belongs ----------------------------------------------------------------------------
@@ -260,8 +279,14 @@ function wishes(text, { known = () => false, several = false } = {}) {
   // Asking whether a clause is local can walk every skill again. No classification can turn one clause into two.
   if (several && requests.length < 2) return { parts, sure: false, doubts };
   let sure = true;
-  for (const { text: said, next, alone, sought: looks } of requests) {
+  for (const { text: said, next, alone, sought: looks, cond, ever } of requests) {
     let p = said;
+    if (cond) {
+      // Whoever does it reads the answer first. What this PC does by itself needs no mouse for it.
+      const on = parts.findLast((x) => !x.cond && conditions.asks(x.text)) || parts.at(-1), deed = conditions.deed(p, begins), kind = known(deed) ? 'hands' : place(deed);
+      parts.push({ n: parts.length + 1, kind: ['web', 'think', 'pc'].includes(kind) ? kind : 'hands', ...(known(deed) && { local: true }), text: capital(p), after: [on.n], cond: true });
+      continue;
+    }
     // "Give me a shout only if the notice periods differ": how it is told, and nothing that anybody could do by itself.
     if (ONLY_IF.test(p) && parts.length) {
       const about = parts.findLast((x) => LOOKUP.test(x.text)) || parts.at(-1);
@@ -282,7 +307,7 @@ function wishes(text, { known = () => false, several = false } = {}) {
     const name = before && /\b(?:it|them|that one|those)\b/i.test(p) ? thing(sought.text) : '';
     if (name && /^remind me\b/i.test(p)) p = resolveReference(p, /\b(?:it|them|that one|those)\b(?=(?: (?:at|on|by|tomorrow|today|tonight|before|in)\b.*)?$)/i, name);
     const now = !FILLED.test(p) && known(p);
-    if (now) {
+    if (now || (ever && known(p))) {
       if (next && before) (sure = false), doubts.push(parts.length + 1); // an immediate action can't be done ahead of its prerequisite
       parts.push({ n: parts.length + 1, kind: 'now', text: capital(p), after: [] });
       continue;

@@ -64,7 +64,7 @@ function deal({ parts: list, doubts = [], jobs = new Map() }, { front = false, a
   let opened = '';
   for (const p of mine) {
     const last = out.at(-1), waits = needsWork(p, mine) && p.after.some((n) => BEHIND.test(mine[n - 1]?.kind || '') && !into.has(n));
-    const steps = last?.steps && !waits && (p.kind === 'hands' || (opened && goesOnIn(opened, p)));
+    const steps = last?.steps && !waits && !p.cond && !last.cond && !last.local && !p.local && (p.kind === 'hands' || (opened && goesOnIn(opened, p)));
     if (steps) {
       last.text += ` and then ${low(p.text)}`;
       into.set(p.n, last.n);
