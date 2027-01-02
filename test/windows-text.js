@@ -295,7 +295,7 @@ module.exports = async ({ app, input, uia, socket, agent, talk, wake, parts, bro
       const calls = asked.length;
       said = await say('Put this in British English');
       text = await all();
-      check('another dialect is put in without the model', /The colour of the town centre is grey\. We meet 14 people/.test(text) && asked.length === calls, `${said} ${JSON.stringify(text.slice(0, 200))}`);
+      check('another dialect is put in without the model', /The colour of the town centre is grey\. We meet 14 people/.test(text) && asked.length === calls, `${said} ${JSON.stringify(text.slice(0, 200))}${asked.slice(calls).map((q) => `, asked: ${q.slice(0, 300)}`)}`);
       said = await say('Go back to the original');
       text = await all();
       check('...and back', text.includes(TOWN), `${said} ${JSON.stringify(text.slice(0, 200))}`);

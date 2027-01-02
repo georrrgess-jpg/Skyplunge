@@ -67,10 +67,12 @@ fs.promises.open = async (...a) => { // what is opened this way is asked for its
 };
 
 // A thread that is started with settings of its own would otherwise go by the real time, and find other times at the files.
+// Of this process's own settings only what is loaded first goes along: a newer Node starts a test with dozens that no thread takes.
+const first = process.execArgv.filter((a, i, all) => /^--(?:require|import)=./.test(a) || /^(?:-r|--require|--import)$/.test(a) || /^(?:-r|--require|--import)$/.test(all[i - 1] || ''));
 const { Worker } = threads;
 threads.Worker = class extends Worker {
   constructor(file, options = {}) {
-    super(file, { ...options, execArgv: [...(options.execArgv || process.execArgv), '--require', __filename] });
+    super(file, { ...options, execArgv: [...(options.execArgv || first), '--require', __filename] });
   }
 };
 
