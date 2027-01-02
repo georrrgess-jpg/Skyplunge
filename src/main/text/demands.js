@@ -96,7 +96,7 @@ function demands(wish, { to = '' } = {}) {
   }
   if (/\btweet\b/i.test(w) && !d.size) d.size = { unit: 'letter', min: 0, max: 280, said: '280 characters' };
   if (!d.size) {
-    if (/\bhalf (?:as long|(?:of )?(?:the |its )?(?:length|size)|shorter)|\bcut .{0,20}in half|\ba half shorter/i.test(w)) d.than = 'half';
+    if (/\bhalf (?:as long|(?:of )?(?:the |its )?(?:length|size)|shorter)|\b(?:cut|trim|slim|reduce|shorten|condense|bring|get|boil|squeeze) .{0,25}\b(?:in|to|by) half\b|\ba half shorter/i.test(w)) d.than = 'half';
     else if (/\btwice (?:as long|the length)/i.test(w)) d.than = 'double';
     else if (/\b(?:not|less) (?:so |too |as )?(?:short|brief)|\btoo (?:short|brief)\b|\blonger\b|\blengthen|\bexpand|\belaborate|\bflesh (?:it |this |that )?out/i.test(w) && !/\bno longer than/i.test(w)) d.than = 'longer';
     else if (/\bshorter(?! (?:sentences|words|paragraphs|lines))|\bshorten|\bcondense|\btighten|\btoo (?:long|wordy|much)\b|\b(?:more )?concise|\bbriefer|\bless wordy|\btrim\b/i.test(w)) d.than = 'shorter';

@@ -100,6 +100,8 @@ function found(text, { tongue = tongueOf(text), other = '' } = {}) {
       const at = of(m);
       if (Number.isFinite(at) && at < 1440 && free(m.index, m.index + m[0].length)) add('time', '', m.index, m.index + m[0].length, { at, loose: typeof loose === 'function' ? loose(m) : !!loose });
     }
+    // "v4.12.3" and "10.4.2": each of its figures counts, and it is no amount.
+    for (const m of t.matchAll(/(?<![\p{L}\p{N}_.])(?:v\d+(?:\.\d+)*|\d+(?:\.\d+){2,})(?:-[a-z]+(?:\.?\d+)?)?(?![\p{L}\p{N}_]|\.\d)/giu)) if (free(m.index, m.index + m[0].length) && !/^\d{1,3}(?:\.\d{3})+$/.test(m[0])) add('code', m[0].replace(/^v/i, ''), m.index, m.index + m[0].length);
     // 1.250,00 | 1 250 | 2.4 million | $5 | 20 %
     for (const m of t.matchAll(/(?<![\p{L}\p{N}_.,])(?:\d{1,3}(?:([.,' ])\d{3})(?:\1\d{3})*(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d])/gu)) {
       const from = m.index, end = from + m[0].length;
@@ -145,7 +147,9 @@ const sameTime = (a, b) => a.at === b.at || ((a.loose || b.loose) && a.at % 720 
 const near = (a, b) => Math.abs(a - b) < 1e-9 * Math.max(1, Math.abs(a));
 
 /** How sentences say no. */
-const NOT = /\b(?:not|no|never|none|nothing|nobody|nowhere|neither|nor|without|cannot|hardly|barely|unable|fails?|failed|refus\w+|avoid\w*|lacks?|lacking|instead of|rather than|un(?:til|less)\b(?!)|\w+n't)\b|\b(?:nicht|kein\w*|nie|niemand|nichts|ohne|weder|ne|n'|pas|jamais|rien|sans|nunca|nadie|nada|sin|ni|non|mai|senza|não|sem|niet|geen|nooit|zonder)\b/giu;
+const NOT = /\b(?:not|no|never|none|nothing|nobody|nowhere|neither|nor|without|cannot|hardly|barely|unable|\w+n't|(?:ca|wo|do|did|does|is|are|was|were|could|would|should|has|have|had)nt)\b|\b(?:nicht|kein\w*|nie|niemand|nichts|ohne|weder|ne|n'|pas|jamais|rien|sans|nunca|nadie|nada|sin|ni|non|mai|senza|não|sem|niet|geen|nooit|zonder)\b/giu;
+/** Other ways to say it. They prove nothing by themselves, but where one of them has come, the "not" is no longer missed. */
+const NOT_ELSE = /\b(?:forbid\w*|forbidden|prohibit\w*|ban(?:s|ned)?|impossible|illegal|invalid|incorrect|incomplete|insufficient|irregular|un(?!der|i|cle)\w{3,}|dis(?!t|c)\w{4,}|fail\w*|refus\w*|avoid\w*|lack\w*|absen\w*|missing|miss(?:es|ed)?|skip\w*|ignor\w*|declin\w*|den(?:y|ies|ied)|stop\w*|keep (?:\w+ )?(?:from|off|out|away)|free (?:of|from)|only|except\w*|until|till|unless|before|once|after|wait\w*|rather than|instead|few|little|rarely|seldom|scarcely|too|yet to|still open|open question|remains? to|whether|if|closed|empty|quiet|silent|against|worthless|\w+less|zero|end(?:s|ed)?|verboten|untersagt|un\w{4,}|interdit\w*|prohibid\w*|vietat\w*)\b/giu;
 const SMALL = /^(?:a|an|the|of|to|in|on|at|is|are|was|were|be|been|and|or|but|that|this|it|its|do|does|did|has|have|had|will|would|can|could|should|i|we|you|he|she|they|them|us|me|my|our|your|his|her|their|for|with|as|by|from|so|if|then|than|very|really|just|also|not|no|never|there|please|nobody|somebody|anybody|everybody|nothing|something|anything|everything|none|some|any|t|s|re|ve|ll|d|m)$/;
 const nots = (s) => (even(s).replace(/\b(?:(?:do not|don't|never) forget|not only|no doubt|no longer than|why not|whether or not|no matter|if not)\b/gi, ' ').match(NOT) || []).length;
 const stem = (w) => w.replace(/(?:ing|ed|es|s|ly)$/, '').slice(0, 7);
@@ -155,15 +159,118 @@ function alike(a, b) {
   for (const w of a) if (b.has(w)) both++;
   return both / Math.max(1, a.size + b.size - both);
 }
-/** A sentence that says the same in the same words but for the "not". */
+const CLAUSE = /[,;:()–—]|\b(?:and|but|or|while|whereas|although|though|because|since|so that|which|who|where|und|aber|oder|weil|et|mais|ou|parce que|y|pero|porque)\b/iu;
+const elses = (s) => new Set((even(s).toLowerCase().match(NOT_ELSE) || []));
+/** What says the same in the same words but for the "not". Looked at clause by clause, as the other half of "she came, but he did not" may stand by itself now. */
 function turned(was, is) {
-  const cut = (t) => sentences(t).flatMap(([a, b]) => { const s = t.slice(a, b); return [{ from: a, s, no: nots(s), core: core(s) }]; }), old = cut(was), now = cut(is), out = [];
-  for (const o of old) {
-    if (o.core.size < 2) continue;
-    const best = now.map((n) => ({ n, like: alike(o.core, n.core) })).sort((x, y) => y.like - x.like)[0];
-    if (best && best.like >= 0.6 && (o.no > 0) !== (best.n.no > 0)) out.push({ kind: 'not', was: o.s, is: best.n.s, at: best.n.from, in: o.from });
+  const piece = (from, s, whole) => ({ from, s, whole, no: nots(s), other: elses(s), core: core(s) });
+  const cut = (t) => sentences(t).map(([a, b]) => {
+    const s = t.slice(a, b), whole = piece(a, s), parts = [];
+    for (let at = 0; at < s.length;) {
+      const m = CLAUSE.exec(s.slice(at)), to = m ? at + m.index : s.length;
+      parts.push(piece(a + at, s.slice(at, to), whole));
+      at = m ? to + m[0].length : s.length;
+    }
+    return { whole, parts };
+  });
+  const old = cut(was), now = cut(is), out = [], seen = new Set();
+  /** Whether `b` has the words of `a`. */
+  const meets = (a, b) => { let both = 0; for (const w of a.core) if (b.core.has(w)) both++; return both / Math.max(1, a.core.size + b.core.size - both) >= 0.6 || (both >= 2 && both / a.core.size >= 0.85); };
+  const check = (from, to, tell) => {
+    for (const { whole, parts } of from) for (const c of parts) {
+      if (!c.no || whole.core.size < 2) continue;
+      const a = c.core.size >= 2 ? c : whole, near = to.flatMap((n) => (a === c ? [...n.parts, n.whole] : [n.whole])).filter((n) => n.core.size >= 2 && meets(a, n));
+      if (!near.length || near.some((n) => { const all = n.whole || n; return n.no || all.no || [...all.other].some((w) => !a.other.has(w)); })) continue;
+      tell(a, near.sort((x, y) => alike(a.core, y.core) - alike(a.core, x.core))[0]);
+    }
+  };
+  const put = (o, n) => { const k = (o.whole || o).from; if (!seen.has(k)) (seen.add(k), out.push({ kind: 'not', was: (o.whole || o).s, is: (n.whole || n).s, at: (n.whole || n).from, in: k })); };
+  check(old, now, put);
+  check(now, old, (n, o) => put(o, n));
+  return out;
+}
+
+// --- who, how many at least, and what for ------------------------------------------------------------
+const SAID = '(?:said|says|asked|asks|added|adds|told (?:us|me|them|reporters)|explained|explains|replied|answered|wrote|writes|warned|warns|stated|states|noted|remarked|insisted|claimed|argued|admitted|called|shouted|recalled|concluded)';
+const WHO = "((?:(?:Mr|Mrs|Ms|Dr|Prof)\\.? )?\\p{Lu}[\\p{L}'’-]+(?: \\p{Lu}[\\p{L}'’-]+)*)";
+const SPEAKS = [new RegExp(`^[,.]? ?(?:(?:as|so) )?${SAID} ${WHO}`, 'u'), new RegExp(`^[,.]? ?${WHO}(?:, [^,.]{2,50},)? ${SAID}\\b`, 'u')], BEFORE_IT = new RegExp(`${WHO}(?:, [^,.]{2,50},)? ${SAID}(?: that)?(?: [\\p{L} ]{2,30})?[:,]? ?$`, 'u');
+/** Who is quoted with what. */
+function speakers(text) {
+  const t = even(text), out = new Map();
+  if (t.length !== text.length) return out;
+  for (const s of spans(text)) if (s.kind === 'quote') {
+    const after = t.slice(s.to, s.to + 120), before = t.slice(Math.max(0, s.from - 120), s.from), m = SPEAKS.map((r) => r.exec(after)).find(Boolean) || BEFORE_IT.exec(before.split(/[.!?] (?=\p{Lu})/u).at(-1));
+    if (m) out.set(bare(t.slice(s.from, s.to)), { who: m[1], from: s.from });
   }
   return out;
+}
+const EACH_OTHER = /\b(?:met|meets?|marr\w+|and|or|with|agree\w*|argu\w*|beside|near|like)\b/i, PASSIVE = /\b(?:was|were|is|are|been|being|got|be)\b.*\bby\b/i;
+/** "Marta lent Devon 90 euros" is not "Devon lent Marta 90 euros", though each name and the sum are still there. */
+function roles(old, now, was, is) {
+  const out = [], people = (all, text) => {
+    const list = [];
+    for (const x of all.filter((f) => f.kind === 'name').sort((a, b) => a.from - b.from)) {
+      const last = list.at(-1);
+      if (last && /^[. ]{1,2}$/.test(text.slice(last.to, x.from))) (last.keys.push(x.key), (last.to = x.to));
+      else list.push({ keys: [x.key], from: x.from, to: x.to });
+    }
+    return list.map((p) => ({ ...p, name: text.slice(p.from, p.to) }));
+  };
+  const a = people(old, was), b = people(now, is), same = (p, q) => p.keys.some((k) => q.keys.includes(k));
+  const between = (p, q, text) => { const s = text.slice(p.to, q.from); return s.length < 60 && !/[.!?;,]/.test(s) && !EACH_OTHER.test(s) ? s : ''; };
+  for (let i = 0; i + 1 < a.length; i++) {
+    const [p, q] = [a[i], a[i + 1]], did = between(p, q, was), words = core(did);
+    if (!words.size || same(p, q)) continue;
+    for (let j = 0; j + 1 < b.length; j++) {
+      const [x, y] = [b[j], b[j + 1]], does = between(x, y, is), round = same(p, y) && same(q, x), straight = same(p, x) && same(q, y);
+      if ((!round && !straight) || ![...core(does)].some((w) => words.has(w))) continue;
+      if (round === (PASSIVE.test(did) === PASSIVE.test(does))) out.push({ kind: 'name', was: `${p.name}${did}${q.name}`, is: `${x.name}${does}${y.name}`, at: x.from, in: p.from });
+    }
+  }
+  const first = speakers(was), then = speakers(is);
+  for (const [key, o] of first) {
+    const n = then.get(key), parts = (w) => w.split(/[ .]+/).map(bare).filter((w2) => w2.length > 2 && !/^(?:mrs?|dr|prof)$/.test(w2));
+    if (n && !parts(n.who).some((w) => parts(o.who).includes(w)) && parts(n.who).every((w) => bare(was).includes(w))) out.push({ kind: 'name', was: o.who, is: n.who, at: is.indexOf(n.who, Math.max(0, n.from - 130)), in: was.indexOf(o.who, Math.max(0, o.from - 130)) });
+  }
+  return out.slice(0, 4);
+}
+const LEAST = { before: /\b(?:at least|no (?:fewer|less) than|not (?:fewer|less) than|(?:a |the )?minimum (?:of|is)|more than|mindestens|wenigstens|au moins|al menos|por lo menos|almeno|pelo menos) $/i, after: /^(?: [\p{L}-]+){0,2}? (?:or more|or over|and up|at least|minimum)\b/iu };
+const MOST = { before: /\b(?:at most|up to|no more than|not more than|no longer than|(?:a |the )?maximum (?:of|is)|less than|fewer than|höchstens|maximal|bis zu|au plus|jusqu'à|como máximo|hasta|al massimo|no máximo|até) $/i, after: /^(?: [\p{L}-]+){0,2}? (?:or less|or fewer|or under|at most|maximum)\b/iu };
+const SOME_BOUND = /\b(?:min(?:imum)?|max(?:imum)?|least|most|more|less|fewer|under|over|above|below|up to|within|limit\w*|cap(?:ped|acity)?|exceed\w*|beyond|upwards?|ceiling|reach\w*|as (?:much|many)|room for|space for|seats?|fits?|holds?|allow\w*|may|top|mindest\w*|höchst\w*|maximal|bis|moins|plus|menos|más|massimo|almeno|hasta|até)\b/i;
+/** "At least 5" is not "5", and not "at most 5" either. */
+function bounds(old, now, was, is) {
+  const of = (x, text) => { const b = even(text.slice(Math.max(0, x.from - 24), x.from)), a = even(text.slice(x.to, x.to + 40)); return LEAST.before.test(b) || LEAST.after.test(a) ? 1 : MOST.before.test(b) || MOST.after.test(a) ? -1 : 0; }, out = [];
+  for (const x of old) {
+    const way = x.kind === 'number' && !x.nth ? of(x, was) : 0;
+    if (!way) continue;
+    const ones = now.filter((n) => n.kind === 'number' && near(n.value, x.value)), ways = ones.map((n) => of(n, is));
+    if (!ones.length || ways.includes(way)) continue;
+    const bad = ones.find((n, i) => ways[i] === -way && !/\b(?:more|less|fewer) than $/i.test(is.slice(Math.max(0, n.from - 12), n.from))) || (ones.every((n) => !SOME_BOUND.test(even(is.slice(Math.max(0, n.from - 50), n.from)).split(/[.;,!?\n]|\b(?:and|but)\b/i).at(-1)) && !SOME_BOUND.test(even(is.slice(n.to, n.to + 50)).split(/[.;,!?\n]|\b(?:and|but)\b/i)[0])) && ones[0]);
+    if (!bad) continue;
+    const lead = (way > 0 ? LEAST : MOST).before.exec(even(was.slice(Math.max(0, x.from - 24), x.from)))?.[0] || '', tail = lead ? '' : (way > 0 ? LEAST : MOST).after.exec(even(was.slice(x.to, x.to + 40)))[0], head = (way > 0 ? MOST : LEAST).before.exec(even(is.slice(Math.max(0, bad.from - 24), bad.from)))?.[0] || '';
+    out.push({ kind: 'number', was: `${lead}${was.slice(x.from, x.to)}${tail}`, is: `${head}${is.slice(bad.from, bad.to)}`, at: bad.from - head.length, in: x.from });
+  }
+  return out;
+}
+/** "Third in the second race" is not "second in the third race". */
+function ranks(was, is) {
+  const list = (t) => [...t.matchAll(/\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|(\d{1,2})(?:st|nd|rd|th))\b(?: ([\p{L}-]+))?/giu)].filter((m) => !/\b(?:one|a|two|per|every)[ -]$/i.test(t.slice(0, m.index))).map((m) => ({ n: m[2] ? +m[2] : NTHS.indexOf(m[1].toLowerCase()), of: m[3] && !SMALL.test(m[3].toLowerCase()) ? stem(m[3].toLowerCase()) : '', raw: m[0], at: m.index }));
+  const a = list(was), b = list(is), out = [];
+  for (const x of a) {
+    if (b.some((n) => n.n === x.n && (!x.of || !n.of || n.of === x.of))) { if (!x.of || !b.some((n) => n.of === x.of) || b.some((n) => n.n === x.n && n.of === x.of)) continue; }
+    const n = (x.of && b.find((y) => y.of === x.of && !a.some((z) => z.n === y.n && z.of === y.of))) || (x.n > 2 && !b.some((y) => y.n === x.n) && !new RegExp(`\\b(?:${x.n}|${ONES_OF[x.n]})\\b`, 'i').test(is) && b.find((y) => y.n > 1 && !a.some((z) => z.n === y.n)));
+    if (n) out.push({ kind: 'number', was: x.raw, is: n.raw, at: n.at, in: x.at });
+  }
+  return out;
+}
+const ONES_OF = Object.keys(ONES);
+const WHY = /\b(?:because(?: of)?|due to|owing to|thanks to|on account of|as a result of|wegen|weil|aufgrund|parce que|à cause de|debido a|a causa de)\b/iu, ANY_WHY = /\b(?:because|due|owing|thanks|account|result\w*|so|as|since|for|therefore|why|reason\w*|cause\w*|lead\w*|led|after|when|with|wegen|weil|da|denn|aufgrund|daher|car|puisque|porque|ya que|debido)\b|[:;–—]/iu;
+/** A reason that nobody gave: "closed on Sunday" became "closed on Sunday because of a broken pump". */
+function reasons(was, is) {
+  const m = WHY.exec(is);
+  if (!m || ANY_WHY.test(was)) return [];
+  const rest = is.slice(m.index).split(/[.!?;\n]|, /)[0], words = core(rest.slice(m[0].length)), had = core(was);
+  return words.size && ![...words].some((w) => had.has(w)) ? [{ kind: 'reason', was: '', is: rest.trim(), at: m.index, in: null }] : [];
 }
 
 /**
@@ -173,7 +280,7 @@ function turned(was, is) {
 function crossed(old, now, was, is) {
   const beside = (x, text) => {
     const left = text.slice(Math.max(0, x.from - 60), x.from).split(/[.;:,!?\n]|\b(?:and|but|or|while|und|aber|et|y|e)\b/i).at(-1), right = text.slice(x.to, x.to + 60).split(/[.;:,!?\n]|\b(?:and|but|or|while|und|aber|et|y|e)\b/i)[0];
-    return new Set([...[...core(left)].slice(-3), ...[...core(right)].slice(0, 3)]);
+    return new Set([...[...core(left)].slice(-3), ...[...core(right)].slice(0, 3)].filter((w) => !unitAt(w) && !/^(?:percent|cent)/.test(w))); // "percent" stands beside both
   };
   const key = (x) => `${x.kind} ${x.key} ${x.value ?? ''} ${x.unit ?? ''} ${x.at ?? ''} ${x.m ?? x.a ?? ''} ${x.d ?? x.b ?? ''} ${x.y ?? ''}`;
   const once = (list) => list.filter((x) => /^(?:number|date|time|name)$/.test(x.kind) && list.filter((n) => key(n) === key(x)).length === 1);
@@ -221,6 +328,7 @@ function facts(was, is, { less = false } = {}) {
       if (x.value === 50 && x.unit === '%' && HALF.test(said)) return true;
       if (x.nth && new RegExp(`\\b${NTHS[x.value] || x.raw}\\b`, 'i').test(said)) return true;
       if (x.value === 12 && /\bdozen\b/i.test(said)) return true;
+      if (x.value <= 20 && new RegExp(`\\b${ONES_OF[x.value]}s\\b`, 'i').test(said)) return true; // "under-fives"
       return list.some((n) => (n.kind === 'time' && (n.at / 60 === x.value || (n.at / 60) % 12 === x.value)) || (n.kind === 'date' && (n.y === x.value || n.d === x.value))) || (x.value >= 1000 && !x.unit && new RegExp(`(?<!\\d)${x.value}(?!\\d)`).test(said));
     }
     return (x.key.length > 3 ? flat.includes(x.key) : wordsOf(plain === plainOld ? was : is).has(x.key)) || wordsOf(plain === plainOld ? was : is).has(x.key.replace(/s$/, '')) || (!same && !/^[A-Z\d]{2,}$/.test(x.raw)); // names may be others in another language
@@ -241,7 +349,7 @@ function facts(was, is, { less = false } = {}) {
     if (n || !less) out.push({ kind: x.kind, was: show(x), is: show(n), at: n ? n.from : null, in: x.from });
   }
   for (const n of added) out.push({ kind: n.kind, was: '', is: show(n), at: n.from, in: null });
-  if (same) out.push(...crossed(old, now, was, is), ...turned(was, is));
+  if (same) out.push(...crossed(old, now, was, is), ...bounds(old, now, was, is), ...ranks(was, is), ...roles(old, now, was, is), ...reasons(was, is), ...turned(was, is));
   return out;
 }
 const UNIT_TELLS = /^(?:%|‰|\$|€|£|CHF|lb|km\/h|mph|km|cm|mm|m²|m|mi|ft|in|kg|g|mg|t|oz|l|ml|°C|°F|GB|MB|TB|kWh|kW|W|s|min|h|day|week|month|year)$/;

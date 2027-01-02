@@ -130,7 +130,7 @@ class Lane {
     if (manner.deceives(text) && OF_A_TEXT.test(text)) return { care: 'certain', run: () => ({ answer: NOT_THAT }) };
     const w = understand(text);
     if (!w || this.talk.understand(text).complete) return null; // a program's own command does it, such as a list in a document
-    return { care: w.do === 'read' ? 'soon' : 'certain', run: () => this.start(w) };
+    return { care: w.do === 'read' ? 'soon' : 'certain', ...(w.one && { all: true, whole: true }), run: () => this.start(w) }; // "polite and clear" is one wish, and no order to clear something
   }
 
   // -------------------------------------------------------------------- doing it ---
