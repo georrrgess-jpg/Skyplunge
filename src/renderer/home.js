@@ -353,14 +353,15 @@ async function loadPage(page, part, to) {
       $('view').hidden = !!own;
       $('view').replaceChildren(...(own ? [] : [fresh]));
       rail();
+      // Coming back to the settings one finds all of them, not what was searched for the last time.
+      if (!own && $('find')?.value) ($('find').value = ''), $('find').dispatchEvent(new Event('input'));
+      own?.shown();
+      if (from !== name) room.scrollTop = 0;
+      document.title = name === 'start' ? 'Bob' : `${page.title} · Bob`;
     };
-    narrow() === document.body.classList.contains('rail') ? change() : slide(change);
-    // Coming back to the settings one finds all of them, not what was searched for the last time.
-    if (!own && $('find')?.value) ($('find').value = ''), $('find').dispatchEvent(new Event('input'));
-    own?.shown();
-    if (from !== name) room.scrollTop = 0;
-    document.title = name === 'start' ? 'Bob' : `${page.title} · Bob`;
-    goes?.(side(from, name, to !== null ? Math.sign(to - trail.at) : 0));
+    const comes = () => goes?.(side(from, name, to !== null ? Math.sign(to - trail.at) : 0));
+    if (narrow() === document.body.classList.contains('rail')) change(), comes()?.();
+    else slide(change, comes);
     // Whoever came with the keyboard, or whose button is gone, goes on at the head of the new page.
     if (name !== 'welcome' && !from) return;
     const head = (own ? $('settings') : fresh).querySelector('h1');
@@ -406,7 +407,7 @@ function step(by) {
     remember();
     trail.step(by);
     const goes = turn({ old: shown(), next: shown(), from: current, to: current });
-    const done = here.close && by < 0 ? here.close() : next.open?.(), end = () => next.name === current && goes({ x: by * 14 });
+    const done = here.close && by < 0 ? here.close() : next.open?.(), end = () => next.name === current && goes({ x: by * 14 })();
     where();
     typeof done?.then === 'function' ? done.then(end, end) : end(); // what has to be fetched first comes when it is there
     return next.keep && by < 0 && restore(next.keep);
@@ -446,7 +447,7 @@ function up(index) {
   const goes = turn({ old: shown(), next: shown(), from: current, to: current });
   trail.here.close();
   detail(current, null, true);
-  goes({ x: -14 });
+  goes({ x: -14 })();
 }
 const draw = strip($('strip'), { trail, step, title: nameFor, up });
 function where() {
@@ -658,6 +659,7 @@ function room4() {
 }
 let fitting = false;
 const ownRows = () => [...nav.children].filter((el) => !el.classList.contains('marker'));
+let fitted = ''; // for which size of the list it was filled last
 /** Its rows are the same ones, in another place or new. While the whole list takes another width, that moves them (home/turn.js). */
 const list = (open = missed.name || current) => (!current || fitting ? fill(open) : flow(nav, () => fill(open), { rows: ownRows }));
 function fill(open) {
@@ -665,7 +667,8 @@ function fill(open) {
   const here = n > 0 && there.find((p) => p.name === open && p.at);
   if (here && !show.includes(here)) show[n - 1] = here; // the page that is open is among them in any case
   const pins = show.filter((p) => pinned.includes(p.name)).length;
-  mine.firstChild.textContent = !pins ? 'Last used' : pins === show.length ? 'Pinned' : 'Pinned and last used';
+  const word = !pins ? 'Last used' : pins === show.length ? 'Pinned' : 'Pinned and last used';
+  if (mine.firstChild.textContent !== word) mine.firstChild.textContent = word; // the same one put in again would be laid out again
   const rows = show.map((p) => {
     if (!entries.has(p.name)) entries.set(p.name, entry(p));
     const b = entries.get(p.name);
@@ -676,6 +679,7 @@ function fill(open) {
   const measured = mine.isConnected;
   if (next.length !== nav.children.length || next.some((el, i) => nav.children[i] !== el)) nav.replaceChildren(...next);
   if (!measured && mine.isConnected) return fill(open); // now it is known how much room its line takes
+  fitted = `${nav.clientWidth} ${nav.clientHeight}`;
   stops();
 }
 // In a low window the narrow list has no room for the whole foot: the rest, and what the strip has no room for, stand behind “More”.
@@ -754,7 +758,7 @@ api.on('account-changed', () => {
 
 new ResizeObserver(([entry]) => {
   const visible = entry.contentRect.width > 0;
-  if (visible) list(), mark(missed.name || current); // it may have come back from a drawer or side panel, and a taller window has room for more
+  if (visible && fitted !== `${nav.clientWidth} ${nav.clientHeight}`) list(), mark(missed.name || current); // it may have come back from a drawer or side panel, and a taller window has room for more
   glideTo.forEach((move) => move({ time: 1 }));
 }).observe(nav);
 // Up and down go through the list, as in any other, and Home and End to its ends.
@@ -782,12 +786,20 @@ setInterval(() => document.hidden || due(), 60e3);
 // In a narrow window the list is a row of signs, and opens with its names over the page.
 $('names').append(ui.icon(...ICONS.menu));
 function names(on) {
-  if (on === (document.body.dataset.list === 'open')) return;
+  if (on !== (document.body.dataset.list === 'open')) slide(() => opening(on));
+}
+function opening(on) {
   on ? (document.body.dataset.list = 'open') : delete document.body.dataset.list;
   $('names').setAttribute('aria-expanded', String(on));
   $('names').setAttribute('aria-label', on ? 'Close navigation' : 'Open navigation');
   $('names').title = on ? 'Close navigation' : 'Open navigation';
-  list();
+  refit();
+}
+/** The list has another width. Its rows are set going by slide(), and not by themselves. */
+function refit() {
+  const was = fitting;
+  fitting = true;
+  try { list(); } finally { fitting = was; }
   glideTo.forEach((move) => move({ time: 1 }));
 }
 // Too narrow for the names, or settings that bring a list of their own: then the pages are a row of signs.
@@ -798,9 +810,7 @@ function rail() {
   if (on === document.body.classList.contains('rail')) return;
   document.body.classList.toggle('rail', on);
   names(false);
-  fitting = true;
-  try { list(); } finally { fitting = false; }
-  glideTo.forEach((move) => move({ time: 1 }));
+  refit();
 }
 for (const m of [small, tight]) m.addEventListener('change', rail);
 document.addEventListener('arrange-start', rail);

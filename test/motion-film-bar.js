@@ -41,6 +41,14 @@ const CASES = {
   'job-leaves-early': ['', NEAR + jobs(A, B, C), { again: [18, jobs(A, C)] }], // while the drawer is still opening
   'job-last': [NEAR + jobs(A), jobs()],
   interrupted: ['', NEAR, { again: [6, AWAY] }],
+  // While the list of jobs is open, and when several things go at once
+  'jobs-answer': [NEAR + jobs(A, B, C), say('The second phone is better and forty euros cheaper.')],
+  'jobs-ask': [NEAR + jobs(A, B, C), `${STATE('asking')} ${ASK}`],
+  'jobs-type': [NEAR + jobs(A, B), TYPE(true)],
+  'jobs-type-ends': [NEAR + jobs(A, B) + TYPE(true), TYPE(false)],
+  'two-leave': [NEAR + jobs(A, B, C), jobs(B)],
+  'answer-away': [NEAR + say('It opens at nine, and the café inside at ten.'), AWAY],
+  'long-to-short': [say(LONG), say('Yes.')],
 };
 
 function preload(ease) {
