@@ -526,3 +526,19 @@ test('a call takes a moment, and what is found spread over seconds of talk is no
   const other = 300; // begins a word of its own
   assert.ok(hear([...HEY, ...BOB, ...pause(3), other, ...pause(5)]).further < -0.5);
 });
+
+test('“stop listening, the doctor is about to ring me” shuts the microphone at once, whatever else is going on', async () => {
+  const { toRest } = require('../src/main/wake-words');
+  for (const s of ['Stop listening for a bit, the doctor is about to ring me.', 'don’t listen for ten minutes', 'Don’t listen until I call you', 'The doctor is calling, stop listening', 'could you stop listening while I’m on the phone', 'please don’t listen in on this',
+    'stop listening to this call', 'stop listening to everything we say until the meeting is over', 'close your ears for a minute']) assert.equal(toRest(s), 'deaf', s);
+  assert.deepEqual([toRest('stop listening'), toRest('stop listening', { running: true })], ['rest', 'deaf']);
+  for (const s of ['stop listening to this song', 'stop listening to music', 'don’t listen to him', 'stop listening for your name', 'don’t listen for hey bob', 'why don’t you listen', 'stop listening and open Word']) assert.equal(toRest(s), null, s);
+  for (const running of [false, true]) {
+    const did = [], talk = { on() {}, use() {}, emit: (what) => did.push(what), active: true, state: 'ready' };
+    const wake = new Wake({ settings: { get: () => false }, talk, agent: {}, capture() {}, bar() {}, wake() {}, rest: () => did.push('rest'), typing: () => false, mic: () => did.push(`mic, muted ${talk.muted}`) });
+    const { answer } = wake.dismissed('deaf', running);
+    assert.deepEqual(did.slice(0, 2), ['mic, muted true', 'deaf']);
+    assert.match(answer, /^I’ve stopped listening.*Click me when you need me\.$/);
+    wake.forget();
+  }
+});

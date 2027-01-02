@@ -32,7 +32,7 @@ function join(ctx, { changer }) {
   /** Whether they have spoken of it, lately and in words of their own, or said yes when he offered it. What he has read is no such word. */
   function spoken(e, agent, said) {
     const lately = agent.history || [], own = [said, ...lately.filter((h) => h.role === 'user').map((h) => h.text)], offer = lately.findLast?.((h) => h.role !== 'user')?.text || '';
-    return own.some((s) => speaksOf(e, s) || (LOOKS.has(e.key) && pack.when.test(s))) || (speaksOf(e, offer) && classifyAnswer(talk.said?.text || agent.wish || '') === 'yes');
+    return own.some((s) => speaksOf(e, s) || (LOOKS.has(e.key) && pack.looks.test(s))) || (speaksOf(e, offer) && classifyAnswer(talk.said?.text || agent.wish || '') === 'yes');
   }
 
   pack.own = {
@@ -44,6 +44,7 @@ function join(ctx, { changer }) {
       const some = catalogue().list.filter((e) => e.kind !== 'hand' && !e.keys && !e.part && (read.get(e) !== e.usual || ['accent', 'look', 'textSize', 'voice', 'approval', 'pace', 'budget'].includes(e.key)));
       return `${some.map(line).join('\n')}\nAll others are as usual. More with own list WORDS; groups: ${groups().join(', ')}.`;
     },
+    rest: () => talk.deafen?.() || Promise.reject(new Error('that is not possible here')),
     get(name) {
       const e = find(name), what = choices(e);
       return [`${line(e)}.`, what && `Choices: ${what}.`, e.helpOf(read.get(e)), e.kind === 'hand' && e.hand].filter(Boolean).join(' ');
