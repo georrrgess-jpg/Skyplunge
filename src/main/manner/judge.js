@@ -27,8 +27,8 @@ function keptOf(was, is) {
   const a = runs(was), b = new Set(runs(is));
   return a.length < 8 ? null : a.filter((r) => b.has(r)).length / a.length;
 }
-/** How much of it may stay at most, or has to stay at least. Set with twelve written examples, see test/manner-judge.test.js. */
-const LIMITS = { lightly: [0.4, 1], clearly: [0, 0.7], wholly: [0, 0.3] };
+/** How much of it may stay at most, or has to stay at least. Set with twelve written examples (lightly 0.87 to 0.93, clearly 0.29 to 0.44, wholly up to 0.02), see test/manner-judge.test.js. */
+const LIMITS = { lightly: [0.5, 1], clearly: [0, 0.65], wholly: [0, 0.3] };
 
 const CONTRACTED = /\b(?:\p{L}+n't|(?:i|we|you|they|he|she|it|that|there|what|who|let)'(?:s|m|re|ve|ll|d)|gonna|wanna|gotta|kinda|ain't)\b/giu, SLANG = /\b(?:guys|stuff|kids|awesome|super (?:cool|nice|good)|a lot of|lots of|okay|ok|yeah|cool|crazy|pretty (?:good|bad|much)|kind of|sort of|big deal)\b/gi;
 const outside = (text, rule) => { const all = spans(text, { tongue: 'en' }).filter((s) => s.kind !== 'name'); return [...even(text).matchAll(rule)].filter((m) => !all.some((s) => s.from <= m.index && s.to > m.index)).map((m) => m[0]); };
@@ -194,6 +194,9 @@ function putBack(was, is, kind) {
   return out;
 }
 
+/** How they spell themselves, outside what they quote. */
+const ownWords = (was) => new Set(spans(was).reduceRight((t, s) => (s.kind === 'number' ? t : `${t.slice(0, s.from)} ${t.slice(s.to)}`), was).toLowerCase().match(/[\p{L}\p{M}]+/gu));
+
 /** @returns { text, did: ['remarks' | 'quotes' | 'code' | 'links' | 'names' | 'dialect' | 'paragraphs'] } */
 function restore(was, is, { choice = {} } = {}) {
   was = String(was || '');
@@ -216,7 +219,7 @@ function restore(was, is, { choice = {} } = {}) {
       }
       step('names', names);
       const oxford = key !== 'en-US' && !!mine && mine.signs.some((w) => /iz(?:e[sdr]?|ing|ations?)$/.test(w));
-      step('dialect', swap(text, key, { spelling: !choice?.dialect, oxford }).text);
+      step('dialect', swap(text, key, { spelling: !choice?.dialect, oxford, keep: choice?.dialect ? null : ownWords(was) }).text);
     }
   }
   const gaps = (t) => (t.trim().match(/\n[ \t]*\n/g) || []).length;

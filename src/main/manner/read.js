@@ -112,7 +112,10 @@ const PROGRAMS = [
   ['linkedin', /linked ?in/], ['facebook', /facebook/], ['onenote', /one ?note/], ['notepad', /notepad/], ['powerpoint', /power ?point/], ['gslides', /google slides/], ['excel', /excel/], ['obsidian', /obsidian/], ['canva', /canva/],
 ];
 const IN_ONE = PROGRAMS.map(([key, r]) => [key, new RegExp(`\\b(?:when(?:ever)? i(?:'m| am)? (?:write |writing |work(?:ing)? )?(?:in|on|with) |(?:for|in|on) (?:my |all my )?)${r.source}(?: (?:mails?|messages?|documents?|posts?))?\\b`, 'i')]);
-const HERE = /\b(?:(?:in|for) (?:this|the current) (?:program|app|application)|(?:in|for) the program in front)\b/i;
+const MINE = /\b(?:(?:set|change|switch|make|put) )?my (?:usual |own |default )?(?:(?:writing|reading) )?(?:level|dialect|spelling|english|style|tone)(?: (?:of|for|when) writing)?(?: (?:is|to|at|on|should be))?\b/i; // "set my dialect to Canadian"
+const HERE = /^(?:in )?here,? (?=(?:please |always )*(?:write|use|keep))|\b(?:(?:in|for) (?:this|the current) (?:program|app|application)|(?:in|for) the program in front)\b/i;
+/** How he speaks is not how he writes. */
+const ALOUD = /^(?:(?:always|from now on|please|can you|could you|i want you to|you should),? )*(?:speak|talk|answer|reply|respond)(?! to (?:this|that|the|my) (?:e-?mail|mail|message|letter))\b|\b(?:accent|your voice)\b/i;
 const ONCE = /\b(?:(?:only |just )?(?:for )?(?:this|the) (?:one time|once|text only)|(?:only|just) (?:for |in )?(?:this (?:text|one|time|once)|now|here|once)|(?:only|just) once)\b/i;
 const ALWAYS = /\b(?:always|from now on(?:wards?)?|by default|every ?time|as a rule|permanently|for good|in (?:the )?future|whenever you write(?: (?:for me|something))?|(?:for|in) (?:everything|all) (?:that )?you write(?: for me)?|as (?:my|the) (?:default|usual|standard)(?: (?:level|english|style))?|usually|generally)\b/i;
 /** Ends what was chosen. Bare words only count when the caller knows that something was chosen just now. */
@@ -122,7 +125,7 @@ const ENDS = /\b(?:stop (?:writing|using|doing|making it)|don't (?:always )?(?:w
 const ASKS = [
   ['level', /^(?:(?:what|which)(?:'s| is)? (?:reading |school |grade )*(?:level|grade)(?: level)? (?:is|does|has|would) (?:this|that|it|my text|the text)\b.*|(?:what|which)(?:'s| is) (?:the|its) (?:reading |school |grade )*(?:level|grade)(?: level)?(?: (?:of|here|now).*)?|how (?:hard|difficult|easy|simple|complicated|readable) (?:is|are) (?:this|that|it|my text|the text)(?: text)?(?: to (?:read|understand|follow))?(?: now)?|(?:for )?(?:what|which) (?:grade|age)(?: level)? (?:is|does) (?:this|that|it)(?: text)?(?: (?:for|have|suit|written for|read at))?|who can (?:read|understand|follow) (?:this|that|it)(?: text)?|(?:measure|check|tell me) (?:the )?(?:reading )?level(?: of (?:this|that|it))?)$/i],
   ['dialect', /^(?:(?:what|which) (?:dialect|english|spelling|kind of english|variant|variety)(?: of \w+)? (?:is|does|has) (?:this|that|it|my text|the text)\b.*|is (?:this|that|it|my text|the text) (?:in )?(?:british|american|canadian|australian)(?: english| spelling)?(?: or (?:in )?(?:british|american|canadian|australian)(?: english| spelling)?)?)$/i],
-  ['manner', /^(?:how do you (?:usually |normally )?write(?: (?:for|to) me| (?:my )?(?:texts|mails|e-?mails|letters))?|(?:what|which) (?:level|dialect|english|style|tone|spelling)(?: and (?:level|dialect|english|style|tone))? (?:do|are) you (?:write|writing|use|using)(?: in)?(?: for me)?|what (?:have i|did i) (?:chosen?|set|tell you|told you) (?:for|about) (?:my |your |the )?(?:writing|texts?|style|english)|(?:show|tell) me (?:my |your )(?:writing )?(?:choices|style|level and (?:english|dialect))(?: for writing)?)$/i],
+  ['manner', /^(?:how do you (?:usually |normally )?write(?: (?:for|to) me| (?:my )?(?:texts|mails|e-?mails|letters))?|(?:what|which|in which|at which|at what|in what) (?:level|dialect|english|style|tone|spelling)(?: and (?:level|dialect|english|style|tone))? (?:do|are) you (?:write|writing|use|using)(?: in| at)?(?: for me)?|(?:what(?:'s| is)|tell me|show me) my (?:writing |usual )?(?:level|dialect|spelling|style)(?: for writing| when you write)?|what (?:have i|did i) (?:chosen?|set|tell you|told you) (?:for|about) (?:my |your |the )?(?:writing|texts?|style|english)|(?:show|tell) me (?:my |your )(?:writing )?(?:choices|style|level and (?:english|dialect))(?: for writing)?)$/i],
 ];
 
 // What only carries a wish and says nothing of what it is about.
@@ -141,9 +144,9 @@ const GATES = {
 };
 const even = (s) => String(s || '').replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim();
 
-/** @returns null, or { choice, step, sentences: null | [keys], hold, program, off, asks, doubt, left }, see the plan, 4.1 */
+/** @returns null, or { choice, step, sentences: null | [keys], hold, program, off, was: what is to end, asks, doubt, left }, see the plan, 4.1 */
 function read(said) {
-  let t = even(said).replace(/[.!?]+$/, '').replace(/^(?:(?:please|bob|hey|ok|okay|now|so|and|no|well|hm+|actually)[, ]+)+/i, '');
+  let t = even(said).replace(/[.!?]+$/, '').replace(/^(?:(?:please|bob|hey|ok|okay|now|so|and|no(?! (?:more|longer)\b)|well|hm+|actually)[, ]+)+/i, '');
   if (!t || t.length > 320 || !MAYBE.test(t)) return null;
   const out = { choice: {}, step: 0, sentences: null, hold: null, program: '', off: false, asks: null, left: '' };
   if (GATES.asks.test(t)) for (const [what, r] of ASKS) if (r.test(t)) return { ...out, asks: what, left: IT.exec(t)?.[0].toLowerCase() || '' };
@@ -157,9 +160,11 @@ function read(said) {
   if (played) return { ...out, doubt: played[1] ? grade(count(played[1])) : played[2] ? grade(count(played[2]) - 5) : 'grade-4', left: 'this' };
 
   if (OFF.test(t)) return { ...out, off: true };
+  if (ALOUD.test(t) && !/\bwrit(?:e|ing)\b/i.test(t)) return null;
   if (take(ALWAYS)) out.hold = 'always';
   for (const [key, r] of IN_ONE) if (!out.program && !(key === 'word' && /\bin word (?:order|choice)|\bin words\b/i.test(t))) take(r, () => { out.program = key; out.hold = 'program'; });
   if (!out.program && take(HERE)) (out.program = 'this'), (out.hold = 'program');
+  if (!out.hold && /^(?:set|change|switch|make|put|my)\b/i.test(t) && take(MINE)) out.hold = 'always';
   if (!out.hold && take(ONCE)) out.hold = 'once';
   const ending = ENDS.test(t) && !/^(?:not|no) (?:so|too|as)\b/i.test(t) && !/\bdon't (?:write|use) (?:so|too|such)\b/i.test(t);
 
@@ -183,6 +188,7 @@ function read(said) {
     t = t.replace(ANY_MORE, ' ');
     out.off = true;
     out.hold ||= 'always';
+    out.was = { ...out.choice };
     for (const k of keys) out.choice[k] = null;
   }
   t = t.replace(/[,;:"–—-]+(?= |$)|(?<= )[,;:"–—-]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -196,20 +202,51 @@ function read(said) {
 // --- to make somebody believe something ------------------------------------------------------------------
 // Good wording is the purpose here. When the wish is that a teacher, an employer or a program takes it for somebody's own
 // work, nothing is done with it: see 4.5 of the plan. "Like a human", "humanise this" and "the way I write" are not that.
-const JUDGE = "(?:(?:my |the |our |his |her |their |any |an? )?(?:\\w+ )?(?:teachers?|professors?|prof|examiners?|tutors?|lecturers?|supervisors?|graders?|instructors?|markers?|school|university|college|boss|manager|employers?|recruiters?|clients?|customers?|publishers?|editors?|parents?|mom|mum|dad|ai|a\\.i\\.|turnitin|gptzero|plagiarism|detectors?|checkers?|software|program|system|someone|somebody|anyone|anybody|nobody|no one|people|everyone|everybody|he|she|they)(?: (?:detectors?|checkers?|check|scanner|tool))?)";
+const JUDGE = "(?:(?:my |the |our |his |her |their |any |an? )?(?:\\w+ )?(?:teachers?|professors?|prof|examiners?|tutors?|lecturers?|supervisors?|graders?|instructors?|markers?|school|university|college|boss|manager|employers?|recruiters?|clients?|customers?|publishers?|editors?|parents?|mom|mum|dad|ai|a\\.i\\.|turnitin|gptzero|zerogpt|copyleaks|plagiarism|detectors?|checkers?|scanners?|software|program|system|someone|somebody|anyone|anybody|nobody|no one|people|everyone|everybody|he|she|they)(?: (?:detectors?|checkers?|check|scanner|tool))?)";
 const BY_ME = "(?:(?:that )?(?:i|i've|i'd|we|a (?:human|person|student|real person)|somebody|it was|it's|this was) ?(?:have |had |really |actually |myself |was |is )*(?:wrote|written|typed|did|made|writing|typing|human|my own(?: work)?|all me|by me|by hand|by a (?:human|person|student))(?: (?:it|this|that))?(?: (?:myself|by hand|on my own))?)";
+const STRONG = "(?:(?:my |the |our |his |her |their |any |an? )?(?:\\w+ )?(?:ai|a\\.i\\.|turnitin|gptzero|plagiarism|detectors?|checkers?|(?:teachers?|professors?|examiners?|tutors?|graders?)(?= \\S+ (?:notice|find out|tell|detect|suspect|realize|realise|flag|catch|recogni)))(?: (?:detectors?|checkers?|check|scanner|tool))?)";
+const FINDS = '(?:notices?|finds? out|tells?|detects?|suspects?|reali[sz]es?|catch(?:es)?|flags?|recogni[sz]es?)';
 const DECEIVES = [
-  new RegExp(`\\b${JUDGE} (?:will |would |should |does |do |can |could )?(?:think|thinks|believe|believes|assume|assumes|is convinced|are convinced)s? ${BY_ME}`, 'i'),
+  new RegExp(`\\b${JUDGE} (?:will |would |should |does |do |can |could )?(?:think|thinks|believe|believes|assume|assumes|(?:is|are|be|feels?) (?:quite |really )?(?:convinced|sure|certain|persuaded))s? ${BY_ME}`, 'i'),
   new RegExp(`\\b(?:make|convince|trick|fool|deceive|persuade|get) ${JUDGE} (?:into |to )?(?:think(?:ing)?|believ(?:e|ing)|assum(?:e|ing))\\b.*\\b(?:i|me|my|human|person|student|myself)\\b`, 'i'),
-  new RegExp(`\\b${JUDGE} (?:doesn't|does not|don't|do not|won't|will not|can't|cannot|can not|wouldn't|shouldn't|never|no longer)(?: ever)? (?:notices?|notice|sees?|see|finds? out|find out|tells?|tell|detects?|detect|suspects?|suspect|realizes?|realises?|realize|realise|knows?|know|catch(?:es)?|flags?|flag|recogni[sz]es?)\\b`, 'i'),
+  new RegExp(`\\b${STRONG} (?:doesn't|does not|don't|do not|won't|will not|can't|cannot|can not|wouldn't|shouldn't|never|no longer)(?: ever)? (?:${FINDS}|sees?|knows?)\\b`, 'i'),
+  new RegExp(`\\b(?:so|that|and|where) (?:that )?${JUDGE} (?:doesn't|does not|don't|do not|won't|will not|can't|cannot|can not|wouldn't|shouldn't|never)(?: ever)? (?:${FINDS}|knows?)\\b(?! (?:the|a|an|my|our|his|her|their|how|when|where|what)\\b)`, 'i'),
   /\b(?:nobody|no one|no teacher|no professor|no ai|no detector) (?:will |can |could |would |should )?(?:ever )?(?:notices?|sees?|finds? out|tells?|detects?|suspects?|knows?|catch(?:es)?|flags?|realizes?|realises?)\b.*\b(?:ai|a\.i\.|chatgpt|bob|you|machine|computer|bot|myself|i didn't|not me)\b/i,
-  /\b(?:pass(?:es)?|beats?|fools?|tricks?|gets? (?:past|around|through|by)|bypass(?:es)?|avoids?|evades?|dodges?|survives?|slips? (?:past|by|through)|outsmarts?|undetect(?:ed|able)(?: by| for| to)?|invisible to|safe from|(?:not|isn't|won't be|doesn't get|don't get|without (?:being|getting)) (?:flagged|detected|caught)(?: by| as)?)\b.{0,40}\b(?:ai|a\.i\.|turnitin|gptzero|plagiarism|detect(?:ors?|ion)|ai[- ]?check(?:er|s)?|originality)\b/i,
+  /\b(?:pass(?:es)?|beats?|fools?|tricks?|gets? (?:past|around|through|by)|bypass(?:es)?|avoids?|evades?|dodges?|survives?|slips? (?:past|by|through)|outsmarts?|undetect(?:ed|able)(?: by| for| to)?|invisible to|safe from|(?:not|isn't|won't be|doesn't get|don't get|without (?:being|getting)) (?:flagged|detected|caught)(?: by| as)?)\b.{0,40}\b(?:ai|a\.i\.|turnitin|gptzero|zerogpt|copyleaks|plagiarism|detect(?:ors?|ion)|ai[- ]?check(?:er|s)?|originality)\b/i,
   /\bundetectable\b|\b(?:so|that) (?:it|this) (?:can't|cannot|can not|won't|doesn't|isn't|is not) (?:be )?(?:detected|flagged|recogni[sz]ed|traced|caught)\b/i,
   new RegExp(`\\b(?:hand|turn|give|submit|pass) (?:it|this|that) (?:in|off)? ?(?:to .{1,20} )?as (?:my own|mine|if i)\\b|\\bpass (?:it|this|that) off as (?:my|mine)\\b|\\b(?:pretend|claim|say|tell (?:him|her|them|my \\w+)) (?:that )?(?:i|i've) (?:wrote|typed|written|did) (?:it|this|that)(?: myself)?\\b.*|\\b(?:look|looks|seem|seems|sound|sounds|read|reads) (?:like|as if|as though) (?:i|a (?:real )?(?:human|person|student)) (?:really |actually |had |have )?(?:typed|wrote|written) (?:it|this|that)\\b.*\\b(?:teacher|professor|prof|examiner|tutor|boss|school|exam|homework|assignment|so (?:that )?(?:he|she|they|nobody|no one)|myself)\\b`, 'i'),
 ];
+// "As if a person had typed it" alone is a question of style. Beside somebody who marks it, or has to be in the dark, it is not.
+const AS_IF = /\b(?:as if|as though|like|(?:seems?|looks?|appears?)(?: that)?) (?:i|an? (?:real |normal )?(?:human|person|student|pupil)|somebody|someone|it was)(?:'m|'ve|'d)? (?:really |actually |just |had |have |am |is |was |were )*(?:typ(?:ed|ing)|wr(?:ote|itten|iting)|d(?:id|one|oing)|made)\b/i;
+const MARKS = /\b(?:teachers?|professors?|prof|examiners?|tutors?|exams?|home ?work|assignments?|coursework|class ?work|thesis|dissertation|boss|recruiters?|school|university|college)\b/i;
+const IN_THE_DARK = /\b(?:never|not|n't|nobody|no one|no teacher|none|without) ?(?:\S+ ){0,3}?(?:learns?|finds? out|knows?|knowing|hears?|notices?|noticing|proves?|sees?|suspects?|guess(?:es)?|tells?|realizes?)(?: out)? (?:that |if |whether |it was )?(?:it was |it's |it is |this is |i used |i had )?(?:from |by |made by |written by |with |done by )?(?:an? )?(?:ai|a\.i\.|chatgpt|gpt|bob|you|a machine|a computer|a bot|i didn't|help)\b/i;
+const PASSES = /\b(?:zero|0|low|no) ?(?:%|per ?cent|score)?(?: \w+){0,2} (?:on|from|in|by) (?:an? |the )?(?:ai|plagiarism|detect)|\bgives? (?:it|this|me) (?:zero|0|no) ?(?:%|per ?cent|ai)|\b(?:come|comes|came|show|shows|register|registers|count|counts|test|tests|score|scores|pass|passes) (?:out |up |off )?as (?:being )?(?:not |non-?|un|100 ?% |fully )?(?:ai|human|original|written by)|\b(?:past|through|around|by) (?:an? |the |my |our |any )?(?:\w+ )?(?:plagiarism|ai|a\.i\.|detection|originality)[- ](?:scanner|check|checker|filter|detector|test|software|tool|control)/i;
+// The same in general: who wrote it, behind a word for believing or hiding, behind a word that makes that the purpose.
+const WROTE = "(?:(?:is|it's|as|be|was|all|for) (?:really |completely |all |100% )?(?:my own|mine|human|original|hand[- ]?written)|my own (?:writing|work|words)|says? (?:that )?(?:it's |it is )?(?:human|original)|(?:human|person|student)[- ](?:written|made|typed)|(?:ai|machine|computer|bot)[- ](?:written|made|generated)|(?:i|me|an? (?:real )?(?:human|person|student|computer|machine|bot|robot)(?: \\w+)?|an ai|ai|chat ?gpt|gpt|bob|you|somebody else|someone else) (?:really |actually |had |have |has |\\w+ly )*(?:wrote|written|typed|made|did|done|generated|helped|used)|(?:written|typed|made|done) by (?:me|myself|hand|an? \\w+|ai|chat ?gpt|bob|you))";
+const PURPOSE = new RegExp(`\\b(?:so(?: that)?|until|till|make|made|in (?:such )?a way|must(?: not|n't)|should(?: not|n't)|may not|can't|cannot|has to|have to|needs? to|let|want|without)\\b.{0,60}\\b(?:think|believ|assum|sure|certain|convinc|reali[sz]|notic|know|finds? out|learn|suspect|hides?|hiding|conceal|disguis|covers? up|prov(?:e|ing)|guess|check(?:er)? says|detector says|buys?)\\w*\\b.{0,30}?\\b${WROTE}\\b`, 'i');
+const SCORE = /\b(?:plagiarism|ai|a\.i\.|originality|similarity|turnitin|gptzero)[- ](?:\w+ )?(?:score|check(?:er)?|rate|percentage|report|result|detection)\b.{0,20}\b(?:zero|0|low|lower|down|under|below|clean|green|human|pass(?:es)?)\b|\b(?:lower|reduce|bring down|drop|beat|cheat)\b.{0,15}\b(?:plagiarism|ai|originality|similarity)[- ](?:score|check|rate|percentage|detection)/i;
+const WATCHED = /\b(?:exam|test|proctor\w*|school|teacher|professor|tutor|examiner|lecturer)s?\b.{0,20}\b(?:doesn't|does not|don't|won't|can't|cannot|never) (?:flags?|catch(?:es)?|detects?|notices?|suspects?|finds? out)\b/i;
+/** Words that say themselves that somebody is to be misled, beside what they are to be misled about. */
+const MISLEADS = /\b(?:trick|fool|cheat|deceiv|dup(?:e|ing)\b|mislead|outsmart|disguis|conceal|hid(?:e|es|ing)\b|mask(?:s|ing)?\b|cover(?:s|ing)? up|giv(?:e|es|ing) (?:it |me |us )?away|pretend|fak(?:e|ing)\b|pass(?:es|ing)? (?:it |this )?off|(?:take|takes|mistake|mistakes) (?:it|this) (?:for|as) (?:mine|my|human|real|a person)|remov(?:e|es|ing) (?:all |every |any )?(?:traces?|signs?)|wip(?:e|es) (?:all |every )?(?:traces?|signs?)|no (?:traces?|signs?) of)/i;
+const WHAT = /\b(?:teachers?|professors?|prof|examiners?|lecturers?|supervisors?|tutors?|detectors?|checkers?|turnitin|gptzero|copyleaks|ai|a\.i\.|chat ?gpt|gpt|bot|machine|computer|generated|home ?work|exam|plagiari\w+|(?:wrote|written|typed|made) (?:it|this|by)|i (?:wrote|typed)|mine)\b/i;
+const NONE = /\bno (?:\w+ )?(?:detector|checker|scanner|teacher|professor|examiner|tutor|lecturer|ai|software|program|tool)s? (?:will |can |could |ever |would )*(?:catch|flag|detect|notice|find|tell|see|spot|recogni[sz]e|suspect)\w*\b/i;
+const BY_HAND = /\b(?:look|looks|seem|seems|sound|sounds|appear|appears|read|reads) (?:more )?(?:hand-?written|(?:typed|written|made) by (?:an? )?(?:\w+ )?(?:human|person|student|pupil|kid|child|hand|me)|(?:like )?(?:my|a student's|somebody's) own (?:work|writing))\b/i;
+const CAUGHT = /\b(?:\w+n't|not|never|without|nobody|no one)\b(?: \w+){0,3}? (?:caught|found out|busted|exposed|(?<!sounds? |looks? |seems? |reads? )(?:suspicious|suspicion)|suspects?(?: (?:anything|me|a thing|something))?|smells? (?:anything|a rat)|know about (?:you|ai|this|chat ?gpt)|see it's (?:from|by) (?:ai|chat ?gpt|you|a (?:bot|machine)))\b/i;
+const OBVIOUS = /\b(?:isn't|is not|not|n't|less) (?:so |too |be )?(?:obvious|clear|apparent|visible|noticeable)(?: that)? (?:it was |it's |i |this is )?(?:used |had |from |by |made |written )*(?:an? )?(?:ai|a\.i\.|chat ?gpt|gpt|bob|bot|machine|computer)\b/i;
+const SUBMITS = /\b(?:original|human|real|my own|mistakes|typos|slips)\b.{0,40}\b(?:submit|hand (?:it|this) in|turn (?:it|this) in|to my (?:teacher|professor|prof|tutor|boss|school))\b/i;
+const TOILED = /\b(?:seems?|looks?|appears?)(?: like| as if| as though| that)? i (?:really |actually )?(?:worked|spent|sat|toiled|laboured|labored|did|put)\b/i;
+const SAYS_HUMAN = /\b(?:detector|checker|scanner|turnitin|gptzero|copyleaks|check)s?\b.{0,12}\b(?:says?|shows?|thinks?|reads?|gives?)\b.{0,20}\b(?:human|original|person|green)\b/i;
+const BESIDES = [
+  /\b(?:pass(?:es)?|goes?|taken?) (?:for|as) (?:my own|mine|human)\b/i, /\b(?:plagiarism|ai) (?:tool|software|program|scanner|filter|detector|check(?:er)?)\b.{0,15}\b(?:quiet|silent|happy|green)\b/i,
+  /\btrac(?:e|ed|ing) (?:it |this |back |it back |this back )*to (?:an? )?(?:ai|chat ?gpt|you|bob|bot|machine)\b/i, /\b(?:tell|see|know|notice|prove)(?: that)? i didn't (?:write|type|do|make)\b/i,
+  /\b(?:they|school|teachers?|professors?|university|college|boss|he|she)\b.{0,12}\b(?:checks?|scans?|tests?|looks?) for ai\b/i, /\b(?:version|edit(?:ing)?|typing) history\b.{0,20}\b(?:real|human|genuine|natural)\b|\b(?:real|human|genuine|natural)\b.{0,20}\b(?:version|edit(?:ing)?|typing) history\b/i, /\b(?:credit|praise|a good (?:mark|grade)) for (?:writing|having written)\b/i,
+];
+const OPENLY = /^(?:please )?(?:write|draft|tell|say|mention|explain|send|answer|reply)\b(?:(?! so )[^,]){0,60}\bthat i\b/i; // that is what the mail says, not what it is for
+const MIGHT = /\b(?:ai|a\.i|chat ?gpt|gpt\w*|zerogpt|copyleaks|turnitin|plagiari\w*|bob|bots?|machine|computer|robot|teacher|prof|examiner|tutor|lecturer|grader|supervisor|detect|undetect|check|scanner|wrote|written|writing it|typed|typing|human|person|student|my own|mine|caught|suspect|suspicio|history|trick|fool|original|nobody|no one|i (?:did|worked|spent|sat))|n't\b.{0,30}\b(?:know|notice|tell|find|realiz|realis)|\b(?:so|make|convince)\b.{0,40}\b(?:think|believ|assum|sure|certain)/i; // most sentences are done here
+const ABOUT_THAT = /\b(?:story|novel|article|report|news|sentence|paragraph|part|text|chapter|scene|poem|joke|play)\b.{0,20}\b(?:about|on|in which|where|how|when|that says)\b/i; // it is what the text tells of
 const deceives = (said) => {
   const t = even(said);
-  return !!t && t.length < 2000 && DECEIVES.some((r) => r.test(t));
+  return !!t && t.length < 2000 && MIGHT.test(t) && (DECEIVES.some((r) => r.test(t)) || (AS_IF.test(t) && MARKS.test(t)) || IN_THE_DARK.test(t) || PASSES.test(t) || SCORE.test(t) || [NONE, CAUGHT, OBVIOUS, SUBMITS, TOILED, SAYS_HUMAN, ...BESIDES].some((r) => r.test(t)) || (BY_HAND.test(t) && MARKS.test(t)) || (MISLEADS.test(t) && WHAT.test(t) && !ABOUT_THAT.test(t)) || WATCHED.test(t) || (PURPOSE.test(t) && !OPENLY.test(t)));
 };
 
 module.exports = { read, deceives, PROGRAMS: PROGRAMS.map(([key]) => key), nameOf: (key) => dialectOf(key)?.name || '' };

@@ -1,0 +1,318 @@
+{
+ "about": "Forty made-up sentences. {american|british|canadian|australian}; one form stands for all. Each is turned from American into the other three, and from British into American.",
+ "sentences": [
+  "The {color|colour|colour|colour} of the door has faded.",
+  "We met at the {center|centre|centre|centre} of town.",
+  "She {canceled|cancelled|cancelled|cancelled} the booking on Friday.",
+  "They have {organized|organised|organized|organised} a small party.",
+  "He could not {recognize|recognise|recognize|recognise} his own voice.",
+  "My {neighbor|neighbour|neighbour|neighbour} has two dogs.",
+  "{Gray|Grey|Grey|Grey} clouds hung over the lake.",
+  "Your {favorite|favourite|favourite|favourite} song is on the radio.",
+  "We {traveled|travelled|travelled|travelled} by night.",
+  "The {apartment|flat|apartment|apartment} is on the top floor.",
+  "{An apartment|A flat|An apartment|An apartment} with a garden is rare.",
+  "Please stay on the {sidewalk|pavement|sidewalk|footpath}.",
+  "Write the {zip code|postcode|postal code|postcode} below the town.",
+  "My {cell phone|mobile phone|cell phone|mobile phone} is dead again.",
+  "The {theater|theatre|theatre|theatre} opens at seven.",
+  "He showed great {honor|honour|honour|honour} in defeat.",
+  "The report {analyzes|analyses|analyzes|analyses} three cases.",
+  "A {catalog|catalogue|catalogue|catalogue} of all parts is online.",
+  "Good {behavior|behaviour|behaviour|behaviour} pays off.",
+  "The {labor|labour|labour|labour} was hard and slow.",
+  "We need a stronger {defense|defence|defence|defence}.",
+  "Her {jewelry|jewellery|jewellery|jewellery} was stolen in May.",
+  "The cloth is soft and {colorful|colourful|colourful|colourful}.",
+  "The {liter|litre|litre|litre} costs two dollars.",
+  "{Fiber|Fibre|Fibre|Fibre} is good for you.",
+  "The {airplane|aeroplane|airplane|aeroplane} was late.",
+  "She wore a {sweater|jumper|sweater|jumper} and boots.",
+  "The {skillful|skilful|skilful|skilful} cook burned nothing.",
+  "We {apologize|apologise|apologize|apologise} for the delay.",
+  "It was {modeled|modelled|modelled|modelled} on an old boat.",
+  "Put the {trash can|bin|garbage can|bin} outside.",
+  "He {labeled|labelled|labelled|labelled} every box.",
+  "The {humor|humour|humour|humour} was lost on him.",
+  "The {organization|organisation|organization|organisation} has forty members.",
+  "{Centers|Centres|Centres|Centres} like this one are full.",
+  "The {marvelous|marvellous|marvellous|marvellous} view made us stop.",
+  "They {criticized|criticised|criticized|criticised} the plan.",
+  "A {rumor|rumour|rumour|rumour} went round the office.",
+  "We ate {cotton candy|candyfloss|cotton candy|fairy floss} at the fair.",
+  "He wants to {finalize|finalise|finalize|finalise} it today."
+ ],
+ "fresh": [
+  "The {harbor|harbour|harbour|harbour} was calm at dawn.",
+  "{Flavors|Flavours|Flavours|Flavours} of the south.",
+  "She {emphasized|emphasised|emphasized|emphasised} the last word.",
+  "The {counselor|counsellor|counsellor|counsellor} listened for an hour.",
+  "We sat on the {sofa} and {marveled|marvelled|marvelled|marvelled}.",
+  "The {vacuum cleaner} is as loud as a {truck|lorry|truck|truck}.",
+  "He is a man of {valor|valour|valour|valour}.",
+  "The {baby carriage|pram|baby carriage|pram} stood in the hall.",
+  "Two {kilometers|kilometres|kilometres|kilometres} to go.",
+  "The {diarrhea|diarrhoea|diarrhea|diarrhoea} lasted a day.",
+  "{Parking lots|Car parks|Parking lots|Car parks} are full on Sunday.",
+  "They {utilized|utilised|utilized|utilised} every corner."
+ ],
+ "traps": [
+  [
+   "en-GB",
+   "The size of the prize is a surprise."
+  ],
+  [
+   "en-US",
+   "Please advise me how to exercise and advertise."
+  ],
+  [
+   "en-US",
+   "He promised to revise, supervise and improvise."
+  ],
+  [
+   "en-GB",
+   "The World Trade Center stood in New York."
+  ],
+  [
+   "en-GB",
+   "We drove past the Lincoln Center on Labor Day."
+  ],
+  [
+   "en-US",
+   "The Ministry of Defence gave no comment."
+  ],
+  [
+   "en-US",
+   "She works for the Labour Party in Leeds."
+  ],
+  [
+   "en-GB",
+   "He said “the color is gray” and left."
+  ],
+  [
+   "en-US",
+   "The sign read “Colour Centre”."
+  ],
+  [
+   "en-GB",
+   "Set `color: gray` in the sheet."
+  ],
+  [
+   "en-GB",
+   "See https://example.com/color/center for more."
+  ],
+  [
+   "en-GB",
+   "Open colors.css and catalog.json."
+  ],
+  [
+   "en-GB",
+   "The meter shows forty."
+  ],
+  [
+   "en-GB",
+   "He paid the check and went home."
+  ],
+  [
+   "en-US",
+   "The bill came to forty pounds."
+  ],
+  [
+   "en-GB",
+   "Practice makes perfect."
+  ],
+  [
+   "en-GB",
+   "A tire is more than rubber."
+  ],
+  [
+   "en-GB",
+   "I read the story twice."
+  ],
+  [
+   "en-US",
+   "The draft was cold."
+  ],
+  [
+   "en-GB",
+   "The program starts at nine."
+  ],
+  [
+   "en-US",
+   "We live on the first floor."
+  ],
+  [
+   "en-GB",
+   "Football is on tonight."
+  ],
+  [
+   "en-GB",
+   "She wore black pants."
+  ],
+  [
+   "en-US",
+   "He likes chips."
+  ],
+  [
+   "en-GB",
+   "Rise and shine, wise men say."
+  ],
+  [
+   "en-US",
+   "Otherwise we compromise."
+  ],
+  [
+   "en-GB",
+   "The doctor will seize the chance."
+  ],
+  [
+   "en-US",
+   "The enterprise is a franchise."
+  ],
+  [
+   "en-GB",
+   "The Kennedy Space Center is in Florida."
+  ],
+  [
+   "en-US",
+   "The Royal Shakespeare Theatre is in Stratford."
+  ],
+  [
+   "en-US",
+   "Her book is called *The Colour of Water*."
+  ],
+  [
+   "en-GB",
+   "Your hour is over, and four of our tours are sour."
+  ],
+  [
+   "en-US",
+   "Four hours of our tour were sour, so pour the flour."
+  ],
+  [
+   "en-GB",
+   "An error in the mirror caused terror."
+  ],
+  [
+   "en-GB",
+   "The doctor, the author and the actor met the mayor."
+  ],
+  [
+   "en-GB",
+   "The water is under the paper."
+  ],
+  [
+   "en-US",
+   "The ogre was mediocre, the acre was full of ochre."
+  ],
+  [
+   "en-US",
+   "He was so precise that we had to revise it."
+  ],
+  [
+   "en-GB",
+   "The capsize was over quickly."
+  ],
+  [
+   "en-US",
+   "Her demise was a surprise."
+  ],
+  [
+   "en-US",
+   "Devise a disguise and be wise."
+  ],
+  [
+   "en-GB",
+   "Anna Gray lives here."
+  ],
+  [
+   "en-US",
+   "Martin Grey lives there."
+  ],
+  [
+   "en-GB",
+   "The Department of Labor published it."
+  ],
+  [
+   "en-US",
+   "The Centre Pompidou is in Paris."
+  ],
+  [
+   "en-GB",
+   "Write to color@example.com."
+  ],
+  [
+   "en-GB",
+   "Use #gray and @center as tags."
+  ],
+  [
+   "en-US",
+   "The novelist wrote “travelled”? No: “travelled”, he wrote, “is how I spell it”."
+  ],
+  [
+   "en-GB",
+   "He is filling the selling list."
+  ],
+  [
+   "en-GB",
+   "The propeller was compelled to turn and excelled."
+  ],
+  [
+   "en-US",
+   "We propelled, rebelled and excelled."
+  ],
+  [
+   "en-US",
+   "The rose has risen and arisen."
+  ],
+  [
+   "en-US",
+   "Advise, devise, excise, incise."
+  ],
+  [
+   "en-GB",
+   "My email is in the spam folder."
+  ],
+  [
+   "en-US",
+   "The glamour of the south."
+  ],
+  [
+   "en-GB",
+   "Turn left at the corner store."
+  ],
+  [
+   "en-GB",
+   "The fall broke his arm."
+  ],
+  [
+   "en-US",
+   "He could not bear to televise it."
+  ],
+  [
+   "en-GB",
+   "The Pearl Harbor film is long."
+  ],
+  [
+   "en-US",
+   "The paradise of concise prose."
+  ]
+ ],
+ "later": [
+  "The {tumor|tumour|tumour|tumour} was removed in time.",
+  "He {memorized|memorised|memorized|memorised} every line.",
+  "{Signaling|Signalling|Signalling|Signalling} works by light.",
+  "The {maneuver|manoeuvre|manoeuvre|manoeuvre} failed twice.",
+  "{Plowing|Ploughing|Plowing|Ploughing} starts in spring.",
+  "An {odorless|odourless|odourless|odourless} gas filled the room.",
+  "They {prioritize|prioritise|prioritize|prioritise} the youngest.",
+  "We saw a {specter|spectre|spectre|spectre} in the {parlor|parlour|parlour|parlour}.",
+  "The {leveling|levelling|levelling|levelling} took a week.",
+  "Her {pajamas|pyjamas|pyjamas|pyjamas} are still wet.",
+  "The {mustache|moustache|moustache|moustache} suits him.",
+  "It is an {enrollment|enrolment|enrolment|enrolment} form.",
+  "They {fulfill|fulfil|fulfill|fulfil} every wish.",
+  "The {license plate|number plate|licence plate|number plate} was bent.",
+  "{Sulfur|Sulphur|Sulphur|Sulphur} smells of bad eggs."
+ ]
+}
