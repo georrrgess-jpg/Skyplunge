@@ -39,7 +39,8 @@ function asker(root) {
         await craft.shelf.put({ tool: now.tool, title, request: text, source: '{}', files: [{ path: file, what: 'it' }] });
       }
     }
-    return b;
+    // As in the app: they have said it to him, and it has come from nowhere else.
+    return { ...b, route: (text, o = {}) => b.route(text, { direct: 'spoken', ...o }) };
   };
   const { ask } = require(path.join(root, 'test/routes'));
   return async (t, line) => {

@@ -144,6 +144,8 @@ module.exports = (ctx, it) => {
       const w = front(), sure = about(text, whole(p), { newest: !!named || newest(p), names: [String(w?.title || '').split(/ [-–—] /).at(-1)].filter((n) => n && !p.title.includes(n)) });
       if (!sure || (!named && !p.job && (it.covered(p, text) || require('../know/studio').inEditor(text, p, agent.input)))) return null;
       if (ctx.parts.crew?.several?.(text) || ctx.parts.crew?.elsewhere?.(text, p.title)) return null;
+      // “Turn the volume down”, a minute after a beat was made: that is the PC, and no other version that costs something.
+      if (!named && talk.others?.(text, `${p.title} ${p.request || ''}`)) return null;
       const certain = named || (sure === 'sure' && !theirs(w, p));
       return { care: 'certain', run: () => (certain ? change(p, text) : asked(p, text)) };
     },
