@@ -173,7 +173,7 @@ test('with the keys alone: arrows go through tabs and styles, and what cannot be
 test('level, dialect and style: for a new text, for what is still to come, and for what is selected', async (t) => {
   const it = await open(t), { r, p, click } = it, asked = [], does = r.heard['pen:do'];
   r.heard['pen:do'] = (d) => (asked.push([d.what, d.value]), does(d));
-  const named = (box) => p.evaluate((b) => [...document.querySelectorAll(`#${b} .mp-pills > .mp-pill`)].map((x) => x.getAttribute('aria-label')), box);
+  const named = (box) => p.evaluate((b) => [...document.querySelectorAll(`#${b} .mp-pill`)].filter((x) => !x.closest('.parting')).map((x) => x.getAttribute('aria-label')), box);
   // A dialect costs nothing, a level asks OpenAI, and that is said before.
   await click('#newReads [data-k=dialect]');
   await click('#newReads [data-v=en-GB]');
