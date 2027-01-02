@@ -158,6 +158,8 @@ const TWICE = /^(?:take (?:that|it) back|undo(?: (?:that|it))?)[\s,.;]+(?:and )?
 
 /** "… and remind me to take the folder when it rings": with the alarm or the timer that they have just spoken of. */
 const WHEN_IT_RINGS = /^(remind me (?:to|about|of|that) .+?),? (?:when|once|as soon as) (?:it|that|(?:the|my) (?:alarm|timer)) (?:rings|goes off|is up)$/i;
+/** Such a reminder knows its moment: it rings with the timer, and nobody has to wait for that. */
+const withRing = (p) => WHEN_IT_RINGS.test(String(p).trim());
 /** "…, and in an hour put the computer to sleep": the order comes behind its time. */
 const WHEN_FIRST = /^(?:in|after) (?:an?|half an|\d+|\w+)(?: and a half)? (?:seconds?|minutes?|mins?|hours?),? (?=\p{L})/iu;
 /** The places where a sentence may be cut, with what is said there. */
@@ -419,4 +421,4 @@ function off(a, b) {
 
 const inTurn = (text) => IN_ORDER.test(text);
 
-module.exports = { howsTheDay, sameDay, swallows, asking, inTurn, holds, some, skips, uncounted, theirWords, wishes, joints, kindOf, sortOf, verdict };
+module.exports = { howsTheDay, sameDay, swallows, asking, inTurn, holds, some, skips, uncounted, theirWords, wishes, joints, kindOf, sortOf, verdict, withRing };

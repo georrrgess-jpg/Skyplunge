@@ -53,7 +53,7 @@ const { quieting } = require('./talk/quiet');
 const { numbered } = require('./sense/items');
 const { loses } = require('./sense/kept');
 const { halves, alarms } = require('./talk/halves');
-const { sameDay, howsTheDay, wishes, asking, some, skips, kindOf, theirWords, holds, inTurn } = require('./talk/wishes');
+const { sameDay, howsTheDay, wishes, asking, some, skips, kindOf, theirWords, holds, inTurn, withRing } = require('./talk/wishes');
 const { reasoned, reasonFirst } = require('./talk/reason'), { straight } = require('./language');
 const { opening: openingIn, inFront } = require('./crew/opening'), { starts } = require('./crew/wishes');
 const unpraised = (t) => require('./crew/made').unpraised(t); // it brings all the workshops along, which a start can do without
@@ -529,7 +529,7 @@ class Session extends EventEmitter {
       // A launcher can still contain an earlier command. Splitting off a
       // later "paste" or "press Enter" would discard that context.
       if (read.parts?.some((p) => this.understand(p).steps.some((s) => s.launcher || s.editorId))) return { text, deep: true };
-      if (read.parts && whenOver(text)) return { text, deep: true }; // "when it's done, turn off the music": none of them waits
+      if (read.parts && !read.parts.some(withRing) && whenOver(text)) return { text, deep: true }; // "when it's done, turn off the music": none of them waits
       const parts = read.parts && sameDay(text, read.parts, (p) => this.knows(p));
       if (read.parts && !parts) return { text, deep: true };
       return parts ? { ...read, parts } : read;
