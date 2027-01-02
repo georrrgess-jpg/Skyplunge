@@ -92,6 +92,11 @@ function meant(on, t) {
   // --- how full
   m = rx`^how (?:busy|full|packed) (?:am i|is my (?:day|week|calendar|schedule)|does my (?:day|week|calendar) look)${WHEN}$`.exec(t);
   if (m) return ((d) => d && (() => on.full(d)))(day(m[1], /\bweek\b/.test(t) ? 'this week' : 'today'));
+  m = /^how (?:busy|full|packed) is (today|tomorrow|(?:next |this )?(?:week|(?:mon|tues|wednes|thurs|fri|satur|sun)day))(?: looking)?$/.exec(t);
+  if (m) return () => on.full(span(m[1] === 'week' ? 'this week' : m[1], on.now()));
+  // "What's the earliest I can leave on Friday?": when the last of it is over.
+  m = rx`^(?:what(?:'s| is) the earliest (?:that )?i can|what(?:'s| is) the earliest time i can|(?:when|what time|how early|how soon) can i) (?:leave|go home|get away|be off|knock off|finish)(?: work| the office)?${WHEN}$`.exec(t);
+  if (m?.[1]) return ((d) => d?.days === 1 && (() => on.edge('last', d, true)))(day(m[1])) || null;
   m = rx`^(?:which|what)(?:'s| is)? (?:my |the )?(?:day (?:is|am i) (?:the |my )?)?(quietest|lightest|least busy|most free|freest|emptiest|busiest|fullest)(?: day)?${WHEN}$`.exec(t);
   if (m) return ((d) => d?.days > 1 && (() => on.extreme(/busiest|fullest/.test(m[1]), d)))(day(m[2], 'this week')) || null;
   m = /^is (today|tomorrow|(?:next |this )?week|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?: a)? (?:busy|full|packed)(?: day)?$/.exec(t);
@@ -214,6 +219,10 @@ function change(on, t) {
   const size = m && KIND.test(m[1]) && spanIn(m[2]), how = size && (/^(?:cut|shorten|trim)/.test(t) || /\bshorter|less$/.test(t) ? -1 : /^(?:extend|lengthen|stretch)/.test(t) || /\blonger|more$/.test(t) ? 1 : 0);
   if (size?.ms) return () => on.resize(m[1], / to /.test(t.slice(m[1].length, -m[2].length)) || !how ? { to: size.ms } : { by: how * size.ms });
   // --- a new one
+  // "Block two hours tomorrow for the tax return, whenever it fits": the first gap of that length, as they have no hour in mind.
+  const loose = /,? (?:whenever|when|wherever|where) (?:(?:it|that)(?:'s| is)? ?(?:fits?|suits?|works?|possible|free)(?: in| best)?|i(?:'m| am) free|i(?: have|'ve got) (?:the |some )?time|there(?:'s| is) (?:room|time|a gap))$/.exec(t);
+  const gap = new RegExp(`^(?:book|reserve|schedule|set aside|block(?: off| out)?|plan${loose ? '|put|add|find(?: me)?|make|keep' : ''}) (${A_TIME}|\\w+ hours)(?: (?:on |in )?((?:today|tomorrow|(?:this |next )?(?:week|(?:mon|tues|wednes|thurs|fri|satur|sun)day)))(?: (morning|afternoon|evening))?)? (?:for|to) (.+?)(?: (?:in|on|into) (?:my |the )?(?:calendar|schedule|diary|agenda))?((?: (?:on )?(?:today|tomorrow|(?:this |next )?(?:week|(?:mon|tues|wednes|thurs|fri|satur|sun)day)))?)$`).exec(loose ? t.slice(0, loose.index) : t);
+  if (gap && (loose || gap[2]) && !/\b(?:at|from|until|till) (?:\d|noon)/.test(t)) return ((w) => w && (() => on.firstFree(w)))(wanted(`${gap[1]} for ${gap[4]} ${gap[2] ? `${gap[2]}${gap[3] ? ` in the ${gap[3]}` : ''}` : gap[5].trim()}`.trim(), on.now()));
   m = new RegExp(`^(?:book|reserve|schedule|set aside|block(?: off| out)?|plan) (${A_TIME}|\\w+ hours) (?:for|to) (.+)$`).exec(t);
   if (m && !/\b(?:at|from|until|till) (?:\d|noon)/.test(t)) return ((w) => w && (() => on.firstFree(w)))(wanted(`${m[1]} for ${m[2]}`, on.now()));
   m = /^(?:schedule|book|add|put|set up|plan|arrange) (.+?) (?:for |in |into |on |at )?(?:the |my )?(?:first|next|earliest) (?:free|available|open) (?:slot|time|gap|hour|moment|spot)(?: (.+))?$/.exec(t) || /^(?:schedule|book|add|put|set up|plan|arrange) (.+?) (?:when|whenever|as soon as) i(?:'m| am) (?:next )?free(?: (.+))?$/.exec(t);

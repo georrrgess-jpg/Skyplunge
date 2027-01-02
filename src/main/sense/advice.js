@@ -34,6 +34,9 @@ const SHAPES = [
   new RegExp(`^(?:should|shall|must|can|could|do|would) (?:i|we|my|our|a|an)\\b`, 'i'),
   /^(?:is|was|would|are) (?:it|there|my|our|a|an|the)\b.{0,40}\b(?:worth|good|bad|better|best|normal|okay|ok|safe|wise|smart|rude|weird|healthy|unhealthy|way|too (?:late|old|early|much|young)|enough|worse|cheaper|idea|worry|serious|dangerous)\b/i,
   /^(?:what(?:'s| is| are| would be)|which(?: is)?|is there|are there|any|give me|name|suggest|recommend|tell me|help me (?:find|pick|choose|think of|come up with|decide on))\b.{0,40}\b(?:way|ways|name|names|idea|ideas|tip|tips|advice|suggestions?|recommendations?|gift|gifts|present|place|places|thing|things|book|books|excuse|reason|reasons|answer|reply|trick|tricks|recipe|recipes|questions|steps|order|time|age|activity|activities|hobby|options?|alternatives?)\b/i,
+  // "The baby screams every evening. What are we doing wrong?", "talk me out of buying a motorbike"
+  /(?:^|[.!?,;] ?)(?:so |and |but )?what (?:am i|are we) (?:doing|getting) wrong\b/i,
+  /^(?:talk me (?:out of|into|through (?:why|whether))|convince me\b|give me (?:one|two|three|a|some|a few|any) (?:good )?reasons?\b)/i,
   /^do you (?:think|reckon|feel) (?:that )?(?:i|we|i'm|it|it's|my|our|he|she|they|a|an|the)\b/i,
   /^why (?:does|do|did|is|are|was|were|has|have|won't|doesn't|don't|isn't|aren't|can't) (?:my|our|i|we|his|her|their|people|kids|\w+)\b/i,
   /^explain (?:to me )?(?:why|what|when|whether|the difference)\b/i,

@@ -121,8 +121,8 @@ const ofTheWorld = (p) => (WORLD.test(p) && !NOT_WORLD.test(p) && !hangs(p) && p
 /** "Scratch that, open Notepad" is one wish: the first half only takes back what was said before it. */
 const TAKES_BACK = /^(?:(?:no|oh|wait|actually|sorry)[\s,]+)*(?:scratch|strike|forget|never ?mind|ignore|leave)(?: (?:that|it|this|about (?:that|it)))?\s*[,.;]/i;
 
-/** A greeting or a thank-you before the wish is no wish of its own: "ta mate, close Excel". */
-const COURTESY = /^(?:good (?:morning|afternoon|evening)|morning|afternoon|evening|ta|cheers|thanks(?: a (?:lot|bunch|million))?|thank you(?: (?:so|very) much)?|hey|hi|hello|hiya)(?: (?:there|mate|pal|love|buddy|dude|man|friend|bob))*\s*[,.!]\s*(?=\S)/i;
+/** His name, a greeting or a thank-you before the wish is no wish of its own: "ta mate, close Excel", "Bob, a handout for my scouts". */
+const COURTESY = /^(?:bob\s*[,.!:]\s*(?=\S))?(?:(?:good (?:morning|afternoon|evening)|morning|afternoon|evening|ta|cheers|thanks(?: a (?:lot|bunch|million))?|thank you(?: (?:so|very) much)?|hey|hi|hello|hiya)(?: (?:there|mate|pal|love|buddy|dude|man|friend|bob))*\s*[,.!]\s*(?=\S))?/i;
 /** The same thing said twice. */
 const TWICE = /^(?:take (?:that|it) back|undo(?: (?:that|it))?)[\s,.;]+(?:and )?(?:take (?:that|it) back|undo(?: (?:that|it))?)$/i;
 
