@@ -45,12 +45,16 @@ test('a timer is changed by its name, and no second one is made', async (t) => {
 });
 
 test('what is new is new', async (t) => {
-  const { say, fresh, timers } = await ready(t);
+  const { say, fresh, timers, list } = await ready(t);
   for (const text of ['set a timer for 5 minutes', 'set another timer for the pasta for 5 minutes', 'and one for the eggs, six minutes', 'start a rice timer for 20 minutes', 'set a new pasta timer for 9 minutes', 'timer 5 minutes']) {
     fresh();
     await say('set a timer for 12 minutes for the pasta', text);
     assert.equal(timers().length, 2, text);
   }
+  // The same thing once more on another day: the reminder that is there is not moved.
+  fresh();
+  await say('remind me to pay the rent on Friday', 'remind me to pay the rent on Tuesday');
+  assert.equal(new Set(list.items.map((x) => x.when.day)).size, 2);
 });
 
 test('one of several, by what it is for', async (t) => {

@@ -96,7 +96,7 @@ function follow(text, c) {
       return on(f, does('add', earlier ? -ms : ms));
     }
     // "Make the pasta timer 15 minutes", "change the alarm to 7:30", "the reminder for Peter should be at 11"
-    m = /^(?:make|set|change|switch|turn|move|put|reset|adjust|update) (.+)$/i.exec(s) || /^(.+? (?:should be|ought to be|to) .+)$/i.exec(s);
+    m = /^(?:make|set|change|switch|turn|move|put|reset|adjust|update) (.+)$/i.exec(s) || /^(?!remind(?:ing|ed|er)? (?:me|us)\b)(.+? (?:should be|ought to be|to) .+)$/i.exec(s); // “remind me to pay the rent on Tuesday” is one more, and the one on Friday stays
     if (m && !/\b(?:louder|quieter|bigger|smaller|blue|red|green)\b/i.test(m[1])) {
       for (const [front, back] of splits(m[1])) {
         const who = front.replace(/ (?:to|for|at|into|be|as|should be|ought to be)$/i, '').replace(/ (?:should|ought to)$/i, ''), value = back.replace(/^(?:to|for|at|into|be|as) /i, '').replace(/ (?:instead|now|rather)$/i, '');
