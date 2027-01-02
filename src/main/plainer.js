@@ -54,6 +54,8 @@ const NO_LINE = /^(?:it|this|that|these|those|them|here|in|on|to|for|of|from|abo
 const PUT = '(?:pop|get|stick|chuck|whack|bung|have|put|bring|throw|fire|load|give me|let me have|slap|start)';
 // [as it is said, as it is usually said]: the first that anybody understands counts.
 const USUAL = [
+  // "Tell me what day the 24th of April is": the question, as it is asked straight out.
+  [/^(?:tell me|i(?:'d like| want| need) to know|do you know) (what (?:day|weekday|date|time)|when|how old|how far|how big|how tall) (?!(?:is|are|was)\b)(.{2,50}?) (is|are|was)$/i, (m) => `${m[1]} ${m[3]} ${m[2]}`],
   [new RegExp(`^${PUT}(?: me)? (?:the |my )?${THING} (?:open|up|running|going)$`, 'iu'), (m) => `open ${m[1]}`],
   [new RegExp(`^(?:chuck|stick|whack|bung|put|pop|slap|get) (?:the |my )?${THING} on$`, 'iu'), (m) => `open ${m[1]}`],
   [new RegExp(`^(?:chuck|stick|whack|bung|put|pop|slap|get) on (?:the |my )?${THING}$`, 'iu'), (m) => `open ${m[1]}`],
