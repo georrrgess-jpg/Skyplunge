@@ -161,6 +161,9 @@ export const fadeTo = (el, to = null, { from = stateOf(el)?.o ?? 1, time } = {})
 /** Takes something along to { x, y } from its place, and leaves it there: a copy that goes with what it stood for. */
 export const lead = (el, { x = 0, y = 0 }, { by = MOVE } = {}) => void (can(el) && !calm() && (x || y) && travel(el, AT_REST, { to: { x, y, s: 0 }, by }));
 
+/** Keeps something where it is seen while what it lies in goes on its way: a word that stays while the row under it glides into place. @param on stateOf() of that, just set going */
+export const keepStill = (el, on, { by = MOVE } = {}) => void (can(el) && !calm() && on && travel(el, { x: -on.x, y: -on.y, s: 0 }, { v: { x: -on.vx, y: -on.vy, s: 0 }, by }));
+
 /** Plays frames once. @returns a promise for when it has ended or was overtaken. Less motion: only what the frames say of opacity */
 export function play(el, frames, { time = TIME.move, curve = CURVE.out, delay = 0 } = {}) {
   if (!can(el)) return Promise.resolve();
@@ -250,11 +253,13 @@ function holderOf(el) {
   for (let e = el; e && e !== document.body && e !== document.documentElement; e = e.parentElement) if (cuts(e)) return e.parentElement;
   return document.body;
 }
+/** How wide the cells of a table's row are, and how what is in them stands; null for all else. */
+const colsOf = (el) => (el.localName === 'tr' && el.isConnected ? [...el.children].map((c) => [rectOf(c).w, getComputedStyle(c).verticalAlign]) : null);
 /** What it looks like just now, to be shown while it goes. @param o.rect where it is seen  @param o.bare its words without its ground
  *  @param o.up its parent, when it has been taken out already  @param o.lost what it lay in until then, when that is out of the page as well: its look may go by it
  *  @param o.over what it is shown over, when that is more than its own place: what it lies in will be gone
- *  @param o.display what it was shown as  @param o.at where what it lies in was seen */
-function copyOf(el, { rect = rectOf(el), bare = false, up = el.parentElement, lost = [], over = up, display = '', at = rectOf, opacity = stateOf(el)?.o ?? Number(getComputedStyle(el).opacity || 1) } = {}) {
+ *  @param o.display what it was shown as  @param o.cols as colsOf() gave them while it stood there  @param o.at where what it lies in was seen */
+function copyOf(el, { rect = rectOf(el), bare = false, up = el.parentElement, lost = [], over = up, display = '', cols = colsOf(el), at = rectOf, opacity = stateOf(el)?.o ?? Number(getComputedStyle(el).opacity || 1) } = {}) {
   if (!can(el) || !up?.isConnected || rect.w < 1 || rect.h < 1 || !inView(rect)) return null;
   const host = hostOf(over), chain = [];
   for (let e = up; e && e !== host; e = e.parentElement) chain.push(e);
@@ -277,9 +282,14 @@ function copyOf(el, { rect = rectOf(el), bare = false, up = el.parentElement, lo
   });
   for (let i = 1; i < old.length; i++) { // what was on its way in it is seen where it had got to
     const on = stateOf(old[i]);
-    if (on) all[i].style.cssText += `;transform:${stopped.has(old[i]) ? `translate(${px(on.x)}, ${px(on.y)}) scale(${(1 + on.s).toFixed(4)}) ${baseOf(old[i])}` : getComputedStyle(old[i]).transform}${on.o === undefined ? '' : `;opacity:${on.o.toFixed(3)}`}`;
+    if (on) all[i].style.cssText += `;${others.has(old[i]) ? ['translate', 'scale', 'rotate'].map((k) => `${k}:${getComputedStyle(old[i])[k]};`).join('') : ''}transform:${stopped.has(old[i]) ? `translate(${px(on.x)}, ${px(on.y)}) scale(${(1 + on.s).toFixed(4)}) ${baseOf(old[i])}` : getComputedStyle(old[i]).transform}${on.o === undefined ? '' : `;opacity:${on.o.toFixed(3)}`}`;
   }
   node.hidden = false;
+  if (cols) { // the row of a table knows nothing of its columns alone
+    display = 'grid';
+    node.style.gridTemplateColumns = cols.map(([w]) => px(w)).join(' ');
+    cols.forEach(([, v], i) => (node.children[i].style.cssText += `;display:block;box-sizing:border-box;width:auto;min-width:0;align-content:${v === 'middle' ? 'center' : 'start'}`));
+  }
   if (display) node.style.setProperty('display', display, 'important'); // it may wear by now what hides it
   if (bare) node.classList.remove('ground');
   const cut = [y0 - rect.y, rect.x + rect.w - x1, rect.y + rect.h - y1, x0 - rect.x].map((n) => px(Math.max(0, n)));
@@ -638,7 +648,7 @@ export function flows(root, { rows, key = (el) => el, hangs = () => 0, frame = (
       let id = key(el), up = el.parentElement;
       if (now.has(id)) twice.set(id, (twice.get(id) || 1) + 1), (id = `${id}#${twice.get(id)}`); // two steps with the same words
       while (up && up !== root && !of.has(up)) up = up.parentElement;
-      now.set(id, { el, id, up: of.get(up), ...rectOf(spot(el)), display: getComputedStyle(el).display, parent: el.parentElement, ground: el.classList.contains('ground') });
+      now.set(id, { el, id, up: of.get(up), ...rectOf(spot(el)), display: getComputedStyle(el).display, cols: colsOf(el), parent: el.parentElement, ground: el.classList.contains('ground') });
       of.set(el, id);
       wide.set(el, now.get(id).w);
     }
@@ -713,7 +723,7 @@ export function flows(root, { rows, key = (el) => el, hangs = () => 0, frame = (
       const rect = { ...seen(o.id), w: o.w, h: o.h }, on = at.get(o.el)?.on, before = kept.get(o.el), up = o.parent?.isConnected ? o.parent : now.get(o.up)?.el;
       const lost = [];
       if (!before && up !== o.parent) for (let e = o.parent; e; e = e.parentElement) lost.push(e);
-      return before ? { ...before, rect } : copyOf(o.el, { rect, up, lost, display: o.display, at: where, opacity: on?.o ?? 1 });
+      return before ? { ...before, rect } : copyOf(o.el, { rect, up, lost, display: o.display, cols: o.cols, at: where, opacity: on?.o ?? 1 });
     });
     free();
     const grounds = [...now.values()].filter((n) => n.ground && old.has(n.id) && inView(n, 200)).map((n) => {

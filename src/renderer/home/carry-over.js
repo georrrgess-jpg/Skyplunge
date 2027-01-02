@@ -276,7 +276,7 @@ export async function mount(el, { call, on, ui }) {
       if (sub.dataset.of !== of) {
         const all = line_.flatMap((w, i) => [...(i ? [' · '] : []), w]);
         sub.dataset.of = of;
-        if (fresh || sub.contains(document.activeElement)) place(sub, all.map((w) => (typeof w === 'string' ? document.createTextNode(w) : w))); // the keyboard stays where it is
+        if (sub.contains(document.activeElement)) place(sub, all.map((w) => (typeof w === 'string' ? document.createTextNode(w) : w))); // the keyboard stays where it is
         else swapText(sub, all);
       }
       const says = now === 'one' ? next.rows[0].notes : [];

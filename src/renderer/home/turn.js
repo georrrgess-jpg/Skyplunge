@@ -1,7 +1,7 @@
 // How one page takes the place of another in Bob's window: the old one leaves while the new one comes from where it lies,
 // the sign of a card that was pressed goes to the head of its page, and the sheet grows or shrinks with the list beside it.
 // All of it is only drawn: the new page is there and takes clicks and keys from the first moment.
-import { SCENE, arrive, cornersOf, fadeTo, flows, held, lead, part, shared, stretch, stretched, within } from '../motion.js';
+import { SCENE, arrive, cornersOf, fadeTo, flows, held, keepStill, lead, part, shared, stateOf, stretch, stretched, within } from '../motion.js';
 import { calm } from '../ease.js';
 
 const MOST = 6000; // a page with more in it than this is not worth a copy that lives for a tenth of a second
@@ -105,6 +105,8 @@ export function rails(room, side) {
       edge = { a: cut(side, beside.left, beside.width, way), ...way };
       for (const el of unseen) fadeTo(el, null, { from: back ? coming : 0 }); // who turns round sees them yet
       if (back) for (const el of side.querySelectorAll('button > :not(svg, canvas, .lamp, .nth, .due)')) if (!unseen.includes(el.parentElement)) fadeTo(el, null, { from: coming });
+      // Their signs come from the narrow list; the words have not been anywhere.
+      if (back) for (const row of side.querySelectorAll('#pins > button, #live')) { const on = stateOf(row); if (on) for (const el of row.querySelectorAll(':scope > :not(svg, canvas, .lamp, .nth, .due, .parting)')) keepStill(el, on, { by: SCENE }); }
     }
     if (sheet && now.width && (Math.abs(was.room.left - now.left) >= 1 || on)) {
       body.classList.add('sliding'); // from now on the ground of the sheet is drawn by the body, so that it can be stretched while the words stand still

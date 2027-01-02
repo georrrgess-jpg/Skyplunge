@@ -4,7 +4,7 @@
 import { easierActs } from './easier.js';
 import { arrive, calm, dialog, flow, h, icon, leave, tell as aloud, toast } from './kit.js';
 import { ICONS } from '../icons.js';
-import { MOVE, swapText } from '../motion.js';
+import { MOVE, place, swapText, vanish } from '../motion.js';
 import { COMMANDS } from '../palette.js';
 import { ease } from '../ease.js';
 import { commandIndex } from './start-commands.js';
@@ -91,9 +91,9 @@ export function finder({ pages, openSettings, go, run, ask, state = () => 'off',
     h('small', { 'aria-hidden': 'true' }, 'Alt + ← →'));
   const hint = h('p', { class: 'search-hint', role: 'status', hidden: true });
   const sendKey = h('span', {}, h('kbd', {}, 'Ctrl Enter'), 'tell me');
-  const el = h('dialog', { id: 'finder', class: 'rim', 'aria-label': 'Find anything' },
+  const el = h('dialog', { id: 'finder', class: 'rim', 'data-leaving': '', 'aria-label': 'Find anything' },
     h('div', { class: 'seekbox' }, icon(...ICONS.search), box, h('kbd', {}, 'Esc')), filterBar, compact, hint, hits,
-    h('div', { class: 'seekfoot' }, h('span', { class: 'does' }, h('kbd', {}, 'Enter'), enter), h('span', {}, h('kbd', {}, '↑'), h('kbd', {}, '↓'), 'choose'), sendKey));
+    h('div', { class: 'seekfoot', 'data-leaving': '' }, h('span', { class: 'does' }, h('kbd', {}, 'Enter'), enter), h('span', {}, h('kbd', {}, '↑'), h('kbd', {}, '↓'), 'choose'), sendKey));
   document.body.append(el);
 
   const places = pages.map((p) => ({ icon: p.icon, text: p.title, words: p.words, kind: p.panel ? 'Opens beside' : 'Page', key: p.key, does: `Open ${p.title}`, goes: !p.panel, pick: () => go(p.name) }));
@@ -142,6 +142,11 @@ export function finder({ pages, openSettings, go, run, ask, state = () => 'off',
   let loading = false, copying = false, visit = 0;
   const available = (id) => filters.some((item) => item.id === id);
 
+  /** What one has to know of this search. It fades in and out; without words it takes no room. */
+  function advise(words) {
+    if (words) (hint.hidden = false), swapText(hint, words);
+    else if (!hint.hidden) vanish(hint, () => { hint.hidden = true; hint.textContent = ''; }, { y: 0 });
+  }
   async function copy(value) {
     if (copying) return;
     copying = true;
@@ -149,16 +154,14 @@ export function finder({ pages, openSettings, go, run, ask, state = () => 'off',
     try {
       await navigator.clipboard.writeText(value);
       if (mine === lookup) {
-        hint.hidden = true;
-        hint.textContent = '';
+        advise('');
         hint.classList.remove('is-error');
         swapText(enter, 'Copied');
         aloud('Result copied.');
       }
     } catch {
       if (mine !== lookup) return;
-      hint.textContent = 'I couldn’t copy the result. Try again, or select it below.';
-      hint.hidden = false;
+      advise('I couldn’t copy the result. Try again, or select it below.');
       hint.classList.add('is-error');
       const result = hits.querySelector('.copy-result > span');
       if (result) window.getSelection()?.selectAllChildren(result);
@@ -289,7 +292,7 @@ export function finder({ pages, openSettings, go, run, ask, state = () => 'off',
       if (active && button.getAttribute('aria-pressed') !== 'true') button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       button.setAttribute('aria-pressed', String(active));
     }
-    sendKey.hidden = scoped;
+    sendKey.classList.toggle('off', scoped); // its place stays, or what stands beside it would jump there
     hits.setAttribute('aria-busy', String(loading));
     let groups = [];
     if (scoped) {
@@ -327,10 +330,9 @@ export function finder({ pages, openSettings, go, run, ask, state = () => 'off',
     groups = groups.filter(([, list]) => list.length);
     shown = groups.flatMap(([, list]) => list);
     hint.classList.toggle('is-error', failed);
-    hint.hidden = !scoped || shown.length > 0;
-    hint.textContent = hint.hidden ? '' : scopedHint(query, { loading, failed, available: available(id) });
+    advise(!scoped || shown.length > 0 ? '' : scopedHint(query, { loading, failed, available: available(id) }));
     let n = 0;
-    hits.replaceChildren(...groups.flatMap(([name, list], g) => [h('h3', { id: `hits-${g}` }, name), ...list.map((x) => {
+    place(hits, groups.flatMap(([name, list], g) => [h('h3', { id: `hits-${g}` }, name), ...list.map((x) => {
       const mine = n++, kind = x.kind || (name === 'Best match' ? 'Something I can do' : ''), hidden = words && !x.theirs && x.kind !== '' && fits(x, words) === 1;
       const b = h('button', { class: x.copy ? 'hit-line copy-result' : 'hit-line', role: 'option', id: `hit-${mine}`, tabindex: '-1', onclick: (event) => pick(x,event) }, icon(...ICONS[x.icon]), h('span', {}, ...(words && x.kind !== '' && !x.copy ? lit(x.text, words) : [x.text]).map((p) => (p.hit ? h('mark', {}, p.hit) : p))),
         x.key && !words ? h('kbd', {}, x.key.replaceAll('+', ' ')) : (hidden || (kind && kind !== name.replace(/s$/, ''))) && h('small', {}, hidden ? `has to do with “${words}”` : kind));

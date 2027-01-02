@@ -148,6 +148,17 @@ const CASES = {
   'carry-stopped': ['carry-over', tellC(batch(8)), tellC(batch(8, { running: false, stopped: true }))],
   'carry-trouble': ['carry-over', tellC(READS), tellC(carry('trouble', { trouble: 'I can’t open that file.' }))],
   'carry-away': ['carry-over', tellC(READY), tellC(EMPTY)],
+  // Turned round on the way, a second time, and from one thing to another that is not its neighbour
+  'settings-to-history': ['settings', '', nav('history')],
+  'names-turned': ['settings', '', click('#names'), { again: [5, click('#names')] }],
+  'names-closing-turned': ['settings', click('#names'), click('#names'), { again: [5, click('#names')] }],
+  'two-pages': ['start', '', nav('crew'), { again: [6, nav('history')] }],
+  'finder-clears': ['start', `() => { document.querySelector('#seek').click(); (${type('sett')})(); }`, type('')],
+  'finder-math': ['start', click('#seek'), type('= 4*12')],
+  'personalize-tab': ['start', click('.shortcuts.customize'), sync("[...document.querySelectorAll('.personalize .style-nav button')][1].click()")],
+  'keys-close': ['start', click('.shortcuts.keys'), sync("document.querySelector('dialog[open]').dispatchEvent(new Event('cancel', { cancelable: true }))")],
+  'carry-other': ['carry-over', tellC(carry('ready', { card: doubt })), tellC(READY)], // a table takes the place of another: its rows keep their columns while they go
+  'carry-again': ['carry-over', tellC(DONE), tellC(READS)],
   'start-lately': ['start', '', fresh("res['start.view'].jobs.unshift({ id: 9, text: 'Rename the photos', said: 'Forty photos', at: Date.now() });")],
 };
 
