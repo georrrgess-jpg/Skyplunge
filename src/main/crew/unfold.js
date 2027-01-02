@@ -122,7 +122,7 @@ const QUOTED = /((?<=^|\s)['‘"“][^'‘"“”]+['’"”](?=[\s,.;!?]|$))/;
 /** "Delete 'buy stamps' from my list": typed in quotes, and called so without them. */
 const ENTRY = /^((?:please )?(?:delete|remove|take off|tick off|check off|cross off|take) )['‘"“]([^'‘"“”]{2,60})['’"”]((?: (?:from|off|on) (?:my|the) (?:[\w-]+ )?list)[.!\s]*)$/i;
 const inFull = (text) => {
-  const said = String(text), full = said.replace(ENTRY, '$1$2$3').split(QUOTED).map((p, i) => (i % 2 ? p : timers(joints(p, '; also ')))).join(''); // the "also" stays: by it talk/wishes.js knows that this is no part of what is to be remembered
+  const said = String(text), full = said.replace(ENTRY, '$1$2$3').split(QUOTED).map((p, i) => (i % 2 ? p : timers(joints(p, (m) => (/by the way/i.test(m) ? '; ' : '; also '))))).join(''); // the "also" stays: by it talk/wishes.js knows that this is no part of what is to be remembered
   return full === said.replace(/’/g, "'") ? said : full;
 };
 /** @returns the sentence with every part said in full, or as it was */
