@@ -119,11 +119,11 @@ function judge(was, is, { choice = {}, step = 0, sentences: how = null, less = f
       if (loose.length) add('level', `Too loose for a paper: ${quoted(loose)}.`);
       else if (now.grade < 9) add('level', `It reads at grade ${number(now.grade)}, too simply for ${l.key === 'expert' ? 'experts' : 'a paper'}. Use the exact terms; the sentences need not be longer.`);
     }
-  } else if ((choice.level && easy || (step && !choice.level)) && !other) {
+  } else if ((choice.level && easy || (step && !choice.level && now?.grade === null)) && !other) { // with a grade it is said below
     const went = moved(before, now, step || -1);
     if (went === false && !(choice.level && before.lix < 35)) add('level', `It is ${(step || -1) < 0 ? 'no easier' : 'no more demanding'} to read than before. ${(step || -1) < 0 ? `Hardest: ${hardest()}. Split them, use shorter words.` : 'Use more exact words.'}`);
   }
-  if (step && !choice.level && now && now.grade !== null && !other && moved(before, now, step) === false) add('level', step < 0 ? `It reads at grade ${number(now.grade)}, before at ${number(before.grade)}; about ${number(Math.max(4, before.grade + step * 2))} is wanted. Hardest: ${hardest()}. Split them, use shorter words.` : `It reads at grade ${number(now.grade)}, before at ${number(before.grade)}. Use more exact words.`);
+  if (step && !choice.level && now && now.grade !== null && !other && moved(before, now, step) === false) add('level', step < 0 ? `It reads at grade ${number(now.grade)}, before at ${number(before.grade)}; ${before.grade > 5 ? `about ${number(Math.max(4, before.grade + step * 2))}` : 'no more than that'} is wanted. Hardest: ${hardest()}. Split them, use shorter words.` : `It reads at grade ${number(now.grade)}, before at ${number(before.grade)}. Use more exact words.`);
 
   if (choice.dialect && fitting(choice.dialect, is)) {
     const left = swap(is, choice.dialect);

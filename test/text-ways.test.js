@@ -367,6 +367,21 @@ test('the card: one sentence theirs again, or said in another way', async (t) =>
   assert.equal(b.e.past.length, 1);
 });
 
+test('after “back to mine” a new wish is about their own text, not about the one they gave back', async (t) => {
+  const SECOND = 'It starts in March and costs 2.4 million dollars.';
+  const b = await open(t, (body) => (given(body) === TEXT ? V[0] : SECOND));
+  await b.ask('Say this differently');
+  assert.equal(b.e.text, V[0]);
+  await b.ask('Back to mine');
+  assert.equal(b.e.text, TEXT);
+  await b.ask('Make the second sentence simpler');
+  assert.ok(b.e.text.startsWith('The council approved the new library on Tuesday.'), b.e.text);
+  assert.ok(b.e.text.includes(SECOND));
+  assert.ok(!wanted(b.asked.at(-1)).includes('asked before'), 'what they took back is not asked for again');
+  await b.ask('Back to mine');
+  assert.equal(b.e.text, TEXT);
+});
+
 // --- what Bob wrote himself --------------------------------------------------------------------------------------------
 test('what he has just written into a document is the last text as well', async (t) => {
   const b = await open(t, V[1], { text: `Dear all,\n\n${TEXT}`, selected: '' });

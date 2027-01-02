@@ -478,6 +478,8 @@ class Lane {
         }
       }
       if (f.do === 'live') return this.live(last, signal).then((r) => r || { answer: 'I can’t type over it here, so it stays as it is.' });
+      // They took their own text back: a new wish is about that one, not about what they did not want.
+      if (last.undone && !f.mend && !['again', 'version', 'versions', 'original', 'set'].includes(f.do)) last = { ...last, out: last.source, versions: [last.source], offered: false, wishes: [], choice: {} };
       const versions = last.versions || [last.out], here = versions.lastIndexOf(last.out);
       const which = f.do === 'version' ? (f.which < 0 ? (here < 0 ? versions.length : here) - 1 : f.which - 1) : null;
       if (f.do === 'original' || (which !== null && (which < 0 || (which === 0 && versions.length === 1)))) return this.original(last, signal);

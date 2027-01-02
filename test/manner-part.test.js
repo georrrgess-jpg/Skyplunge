@@ -103,6 +103,15 @@ test('what he has written himself is in the dialect, and a level that was missed
   b.agent.send('Put the sentence about the color into the document');
   await b.idle();
   assert.match(JSON.stringify(b.pasted), /The colour of the centre is grey\./);
+  const text = require('../src/main/packs/text'), { adopt } = text, adopted = [];
+  t.after(() => (text.adopt = adopt));
+  text.adopt = (about) => adopted.push(about);
+  b.script.push({ text: 'write We will meet at the center of the town on Monday morning.\ndone ok\n' }, { text: 'write Dana Reed\ndone ok\n' });
+  b.agent.send('Write a simple sentence about the meeting');
+  await b.idle();
+  b.agent.send('Put the name into the box');
+  await b.idle();
+  assert.deepEqual(adopted.map((x) => x.text.trim()), ['We will meet at the centre of the town on Monday morning.'], 'a text is the last text from then on, a name in a box is not');
   pack.manner = null;
   const notes = [], hard = 'Notwithstanding considerable methodological limitations, the investigation demonstrates that institutional characteristics significantly influence organizational performance. '.repeat(5);
   assert.equal(pack.finish({ goal: { text: 'Write a letter at a grade 6 level' } }, hard, notes), hard);
