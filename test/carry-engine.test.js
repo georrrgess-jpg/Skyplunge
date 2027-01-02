@@ -71,7 +71,7 @@ test('"yes, but the date is the fifth" writes nothing and asks on with the new d
   await soon();
   assert.equal(w.rows.length, 4);
   assert.equal(cards.at(-1).rows[0].cells[0].show, '05.03.2026');
-  assert.deepEqual(said, ['Changed.']);
+  assert.deepEqual(said, ['Date is changed.']);
   assert.equal(agent.hear('Yes, the total is nonsense'), 'taken', 'what cannot be done is no yes either');
   await soon();
   assert.equal(w.rows.length, 4);

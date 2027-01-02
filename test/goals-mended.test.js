@@ -22,6 +22,9 @@ test('a name for a file is no name for a goal, wherever the goal is', async (t) 
   const r = await hear(t), id = r.put(LIS(MINE)).id;
   for (const text of ['call it Taxes', 'name it Summer photos']) await passes(r, text);
   r.store.put({ ...r.store.get(id), steps: r.store.get(id).steps.map((s) => ({ ...s, state: 'done' })) });
+  // As when he ticks a step himself, its line on the list is ticked too. Left open, it would open the step again at the next change of the list.
+  const { list } = r.parts.tasks.inside;
+  for (const s of r.store.get(id).steps) if (s.task && list.get(s.task)) list.tick(s.task, true);
   assert.equal(r.store.get(id).state, 'done');
   await passes(r, 'call it Taxes 2026 please');
 });

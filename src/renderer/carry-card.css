@@ -100,3 +100,6 @@
   :is(.cc-box, .cc-line)[data-state='doubt'] { border: 2px dashed Highlight; }
   .cc-line input { appearance: auto; }
 }
+/* What is there already is rather left out: that answer carries the weight. */
+.row[data-no] .no { background: var(--key-face); color: var(--on-key); box-shadow: var(--key-light); }
+.row[data-no] .yes { background: var(--fill-2); color: inherit; box-shadow: inset 0 0 0 1.5px var(--edge); }

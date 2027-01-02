@@ -156,6 +156,11 @@ class Desk {
         await this.mover.swap(two[0].id, two[1].id, two.map((w) => w.name));
         return did(`Swapped ${two[0].name} and ${two[1].name}.`);
       }
+      case 'pair': {
+        const two = this.pair();
+        if (two.length < 2) throw told('I see only one window here. Say which two you want to see.');
+        return did(await this.split({ act: 'split', things: two.map((w) => ({ id: w.id, name: w.name })) }, signal));
+      }
       case 'swapscreens': {
         const all = this.monitors.list(), one = this.monitors.here(all);
         if (!many) throw told('I see only one monitor here.');
@@ -257,6 +262,12 @@ class Desk {
         if (r.how === 'duplicates') {
           const n = await this.tabs.duplicates(signal);
           return n ? did(`Closed ${count(n, 'duplicate tab')}.`) : says('No tab is open twice in this window.');
+        }
+        if (r.how === 'move') {
+          const m = await this.tabs.move(r.name || '', r.place, signal);
+          if (m.there) return did(m.moved ? `The tab is number ${m.at} now.` : 'The tab was there already.');
+          if (r.place === 'first' && m.moved) return did(`The tab is number ${m.at} now, right behind the pinned ones.`);
+          return (m.moved ? did : says)(r.place === 'first' ? 'It is right behind the pinned tabs, and no tab goes in front of those.' : `It goes no further than number ${m.at} in the row.`);
         }
         await this.tabs.mark(r.how, r.name || '', signal);
         return did({ pin: 'Pinned it.', unpin: 'Unpinned it.', mute: 'Muted it.', unmute: 'It can be heard again.' }[r.how]);

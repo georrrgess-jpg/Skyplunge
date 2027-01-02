@@ -240,7 +240,7 @@ test('a question to replace a file is asked even while the box is not the window
     r.input.titleOf = (h) => (h === 5 ? over : title);
     r.talk.on('approval', (a) => a && (asked.push(a.question), setTimeout(() => r.agent.answer(false), 5)));
     await r.do('save it as Plan', `press ${yes}\ndone It is replaced.`, 'done I left the old one.');
-    assert.deepEqual([asked, pressed], [['Replace the file that is already there?'], []], title);
+    assert.deepEqual([asked, pressed], [[text ? 'Replace the file “Plan.xlsx” that is already there?' : 'Replace the file that is already there?'], []], title); // and which one, where the box says it
   }
   assert.equal(assess({ op: 'click', label: 'Yes' }, { windowTitle: 'Setup', over: ['Setup'], words: 'Do you want to go on?' }), null);
   assert.equal(assess({ op: 'click', label: 'No' }, { windowTitle: 'Save As', over: ['Confirm Save As'] }), null);
