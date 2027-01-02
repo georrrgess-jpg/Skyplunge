@@ -13,7 +13,7 @@ const planner = require('../crew/plan');
 const ownNotes = require('../crew/own-notes');
 const { deal, missing, unsure, twin } = require('../crew/deal');
 const { last, switchesOff } = require('../crew/order');
-const { remarks, TELLS } = require('../crew/remarks');
+const { remarks, alike, TELLS } = require('../crew/remarks');
 const { tellAt, promise } = require('../crew/tell-at');
 const { afterthought } = require('../crew/afterthought');
 const { nextAfter } = require('../tasks/when');
@@ -680,6 +680,16 @@ module.exports = (ctx) => {
       return aimed(text);
     },
   });
+  // "Make the yoga page look like the flower page", whether they are done or not: both are needed for it, and not only the one.
+  const likening = {
+    order: 4.965, heeds: 'all', brief: true,
+    match(text, { practice, wasAsked } = {}) {
+      if (practice || wasAsked || !jobs.room || placed() || within || talk.passing || agent.running || !/\b(?:same|match\w*|like|go with|fits?|style|colou?rs?|look|fonts?)\b/i.test(text)) return null;
+      const now = around(), two = alike(String(text).trim().replace(/[‘’]/g, "'").replace(/^(?:(?:and|oh|please|bob|hey|also|can you|could you)[, ]+)+/i, '').replace(/[.!?\s]+$/, ''), { live: [...now.live.filter((x) => isCraft(x.kind)), ...now.made] });
+      return two ? { care: 'certain', run: async () => done(joins(two.into, two.from, text)) } : null;
+    },
+  };
+  hears(likening);
   // --- what comes to their mind while it is made ---
   const MIND_MS = 5 * 60e3;
   /** What is being made behind the windows or, when nothing is, what was made last and a moment ago. */
@@ -745,6 +755,10 @@ module.exports = (ctx) => {
   }
   /** "Put the prices on the back of the poster": whoever makes the one gets the other, as soon as both are there. */
   function joins(into, piece, said) {
+    // What was finished a while ago is there as a thing, with its files.
+    const had = piece.job || ctx.parts.craft.asJob(piece.entry);
+    if (!into.job) return start({ kind: into.kind, title: into.title, text: said }, { after: [had], group: had.ended ? 0 : had.group || 0, now: true, project: into.entry }), `I’ll change ${quoted(into)}, with ${quoted(piece)} before me${had.ended ? '' : ', as soon as that is there'}.`;
+    piece = { ...piece, job: had };
     const { job } = into, waits = job.state !== 'background' && !job.ended && !jobs.leadsTo?.(piece.job, job);
     if (waits) {
       job.after = [...new Set([...(job.after || []), piece.job])];
@@ -795,7 +809,7 @@ module.exports = (ctx) => {
     if (!live.length || placed() || within || talk.passing || agent.approval || (asked && Date.now() - asked.at < WHICH_MS && picked(text, asked.items))) return null;
     const near = whoseNow().focus, prior = lastDeed && Date.now() - lastDeed.at < DEED_MS ? lastDeed : null;
     const known = prior && !live.some((x) => x.job === prior.item.job) ? null : near;
-    const read = remarks(text, { live, at: known, last: prior, busy: agent.running });
+    const read = remarks(text, { live, done: around().made, at: known, last: prior, busy: agent.running });
     if (!read) return null;
     const { deeds, rest, halt } = read, alone = deeds.length === 1 && !rest.length, [d] = deeds;
     if (stopping && (!alone || d.act !== 'drop' || live.length < 2 || talk.speaking || !/\b(?:cancel|drop|scrap|forget|skip|never ?mind|abort)\b/i.test(text))) return null;
@@ -909,13 +923,13 @@ module.exports = (ctx) => {
     return clausesSeen.get(key);
   }
   function askAll(p) {
-    within = true;
+    within = talk.notes.part = true;
     try {
       if (agent.running) return talk.knows(p, true);
       // The same brief skills are consulted by knows(). Share their result only for this decision.
       return talk.weigh(() => !!talk.skillFor(p, { brief: true }) || (!/^(?:look (?:up|for)|search|find|google|check)\b/i.test(wonders(p) || p) && talk.knows(wonders(p) || p, true)));
     } finally {
-      within = false;
+      within = talk.notes.part = false;
     }
   }
   /** Keep a failed shortcut distinct from one that was successful and has already spoken. */
@@ -1866,7 +1880,7 @@ module.exports = (ctx) => {
   const alone = (text) => { const p = !within && madeOf(text), [one] = p?.parts || []; return p?.whole && p.sure && p.parts.length === 1 && one.more && !p.jobs.size && !p.said.length && isCraft(one.kind) ? one : null; };
   /** Whether this is about something else than the thing with this title. */
   const elsewhere = (text, title) => { const { live, made, others } = around(); return names(text, [...made, ...others, ...live], title); };
-  const api = { several, alone, elsewhere, placed, minds: (text) => !!minding.match(text) || !!failed(text), partsOf, broken, goOnWith, pace, desk: theDesk, start, split, hear, asking, ask: (question, signal, job) => asking.ask(question, signal, job), goOnFrom, moveBehind, canMove, changed, able, view, handlers, live, past, openPage, taken, again, saving: () => writing };
+  const api = { several, alone, elsewhere, placed, minds: (text) => !!minding.match(text) || !!likening.match(text) || !!failed(text), partsOf, broken, goOnWith, pace, desk: theDesk, start, split, hear, asking, ask: (question, signal, job) => asking.ask(question, signal, job), goOnFrom, moveBehind, canMove, changed, able, view, handlers, live, past, openPage, taken, again, saving: () => writing };
   agent.crew = packs.crew.crew = api;
   return api;
 };

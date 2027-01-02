@@ -45,6 +45,28 @@ const SO_FAR = /^(?:what (?:have|did) you (?:got|get|found|find|done|do)(?: (?:s
 const JOINS = /^(?:put|add|use|include|insert|place|lay|print) (.+?) (?:in|into|to|on|onto|under|at|with) (?:the [\w -]{2,24} of )?(.+?)(?:,? (?:when|once|as soon as|after) .*)?$/i;
 /** What a job is told about its thing, once it is known which one. */
 const CHANGE = /^(?:leave .+ (?:out|off|as (?:it|they) (?:is|are)|blank|empty)$|say|make|use|write|keep|put|add|give|let|change|set|leave out|take out|turn|have|mention|include|only|just|not|no|without|with|more|less|fewer|at most|at least|shorter|longer|instead|(?:\w+ ){1,4}(?:is|are) enough|(?:\w+ ){1,4}instead)\b/i;
+const TRAIT = '(?:(?:colou?rs?|colou?r scheme|palette|fonts?|typeface|style|look|design|layout|tone|format|structure|pictures?|photos?|logo|header|footer|music|background|size|text|wording)(?: and (?:the )?[\\w-]+)?)';
+/** "Use the same colours for the yoga one as for the flowers", "make the yoga page look like the flower page": [the one that changes, the one that it is taken from]. */
+const ALIKE = [
+  [new RegExp(`^(?:use|take|give|make|keep|put|have|do)(?: it)? (?:with |in )?(?:the same|matching) ${TRAIT} (?:for|on|in|to) (.+?) (?:as|like) (?:for |on |in |with |from |you (?:have |used )?(?:for |on |in ))?(.+)$`, 'i'), 1, 2],
+  [new RegExp(`^(?:use|take|give|make|keep|put|have|do)(?: it)? (?:with |in )?the same ${TRAIT} as (?:for |on |in |with |from )?(.+?) (?:for|on|in) (.+)$`, 'i'), 2, 1],
+  [new RegExp(`^(?:give|make) (.+?) (?:with |have |in )?the same ${TRAIT} (?:as|like) (?:for |on |in |with )?(.+)$`, 'i'), 1, 2],
+  [/^(?:make|let|have) (.+?) (?:look (?:just |exactly )?(?:like|the same as)|match(?: with)?|fit(?: with)?|go with|like) (.+)$/i, 1, 2],
+  [new RegExp(`^make (.+?) in the ${TRAIT} of (.+)$`, 'i'), 1, 2],
+  [/^match (.+?) (?:to|with) (.+)$/i, 1, 2],
+  [new RegExp(`^(.+?) (?:should|must|has to|needs to|can) (?:look (?:just |exactly )?like|match|go with|fit|have the same ${TRAIT} as|be in the (?:same )?${TRAIT} (?:of|as)) (.+)$`, 'i'), 1, 2],
+  [new RegExp(`^(?:use|take|copy|put|add|get) the (?:same )?${TRAIT} (?:of|from|off) (.+?) (?:for|in|into|on|onto|to) (.+)$`, 'i'), 2, 1],
+];
+
+/** @param done those that are over  @returns { into, from } when one is to look like another, or null */
+function alike(c, { live, at = null }, done = []) {
+  for (const [re, to, from] of ALIKE) {
+    const m = re.exec(c), into = m && find(m[to], { live, at })?.one, like = into && (find(m[from], { live, at: null })?.one || find(m[from], { live: done, at: null })?.one);
+    if (like && like !== into) return { into, from: like };
+  }
+  return null;
+}
+
 /** "It's on the twentieth of March, ten to three": when, where or how much, of something that is being made. */
 const FACT = /^(?:it|that|this|they|the (?!one\b)[\w' -]{2,30}?)(?:'s| is| are|'re| will be| starts?| begins?| takes? place| happens| costs?| should be) (?:now )?(?:(?:on|at|in|from|next|this|for|between) )?(.{2,120})$/i;
 const WHEN_WHERE = /\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|january|february|march|april|may|june|july|august|september|october|november|december|\d{1,2}(?::\d\d| ?[ap]m|(?:st|nd|rd|th))|o'clock|noon|midnight|(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|\w+teenth|twentieth|thirtieth)|euros?|dollars?|pounds?|street|road|avenue|hall|church|school|garden|park|town)\b|[$€£]\s?\d/i;
@@ -70,7 +92,7 @@ function find(name, { live, at }) {
  * @returns { deeds: [{ act: 'drop' | 'enough' | 'pause' | 'resume' | 'first' | 'change' | 'once' | 'state' | 'sofar' | 'fact', items, text, then, until }],
  *   rest: [what is a wish of its own], halt: whether it began with "stop" } or null when it is not, or not wholly, about these
  */
-function remarks(text, { live = [], at = null, last = null, busy = false } = {}) {
+function remarks(text, { live = [], done = [], at = null, last = null, busy = false } = {}) {
   const t = straight(text);
   if (!live.length || t.length < 6 || t.length > 400) return null;
   const halting = HALT.exec(t), halt = !!halting && /\b(?:stop|wait|halt|whoa|hold)\b/i.test(halting[0]) && halting[0].length < t.length;
@@ -104,6 +126,9 @@ function remarks(text, { live = [], at = null, last = null, busy = false } = {})
       continue;
     }
     if (turned && OTHER.test(c) && (deeds.length || last)) { const were = deeds.pop() || last, was = were.items?.[0] || were.item, others = live.filter((j) => j !== was); add(were.act, others.length === 1 ? { one: others[0] } : { many: others }, were === last ? { instead: was } : {}); continue; }
+    // What looks like another one needs that one, be it still in the making or done a while ago.
+    const like = alike(c, see(), done);
+    if (like) { add('join', { one: like.into }, { piece: like.from, text: c }); continue; }
     // "Put the prices on the back of the poster when you've got them": that is between two of them.
     const join = JOINS.exec(c), piece = join && find(join[1], { live, at: null }), into = join && find(join[2], see());
     if (piece?.one && into?.one && piece.one !== into.one) { add('join', into, { piece: piece.one, text: c }); continue; }
@@ -111,6 +136,8 @@ function remarks(text, { live = [], at = null, last = null, busy = false } = {})
     const back = BACK.exec(c), name = back && (back[3] || back[4]);
     if (back && (begins(back[1]) || TELLS.test(back[1]) || switchesOff(back[1]))) {
       const all = name ? WHOLE.test(name) : true, f = all ? (live.length > 1 ? { many: live } : { one: live[0] }) : find(name, see());
+      // "Put it into the essay when it's ready": "it" is something else than the essay, and which one nobody knows here.
+      if (name && IT.test(name) && f?.one && naming(back[1], live).includes(f.one)) return null;
       if (f?.one || (f && all)) { add('once', f, { then: back[1], ...(f.many && { all: true }) }); continue; }
     }
     let hit = null;
@@ -154,4 +181,4 @@ function remarks(text, { live = [], at = null, last = null, busy = false } = {})
   return { deeds, rest, halt, pieces: (pieces.length + 1) / 2 };
 }
 
-module.exports = { remarks, TELLS };
+module.exports = { remarks, alike, TELLS };

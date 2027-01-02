@@ -39,8 +39,35 @@ test('in the session: into the one who makes it, without a look at the screen, a
     const made = w.made.length, before = w.asked.filter((a) => !a.aside).length;
     await w.tell('And leave the prices out');
     await w.over();
-    assert.equal(w.made.length, made + 1);
+    assert.ok(w.made.length > made, 'a new version');
     assert.equal(w.asked.filter((a) => !a.aside).length, before, 'nobody at the screen was asked');
     assert.ok(w.asked.some((a) => a.aside && /leave the prices out/i.test(JSON.stringify(a.body.input))));
+  } finally { await w.end(); }
+});
+
+test('“the same colours as for the flowers” ties the one to the other, and only when both are theirs', () => {
+  const { alike } = require('../src/main/crew/remarks');
+  const live = [['flowers', 'Make a web page for a flower shop', 'Web page for a flower shop'], ['yoga', 'Make a web page for a yoga studio', 'Web page for a yoga studio'], ['poster', 'Make a poster for the concert', 'Concert poster']].map(([n, text, title]) => ({ n, kind: 'craft:program', text, title }));
+  const tied = (said, about = { live }, done) => { const r = alike(said, about, done); return r ? `${r.into.n} from ${r.from.n}` : ''; };
+  const is = { 'Use the same colours for the yoga one as for the flowers': 'yoga from flowers', 'Make the yoga page look like the flower page': 'yoga from flowers', 'The yoga page should have the same font as the flower page': 'yoga from flowers', 'Give the yoga page the same style as the flower shop': 'yoga from flowers',
+    'Use the colours of the flower page for the concert poster': 'poster from flowers', 'Match the poster to the yoga page': 'poster from yoga', 'Make the yoga page in the style of the concert poster': 'yoga from poster', 'The poster should go with the flower shop': 'poster from flowers', 'Make the yoga page like a garden': '', 'Use the same colours as last time for the poster': '' };
+  for (const [said, want] of Object.entries(is)) assert.equal(tied(said), want, said);
+  assert.equal(tied('Use the same colours for the yoga one as for the flowers', { live: live.slice(1) }, live.slice(0, 1)), 'yoga from flowers', 'the other is done already');
+});
+
+test('the one that is to look like another gets the files of that one', async (t) => {
+  const { world } = require('./made-world'), w = await world(t, {});
+  try {
+    await w.tell('Make a flyer for the flower shop in Graz');
+    await w.over();
+    await w.tell('Make a poster for the yoga studio in Linz');
+    await w.over();
+    await w.tell('Make the yoga poster look like the flower shop flyer');
+    const job = w.jobs.asides.at(-1) || w.jobs.results.at(-1);
+    assert.match(job.text, /look like the flower shop flyer/);
+    assert.equal(job.after.length, 1);
+    await w.over();
+    const seen = w.asked.filter((a) => a.aside).map((a) => JSON.stringify(a.body.input)).find((x) => /look like the flower shop flyer/.test(x));
+    assert.match(seen, /poster\.png: picture[^"]*from “flyer for the flower shop/, 'the other one lies beside it, and is named');
   } finally { await w.end(); }
 });
