@@ -27,7 +27,8 @@ function things({ tasks = () => undefined, cards = () => undefined, now = Date.n
 
   function task(t) {
     const { list, skill } = tasks(), kind = isAlarm(t) ? 'alarm' : kindOf(t), ids = [t.id], act = (r) => skill.act({ ids, ...r }), here = () => list.get(t.id);
-    const e = { kind, id: t.id, name: t.title, on: t.on, ms: t.when?.type === 'timer' ? t.when.ms : 0, at: t.made, set: t.made, rhythm: rhythm(t.when), made: !!skill.touched?.made?.includes(t.id), words: kind === 'alarm' || kind === 'reminder' ? said(t) : '', time: kind === 'timer' ? t.when.ends || now() + (t.when.left || 0) : list.next(t) || undefined };
+    // A step of a goal has put itself on the list. Nobody spoke of it, so “it” is something else until they do.
+    const e = { kind, id: t.id, name: t.title, on: t.on, ms: t.when?.type === 'timer' ? t.when.ms : 0, at: t.goal ? 0 : t.made, set: t.made, rhythm: rhythm(t.when), made: !!skill.touched?.made?.includes(t.id), words: kind === 'alarm' || kind === 'reminder' ? said(t) : '', time: kind === 'timer' ? t.when.ends || now() + (t.when.left || 0) : list.next(t) || undefined };
     const plain = () => (/^timer$/i.test(t.title) ? '' : cap(bare(t.title, 'timer')));
     if (kind === 'timer') {
       const told = () => { const x = here(); return x ? `${plain() ? `${plain()}: ` : ''}${plain() ? about(left(x)) : cap(about(left(x)))} left${x.when.ends ? '' : ', and it is paused'}.` : 'It’s over.'; };
