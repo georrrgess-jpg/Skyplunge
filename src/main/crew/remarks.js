@@ -53,7 +53,7 @@ const ONLY_TOLD = /^(?:please )?(?:(?:tell|remind|notify|ping|call|inform|alert)
 /** Why it is so, or what they do themselves meanwhile. Nothing in it is for him to do. */
 const REASON = /^(?:(?:because|since|as|'?cause|anyway|otherwise|so that|so)\s+)*(?:i(?:'m|'ll|'ve|'d)?|we(?:'re|'ll|'ve|'d)?|he(?:'s|'ll)?|she(?:'s|'ll)?|they(?:'re|'ll|'ve)?|you(?:'re|'ve)|my|our|his|her|their|it(?:'s|'ll)?|that(?:'s|'ll)?|this|there(?:'s| is| are)|nobody|someone|somebody|everybody|thanks?|thank you|sorry|never ?mind|please|no (?:hurry|rush|need|worries))\b/i;
 const ASKS_HIM = /\b(?:you (?:to|should|must|could)|(?:i|we) (?:want|need|'d like|would like) (?!it\b|them\b|to\b|(?:the|my|this|all) [\w ]{2,24}? (?:to|for|back|now|free|myself|right)\b)|can you|could you|please)\b/i;
-const STATE = /^(?:what(?: a|')re you (?:(?:still|currently) )?(?:busy with|working on|doing|at|up to)(?: (?:now|right now|at the moment))?|what(?: is|'s) (?:still )?(?:running|going on|left|under way|on)|how far are you|how(?: is|'s) it (?:going|coming along)|where are you(?: with (?:it|that|them))?)$/i;
+const STATE = /^(?:what(?: a|')re you (?:(?:still|currently) )?(?:busy with|working on|doing|at|up to)(?: (?:now|right now|at the moment))?|what(?: is|'s) (?:still )?(?:running|going on|left|under way|on)|how far are you|how(?: is|'s) it (?:going|coming along)|where are you(?: with (?:it|that|them))?|(?:how many|which|what) (?:jobs|tasks|things) (?:are|do you have|have you got)(?: (?:there|still|now|currently))* (?:running|going(?: on)?|left|on|under way|in the works)(?: (?:now|right now|at the moment|still))?)$/i;
 const SO_FAR = /^(?:what (?:have|did) you (?:got|get|found|find|done|do)(?: (?:so far|by now|until now|up to now|already))?|what(?: is|'s| do you have| have you) (?:there |got )?so far|(?:is|are) what you(?:'ve| have) (?:got )?(?:so far |by now )?(?:any use|any good|usable|worth anything|enough)|is (?:it|that|there) (?:any use|any good|anything usable|usable)(?: (?:so far|yet|by now))?)$/i;
 const SO_FAR_ON = /^(?:what (?:have|did|do) you (?:got|get|found|find|done|do|have)(?: (?:so far|by now|until now|up to now|already))? (?:on|for|about|of|from|in) (.+?)(?: (?:so far|by now|until now|up to now|already))?|(?:show|read|tell|give) me what you(?:'ve| have) (?:got )?(?:so far )?(?:on|for|about|of) (.+?)(?: so far)?)$/i;
 const JOINS = /^(?:put|add|use|include|insert|place|lay|print) (.+?) (?:in|into|to|on|onto|under|at|with) (?:the [\w -]{2,24} of )?(.+?)(?:,? (?:when|once|as soon as|after) .*)?$/i;
@@ -142,7 +142,7 @@ function remarks(text, { live = [], done = [], programs = [], at = null, last = 
     if (then?.act === 'once' && then.then && !rest.length && /\b(?:and|then)\s*$/i.test(joint) && !/^also\b/i.test(c) && begins(c) && naming(c, live).every((j) => then.items.includes(j))) { if (TELLS.test(then.then)) deeds.push({ ...then, then: raw }); else then.then += `${joint}${raw}`; continue; }
     if (ALL.test(c)) { add(/^(?:drop|cancel|abort)/i.test(c) ? 'drop' : 'pause', { many: live }, { all: true }); continue; }
     // "How far are you?" alone is told by the clock of the jobs, which knows how many are over. See ../parts/times.js.
-    if (STATE.test(c)) { if (/^how far\b/i.test(c) && /^\W*(?:(?:so|and|hey|ok|okay|bob)\W+)*how far are you\W*$/i.test(text)) return null; add('state', { many: live }); continue; }
+    if (STATE.test(c)) { if (/^how far\b/i.test(c) && /^\W*(?:(?:so|and|hey|ok|okay|bob)\W+)*how far are you\W*$/i.test(text)) return null; add('state', { many: live }, /\b(?:jobs|tasks)\b/i.test(c) ? { counted: true } : {}); continue; }
     if (SO_FAR.test(c)) { const f = find('it', see()); add('sofar', f || { many: live }); continue; }
     const gotOn = SO_FAR_ON.exec(c), ofOne = gotOn && find(gotOn[1] || gotOn[2], see());
     if (ofOne) { add('sofar', ofOne, { named: true }); continue; }
@@ -223,8 +223,8 @@ function remarks(text, { live = [], done = [], programs = [], at = null, last = 
   // "Stop! Open Chrome": held, and not ended, as they have not said so.
   if (!deeds.length && rest.length && halt && /\b(?:stop|halt)\b/i.test(halting[0])) deeds.push({ act: 'pause', items: live, text: '', until: '' });
   if (!deeds.length || deeds.some((d) => !d.items?.length || (d.act === 'once' && !d.then))) return null;
-  // At the mouse he may be meant himself, unless the job beside it is called by its name.
-  if (busy && !deeds.every((d) => d.items.length === 1 && !['change', 'fact', 'state', 'sofar'].includes(d.act) && by(d.items[0].title || d.items[0].text, [d.items[0]]).length && !IT.test(t))) return null;
+  // At the mouse he may be meant himself, unless the job beside it is called by its name, or they ask after all of them.
+  if (busy && !deeds.every((d) => d.counted || d.items.length === 1 && !['change', 'fact', 'state', 'sofar'].includes(d.act) && by(d.items[0].title || d.items[0].text, [d.items[0]]).length && !IT.test(t))) return null;
   return { deeds, rest, halt, pieces: (pieces.length + 1) / 2 };
 }
 
