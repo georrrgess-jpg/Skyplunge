@@ -14,6 +14,9 @@ const ownNotes = require('../crew/own-notes');
 const { deal, missing, unsure, twin } = require('../crew/deal');
 const { last, switchesOff } = require('../crew/order');
 const { remarks, TELLS } = require('../crew/remarks');
+const { tellAt, promise } = require('../crew/tell-at');
+const { nextAfter } = require('../tasks/when');
+const { CLOCK24 } = require('../tasks/skill');
 const { whose, by: namedBy } = require('../crew/whose');
 const { wishes: apartIn, apart, akin, marked, needsWork, onlyNamed, LEANS, FRONT } = require('../crew/wishes');
 const { about } = require('../crew/about');
@@ -262,6 +265,19 @@ module.exports = (ctx) => {
   /** What they have written down on their desktop, for the one who makes something of it. Nothing of it goes to a website. */
   jobs.knows = (job) => [knew?.(job), !['web', 'hands'].includes(job.kind) && ownNotes.told(`${job.text || ''} ${job.context || ''}`, noted())].filter(Boolean).join('\n');
 
+  /** The result waits for the time that they have named, as a reminder that says it. @returns false when it has passed by now */
+  jobs.tellLater = (job, text) => {
+    const list = ctx.parts.tasks?.inside?.list, at = job.tellAt?.type === 'back' ? 0 : nextAfter(job.tellAt, Date.now() - 1000);
+    if (!list || (job.tellAt.type !== 'back' && !(at > Date.now() + 5000))) return false;
+    try {
+      list.add({ title: short(`Result: ${(TELLS.test(job.title) && job.after?.[0]?.title) || job.title}`, 120), when: job.tellAt.type === 'back' ? job.tellAt : { type: 'at', at }, says: text, foreign: true });
+      return true;
+    } catch (e) {
+      console.error('To be told later:', e.message); // the list is full, or there is a secret in it: then it is told now
+      return false;
+    }
+  };
+
   /** What a search did not bring may still stand on the sites themselves. */
   jobs.otherWay = (job) => {
     if (job.kind !== 'think' || !job.spent?.searches || !ctx.parts.web?.work) return false;
@@ -291,7 +307,12 @@ module.exports = (ctx) => {
 
   // --- beginning ---------------------------------------------------------------------------------
   /** @param options { own, after: [jobs], carry, group } @returns the job */
-  function start({ kind, title = '', text, opening = '' }, options = {}) {
+  function start(part, options = {}) {
+    const later = part.kind !== 'hands' && ctx.parts.tasks?.inside?.list ? tellAt(part.text) : null, job = begin(later ? { ...part, text: later.text } : part, options);
+    if (later && job.kind !== 'hands') Object.assign(job, { tellAt: later.when, asked: part.text });
+    return job;
+  }
+  function begin({ kind, title = '', text, opening = '' }, options = {}) {
     if (options.after?.some((j) => j?.goal)) throw new Error('a goal starts nothing in their window'); // what a tool leaves to do there is told instead
     if (isCraft(kind)) {
       const { craft } = ctx.parts, tool = kind.slice(6);
@@ -386,6 +407,9 @@ module.exports = (ctx) => {
     last(list, leads); // a plan may forget that what closes or switches off comes after the rest
     const more = dispatch(list, text, own, first, group, text);
     made.push(...more);
+    // A plan has no place for the time at which they want to hear of it.
+    const later = ctx.parts.tasks?.inside?.list && !made.some((j) => j.tellAt) && more.length && more.at(-1).kind !== 'hands' ? tellAt(text) : null;
+    if (later) Object.assign(more.at(-1), { tellAt: later.when });
     // Its turn at the mouse is no new wish: it would be taken apart again and again, each time for money.
     if (whole && more.length) more.at(-1).one = true;
     changed();
@@ -1026,7 +1050,12 @@ module.exports = (ctx) => {
   }
 
   /** What is told of several that begin. */
+  /** What is to be told at a time of its own is promised at once. */
   function told(list) {
+    const when = list.find((j) => j.tellAt)?.tellAt;
+    return [toldNow(list), when && promise(when, Date.now(), !CLOCK24())].filter(Boolean).join(' ');
+  }
+  function toldNow(list) {
     const now = list.filter((j) => j.kind !== 'hands' && !j.after?.length), hands = list.filter((j) => j.kind === 'hands');
     if (list.said?.length || list.some((j) => j.local) || list.some((j) => jobs.blockedBy(j))) return `${toldBeside(list)} Carry on.`;
     if (list.some((j) => j.kind === 'craft')) return `${toldMade(list)} Carry on.`;
@@ -1177,7 +1206,7 @@ module.exports = (ctx) => {
     const live = [jobs.current?.source, ...pending()];
     if (settings.get('keepUndo') === 0) for (const j of live) if (j) temporary.add(j);
     const now = live.filter((j) => j?.kind && !j.goal && !j.ended && !j.noReplay && !temporary.has(j)).map((j) => ({
-      id: j.id, title: j.title, ask: j.text, kind: j.kind, at: j.at || j.since,
+      id: j.id, title: j.title, ask: j.asked || j.text, kind: j.kind, at: j.at || j.since,
       // Context and private receipts stay in memory. A title alone cannot recreate them.
       ...((j.after?.length || j.carry || j.own || jobs.reviews.get(j)?.review) && { retryBlocked: true }),
       // Of a wish of several jobs the rest can go on with what the others had brought. See ../crew/resume.js.

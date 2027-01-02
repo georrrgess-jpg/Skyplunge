@@ -94,6 +94,7 @@ function savedAll(tasks, { now, h12 }) {
 
 /** When it is time. */
 function timeFor(t) {
+  if (t.says) return t.says;
   if (t.when?.type === 'timer') return `Time’s up. ${/^timer$/i.test(t.title) ? `Your ${spanText(t.when.ms).replace(/(\d+) (\w+?)s?\b(?=$| and|,)/g, '$1-$2')} timer is done` : / timer$/i.test(t.title) ? `Your ${lower(t.title).replace(/^(?:the|my|your) /i, '').toLowerCase()} is done` : cap(isVerb(t.title) ? yours(lower(t.title)) : yours(t.title))}.`;
   if (/^alarm$/i.test(t.title)) return 'This is your alarm.';
   if (JUST_TIME.test(t.title)) return `${t.title}.`;

@@ -1663,6 +1663,8 @@ class Jobs {
    */
   aloud(jobs) {
     const how = this.talk.settings?.get('ends') || 'answers';
+    // "Tell me tonight at eight": kept until then, see crew/tell-at.js.
+    jobs = jobs.filter((j) => !(j.tellAt && this.tellLater?.(j, telling([j], { all: [j], finished }).text)));
     const say = jobs.filter((j) => worthAWord(j, { how, finished, waited: !!this.waits?.(j) })), still = jobs.filter((j) => !say.includes(j));
     if (still.length) this.agent.remember('bob', `(Not said aloud, as they want no word about each job that ends: ${telling(this.sorted(still), { all: still, finished }).text})`);
     for (const j of still) j.quiet = true;
