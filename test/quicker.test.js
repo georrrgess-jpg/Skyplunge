@@ -97,8 +97,10 @@ test('only the program, our own name and the count are kept: no title, no file, 
   await d.press('Bold', 2);
   await d.press('Quarterly plan for Dana.docx', 6, { type: 50007 });
   await d.press('Send to Dana Fox', 6);
+  const file = path.join(d.dir, 'quicker.json');
+  for (let i = 0; i < 100 && !fs.existsSync(file); i++) await sleep(20); // saving takes longer on a busy PC
   await sleep(40);
-  const text = fs.readFileSync(path.join(d.dir, 'quicker.json'), 'utf8');
+  const text = fs.readFileSync(file, 'utf8');
   assert.deepEqual(Object.keys(JSON.parse(text).uses), ['word Ctrl+B']);
   assert.doesNotMatch(text, /dana|letter|bank|docx/i);
   assert.equal(JSON.parse(text).uses['word Ctrl+B'].all, 2);
