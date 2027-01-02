@@ -67,8 +67,8 @@ function making(ctx, { run, store, now = Date.now, ask = null, changed = () => {
     return row.done;
   }
 
-  /** What Bob knows of them that bears on it, as he uses it for any question. */
-  const known = (text) => { try { const { memory } = ctx.parts.memory || {}; return memory?.words(memory.choose(text, { fresh: false })).slice(0, 400) || ''; } catch { return ''; } };
+  /** What Bob knows of them that bears on it, as he uses it for any question: a plan for a journey needs the passport that the wish does not name. */
+  const known = (text) => { try { const { memory } = ctx.parts.memory || {}; return memory?.words(memory.along(text, { fresh: false }).facts).slice(0, 700) || ''; } catch { return ''; } };
 
   async function plan(row, ctl) {
     if (settings.key && !settings.key()) throw new Error('Add a key in Settings to use this option.');

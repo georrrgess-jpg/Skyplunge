@@ -16,7 +16,7 @@ const { making } = require('../goals/making');
 const { apply, halts, asked, read } = require('../goals/change');
 const { CHANGE, fill, worded } = require('../goals/plan');
 const { summary, whole, line: way, kindOf } = require('../goals/view');
-const { understand, could, maybe, bare, spokenOf, foundFor, belongs } = require('../goals/says');
+const { understand, could, maybe, behind, bare, spokenOf, foundFor, belongs } = require('../goals/says');
 const { batch, answers, later, named: names } = require('../goals/ask');
 const { heard, changedMind } = require('../goals/yes');
 const { today, nice, between } = require('../goals/when');
@@ -690,5 +690,7 @@ module.exports = function goals(ctx, { now = Date.now, ask = null, times } = {})
     inside: { store, run, chores, plans },
   };
   pack.goals = api;
+  /** “We want to go to Egypt in November. Have a look what flights would cost”: that is looked up, and then a goal is offered for the rest. */
+  talk.larger = (text) => { const wish = !closed && !store.list().length && !pending && behind(text, now()); return wish ? api.offerOf(wish) : null; };
   return api;
 };

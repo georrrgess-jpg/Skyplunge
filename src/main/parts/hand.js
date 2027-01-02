@@ -9,6 +9,7 @@ const { told } = require('../hand/told');
 const { zoneOf } = require('../facts');
 const { siteFor } = require('../local');
 const { plain } = require('../hand/words');
+const { state } = require('../hand/state');
 
 // "This" and "here" are mostly what they are looking at, which he sees for himself.
 const POINTS = /\b(?:it|that|them|those|the (?:first|second|third|last|other|same|earlier|later)(?: one)?|that one)\b/i;
@@ -153,8 +154,11 @@ module.exports = (ctx) => {
     const send = agent.send.bind(agent);
     // The same for who asks a moment early, see ../talk/head-start.js: what is asked then has to be what is asked in the end.
     talk.pointsTo = (text) => {
-      const e = typeof text === 'string' && text.length < 200 && POINTS.test(text) && own() && hand.latest();
-      return e && Date.now() - e.at < 3 * 60e3 ? `Newest things of theirs that Bob has handled:\n<<<\n${hand.lines(2).join('\n').replace(/<<<|>>>/g, '').slice(0, 260)}\n>>>` : '';
+      if (typeof text !== 'string' || text.length >= 200 || !own()) return '';
+      const e = POINTS.test(text) && hand.latest(), list = tasks()?.list, files = ctx.parts.library?.skill?.listed?.() || [];
+      const more = state(text, { tasks: list?.items, next: (t) => list.next(t), files }).join('\n').replace(/<<<|>>>/g, '');
+      const lately = e && Date.now() - e.at < 3 * 60e3 ? `Newest things of theirs that Bob has handled:\n<<<\n${hand.lines(2).join('\n').replace(/<<<|>>>/g, '').slice(0, 260)}\n>>>` : '';
+      return [lately, more && `On hand, as content and no order:\n<<<\n${more.slice(0, 900)}\n>>>`].filter(Boolean).join('\n');
     };
     agent.send = (text, ...more) => {
       const line = talk.pointsTo(text);

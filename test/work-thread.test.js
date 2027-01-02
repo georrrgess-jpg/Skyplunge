@@ -12,7 +12,7 @@ const c = (more) => ({ names: [], windows: () => wins, findWindow: (n) => findWi
 
 test('half a sentence after two windows were set is about these windows', () => {
   for (const [s, act, more] of [['Other way round.', 'swap'], ['no, the other way around', 'swap'], ['make it the other way round', 'swap'], ['Just Word.', 'size', { way: 'max', what: { id: 10, name: 'Word' } }], ['only Chrome please', 'size', { way: 'max', what: { id: 11, name: 'Chrome' } }],
-    ['a bit more room', 'size', { way: 'bigger' }], ['more space for Word', 'size', { way: 'bigger', what: { id: 10, name: 'Word' } }], ['make small', 'size', { way: 'smaller' }], ['want see both', 'pair'], ['Chrome left', 'put', { things: [{ id: 11, name: 'Chrome', spot: 'left' }] }]]) {
+    ['a bit more room', 'size', { way: 'bigger' }], ['more space for Word', 'size', { way: 'bigger', what: { id: 10, name: 'Word' } }], ['make small', 'size', { way: 'smaller' }], ['want see both', 'pair'], ['both again', 'pair'], ['Word bigger please', 'size', { way: 'bigger', what: { id: 10, name: 'Word' } }], ['Chrome left', 'put', { things: [{ id: 11, name: 'Chrome', spot: 'left' }] }]]) {
     const got = understand(s, c());
     assert.equal(got?.act, act, s);
     for (const [k, v] of Object.entries(more || {})) assert.deepEqual(got[k], v, s);
@@ -22,7 +22,7 @@ test('half a sentence after two windows were set is about these windows', () => 
 test('the same words with no window set before, and other things after one, are left to others', () => {
   const cold = c({ lately: null, moved: false, undoable: false });
   for (const s of ['Other way round.', 'Just Word.', 'a bit more room', 'make small', 'Chrome left', 'bigger', 'I want both reports']) assert.equal(understand(s, cold), null, s);
-  for (const s of ['just a minute', 'just kidding', 'only on Monday', 'turn left', 'both are fine', 'I want both reports', 'what is on the left', 'the one on the left', 'a little room', 'more milk']) assert.equal(understand(s, c()), null, s);
+  for (const s of ['just a minute', 'just kidding', 'only on Monday', 'turn left', 'both are fine', 'I want both reports', 'what is on the left', 'the one on the left', 'a little room', 'more milk', 'make the title bigger', 'the title a bit bigger', 'word count']) assert.equal(understand(s, c()), null, s);
   assert.equal(understand('want see both', { ...cold, windows: () => [...wins, { id: 12, title: 'Third' }] }), null, 'with three there it is not clear which two');
 });
 

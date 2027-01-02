@@ -11,8 +11,9 @@ const MOST = 60; // answers a skill, for a dictation with many sentences
 class Notes {
   /** @param stands () => what an answer may depend on beside the words: the window in front, whether a job is running, ... */
   constructor(stands) {
-    Object.assign(this, { stands, on: false, at: 0, as: null, noes: new Map(), facts: new Map(), doubles: new WeakMap() });
+    Object.assign(this, { stands, on: false, at: 0, as: null, noes: new Map(), facts: new Map(), doubles: new WeakMap(), part: false });
   }
+  // `part`: the same words are looked at as a part of a wish, where nobody looks for several wishes in them. What is a no there is none for the whole.
 
   /** A sentence begins to be dealt with. @param same it goes on being: after a wait, or on its way to being done */
   open(same = false) {
@@ -45,6 +46,7 @@ class Notes {
   fact(id, find) {
     this.settle();
     if (!this.on) return find();
+    if (this.part) id = `part ${id}`;
     if (!this.facts.has(id)) {
       const found = find();
       if (!this.on) return found;
@@ -58,7 +60,7 @@ class Notes {
     if (!this.on || skill.fickle) return skill.match(text, about);
     let mine = this.noes.get(skill);
     if (!mine) this.noes.set(skill, (mine = new Map()));
-    const had = mine.get(text);
+    const key = this.part ? `part ${text}` : text, had = mine.get(key);
     if (had?.some(({ looked, size }) => looked.every(([k, v]) => about[k] === v) && (!size || size === Object.keys(about).length))) return null;
     const looked = [], seen = new Set();
     let whole = false;
@@ -79,7 +81,7 @@ class Notes {
     if (looked.some(([, v]) => typeof v === 'function')) return found;
     const note = { looked, size: whole ? Object.keys(about).length : 0 };
     if (had) had.length < 6 && had.push(note);
-    else if (mine.size < MOST) mine.set(text, [note]);
+    else if (mine.size < MOST) mine.set(key, [note]);
     return found;
   }
 

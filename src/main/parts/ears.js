@@ -15,6 +15,8 @@ const BEAT_MS = 700; // how often it is looked at while somebody speaks
 const HEARD = 0.004; // softer than that nobody hears it, and no microphone either
 const LOUD = 0.12; // so loud that the microphone can take it for a voice
 const CALLS = /^(?:zoom|cpthost|ms-?teams|msteams|teams|discord|slack|webex\w*|ciscocollabhost|skype\w*|whatsapp\w*|signal|telegram|facetime|viber|wechat|line|gotomeeting|ringcentral|messenger|element|jitsi\w*|3cx\w*|teamspeak\w*|ts3client\w*|mumble|phoneexperiencehost|yourphone\w*)$/i;
+const RECORDS = /^(?:audacity|tenacity|fl64|fl|ableton\w*|live|reaper|cubase\w*|nuendo\w*|studio ?one|protools|lmms|ardour\w*|cakewalk|bitwig\w*|adobe ?audition\w*|audition|ocenaudio|soundrecorder|voicerecorder|wavelab\w*|reason|waveform\w*|mixcraft\w*|obs(?:32|64)?)$/i; // what is said is for the recording, while its window is in front
+const TAKE_MS = 60e3;
 const DICTATION = /^(?:textinputhost|voiceaccess|speechux\w*|sapisvr|natspeak|dragon\w*|wispr\w*|talon|winword|onenote|notion|chatgpt|claude|copilot|m365copilot)$/i; // their words are for that program
 const MUSIC = /^(?:spotify|applemusic|itunes|tidal|deezer|amazon music|foobar2000|winamp|musicbee|aimp|cider|fl64|fl|ableton live.*|audacity|reaper|cubase\w*|studio one)$/i, TUNES = /\b(?:spotify|youtube music|soundcloud|apple music|deezer|tidal|bandcamp|lo-?fi|playlist|official (?:audio|video|music video)|lyrics)\b/i;
 const FORGET = /^(?:(?:please|bob|ok(?:ay)?)[\s,]+)*(?:forget|delete|erase|reset|clear) (?:all |everything )?(?:(?:that |what )?you(?:'ve| have)? (?:learned|learnt|noted|know) )?(?:about )?(?:when (?:i(?:'m| am)?|we(?:'re)?) (?:talk(?:ing)?|speak(?:ing)?|mean)(?: to)? you|who i(?:'m| am)? (?:talk(?:ing)?|speak(?:ing)?)(?: to)?|(?:my|our) (?:talking|speaking|listening) habits|whether (?:i|we) mean you)[\s.!]*$/i;
@@ -42,7 +44,8 @@ module.exports = (ctx) => {
     const kinds = plays.map((p) => kindOf(p.exe, windows)).filter(Boolean), calls = now.listens.some((exe) => exe !== own && (CALLS.test(exe) || DICTATION.test(exe) || isBrowser({ exe })));
     looks++;
     if (plays[0]?.peak >= LOUD) loud++;
-    seen = { at: Date.now(), sound: ['video', 'game', 'music'].find((k) => kinds.includes(k)) || '', call: calls };
+    seen = { at: Date.now(), sound: ['video', 'game', 'music'].find((k) => kinds.includes(k)) || '', call: calls, records: now.listens.some((exe) => RECORDS.test(exe) && windows.some((w) => w.front && String(w.exe).toLowerCase() === exe)) };
+    if (seen.records) talk.softUntil = Math.max(talk.softUntil || 0, Date.now() + TAKE_MS); // and nothing that is over meanwhile is told into the recording
   }
   const safely = () => {
     try {
@@ -66,7 +69,7 @@ module.exports = (ctx) => {
   ctx.onQuit?.(() => clearInterval(timer));
 
   talk.ears.habits = habits;
-  talk.ears.room = () => (seen && Date.now() - seen.at < FRESH_MS ? { sound: seen.sound, call: seen.call, over: looks ? loud / looks : 0 } : {});
+  talk.ears.room = () => (seen && Date.now() - seen.at < FRESH_MS ? { sound: seen.sound, call: seen.call, ...(seen.records ? { records: true } : {}), over: looks ? loud / looks : 0 } : {});
   ctx.listen?.(() => ctx.windows().island, 'island:maybe', (yes) => (yes === true ? talk.ears.yes() : talk.ears.no()));
 
   const forget = () => {

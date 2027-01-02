@@ -206,7 +206,7 @@ function payload(goal, { words = '', about = '', tools = [], now }) {
   return { wish: line(goal.wish, 1000), ...(words && { before: line(words, 500) }), today: day(today),
     // Where the day comes from stays here: not even that there is a calendar.
     ...(goal.due && { due: `${goal.due.sure ? '' : 'around '}${day(goal.due.day)}` }), ...(goal.facts?.length && { facts: goal.facts.map(({ key, label, value, type }) => ({ key, label, value, type })) }),
-    ...(about && { about: line(about, 400) }), tools: [...keysOf(tools)] };
+    ...(about && { about: line(about, 700) }), tools: [...keysOf(tools)] };
 }
 
 // --- the options of a decision --------------------------------------------------------------------------------------------------------------------

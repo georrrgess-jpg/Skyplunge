@@ -9,6 +9,8 @@ const SAID = [
   'Make the title bigger.', 'Open the letter to Ana.', 'What do you think of the sea?', 'Can you find the photos from last summer?', 'Set a timer for ten minutes.',
   'Write an email to my boss that I’ll be late.', 'No, the other one, a bit more to the left.', 'Make a short film with music about our trip.', 'How much is 20 percent of 80?',
   'Open the letter to Ana and make the title bigger.',
+  // Last, as it is long: several wishes in one breath are read by far more than any one of them, and the first such sentence waited twice as long as the next.
+  'Make a poster for the fair, then a video about bees with music, find out what a train to Rome costs, and remind me on Friday to send both.',
 ];
 const SLICE_MS = 6; // what is on the screen must not stutter
 const GAP_MS = 150; // since the last key: the next one is not due this very moment

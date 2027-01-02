@@ -13,6 +13,7 @@
 //   again   one extra moment, for "remind me again in 10 minutes", or 0
 //   foreign true when its words are not the user's own: Bob wrote them down, maybe from a page
 //   by      'YYYY-MM-DD', a day to be shown and nothing more: such a task has no `when`, so that nothing rings
+//   says    what is to be said instead of its title: the result of a job that they wanted to hear at this time
 //   goal    the id of the goal whose step it stands for, see ../goals/chores.js
 //   seen    for one that waits for something, what the last look found: { url, print, at } or { mails, at }, see ./news
 //   last    { at, how: 'done' | 'failed' | 'asked' | 'unanswered' | 'stopped' | 'skipped' | 'missed' | 'limit', text, usd }
@@ -97,6 +98,7 @@ function sound(t, now) {
     ...(awaited(t.awaits) ? { awaits: awaited(t.awaits) } : {}),
     ...(!when && byOf(t.by) ? { by: t.by } : {}),
     ...(goalOf(t.goal) ? { goal: t.goal } : {}),
+    ...(line(t.says, 900) ? { says: line(t.says, 900) } : {}),
   };
 }
 
@@ -264,10 +266,10 @@ class TaskList extends EventEmitter {
   }
 
   /** @returns the new task, or the one that was already there */
-  add({ title, prompt = '', when = null, on = true, foreign = false, alarm = false, by = '', goal = '' }) {
-    refuseSecret(title, prompt);
+  add({ title, prompt = '', when = null, on = true, foreign = false, alarm = false, by = '', goal = '', says = '' }) {
+    refuseSecret(title, `${prompt} ${says}`);
     const now = this.now();
-    const t = sound({ title, prompt, when, on, foreign, alarm, by, goal, from: now, made: now }, now);
+    const t = sound({ title, prompt, when, on, foreign, alarm, by, goal, says, from: now, made: now }, now);
     if (!t) throw new Error('a task needs a title');
     if (when && !t.when) throw new Error('that time makes no sense');
     const twin = this.twin(t);
@@ -275,7 +277,7 @@ class TaskList extends EventEmitter {
       delete twin.goal; // now they want it themselves, so it stays when the goal goes
       this.changed();
     }
-    if (twin) return twin;
+    if (twin) return says && twin.says !== t.says && ((twin.says = t.says), this.changed()), twin;
     if (this.items.length >= MOST) throw new Error(`the list is full (${MOST} tasks)`);
     this.keepLocal(t);
     this.items.unshift(t);

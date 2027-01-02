@@ -5,7 +5,7 @@
 //
 // A row of steps in one program stays together: "open Chrome, go to Gmail and look for the mail from Sam" is one thing at the
 // screen, although "look for" alone would be a search. Nothing is started here; ../parts/crew.js does that.
-const { needsWork } = require('./wishes');
+const { needsWork, pointsBack } = require('./wishes');
 
 const BEHIND = /^(?:web|think|pc|craft:.*)$/;
 /** Steps in whatever is open, whoever says them. */
@@ -22,12 +22,20 @@ function goesOnIn(opened, p) {
   return (BROWSES.test(opened) && LOOKS.test(p.text)) || (WRITES.test(opened) && WRITTEN.test(p.text)) || (!BROWSES.test(opened) && !WRITES.test(opened) && LOOKS.test(p.text) && !/\s(?:for|about|in|near|under|on|to)\s/i.test(p.text));
 }
 
-/** What waits for one that is asked about is asked about as well, and so is "the seller", whom nobody has named, when there is a question anyway. */
+/** A reminder and an alarm are told as they stand, whatever "it" was. */
+const AS_SAID = /^(?:remind|wake|set|add|note)\b/i;
+/**
+ * What waits for one that is asked about is asked about as well, and so is "the seller", whom nobody has named, when there is a question anyway.
+ * And so is what points back from behind such a part: nobody knows yet whether "it" is what comes of that one, and a step that is
+ * done too early is done with the wrong thing.
+ */
 function unsure(parts, ask) {
   if (!ask.size) return ask;
   parts.forEach((p, i) => {
     const text = p.text.replace(/["“][^"”]*["”]/g, ' '), known = parts.slice(0, i).flatMap((x) => telling(x.text)), whom = [...text.matchAll(/\bfor the ([a-z]{4,})$/g)].some(([, w]) => !telling(w).some((x) => known.includes(x)));
     if (p.after.some((n) => ask.has(n)) || (p.kind === 'think' && whom && parts.slice(0, i).some((x) => ask.has(x.n) || x.kind === 'web'))) ask.add(p.n);
+    const open = parts.slice(0, i).filter((x) => ask.has(x.n));
+    if (open.length && !(p.kind === 'now' && AS_SAID.test(p.text)) && pointsBack(p.text, open.map((x) => x.text))) ask.add(p.n);
   });
   return ask;
 }
@@ -56,7 +64,7 @@ function deal({ parts: list, doubts = [], jobs = new Map() }, { front = false, a
   let opened = '';
   for (const p of mine) {
     const last = out.at(-1), waits = needsWork(p, mine) && p.after.some((n) => BEHIND.test(mine[n - 1]?.kind || '') && !into.has(n));
-    const steps = last?.steps && !waits && (p.kind === 'hands' || (opened && goesOnIn(opened, p)));
+    const steps = last?.steps && !waits && !p.cond && !last.cond && !last.local && !p.local && (p.kind === 'hands' || (opened && goesOnIn(opened, p)));
     if (steps) {
       last.text += ` and then ${low(p.text)}`;
       into.set(p.n, last.n);
@@ -74,7 +82,7 @@ function deal({ parts: list, doubts = [], jobs = new Map() }, { front = false, a
   const clear = all.filter((p) => !ask.has(p.n) && BEHIND.test(p.kind)), free = clear.filter((p) => !needs(p));
   // "Find a flight and book it": whoever has found it has it before them.
   // With files in a folder nobody has to look on.
-  if (all.length === 2 && needs(all[1]) && ['pc', 'hands', ''].includes(all[1].kind) && !(all.every((p) => p.kind === 'pc') && FILES.test(all[0].text) && !front)) return null;
+  if (all.length === 2 && needs(all[1]) && !all[1].local && ['pc', 'hands', ''].includes(all[1].kind) && !(all.every((p) => p.kind === 'pc') && FILES.test(all[0].text) && !front)) return null;
   if (!free.length && !(ask.size > 1 && all.filter((p) => BEHIND.test(p.kind)).length > 1)) return null;
   // One small thing beside a step that nobody knows is not worth a question.
   if (ask.size && all.length === 2 && !clear.length) return null;
@@ -82,12 +90,16 @@ function deal({ parts: list, doubts = [], jobs = new Map() }, { front = false, a
   return { parts: all.map((p, i) => ({ ...p, n: i + 1, after: p.after.map((n) => now.get(n) ?? n) })), ask: [...ask].map((n) => now.get(n)).sort((a, b) => a - b) };
 }
 
-const DULL = new Set(['make', 'write', 'find', 'look', 'then', 'also', 'with', 'from', 'that', 'this', 'them', 'into', 'about', 'some', 'please', 'create', 'draw', 'design', 'show', 'tell', 'give', 'which', 'what', 'have', 'each', 'both', 'best', 'good', 'your', 'their', 'there']);
+const DULL = new Set(['the', 'and', 'for', 'its', 'one', 'out', 'make', 'write', 'find', 'look', 'then', 'also', 'with', 'from', 'that', 'this', 'them', 'into', 'about', 'some', 'please', 'create', 'draw', 'design', 'show', 'tell', 'give', 'which', 'what', 'have', 'each', 'both', 'best', 'good', 'your', 'their', 'there']);
 const telling = (s) => (String(s).toLowerCase().match(/[\p{L}\d]{3,}/gu) || []).filter((w) => !DULL.has(w)).map((w) => w.replace(/(?:ies|es|s|ing)$/, ''));
 /** The parts of which a plan says nothing at all. The model may well put two into one job, but none may vanish. */
 function missing(parts, plan) {
-  const said = new Set(plan.flatMap((j) => telling(`${j.title} ${j.text}`)));
-  return parts.filter((p) => { const words = telling(p.text.split('\n')[0]); return words.length > 0 && words.filter((w) => said.has(w)).length < Math.max(1, words.length / 3); });
+  const said = new Set(plan.flatMap((j) => telling(`${j.title} ${j.text}`))), all = parts.map((p) => telling(p.text.split('\n')[0]));
+  return parts.filter((p, i) => {
+    const words = all[i], own = words.filter((w) => !all.some((o, k) => k !== i && o.includes(w)));
+    // "Make the render my wallpaper" beside "render it from the front": the render is in the plan either way, and only the wallpaper tells that this part is not.
+    return words.length > 0 && (words.filter((w) => said.has(w)).length < Math.max(1, words.length / 3) || (own.length > 0 && own.length < words.length && !own.some((w) => said.has(w))));
+  });
 }
 
 /** The number of what is under way already and that a line of the plan only says once more, under whatever number, or 0. */
@@ -97,4 +109,18 @@ function twin(text, leads, open) {
   return leads.map((p) => ({ n: p.n, hits: hits([p]) })).sort((a, b) => b.hits - a.hits)[0].n;
 }
 
-module.exports = { deal, missing, unsure, twin };
+const PICTURE = /\b(?:pictures?|images?|render(?:ing)?s?|drawings?|photos?|paintings?|sketch(?:es)?|models?)\b/i, SHOWS = /^craft:(?:blender|picture|photo|art|shape|circuit)$/;
+/**
+ * What a part needs that the plan has left out, and of whose place it therefore says nothing. "Make the render my wallpaper" needs whoever renders.
+ * @param list the jobs before it  @param leans whether it says "it" or "them"  @returns their numbers
+ */
+function needed(text, list, leans = false) {
+  const named = [...String(text).matchAll(/\b(?:the|my|both|that) ((?:[\p{L}-]+ )?[\p{L}-]+)/giu)].flatMap((m) => telling(m[1])), says = (j) => telling(`${j.title || ''} ${String(j.text).split('\n')[0]}`);
+  const pictured = [...String(text).matchAll(/\bthe ([\p{L}-]+)/giu)].some((m) => PICTURE.test(m[1]));
+  const on = list.filter((j) => says(j).some((w) => named.includes(w)) || (pictured && (SHOWS.test(j.kind || '') || (/^(?:make|draw|paint|sketch|model|render|design)\b/i.test(j.text) && PICTURE.test(j.text)))));
+  // "It" is a thing, and no deed on the PC.
+  const it = leans && !on.length && (list.findLast((j) => !['pc', 'hands', 'now'].includes(j.kind)) || list.at(-1));
+  return [...new Set([...on, ...(it ? [it] : [])].map((j) => j.n))];
+}
+
+module.exports = { deal, missing, needed, unsure, twin };

@@ -2,6 +2,8 @@
 // What people say about several things at once, as far as the words alone make it plain: that a wish is made of several,
 // that something should go on behind their own work, and what should become of one of the jobs.
 const { ORDER } = require('../jobs');
+const { opening } = require('./opening');
+const { starts } = require('./wishes');
 const { unquoted } = require('./clauses');
 
 const HEY = '(?:(?:ok(?:ay)?|hey|and|so|now|alright|bob|please|can you|could you|would you)[, ]+)*';
@@ -74,6 +76,9 @@ function read(text) {
   return said?.name && ['pause', 'resume', 'drop', 'first'].includes(said.act) && /[,;] (?:and |then )?\w+|\band (?:then )?(?:write|make|find|look|search|draft|check|create|tell|open)\b/i.test(said.name) ? null : said;
 }
 function reading(text) {
+  // "I'm going to keep writing here, so don't get in my way. Compare the two contracts": nothing of it at their mouse.
+  const open = opening(text, starts);
+  if (open.behind && ORDER.test(open.text) && !AT_ONCE.test(open.text)) return orders(open.text) > 1 ? { act: 'split', text: capital(String(text).trim()), background: true } : { act: 'behind', text: capital(open.text.trim()) };
   const t = plain(text);
   for (const [act, re] of [['move', MOVE], ['take', TAKE], ['show', SHOW]]) if (re.test(t)) return { act };
   const all = ALL.exec(t) || ALL_FIRST.exec(t) || ALL_LAST.exec(t);
