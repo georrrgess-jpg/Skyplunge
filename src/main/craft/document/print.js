@@ -9,7 +9,7 @@ const { page, art, measures } = require('./page');
 
 /** @returns { pages, where: { h12: 3 }, end: { page, y } } y from the bottom, in points */
 async function look(file) {
-  const { PDFDocument, PDFName, PDFArray } = require('pdf-lib'), pdf = await PDFDocument.load(fs.readFileSync(file), { updateMetadata: false }), refs = pdf.getPages().map((p) => String(p.ref)), dests = pdf.catalog.lookup(PDFName.of('Dests')), where = {};
+  const { PDFDocument, PDFName, PDFArray } = require('pdf-lib/dist/pdf-lib.min.js'), pdf = await PDFDocument.load(fs.readFileSync(file), { updateMetadata: false }), refs = pdf.getPages().map((p) => String(p.ref)), dests = pdf.catalog.lookup(PDFName.of('Dests')), where = {};
   let end = null;
   for (const [name, to] of dests?.entries?.() || []) {
     const list = pdf.context.lookup(to, PDFArray), at = refs.indexOf(String(list.get(0))) + 1, key = name.decodeText();
