@@ -2,6 +2,7 @@
 // Resolve speech against the book of this PC. What he says names the event: “Haircut is in your calendar, tomorrow at
 // 4 PM.” A time alone would tell nobody what he has understood.
 const { pull, referenceDay, matchesTime, dayKey, MINUTE, cap } = require('../tasks/when');
+const { blocks } = require('./fills');
 const { dayOf, clock, dayName } = require('../connect/days');
 const { event, at, range, date } = require('./events');
 const { entry } = require('./voice');
@@ -118,6 +119,23 @@ function told(rows, byId, now, days) {
   return some.map(([day, list]) => up(dayName(+dayOf(day), now)) + ': ' + and(list.slice(0, 4).map(say)) + '.').join(' ') + (more > 0 ? ' And ' + more + ' more.' : '');
 }
 
+const EVENING = { from: 18 * 60, to: 22 * 60 };
+/** “You’re free all day Friday and Saturday, Wednesday from 1 PM to 3 PM, and in the evening on Thursday.” A full day at work still has an evening. */
+function several(busy, p, prefs, now) {
+  const whole = [], parts = [], evenings = [], none = [];
+  let first = '';
+  for (let n = 0; n < Math.min(p.count, 7); n++) {
+    const d = dayOf(p.from, n), plan = openings(busy, d, prefs, now, 30), late = openings(busy, d, prefs, now, 60, EVENING).gaps, name = dayName(+d, now);
+    if (late.length || plan.gaps.length) first ||= dayKey(d);
+    else { if (wall(d, EVENING.to) > now) none.push(name); continue; }
+    if (plan.gaps.length === 1 && plan.gaps[0].start <= plan.start && plan.gaps[0].end >= plan.end) whole.push(name);
+    else if (plan.gaps.length) parts.push(name + ' ' + and(plan.gaps.slice(0, 3).map((g) => (g.end >= plan.end ? 'from ' + clock(g.start) : 'from ' + clock(g.start) + ' to ' + clock(g.end)))));
+    else evenings.push(name);
+  }
+  const all = [whole.length && 'all day ' + and(whole), ...parts, evenings.length && 'in the evening ' + (/day$/.test(evenings[0]) && !/^(?:to|yester)/.test(evenings[0]) ? 'on ' : '') + and(evenings)].filter(Boolean);
+  return { day: first, text: all.length ? 'You’re free ' + (all.length > 1 ? all.slice(0, -1).join('; ') + '; and ' + all.at(-1) : all[0]) + '.' + (none.length ? ' Not at all: ' + and(none) + '.' : '') : 'You have nothing free then.' };
+}
+
 /**
  * @param more { beside(start, end, id): what else is on then, connected calendars included, as names or a promise of them;
  *   reminders(from, to): what he will remind them of; undo(): takes the last change back; on: whether another calendar is connected }
@@ -144,27 +162,40 @@ function respond(request, { current, first: monday, recent, now, open, save, can
     if (request.kind === 'free') {
       const length = request.length ? duration(request.length) : (window?.point || /\b(?:between|from) /i.test(request.when)) ? 1 : 30;
       if (!length) return unclear();
-      const gaps = [];
+      const gaps = [], busy = rows.filter((row) => blocks(byId.get(row.id))), marks = rows.filter((row) => !busy.includes(row)).slice(0, 2);
+      const by = marks.map((row) => ' ' + nameOf(byId.get(row.id)).replace(/^./, (c) => c.toUpperCase()) + ' is ' + (p.count > 1 ? dayName(row.start, now).replace(/^(?=\w+day$)(?!to|yester)/, 'on ') : 'that day') + '.').join('');
+      if (p.count > 1 && !window && !request.length) {
+        const said = several(busy, p, prefs, now);
+        show(said.day || day, [], { mode: 'day' }, 'free');
+        return result(said.text + by);
+      }
       for (let n = 0; n < p.count && gaps.length < 2; n++) {
         const d = dayOf(p.from, n);
         let check = window;
         if (window?.point && request.length) check = { ...window, to: window.from + length };
         if (check && check.to > 1440) return unclear();
-        const plan = openings(rows, d, prefs, now, length, check);
+        const plan = openings(busy, d, prefs, now, length, check);
         if (window?.point && plan.end <= now) return result('That time has already passed.');
         gaps.push(...plan.gaps);
       }
       const selected = gaps.length ? dayKey(new Date(gaps[0].start)) : day;
       show(selected, [], { mode: 'day' }, 'free');
       if (window?.point) {
-        const start = wall(day, window.from), hit = rows.find((row) => row.start <= start && row.end > start), at = label + ' at ' + clock(start);
-        if (gaps.length) return result('Yes, you’re free ' + at + '.');
+        const start = wall(day, window.from), hit = busy.find((row) => row.start <= start && row.end > start), at = label + ' at ' + clock(start);
+        if (gaps.length) return result('Yes, you’re free ' + at + '.' + by);
         const item = hit && byId.get(hit.id);
         return result('No, ' + at + ' you have ' + (item ? nameOf(item) + (item.time ? ', until ' + clock(hit.end) : ' all day') : 'something else') + '.');
       }
+      if (!gaps.length && p.count === 1 && !window) {
+        // The hours for work are full, the day is not over.
+        const late = openings(busy, p.from, prefs, now, length, EVENING).gaps[0];
+        if (late) return result((prefs.end * 60 < EVENING.from ? up(onDay(label)) + ' you’re free in the evening, from ' : 'You’re free ' + onDay(label) + ' from ') + clock(late.start) + (late.end >= wall(p.from, EVENING.to) ? '' : ' to ' + clock(late.end)) + '.' + by);
+      }
+      const all = busy.length === 1 && !gaps.length && p.count === 1 ? byId.get(busy[0].id) : null;
+      if (all && !all.time) return result('No, ' + onDay(label) + ' you have ' + nameOf(all) + ' all day.');
       if (!gaps.length) return result('You have no time of that length free ' + (p.count > 1 ? 'then' : onDay(label)) + ', in the hours that you keep for work.');
       const list = gaps.slice(0, 2).map((gap) => (p.count > 1 ? dayName(gap.start, now) + ' ' : '') + 'from ' + clock(gap.start) + ' to ' + clock(gap.end));
-      return result('You’re free ' + (p.count > 1 ? '' : onDay(label) + ' ') + list.join(', and ') + '.');
+      return result('You’re free ' + (p.count > 1 ? '' : onDay(label) + ' ') + list.join(', and ') + '.' + by);
     }
     const hits = window ? rows.filter((row) => {
       const d = Math.max(row.start, p.from);
@@ -175,8 +206,9 @@ function respond(request, { current, first: monday, recent, now, open, save, can
     show(day, list, { mode }, request.kind);
     const due = !clash && p.count === 1 ? more.reminders?.(Math.max(p.from, now), p.to) || [] : [];
     const also = due.length ? ' I’ll also remind you: ' + and(due.length > 3 ? [due[0], due[1], (due.length - 2) + ' more'] : due) + '.' : '';
-    if (!list.length) return result((all.length ? 'Nothing more ' + onDay(label) + '. ' + (all.length === 1 ? 'One thing is' : all.length + ' things are') + ' already over.' : clash ? 'Nothing overlaps ' + name + '.' : 'Nothing in your calendar ' + (more.on ? 'on this PC ' : '') + name + '.') + also);
-    return result((clash ? 'These overlap. ' : '') + told(list, byId, now, p) + also);
+    const born = clash ? '' : more.born?.(p.from, p.to, { events: list.map((row) => byId.get(row.id)?.title || ''), one: p.count === 1 }) || '';
+    if (!list.length) return result((all.length ? 'Nothing more ' + onDay(label) + '. ' + (all.length === 1 ? 'One thing is' : all.length + ' things are') + ' already over.' : clash ? 'Nothing overlaps ' + name + '.' : 'Nothing in your calendar ' + (more.on ? 'on this PC ' : '') + name + '.') + also + born);
+    return result((clash ? 'These overlap. ' : '') + told(list, byId, now, p) + also + born);
   }
 
   if (request.words !== undefined) {

@@ -36,6 +36,8 @@ const { Meant, doubtful } = require('./meant');
 const { Ahead, rest } = require('./ahead');
 const { SENTENCE } = require('./chat');
 const { weighs } = require('./sense/advice');
+const { told: isTold } = require('./sense/told');
+const { serious } = require('./sense/care');
 const { readings, pieces, onward, switched, refused, pardon } = require('./plainer');
 const dialect = require('./dialect');
 const { mended, takenBack } = require('./talk/changed');
@@ -726,7 +728,7 @@ class Session extends EventEmitter {
     const { approval } = this.agent;
     const epoch = this.epoch;
     if (!beside(text, approval.question, !!(this.weather && weatherQuestion(text, { forBob: true })))) return false;
-    this.request = (this.request || 0) + 1;
+    this.nextRequest();
     for (const skill of this.skillsFor(text, { wasAsked: false, spoken })) {
       const told = await (async () => skill.run())().catch((e) => void console.error('In between:', e.message));
       if (epoch !== this.epoch || !this.active) return true;
@@ -895,7 +897,7 @@ class Session extends EventEmitter {
     this.heardLast = this.unread = this.last = this.answered = null;
     this.lastLine = this.lastVoice = '';
     this.asked = this.chatted = false;
-    this.request = (this.request || 0) + 1;
+    this.nextRequest();
     this.agent.clearAccount();
     this.emit('account-changed');
   }
@@ -1581,7 +1583,7 @@ class Session extends EventEmitter {
     if (turn.beside && !turn.taken) return void this.submit(text, { spoken: true, turn }); // the job never heard of it, so it is not the job that was misheard
     this.answering?.abort(); // it is answering the wrong question
     this.clearing?.abort();
-    this.request++;
+    this.nextRequest();
     this.last = null;
     this.agent.browsers?.heard?.(text);
     this.agent.note('The previous request was misheard. What follows is what they really said; undo anything that no longer fits');
@@ -1589,6 +1591,14 @@ class Session extends EventEmitter {
   }
 
   // --- requests -----------------------------------------------------------
+  /** One more thing that they want. "Undo that" has to know of each what belongs to it, also of those that "asked" does not tell of,
+   * as their words stay with whoever does them. So only the number goes round. */
+  nextRequest() {
+    this.request = (this.request || 0) + 1;
+    this.emit('request', this.request);
+    return this.request;
+  }
+
   /** These handlers own the whole request. No retry through work(), and no
    * copy in the conversation, even if opening the local page failed. */
   async privateRequest(skill, kind, turn) {
@@ -1603,7 +1613,7 @@ class Session extends EventEmitter {
       return interrupted('Answer the open question first.');
     }
     const { epoch } = this;
-    const request = this.request = (this.request || 0) + 1;
+    const request = this.nextRequest();
     if (this.last?.page) this.last.page.invalid = true;
     let outcome;
     try {
@@ -1683,7 +1693,7 @@ class Session extends EventEmitter {
       this.early = [];
       this.asked = this.chatted = false;
       this.last = this.by = null;
-      this.request = (this.request || 0) + 1;
+      this.nextRequest();
       route(text);
       if (turn) Object.assign(turn, { assistAccess: true, assistJob: this.jobs.current?.id });
       return;
@@ -1700,7 +1710,7 @@ class Session extends EventEmitter {
         return interrupted('This task no longer has a complete local shortcut. Review it in Tasks.');
       }
       this.by = by;
-      this.request = (this.request || 0) + 1;
+      this.nextRequest();
       this.emit('asked', text, { spoken: false });
       if (lost()) return interrupted();
       return this.shortcuts(text, { localPlan, guarded: true, early: [], submission, lost });
@@ -1810,7 +1820,7 @@ class Session extends EventEmitter {
       // It is all there and needs no words: a date, a list, an address. See parts/forward.js.
       if (a === 'yes' && offer.run) {
         this.agent.declined = 0;
-        this.request = (this.request || 0) + 1;
+        this.nextRequest();
         const { epoch } = this, told = await offer.run().catch((e) => ({ answer: `That didn’t work: ${String(e.message).replace(/[.\s]+$/, '')}.` }));
         return epoch === this.epoch && this.active ? this.say(text, told) : interrupted();
       }
@@ -1836,7 +1846,7 @@ class Session extends EventEmitter {
     // "Wrong one": about what he has just done, see talk/wrong.js.
     const wrong = !guarded && !by && !this.early.length && this.wrong.hear(text, { spoken });
     if (wrong?.over) return;
-    if (wrong?.answer) return this.emit('asked', text), (this.request = (this.request || 0) + 1), this.answer(text);
+    if (wrong?.answer) return this.emit('asked', text), this.nextRequest(), this.answer(text);
     const theirs = wrong?.teaches && text; // what parts/learned.js hears of it
     if (wrong) text = wrong.text;
     // "Take a note.": what should be in it, see talk/missing.js.
@@ -1871,7 +1881,7 @@ class Session extends EventEmitter {
     this.agent.browsers?.heard?.(text, { goingOn: !!(this.agent.running || this.asked || following) });
     const wasAsked = !guarded && this.asked, wasChat = !guarded && this.chatted;
     this.asked = this.chatted = false;
-    this.request = (this.request || 0) + 1;
+    this.nextRequest();
     // One question beside a job doesn't take the place of the one before it: both get their answer.
     const beside = !guarded && this.answers.beside() && this.answers.asks(text);
     if (turn && this.agent.running) turn.beside = true;
@@ -2063,7 +2073,7 @@ class Session extends EventEmitter {
       const read = this.reading(text);
       if (read.parts || read.deep || read.text !== text || this.skillFor(text) || this.understand(text).steps.length) return '';
       if (smallTalk(text) || sums(text) || facts(text) || pardon(text) || (this.weather && weatherQuestion(text)) || refused(text)) return '';
-      if (this.chat && !hasDeeds(text) && isQuestion(text, { after: this.chatted })) return 'ask';
+      if (this.chat && (!hasDeeds(text) || isTold(text)) && isQuestion(text, { after: this.chatted })) return 'ask';
       if (LEANS.test(text) || clicksOf(text).length || agent.routines.list.length && this.knownRoute(text) || doubtful(text, Date.now() - Math.max(this.lastTalk || 0, agent.repliedAt || 0), TALKING_MS)) return '';
       return 'desk';
     });
@@ -2136,7 +2146,7 @@ class Session extends EventEmitter {
       this.say(text, { answer: 'Okay, I won’t.' });
       return wait ? interrupted('No action was requested.') : true;
     }
-    if (hasDeeds(text) || !(chat || isQuestion(text, { after: wasChat })) || plan(text, this.env).steps.length) return false;
+    if ((hasDeeds(text) && !isTold(text)) || !(chat || isQuestion(text, { after: wasChat })) || plan(text, this.env).steps.length) return false;
     const pending = !wait && this.answers.beside() ? this.answers.ask(text, { turn }) : this.answer(text); // work behind the windows is something larger, too
     return wait ? Promise.resolve(pending).then((r) => r || true) : true;
   }
@@ -2189,7 +2199,7 @@ class Session extends EventEmitter {
     this.emit('caption', { kind: 'clear' });
     this.setState('thinking', 'Thinking');
     let next = null, heard = 0;
-    const whole = this.settings.get('readAll') || ALL_OF_IT.test(text), more = [], most = weighs(text) ? ADVICE : ALOUD;
+    const whole = this.settings.get('readAll') || ALL_OF_IT.test(text) || ['crisis', 'danger'].includes(serious(text)), more = [], most = weighs(text) ? ADVICE : ALOUD;
     // A step may be offered after advice, as after a job. Not while something else goes on, and not where nobody is there to answer.
     const free = () => !by && !given && !this.agent.running && !this.agent.approval && !this.agent.offered && !this.asked && !this.answers.beside() && !!this.agent.offers?.may('');
     if (!this.agent.running) this.agent.halted = false; // an earlier stop is over

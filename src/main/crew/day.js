@@ -34,16 +34,17 @@ class Day {
 
   /**
    * The next days in a few words, for a model that is asked about them: at most `most` letters, or '' when there is nothing.
+   * @param days so many after today  @param ends with the time at which each is over, for a question about free time
    * @param wait so long for a calendar that has not been read lately; without it the answer comes without
    */
-  async words({ most = 300, wait = 700, days = 2 } = {}) {
-    const now = this.now(), from = now, to = dayOf(now, days + 1).getTime();
+  async words({ days = 2, ends = days > 2, most = ends ? 700 : 300, wait = 700 } = {}) {
+    const now = this.now(), from = now, to = dayOf(now, days + 1).getTime(), until = (e) => (ends && !e.allDay && e.end > e.start ? ` to ${clock(e.end)}` : '');
     if (!this.seen || now - this.seen.at > FRESH || this.seen.to < to) {
       const events = await this.events(from, to, { wait });
       this.seen = { at: now, to, events };
     }
     const rows = [
-      ...this.seen.events.filter((e) => e.end > now && e.start < to).map((e) => ({ at: e.start, text: `${cut(String(e.title).replace(/[\[\]\n]+/g, ' '), 44)}${e.allDay ? '' : ` ${clock(e.start)}`}` })),
+      ...this.seen.events.filter((e) => e.end > now && e.start < to).map((e) => ({ at: e.start, text: `${cut(String(e.title).replace(/[\[\]\n]+/g, ' '), 44)}${e.allDay ? '' : ` ${clock(e.start)}${until(e)}`}` })),
       ...this.due().filter((t) => t.at < to).map((t) => ({ at: t.at, text: `to do: ${cut(String(t.title).replace(/[\[\]\n]+/g, ' '), 44)} ${clock(t.at)}` })),
     ].sort((a, b) => a.at - b.at);
     let out = '', day = '';
@@ -65,7 +66,21 @@ class Day {
 const ABOUT_DAY = /\b(?:ready|get ready|prep(?:are)?|late|forget|forgot|forgotten|miss(?:ed)?|swamped|overwhelmed|busy|so much to do|plan (?:my|the|for)|where do i start|what (?:do i need|should i (?:do|pack|bring|wear|know|take))|before i (?:leave|go)|today|tonight|tomorrow|this (?:morning|afternoon|evening|week|weekend)|next week|next meeting|meeting|appointment|stand-?up|interview|flying|flight|trip|travel(?:ling|ing)?|exam|deadline|schedule|on time|free time|squeeze in|fit in|my (?:day|morning|afternoon|evening|week|weekend)|(?:on|by|until|before) (?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/i;
 /** The world's day and not theirs: the news, a match, the weather. */
 const ABOUT_WORLD = /\b(?:news|headlines?|weather|forecast|scores?|won|win(?:s|ning)?|match|playing|stocks?|prices?|bitcoin|exchange rate|president|elections?|released?|movie|film|episode|holiday is it|time is it|date is it|day is it)\b/i;
+/** Time itself is asked for, and it can only be theirs: "when would be good for a run". */
+const SEEKS_TIME = /\bwhen (?:would|could|should|can|might|is|am)\b.*\b(?:good|best|free|time|room|fit|squeeze|possible|i|we)\b|\b(?:good|best|free|right|any) (?:time|day|evening|afternoon|morning|moment|slot)s? (?:for|to)\b|\b(?:fit|squeeze) (?:in|it|that|them)\b|\bhow (?:on earth )?(?:do|can|could) i fit\b/i;
+/** In a moment they have to be somewhere. */
+const ABOUT_TO = /\b(?:in|within) (?:\w+ ){1,2}(?:minutes?|mins?|hours?)\b.{0,20}\b(?:i'm|i am|i have|i've|we're|we are|my)\b|\b(?:i'm|i am|i have|i've got|we're|we are|i've) [^.?!]{0,60}\b(?:in (?:\w+ ){1,2}(?:minutes?|mins?|hours?)|at (?:\d{1,2}(?::\d\d)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|half past \w+))\b/i;
+const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+/** The days that a question is about, at most a week and with the times at which things end when it is about free time. */
+function spanOf(text, now = Date.now()) {
+  const t = String(text).toLowerCase().replace(/[‘’]/g, "'"), today = new Date(now).getDay(), free = SEEKS_TIME.test(t) || /\bfree\b/.test(t);
+  const to = (day) => (day - today + 7) % 7;
+  const far = /\bnext week(?:end)?\b/.test(t) ? Math.min(13, (to(0) || 7) + 7) : /\b(?:this|the|all|whole) week\b|\bnext (?:few|couple of|seven|7) days\b|\bin the next days\b/.test(t) ? Math.max(6, to(0)) : /\bweekend\b/.test(t) ? to(0) : 0;
+  const named = WEEKDAYS.filter((d) => new RegExp(`\\b${d}\\b`).test(t)).map((d) => to(WEEKDAYS.indexOf(d)));
+  const days = Math.max(2, far, ...named);
+  return { days: free && days === 2 && !/\b(?:today|tonight|tomorrow)\b/.test(t) ? 6 : days, ends: free || days > 2 || /\bfit\b/.test(t) };
+}
 const THEIRS = /\b(?:i|i'm|i've|i'd|i'll|me|my|we|we're|us|our)\b/i;
-const aboutDay = (text) => { const t = String(text).replace(/[‘’]/g, "'"); return ABOUT_DAY.test(t) && THEIRS.test(t) && !ABOUT_WORLD.test(t); };
+const aboutDay = (text) => { const t = String(text).replace(/[‘’]/g, "'"); return !ABOUT_WORLD.test(t) && (SEEKS_TIME.test(t) || (THEIRS.test(t) && (ABOUT_DAY.test(t) || ABOUT_TO.test(t)))); };
 
-module.exports = { Day, aboutDay };
+module.exports = { Day, aboutDay, spanOf };

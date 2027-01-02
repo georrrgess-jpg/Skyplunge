@@ -6,7 +6,7 @@
 const path = require('path');
 const { tame } = require('../outside');
 const { Mistakes, stepsOf, whole, tidy, endWords, same } = require('../learned/mistakes');
-const { objection, rule } = require('../learned/phrases');
+const { objection, rule, teaches } = require('../learned/phrases');
 const { likeness, keyOf, pointsBack, saidIn } = require('../routines');
 const { sureOf } = require('../self/sure');
 
@@ -39,6 +39,16 @@ module.exports = (ctx) => {
   let news = false, latest = 0;
   const quiet = () => talk.jobs?.starting && !talk.jobs.starting.said;
 
+  // The same put right twice is a lesson after all. Only kept in mind: once is not worth a file.
+  const before = new Map();
+  const again = (ask, to) => {
+    const key = `${keyOf(ask)}|${keyOf(to)}`, n = (before.get(key) || 0) + 1;
+    before.delete(key);
+    before.set(key, n);
+    if (before.size > 60) before.delete(before.keys().next().value);
+    return n > 1 && !!keyOf(to);
+  };
+
   const steps = (w, said) => (w.entries?.length ? stepsOf(w.entries, `${w.ask} ${said}`) : (w.notes || []).map(tidy));
 
   // --- hearing it ---------------------------------------------------------------------------
@@ -55,13 +65,13 @@ module.exports = (ctx) => {
       // What is wrong the second time is the first correction as it was understood; the request stays the same.
       const first = was.fixed || fix;
       const ask = first?.ask || was.ask, said = [...(first?.said || []), ...(wrong.bare ? [] : [text])];
-      fix = { ask, was, said, to: wrong.to, undo: !!wrong.undo, at: now, from: running ? agent.trail.entries.length : 0, trail: agent.trail };
+      fix = { ask, was, said, to: wrong.to, undo: !!wrong.undo, at: now, from: running ? agent.trail.entries.length : 0, trail: agent.trail, teaches: !!first?.teaches || teaches(text, wrong, { ask, chat: !!was.chat && !running }) || (!was.chat && again(ask, wrong.to)) };
       if (!running && !wrong.undo) was = { ask: text, at: now, fixed: fix };
       return;
     }
     // Taken back, and now said in another way: that is how they had wanted it.
     if (fix?.undo && now - fix.at < WRONG_MS && !same(fix.ask, text) && likeness(keyOf(fix.ask), keyOf(text)) >= 0.4) {
-      Object.assign(fix, { undo: false, to: text, said: [...fix.said, text] });
+      Object.assign(fix, { undo: false, teaches: again(fix.ask, text), to: text, said: [...fix.said, text] });
       was = { ask: text, at: now, fixed: fix };
       return;
     }
@@ -84,7 +94,7 @@ module.exports = (ctx) => {
   function settled({ entries = [], notes = [], title = '', chat = false }) {
     const f = fix;
     fix = null;
-    if (!f || f.undo || (f.said.length === 1 && slip(f.to))) return null;
+    if (!f || f.undo || !f.teaches || (f.said.length === 1 && slip(f.to))) return null;
     const said = f.said.map(tidy).join('; '), words = `${f.ask} ${said}`, did = steps(f.was, said);
     const right = entries.length ? stepsOf(entries, words) : [];
     if (!said && !right.length && !did.length) return null;

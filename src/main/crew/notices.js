@@ -2,8 +2,11 @@
 // What somebody who thinks along would mention: the hour that is taken, the letter that is due tomorrow, the file that a
 // mail speaks of and that is not there, the cheaper row in the list. Found on this PC, from what is known for certain.
 const { clockText } = require('../tasks/when');
+const { AWAY, noDay } = require('../calendar/fills');
 const { momentIn } = require('./moment');
 const { amount } = require('../web/result');
+const { serious } = require('../sense/care');
+const { isQuestion } = require('../quick');
 
 const MEETS = /\b(?:book|reserve|schedule|arrange|set up|make|plan|find|get|order|add|put|buy|organi[sz]e|fix)\b.{0,60}\b(?:appointment|meeting|call|table|dinner|lunch|breakfast|brunch|dentist|doctor|vet|haircut|hairdresser|barber|lesson|class|viewing|tour|ticket|tickets|flights?|train|bus|seat|slot|visit|drinks?|party|interview|check-?up|delivery|session|date|hotel|room|trip|weekend|groceries|pizzas?|food|takeaway|plumber|electrician|massage|court|pitch|babysitter|taxi|cab|ride|photographer|calendar)\b/i;
 /** Somebody is told that they will be there. "Tell me what is on at seven" promises nothing. */
@@ -31,9 +34,7 @@ const dayText = (ms, now) => {
   return n === 0 ? 'today' : n === 1 ? 'tomorrow' : `on ${new Date(ms).toLocaleDateString('en-US', { weekday: 'long', ...(n > 6 ? { month: 'long', day: 'numeric' } : {}) })}`;
 };
 /** A birthday fills no day. Being away does, and so does whatever goes on over several. */
-const AWAY = /\b(?:trip|away|vacation|holidays?|travel(?:ling|ing)?|flight|conference|retreat|leave|day off|out of (?:office|town)|visiting|festival|training|course|camp(?:ing)?|hospital|surgery)\b/i;
-const NO_DAY = /\b(?:birthday|anniversary|name day|holiday\s*:|bank holiday|day of|week \d+|due|deadline|payday|rent|bin|bins|trash)\b/i;
-const fills = (e, len = Math.round((e.end - e.start) / 86400e3)) => e.allDay && !NO_DAY.test(e.title || '') && (len > 1 || AWAY.test(e.title || ''));
+const fills = (e, len = Math.round((e.end - e.start) / 86400e3)) => e.allDay && !noDay(e.title) && (len > 1 || (AWAY.test(e.title || '') || /\bholidays?\b/i.test(e.title || '')));
 
 /**
  * What stands against it in the calendar.
@@ -57,9 +58,13 @@ const stem = (w) => w.replace(/(?:ing|es|s)$/, '');
 const words = (text) => new Set((String(text).toLowerCase().replace(/[’']s\b/g, '').match(/[\p{L}\d]{3,}/gu) || []).filter((w) => !SMALL.has(w)).map(stem));
 /** What is done with it says little: "book the vet" is about the vet. */
 const DEEDS = new Set('book call send buy pay write finish check email mail reply answer pick bring read sign order print fill clean return renew cancel plan prepare text message phone tell meet fix wash water feed collect submit post update review'.split(' ').map(stem));
+/** Asked, told about, played or looked at for its own sake: nobody sets about the thing on the list with that. */
+const NO_WISH = /^(?:(?:hey|ok|okay|so|and|please|bob|now|can you|could you|would you)[ ,]+)*(?:who|what|when|where|why|how|which|whose|is|are|was|were|do|does|did|has|have|am|will|would|should|play|tell|explain|describe|teach|quiz|sing|translate|define|watch|listen|draw|paint|imagine|compare|summari[sz]e|joke)\b/i;
 /** A thing on their list that this wish is about and that is due within a day. @param tasks { title, at } */
 function dueSoon(text, tasks, now = Date.now()) {
   if (/\b(?:remind|reminder|to-?do|my (?:list|tasks)|alarm|timer)\b/i.test(text)) return '';
+  const plain = String(text).trim().replace(/[‘’]/g, "'");
+  if (NO_WISH.test(plain) || serious(plain) || isQuestion(plain)) return '';
   const said = words(text);
   const hit = tasks.filter((t) => t.at > now && t.at - now < 86400e3).find((t) => {
     const all = [...words(t.title)], things = all.filter((w) => !DEEDS.has(w)), own = things.length ? things : all, same = own.filter((w) => said.has(w)).length;

@@ -31,7 +31,7 @@ const day = globalThis.matchMedia?.('(prefers-color-scheme: light)');
 let chosen = 'auto';
 export const isLight = () => (chosen === 'light' || chosen === 'dark' ? chosen === 'light' : !!day?.matches);
 const applyLook = () => globalThis.document?.documentElement?.dataset && (document.documentElement.dataset.look = isLight() ? 'light' : 'dark');
-day?.addEventListener?.('change', applyLook);
+globalThis.matchMedia?.('(prefers-color-scheme: light)')?.addEventListener?.('change', applyLook); // not on `day`, which is read: see the end of ease.js
 applyLook();
 
 /** @param look 'auto', 'dark' or 'light', when it is known */
