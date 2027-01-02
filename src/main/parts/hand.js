@@ -43,19 +43,15 @@ module.exports = (ctx) => {
         return touch.call(this, ids, ...more);
       };
     }
-    const { act } = cards().skill;
-    cards().skill.act = function (r, ...more) {
-      const was = this.store.items.filter((w) => w.kind === 'list').map((w) => [w.id, w.data.items.map((i) => i.text)]), over = (told) => {
-        for (const [id, texts] of was) {
-          const now = this.store.get(id)?.data.items.map((i) => i.text);
-          if (now && now.length < texts.length) texts.filter((x) => !now.includes(x)).forEach((text) => off.push({ id, text, at: Date.now() }));
-        }
-        off.splice(0, off.length - 20);
-        return told;
-      };
-      const told = act.call(this, r, ...more);
-      return told?.then ? told.then(over) : over(told);
-    };
+    // Whoever takes something off a list, an undo as well: "put the rice back" and "no, only the last one" are about that.
+    const { store } = cards().skill, lists = () => new Map(store.items.filter((w) => w.kind === 'list').map((w) => [w.id, w.data.items.map((i) => i.text)]));
+    let was = lists();
+    store.on('change', () => {
+      const now = lists();
+      for (const [id, texts] of was) if (now.has(id) && now.get(id).length < texts.length) texts.filter((x) => !now.get(id).includes(x)).forEach((text) => off.push({ id, text, at: Date.now() }));
+      off.splice(0, off.length - 20);
+      was = now;
+    });
   };
 
   /** The program in front, for "no, go back" once something else has been opened. */
@@ -103,7 +99,7 @@ module.exports = (ctx) => {
   const skill = new HandSkill({
     justNow: (e, real) => !(e.at < (asked.at(real ? -2 : -1) || 0)),
     hand, own, ask: (q) => pick.ask(q),
-    dropped: (id) => off.filter((x) => x.id === id && Date.now() - x.at < 10 * 60e3).map((x) => x.text).reverse(),
+    dropped: (id, once = false) => off.filter((x) => x.id === id && Date.now() - x.at < 10 * 60e3 && (!once || off.at(-1).at - x.at < 500)).map((x) => x.text).reverse(), // once: only what went together, last
     named: (words) => talk.named?.(words),
     told: () => {
       const list = tasks()?.skill.toldOf;
@@ -148,7 +144,7 @@ module.exports = (ctx) => {
   // "No" is an answer to his question, and no word about what he did before it.
   if (talk.wrong?.hear) {
     const hear = talk.wrong.hear.bind(talk.wrong);
-    talk.wrong.hear = (text, ...more) => (pick.awaits(text) ? null : hear(text, ...more));
+    talk.wrong.hear = (text, ...more) => (pick.awaits(text) || (/\b(?:only|just) the last (?:one|thing|item)\W*$/i.test(text) && skill.match(text)) ? null : hear(text, ...more));
   }
   // What goes to the model after all, and points back: one line of what "it" may be. Nothing of it otherwise.
   // The marks around it say that others may have written it, as with the subject of a mail.

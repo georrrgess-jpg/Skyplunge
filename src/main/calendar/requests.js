@@ -72,22 +72,8 @@ function updated(item, request, now, prefs) {
   else if (kind === 'alert') patch.alert = duration(value);
   else if (kind === 'repeat') patch.repeat = value;
   else if (kind === 'move') {
-    if (/^(?:a week later|(?:to |on )?(?:the )?(?:next|following) week)$/i.test(value)) { const d = date(item.day); d.setDate(d.getDate() + 7); return { ...item, day: dayKey(d) }; }
-    let target = monthOf(value.trim(), item, now);
-    const { spec, rest } = pull(target, { ...options(now), terse: true });
-    if (!rest && spec.clock && !spec.date && !spec.md && !spec.dom && !spec.rel && spec.wd === undefined) {
-      // “Move it to 6” of something at three in the afternoon is six in the evening, and nothing is moved into the night.
-      const [c] = spec.clock, bare = spec.clock.length === 1 && !c.sure && !c.half && !spec.part && c.h <= 12, hit = (c.h % 12) * 60 + c.m, was = item.time ? minutesOf(item.time) : null;
-      const late = was === null ? hit < 420 || /\b(?:dinner|supper|party|drinks)\b/i.test(item.title) : (hit < 420 && was >= 420) || Math.abs(hit + 720 - was) < Math.abs(hit - was);
-      const wanted = late || +new Date(item.day + 'T' + clockOf(hit)) <= now ? hit + 720 : hit;
-      target = item.day + ' at ' + (bare ? clockOf(wanted) : target.replace(/^at /i, ''));
-    }
-    const next = entry('Rescheduled ' + target, now, item.color);
-    if (!next || next.title !== 'Rescheduled' || next.place || next.repeat !== 'once' || next.alert !== null) return;
-    patch.day = next.day;
-    patch.time = next.time || item.time;
-    if (!item.time && next.time) patch.minutes = prefs.minutes;
-    if (/\b(?:from|between) |\bfor .+(?:minutes?|hours?|mins?|hrs?)\b/i.test(target) && next.time) patch.minutes = next.minutes;
+    // "To Saturday, same time": the hour it has is the hour it keeps.
+    return movedTo(item, value.replace(/,? (?:and )?(?:(?:at |keep |with )?the |at )?same (?:time|hour)(?: as (?:before|now))?$/i, ''), now, prefs);
   } else {
     const size = duration(value);
     if (!item.time || !size) return;
@@ -99,10 +85,34 @@ function updated(item, request, now, prefs) {
     else if (kind === 'shorten' || kind === 'extend') patch.minutes = item.minutes + (kind === 'extend' ? size : -size);
     else return;
   }
+  return settled(item, patch, now);
+}
+/** The event with those changes, or nothing when there is none or it would be over. */
+function settled(item, patch, now) {
   const changed = { ...event({ ...item, ...patch }), id: item.id };
   if (dateOf(changed) <= now && changed.time && (patch.day || patch.time)) return;
   if (Object.keys(patch).every((key) => changed[key] === item[key])) return;
   return changed;
+}
+function movedTo(item, value, now, prefs) {
+  const patch = {};
+  if (/^(?:a week later|(?:to |on )?(?:the )?(?:next|following) week)$/i.test(value)) { const d = date(item.day); d.setDate(d.getDate() + 7); return { ...item, day: dayKey(d) }; }
+  let target = monthOf(value.trim(), item, now);
+  const { spec, rest } = pull(target, { ...options(now), terse: true });
+  if (!rest && spec.clock && !spec.date && !spec.md && !spec.dom && !spec.rel && spec.wd === undefined) {
+    // “Move it to 6” of something at three in the afternoon is six in the evening, and nothing is moved into the night.
+    const [c] = spec.clock, bare = spec.clock.length === 1 && !c.sure && !c.half && !spec.part && c.h <= 12, hit = (c.h % 12) * 60 + c.m, was = item.time ? minutesOf(item.time) : null;
+    const late = was === null ? hit < 420 || /\b(?:dinner|supper|party|drinks)\b/i.test(item.title) : (hit < 420 && was >= 420) || Math.abs(hit + 720 - was) < Math.abs(hit - was);
+    const wanted = late || +new Date(item.day + 'T' + clockOf(hit)) <= now ? hit + 720 : hit;
+    target = item.day + ' at ' + (bare ? clockOf(wanted) : target.replace(/^at /i, ''));
+  }
+  const next = entry('Rescheduled ' + target, now, item.color);
+  if (!next || next.title !== 'Rescheduled' || next.place || next.repeat !== 'once' || next.alert !== null) return;
+  patch.day = next.day;
+  patch.time = next.time || item.time;
+  if (!item.time && next.time) patch.minutes = prefs.minutes;
+  if (/\b(?:from|between) |\bfor .+(?:minutes?|hours?|mins?|hrs?)\b/i.test(target) && next.time) patch.minutes = next.minutes;
+  return settled(item, patch, now);
 }
 
 /** “Tomorrow: 4 PM Haircut and 7 PM Dinner.” Several days, each with its name; what is over today is left out. */
@@ -144,7 +154,7 @@ function respond(request, { current, first: monday, recent, now, open, save, can
   const { items, prefs } = current;
   const byId = new Map(items.map((item) => [item.id, item]));
   const show = (day, rows, extra = {}, kind = 'lookup') => {
-    remember({ rows, kind, length: request.length, ...(rows.length > 1 && kind === 'which' && { choice: request }) });
+    remember({ rows, kind, when: request.on || request.when, length: request.length, ...(rows.length > 1 && kind === 'which' && { choice: request }) });
     const { mode = 'day', ...rest } = extra;
     open({ day, mode, ...rest, ...(rows.length === 1 && { focusId: rows[0].id }) });
   };
@@ -194,7 +204,7 @@ function respond(request, { current, first: monday, recent, now, open, save, can
       const all = busy.length === 1 && !gaps.length && p.count === 1 ? byId.get(busy[0].id) : null;
       if (all && !all.time) return result('No, ' + onDay(label) + ' you have ' + nameOf(all) + ' all day.');
       if (!gaps.length) return result('You have no time of that length free ' + (p.count > 1 ? 'then' : onDay(label)) + ', in the hours that you keep for work.');
-      const list = gaps.slice(0, 2).map((gap) => (p.count > 1 ? dayName(gap.start, now) + ' ' : '') + 'from ' + clock(gap.start) + ' to ' + clock(gap.end));
+      const list = gaps.slice(0, 2).map((gap) => (p.count > 1 ? dayName(gap.start, now) + ' ' : '') + 'from ' + clock(gap.start) + (new Date(gap.end).getHours() * 60 + new Date(gap.end).getMinutes() ? ' to ' + clock(gap.end) : ' on'));
       return result('You’re free ' + (p.count > 1 ? '' : onDay(label) + ' ') + list.join(', and ') + '.' + by);
     }
     const hits = window ? rows.filter((row) => {

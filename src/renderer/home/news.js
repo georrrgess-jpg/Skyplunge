@@ -1,8 +1,8 @@
 // What is new in this version, each with a way to try it, and whether there is a newer Bob.
 import { ICONS } from '../icons.js';
-import { NEWS, NINE_ONE, NINE, EIGHT_THREE, EIGHT_TWO, EIGHT_ONE, EIGHT, SEVEN, SIX_FOUR, SIX_THREE, SIX_TWO, SIX_ONE, SIX, FIVE, FOUR_EIGHT, LAST, PREVIOUS, EARLIER } from './news-list.js';
+import { NEWS, NINE_TWO, NINE_ONE, NINE, EIGHT_THREE, EIGHT_TWO, EIGHT_ONE, EIGHT, SEVEN, SIX_FOUR, SIX_THREE, SIX_TWO, SIX_ONE, SIX, FIVE, FOUR_EIGHT, LAST, PREVIOUS, EARLIER } from './news-list.js';
 
-const OLDER = [['9.1', NINE_ONE], ['9.0', NINE], ['8.3', EIGHT_THREE], ['8.2', EIGHT_TWO], ['8.1', EIGHT_ONE], ['8.0', EIGHT], ['7.0', SEVEN], ['6.4', SIX_FOUR], ['6.3', SIX_THREE], ['6.2', SIX_TWO], ['6.1', SIX_ONE], ['6.0', SIX], ['5.0', FIVE], ['4.8', FOUR_EIGHT], ['4.4', LAST], ['4.3', PREVIOUS], ['4.2', EARLIER]];
+const OLDER = [['9.2', NINE_TWO], ['9.1', NINE_ONE], ['9.0', NINE], ['8.3', EIGHT_THREE], ['8.2', EIGHT_TWO], ['8.1', EIGHT_ONE], ['8.0', EIGHT], ['7.0', SEVEN], ['6.4', SIX_FOUR], ['6.3', SIX_THREE], ['6.2', SIX_TWO], ['6.1', SIX_ONE], ['6.0', SIX], ['5.0', FIVE], ['4.8', FOUR_EIGHT], ['4.4', LAST], ['4.3', PREVIOUS], ['4.2', EARLIER]];
 
 export async function mount(el, { call, on, ui, go, pages }) {
   const { h, icon, row, button, group, toast, toggle, ago } = ui, sign = (name) => icon(...ICONS[name]);

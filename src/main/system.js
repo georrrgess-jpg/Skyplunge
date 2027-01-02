@@ -92,13 +92,19 @@ const getVolume = (flow = 0) => quietly(() => speakers((call) => {
 /**
  * Makes a built-in screen brighter or dimmer. Most separate monitors don't take this from Windows.
  * @param to { level } 0-100, or { by } for that much more or less
+ *   `was` is written into it: how bright it was before
  * @returns the new level, or false
  */
-function setBrightness({ level, by }) {
+function setBrightness(wish) {
+  const { level, by } = wish;
   if (!isWin) return Promise.resolve(false);
   const wanted = level === undefined ? `$now + (${Math.round(by)})` : String(Math.round(level)), least = level === undefined ? 5 : 0; // "a bit darker" never ends in the dark
-  const script = `$ErrorActionPreference='Stop'; $now = (Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness | Select-Object -First 1).CurrentBrightness; $to = [Math]::Max(${least}, [Math]::Min(100, ${wanted})); Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods | Invoke-CimMethod -MethodName WmiSetBrightness -Arguments @{ Timeout = [uint32]0; Brightness = [byte]$to } | Out-Null; $to`;
-  return new Promise((resolve) => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 6000 }, (err, out) => resolve(err || !/^\d+/.test(out.trim()) ? false : Number(out.trim()))));
+  const script = `$ErrorActionPreference='Stop'; $now = (Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness | Select-Object -First 1).CurrentBrightness; $to = [Math]::Max(${least}, [Math]::Min(100, ${wanted})); Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods | Invoke-CimMethod -MethodName WmiSetBrightness -Arguments @{ Timeout = [uint32]0; Brightness = [byte]$to } | Out-Null; "$to $now"`;
+  return new Promise((resolve) => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 6000 }, (err, out) => {
+    const m = !err && /^(\d+) (\d+)/.exec(out.trim());
+    if (m) wish.was = Number(m[2]);
+    resolve(m ? Number(m[1]) : false);
+  }));
 }
 
 /** As Windows+L does, which cannot be pressed by a program. @returns whether it was done */

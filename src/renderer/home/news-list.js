@@ -2,6 +2,18 @@
 //   { icon: from icons.js, title, text: a sentence or two, page: the page it lives on | say: what he does when it is tried, does: the word on the button }
 // `small` ones stand below them, to be read only. What needs a page that is not there is left out.
 export const NEWS = [
+  { icon: 'goals', page: 'goals', title: 'Tell me something big', text: '“Get me ready for my trip in March.” I make a plan with days, a price and a limit, do my part of it, and keep it up to date when something changes.', does: 'Open Goals' },
+  { icon: 'carry', page: 'carry-over', title: 'No more copying by hand', text: '“Put this invoice into my expenses sheet.” One card shows what goes where. After one yes I write it, read it back, and can take it out again.', does: 'Open Carry over' },
+  { icon: 'flow', page: 'crew', title: 'More at once, and you can change your mind', text: 'Each part of a wish gets its own job. “Actually, drop the poem” or “Do the slides first” reaches the right one while the others go on.', does: 'Open Workshop' },
+  { icon: 'studio', page: 'studio', title: 'Documents and moving pictures', text: 'CVs, invoices, reports and letters as Word and PDF. Short explainers, intros and GIFs. Slides use the whole page and your own photos.', does: 'Open Studio' },
+  { icon: 'check', small: true, title: 'I look again before I say done', text: 'A form that was filled in but never saved, a box that went back to its old value, an attachment that is missing: I notice and mend it, or tell you.' },
+  { icon: 'ear', small: true, title: '“And one for the soup”', text: 'I know what we just talked about: timers, lists, events, files. “Undo that” says what it takes back.' },
+  { icon: 'spark', small: true, title: 'Better advice', text: 'What I would do comes first, then why. I mention when two things in your day clash, once.' },
+  { icon: 'hand', small: true, title: 'A surer hand', text: 'I drag, mark several things, set sliders and dates, and change one word in a long text.' },
+  { icon: 'eye', small: true, title: 'Everything moves as one', text: 'The bar, my window, tasks and cards glide from one state to the next. “Less motion” in Windows still keeps them still.' },
+];
+
+export const NINE_TWO = [
   { icon: 'spark', page: 'studio', title: 'I go a step beyond what you ask', text: '“Make an apple in Blender” gets its colors, stalk, leaf and light. A bare gray shape no longer counts as done. Music, slides and films get their finish too.', does: 'Open Studio' },
   { icon: 'flow', page: 'crew', title: 'A tidy small window', text: 'Under my bar you only see what is going on or needs you. Finished jobs are folded away in the Workshop. Say “Clear the finished jobs” to empty that list.', does: 'Open Workshop' },
   { icon: 'bell', page: 'settings', title: 'No more alerts when a job ends', text: 'Background jobs end quietly. I still give you answers and speak up when I need you. Say “Tell me when it’s done” for one job, or change it in Settings.', does: 'Open Settings' },

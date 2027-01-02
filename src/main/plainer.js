@@ -269,7 +269,7 @@ function onward(text, last) {
     if (m) return [`${n} times ${1 + Number(m[1]) / 100}`];
     m = /^(?:what is |what's )?(\d[\d.]*) ?(?:%|percent) (?:of|off) (?:that|it)$/.exec(s);
     if (m) return [/ off /.test(s) ? `${n} times ${1 - Number(m[1]) / 100}` : `${m[1]}% of ${n}`];
-    m = /^(?:split|divide|share) (?:that|it)? ?(?:by|between|among|into) (\w+)(?: (?:people|of us|ways|parts))?$/.exec(s) || /^split (?:that|it)? ?(\w+) ways$/.exec(s);
+    m = /^(?:split|divide|share) (?:that|it)? ?(?:by|between|among|into) (\w+)(?: (?:people|of us|ways|parts))?$/.exec(s) || /^(?:split|divided?|shared?) (?:(?:that|it) )?(\w+) ways$/.exec(s);
     if (m && /^\d+$/.test(m[1])) return [`${n} divided by ${m[1]}`];
     m = /^round (?:it|that)(?: (up|down|off))?(?: to (?:the nearest )?(?:a )?(?:whole(?: number)?|integer|pound|dollar|euro))?$/.exec(s);
     if (m) return [`${Math[m[1] === 'up' ? 'ceil' : m[1] === 'down' ? 'floor' : 'round'](Number(n))} plus 0`];

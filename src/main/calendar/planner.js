@@ -74,7 +74,10 @@ function named(rows, items, name) {
   if (exact.length) return exact;
   // Match whole words only. A bare "event" or a partial spelling is not an ID.
   const need = words.split(' ').filter((word) => !['my', 'the', 'event', 'calendar'].includes(word));
-  return need.length ? rows.filter(({ id }) => need.every((word) => titles.get(id).split(' ').includes(word))) : [];
+  const hits = (all) => rows.filter(({ id }) => all.every((word) => titles.get(id).split(' ').includes(word)));
+  const found = need.length ? hits(need) : [];
+  // "The standups" are those that are called standup.
+  return found.length || !/[^s]s$/.test(need.at(-1) || '') ? found : hits([...need.slice(0, -1), need.at(-1).slice(0, -1)]);
 }
 
 module.exports = { intervals, upcoming, openings, conflicts, named, wall };

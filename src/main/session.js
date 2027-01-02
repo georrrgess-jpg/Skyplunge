@@ -2445,6 +2445,12 @@ class Session extends EventEmitter {
     step.note = step.answer = `${name || 'It'} is still open, because it wants to know something first. Have a look.`;
   }
 
+  /** How loud it is before he changes it, so that it can go back to that. Undefined when Windows does not say so at once. */
+  async loudness() {
+    const got = await Promise.race([Promise.resolve(this.uia?.sound?.()).catch(() => null), sleep(400)]);
+    return Number.isFinite(got?.level) ? Math.round(got.level) : undefined;
+  }
+
   async perform(step) {
     const { input } = this;
     const checkAccess = () => {
@@ -2507,6 +2513,8 @@ class Session extends EventEmitter {
       }
       if (zoom) step.note = `Zoomed to about ${zoom.level}%`;
     } else if (step.kind === 'volume') {
+      step.was = await this.loudness();
+      still();
       // Without Windows' own control: all the way down, then up. One press is two percent.
       if (!this.system.setVolume(step.level)) {
         for (let i = 0; i < 50 + Math.round(step.level / 2); i++) {
@@ -2542,6 +2550,7 @@ class Session extends EventEmitter {
       }
       // The key only turns it over, so muting twice would bring the sound back.
       if (step.mute !== undefined && this.settings.get('approval') !== 'always' && this.system.setMuted(step.mute)) return;
+      if (/^volume(?:up|down)$/.test(step.combo)) step.was = await this.loudness(), still();
       if (step.tab) {
         const w = await this.browser(step);
         if (step.combo === 'ctrl+shift+n' && w.exe === 'firefox') return press('ctrl+shift+p');
@@ -2558,6 +2567,7 @@ class Session extends EventEmitter {
         await this.agent.vet({ op: 'key', combos: [['alt', 'f4']] });
         const r = await this.agent.shut(w, signal);
         if (r.asks) this.leftOpen(step, r.name);
+        else step.shut = r.name;
         return;
       }
       await press(step.combo, step.repeat);
