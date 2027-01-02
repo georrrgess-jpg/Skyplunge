@@ -46,6 +46,7 @@ const BACK = /^(.{3,160}?),? (?:when|once|as soon as|after) ((?:you(?:'re| are| 
 /** All that is under way. */
 const WHOLE = /^(?:everything(?: else)?|all(?: of)?(?: (?:it|this|that|them|these|those))?|it all|(?:all )?(?:the|your|these|my) (?:jobs?|work|tasks?|rest)|they|both|(?:all|both) of them)$/i;
 const TELLS = /^(?:tell|read|show|give|let|summari[sz]e|notify|ping|call|say|speak|inform|remind)\b(?!.*\b(?:to|for) (?!me\b|us\b)\p{Lu})/u;
+const ONLY_TOLD = /^(?:please )?(?:(?:tell|remind|notify|ping|call|inform|alert) me|(?:let me know|give me a (?:shout|call|sign)|say (?:something|so)|speak up))(?: please)?$/i;
 /** Why it is so, or what they do themselves meanwhile. Nothing in it is for him to do. */
 const REASON = /^(?:(?:because|since|as|'?cause|anyway|otherwise|so that|so)\s+)*(?:i(?:'m|'ll|'ve|'d)?|we(?:'re|'ll|'ve|'d)?|he(?:'s|'ll)?|she(?:'s|'ll)?|they(?:'re|'ll|'ve)?|you(?:'re|'ve)|my|our|his|her|their|it(?:'s|'ll)?|that(?:'s|'ll)?|this|there(?:'s| is| are)|nobody|someone|somebody|everybody|thanks?|thank you|sorry|never ?mind|please|no (?:hurry|rush|need|worries))\b/i;
 const ASKS_HIM = /\b(?:you (?:to|should|must|could)|(?:i|we) (?:want|need|'d like|would like) (?!it\b|them\b|to\b|(?:the|my|this|all) [\w ]{2,24}? (?:to|for|back|now|free|myself|right)\b)|can you|could you|please)\b/i;
@@ -104,7 +105,9 @@ function find(name, { live, at }) {
   if (IT.test(t)) return at ? { one: at } : live.length === 1 ? { one: live[0] } : { many: live };
   if (OTHER.test(t)) { const rest = at ? live.filter((j) => j !== at) : live; return rest.length === 1 ? { one: rest[0] } : rest.length ? { many: rest } : null; }
   const about = /^(?:the |that |my |our )?(?:one|job|thing) (?:to|for|about|with|of|on|from) (.+)$/i.exec(t)?.[1] || t.replace(/^(?:the |that |my |our )/i, '').replace(/ (?:thing|stuff|job|one|task|bit|part)$/i, '');
-  const some = by(about, live);
+  let some = by(about, live);
+  // "Pause the research": what every one of its sort is called, and there is only one.
+  if (!some.length && /^(?:research|search|lookup|hunt|work|job)$/i.test(about)) some = live.filter((j) => !/^craft/.test(j.kind || '') && (/^(?:work|job)$/i.test(about) || /\b(?:research|search|look|find|compare|hunt)/i.test(`${j.title} ${j.text}`)));
   return some.length === 1 ? { one: some[0] } : some.length ? { many: some } : null;
 }
 
@@ -165,6 +168,8 @@ function remarks(text, { live = [], done = [], programs = [], at = null, last = 
       const all = name ? WHOLE.test(name) : true, f = all ? (live.length > 1 ? { many: live } : { one: live[0] }) : find(name, see());
       // "Put it into the essay when it's ready": "it" is something else than the essay, and which one nobody knows here.
       if (name && IT.test(name) && f?.one && naming(back[1], live).includes(f.one)) return null;
+      // "Remind me when it's done", with several under way: of each of them, when it is there.
+      if (f?.many && name && IT.test(name) && ONLY_TOLD.test(back[1])) { add('once', f, { then: back[1], all: true }); continue; }
       if (f?.one || (f && all)) { add('once', f, { then: back[1], ...(f.many && { all: true }) }); continue; }
     }
     const due = DUE.exec(c), what = due && find(due[1], see()), short = !!deeds.at(-1) && deeds.at(-1).act === 'change' && glue && SHORT.exec(c), other = short && find(short[1], { live, at: null });
@@ -180,7 +185,7 @@ function remarks(text, { live = [], done = [], programs = [], at = null, last = 
       // "Stop the music" is about what plays, and "leave it" alone says nothing.
       if (act === 'drop' && /^(?:the |my )?(?:music|playlist|timer|alarm|recording|everything|all(?: of (?:it|them|that))?)$/i.test(m[1] || '')) return null;
       if (act === 'pause' && /^leave it$/i.test(c)) continue;
-      hit = add(act, found, act === 'pause' ? { until: /\b(?:until|till) (.+)$/i.exec(c)?.[1] || '' } : act === 'resume' ? { name: m[1] } : plain ? { plain } : {});
+      hit = add(act, found, act === 'pause' ? { until: /\b(?:until|till) (.+)$/i.exec(c)?.[1] || '', ...(/^hold (?:it|that|this)$/i.test(c) && { plain: true }) } : act === 'resume' ? { name: m[1] } : plain ? { plain } : {});
       break;
     }
     if (hit && hit.items.length === 1 && row.length && ['drop', 'pause', 'resume', 'later'].includes(hit.act) && /^(?:the|my|our|that|this) /i.test(c)) for (const x of row) if (x !== hit.items[0]) deeds.push({ ...hit, items: [x] });

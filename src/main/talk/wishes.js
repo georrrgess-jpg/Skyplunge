@@ -226,7 +226,7 @@ function some(text, { known }) {
   }
   const about = (x) => /\b(calendar|list|reminder|alarm|timer|volume|weather)/gi.test(x) && new Set(x.toLowerCase().match(/\b(calendar|list|reminder|alarm|timer|volume|weather)/g));
   for (const q of pieces.filter((x) => x.does && x.sort === 'question')) for (const r of rest) if (about(q.tail) && about(r.tail) && [...about(q.tail)].some((w) => about(r.tail).has(w))) return null; // the answer may depend on it
-  const left = pieces.reduce((out, x, i) => (x.does ? out : `${out}${out ? (/[.!?;]\s*$/.test(t.slice(pieces[i - 1].joint.from, pieces[i - 1].joint.to)) ? '. ' : pieces[i - 1].does ? ' and ' : t.slice(pieces[i - 1].joint.from, pieces[i - 1].joint.to)) : ''}${x.said}`), '');
+  const left = pieces.reduce((out, x, i) => (x.does ? out : `${out}${out ? (/[.!?;]\s*$/.test(t.slice(pieces[i - 1].joint.from, pieces[i - 1].joint.to)) ? '. ' : pieces[i - 1].does ? ' and ' : t.slice(pieces[i - 1].joint.from, pieces[i - 1].joint.to)) : ''}${/[.!?]\s*$/.test(out) || (out && /[.!?;]\s*$/.test(t.slice(pieces[i - 1].joint.from, pieces[i - 1].joint.to))) ? x.said.charAt(0).toUpperCase() + x.said.slice(1) : x.said}`), ''); // a new sentence begins with a capital, by which the others know it
   return [...pieces.filter((x) => x.does).map((x) => x.does), left];
 }
 

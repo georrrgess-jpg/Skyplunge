@@ -108,6 +108,23 @@ function pairs(text) {
 /** "Start on my essay", "do my homework plan": what gets written. The other tools know their own things, see ./made.js. */
 const BEGIN = /(^|, (?:and )?| and |; |\. )((?:please |also |then )*)(?:(?:start|begin|get started|get going|work)(?:ing)? (?:working )?(?:on|with)|do) (?=(?:an?|my|our|the|some) (?:(?!(?:of|for|about|on|with|in|and)\b)[\w'-]+ ){0,4}?(?:essay|article|story|poem|letter|summary|speech|blog post|script|paper|introduction|(?:study|lesson|meal|workout|training|homework|project|marketing|business|travel) plan|schedule)\b)/gi;
 
+/** "A timer for twelve minutes for the eggs and another one for forty for the bread": two timers, and the second in minutes as well. */
+const TIMERS = /\b((?:set|start|make|put on)(?: me)? (?:a |an |the )?timer (?:for|of) )((?:(?!(?:and|for|another)\b)[\w.-]+ ){1,4}?)(minutes?|hours?|seconds?)\b((?: for (?:the |my )?[\w' -]{2,30}?)?),? and (?:then )?(?:another|a second|one)(?: one| timer)? (?:for|of) ((?:(?!(?:and|for|to)\b)[\w.-]+ ?){1,4}?)(?: (minutes?|hours?|seconds?))?(?=$|[,.;]| (?:for|and|then)\b)/i;
+const timers = (t) => t.replace(TIMERS, (_, lead, n, unit, what, m, own) => `${lead}${n}${unit}${what}, and ${lead.charAt(0).toLowerCase()}${lead.slice(1)}${m.trim()}${own ? ` ${own}` : /\b(?:hour|minute|second)s?$/i.test(m.trim()) ? '' : ` ${unit}`}`);
+/** "Make a poster and, when that's done, print it", "write the card, oh and how long is it until Easter": where the next one begins, in the words that everybody here knows. */
+const DONE = /(?:\s*[,.;]\s*(?:and,? )?|,? and,? )(?:when|once|as soon as|after) (?:that|this|it|you|they|those)(?:'s|'re|'ve| is| are| have)? (?:all )?(?:done|finished|ready|there|through)(?: with (?:that|it|them))?, (?=\w)/gi;
+const MEANTIME = /(?:\s*,\s*(?:and,? )?|,? and,? )(?:while you(?:'re| are)? do(?:ing)? (?:that|this|it)|in the meantime|meanwhile), (?=\w)/gi;
+/** "A poster for a garage sale, text Saturday 10 to 4": what stands on it, and no message to Saturday. */
+const WRITTEN_ON = /(\b(?:make|create|design|draw|build)(?: me| us)? (?:an?|the|my|our) [^,.;]*?\b(?:poster|flyer|leaflet|sign|banner|card|label|logo|invitation|sticker|ticket|menu)\b[^,.;]*), (?:the )?text:? (?=(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d|\d|['"“])/i;
+const joints = (t) => t.replace(/[’]/g, "'").replace(WRITTEN_ON, '$1 with the text ').replace(DONE, ', then ').replace(MEANTIME, ', and ').replace(/[,.;]\s*(?:(?:oh|ah|um+|uh+|ooh)[, ]+(?:and (?:also )?|also )|(?:(?:oh|and|but)[, ]+)*by the way,? )(?=\S)/gi, '; ');
+/** Only what makes two sentences of it: for who reads a wish before the crew does. What is in quotes stays as it was said. */
+const QUOTED = /((?<=^|\s)['‘"“][^'‘"“”]+['’"”](?=[\s,.;!?]|$))/;
+/** "Delete 'buy stamps' from my list": typed in quotes, and called so without them. */
+const ENTRY = /^((?:please )?(?:delete|remove|take off|tick off|check off|cross off|take) )['‘"“]([^'‘"“”]{2,60})['’"”]((?: (?:from|off|on) (?:my|the) (?:[\w-]+ )?list)[.!\s]*)$/i;
+const inFull = (text) => {
+  const said = String(text), full = said.replace(ENTRY, '$1$2$3').split(QUOTED).map((p, i) => (i % 2 ? p : timers(joints(p)))).join('');
+  return full === said.replace(/’/g, "'") ? said : full;
+};
 /** @returns the sentence with every part said in full, or as it was */
 function unfold(text) {
   const said = String(text);
@@ -120,9 +137,9 @@ function unfold(text) {
   // "One, find a hotel in Rome. Two, write a poem": the numbers are none of it.
   if (/(?:^|[.;!:]\s+)one[,:]\s/i.test(t) && /[.;!,]\s+(?:and )?two[,:]\s/i.test(t)) t = t.replace(/(^|[.;!:,]\s+(?:and )?)(?:one|two|three|four|five|six)[,:]\s+(?=\p{L})/giu, '$1');
   t = listed(t.replace(BEGIN, '$1$2write '));
-  t = pairs(same(elliptic(counted(t))));
+  t = pairs(same(elliptic(counted(timers(joints(t))))));
   t = each(t);
   return t === was ? said : t;
 }
 
-module.exports = { unfold };
+module.exports = { unfold, inFull };

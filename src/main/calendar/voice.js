@@ -181,7 +181,7 @@ function onIt(words, now, { near = true, title = '', raw = words } = {}) {
   if (m && !clocked('at ' + m[1])) return { kind: 'place', name, value: m[1] };
 }
 
-const VERB = new RegExp('^(?:' + VERBS.filter((v) => !/^(?:call|test|meet|visit)$/i.test(v)).join('|') + '|cancel|remind|add|move|skip|change|pencil|block|schedule|reschedule|delete|remove|push|rename)\\b', 'i');
+const VERB = new RegExp('^(?:' + VERBS.filter((v) => !/^(?:call|test|meet|visit)$/i.test(v)).join('|') + '|cancel|remind|wake|get me up|add|move|skip|change|pencil|block|schedule|reschedule|delete|remove|push|rename)\\b', 'i');
 /** “I have a haircut Saturday at ten”, “put dinner with Tom on Friday at 7”, “block an hour tomorrow at 3 for deep work”: only when all of it is a day, an hour and a name. */
 function stated(words, now, connected = false, known = () => false) {
   if (words.length > 140 || /[?;]|, (?:can|could|so|but|what|which|please|and)\b| (?:so|because|but|which|if|unless|or) |\b(?:last|yesterday|ago|did|had)\b/i.test(words)) return;

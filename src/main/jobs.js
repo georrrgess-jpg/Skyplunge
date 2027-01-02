@@ -61,7 +61,9 @@ const ASIDE_BRIEF = `You are the second pair of hands of Bob, an assistant on th
 
 /** Ends that no second try will change: their no, their stop, their limit, or no key. */
 const FINAL_WORD = /\b(?:approve|approved|did(?: not|n[’']t) want|refused|stopped|limit|key|credit|quota|sign(?:ed)? in|password|needs the screen)\b/i;
-const COULD_NOT = /^\W*(?:(?:sorry|unfortunately)[, ]+)?(?:i (?:couldn[’']t|could not|wasn[’']t able|was not able|was unable|didn[’']t manage|failed)|unable to|failed to|it (?:didn[’']t|did not) work)\b/i;
+const COULD_NOT = /^\W*(?:(?:sorry|unfortunately)[, ]+)?(?:i (?:couldn[’']t|could not|wasn[’']t able|was not able|was unable|didn[’']t manage|failed)|unable to|failed to|it (?:didn[’']t|did not) work|that was taking too long, so i stopped)\b/i;
+/** Ended by the clock with some of it there: good enough to read, but nothing that could be closed, sent or switched off may count on it. */
+const CUT_SHORT = /^(?:That took too long, so this is only|I was cut off before the end)/;
 const CALLS = /^(?:ms-teams|teams|zoom|webex\w*|ciscocollabhost)$/i;
 // A draft waiting for the user's final press can be shown and saved. It is no receipt for the next job.
 const finished = (j) => j.ended === 'done' && !j.partial && !j.card?.ready && !j.refused && !j.narrowed;
@@ -81,7 +83,7 @@ const OUT = /^(?:please |then |and )*(?:send|e-?mail|text|message|post|publish|s
 const helps = (job, input) => job.after.length > 1 && ['think', 'web', 'craft'].includes(job.kind) && !OUT.test(job.text) && !job.project && (job.kind !== 'web' || !claims(job).changes) &&
   ['failed', 'stopped'].includes(input.ended) && !input.refused && !input.agreed && !input.changed && !input.card?.ready && !input.narrowed && !input.noReplay && !input.cancelled && !input.retryBlocked;
 /** What came without something is good enough to go on from, but not to go out. */
-const enough = (job, input) => finished(input) && !(input.without && OUT.test(job.text));
+const enough = (job, input) => finished(input) && !((input.without || CUT_SHORT.test(input.line || '')) && (OUT.test(job.text) || job.local));
 
 const tidy = (t) => t.trim().replace(/[‘’]/g, "'").replace(/[.!\s]+$/, '');
 /** A search leaves its own mark in the addresses that it gives. */
@@ -538,7 +540,7 @@ class Jobs {
     Object.assign(job, { ended: state, endedAt: Date.now() });
     if (finished(job) && !job.delegated && !job.retried) this.pace.learn(paceOf(job), this.worked(job), { usd: job.spent?.usd || 0, program: programOf(job), size: sizeOf(job) });
     this.whenOver.forEach((f) => f(job, state));
-    if (!finished(job) || job.without) for (const j of this.waitingFor(job)) this.skip(j);
+    if (!finished(job) || job.without || CUT_SHORT.test(job.line || '')) for (const j of this.waitingFor(job)) this.skip(j);
     // What was held back to be told together with this one is told now, and not when the time for it is up.
     if (this.held.length && !job.own && job.kind === 'hands' && this.held.every((j) => j.group && this.kin(j.group).every((x) => x.ended))) {
       clearTimeout(this.telling);

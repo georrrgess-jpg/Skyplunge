@@ -118,7 +118,12 @@ class WidgetSkill {
     return !all ? 'and it’s empty' : !n ? 'all done' : n === all ? `with ${things(n)} to do` : `${n} left`;
   }
   do_put({ id, texts }) {
-    const w = this.store.get(id);
+    const w = this.store.get(id), not = texts.length === 1 && /^(?:skip|leave out|forget(?: about)?|no need for|not) (?:the |any )?(.{2,40})$/i.exec(texts[0])?.[1];
+    // "And skip the milk" is no thing to buy, whether the milk stands there or not.
+    if (not) {
+      const gone = w.data.items.filter((i) => small(i.text).toLowerCase() === not.toLowerCase());
+      return gone.length ? this.do_drop({ id, items: gone.map((i) => i.id) }) : `${cap(not)} isn’t on ${this.name(w)}, so nothing changes.`;
+    }
     this.store.edit(id, { open: true });
     const added = this.store.put(id, texts);
     this.touch(id);

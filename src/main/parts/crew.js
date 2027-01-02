@@ -817,7 +817,7 @@ module.exports = (ctx) => {
   function onceDone(list, then) {
     const [one] = list, { job } = one, names = both(list.map(quoted)), is = list.length > 1 ? 'are' : 'is', t = then.replace(/^(?:then|please|and|also)[, ]+/i, '');
     if (ctx.parts.pc?.powerAfter?.(t, list.map((x) => x.job))) return ''; // asked now, while they are there
-    const told = TELLS.test(t) && OF_RESULT.test(t); // "tell me a joke then" is a thing of its own
+    const told = (TELLS.test(t) && OF_RESULT.test(t)) || /^(?:remind|alert|notify) (?:me|us)(?: please)?$/i.test(t); // "tell me a joke then" is a thing of its own
     if (told && list.length > 1) { for (const x of list) x.job.wanted = t; return `I’ll tell you as soon as each of them is there.`; }
     if (told) return (job.wanted = t), /\bshort\b|\bsummar/i.test(t) ? `I’ll read you the short version of ${quoted(one)} as soon as it’s there.` : `I’ll tell you as soon as ${quoted(one)} is there.`;
     const [p] = partsOf(t).parts, local = switchesOff(t) || atOnce(t), kind = local || !p || ['', 'now', 'front'].includes(p.kind) ? 'hands' : p.kind;
@@ -876,11 +876,15 @@ module.exports = (ctx) => {
     if (act === 'resume' && !one.job.paused && live.length) return `${quoted(one)} goes on.`;
     return d.items.length > 1 && act === 'drop' ? (await Promise.all(d.items.map((x) => heed({ act, items: [x], text: '' })))).join(' ') : heed({ act, items: [one], text: said });
   }
+  const UNSEND = /^(?:(?:no|nope|oh|ah|wait|stop|hold on|hey|bob|please|sorry|actually)[\s,.!]+)*(?:don['’]t|do not) send (?:it|that|them|(?:the|that|this) (?:e-?)?(?:mail|message|letter|text|invitation))(?: yet| after all| please| now)*[\s.!]*$/i, IS_SENT = /\b(?:(?:has|have|was|were|is|are) (?:been )?sent|(?:i|i['’]ve|i have) sent)\b|^sent\b/i, SENDING = /\b(?:send|e-?mail|mail|message)\b/i, GONE_MS = 10 * 60e3;
   /**
    * What ../crew/remarks.js reads, done. Asked before the plain "stop", as "cancel that" with three jobs under way is none that ends them all.
    * @returns a promise of what is left to do of their words, or null when it is for somebody else
    */
   talk.ofJobs = (text, { stopping = false, look = false } = {}) => {
+    // "No wait, don't send it!", when it has gone: whoever is told "okay" then would believe that it was held back.
+    const gone = !agent.running && !agent.approval && !placed() && UNSEND.test(text.trim()) && past[0];
+    if (gone && gone.state === 'done' && Date.now() - gone.over < GONE_MS && IS_SENT.test(gone.line || '') && !mine().some((j) => !j.ended && SENDING.test(j.text || ''))) return look ? { deeds: [], rest: [] } : Promise.resolve({ told: done(`It’s too late for that: ${quoted(gone)} has gone already. I can write another one that puts it right.`), rest: '' });
     const live = whoseNow().live.filter((x) => !x.job.own && !x.job.ended);
     if (!live.length || placed() || within || talk.passing || agent.approval || (asked && Date.now() - asked.at < WHICH_MS && picked(text, asked.items))) return null;
     const near = whoseNow().focus, prior = lastDeed && Date.now() - lastDeed.at < DEED_MS ? lastDeed : null;
@@ -897,7 +901,7 @@ module.exports = (ctx) => {
     // For two of them in one breath it is the other way round: a reader of one command gives all of it to the first. Who reads pairs knows them both.
     const pair = aware(text, now), paired = new Set((pair?.act === 'several' ? pair.list : []).flatMap((x) => x.items.map((i) => i.title)));
     const apart = deeds.length > 1 && !deeds.some((x) => ['once', 'join', 'fact'].includes(x.act)) && deeds.every((x) => x.items.length === 1) && new Set(deeds.map((x) => x.items[0])).size > 1 && !deeds.every((x) => paired.has(x.items[0].title));
-    if (!stopping && !apart && !(alone && d.act === 'drop' && d.items.length === 1) && !(d.act === 'join' && /\b(?:when|once|as soon as|after)\b|\bof (?:the|my)\b/i.test(text)) && [...readers].some((r) => r.match(text, {}))) return null;
+    if (!stopping && !apart && !(alone && (d.act === 'drop' && d.items.length === 1 || d.act === 'once' && d.all || d.act === 'pause' && d.until && d.items.length === 1)) && !(d.act === 'join' && /\b(?:when|once|as soon as|after)\b|\bof (?:the|my)\b/i.test(text)) && [...readers].some((r) => r.match(text, {}))) return null;
     if (talk.asked && deeds.some((x) => ['fact', 'change', 'sofar'].includes(x.act))) return null;
     // A fact is for what was wished for just now; another time it is news and no order.
     if (deeds[0].all && agent.running) return stopping || alone && read.pieces === 1 ? null : Promise.resolve({ stop: true });
@@ -917,7 +921,7 @@ module.exports = (ctx) => {
       for (const [i, x] of deeds.entries()) {
         const same = i && deeds[i - 1].act === x.act && deeds[i - 1].items[0] === x.items[0];
         if (same && x.act !== 'change') continue;
-        if (x.items.length > 1 && !['state', 'sofar', 'fact', 'pause', 'drop'].includes(x.act)) {
+        if (x.items.length > 1 && !(x.act === 'once' && x.all) && !['state', 'sofar', 'fact', 'pause', 'drop'].includes(x.act)) {
           const { text: ask } = await heeding({ act: x.act === 'enough' ? 'drop' : x.act, items: x.items, text: x.text }).then((r) => ({ text: r.answer }));
           lines.push(ask);
           continue;
