@@ -3,6 +3,7 @@
 // sheet and papers in memory; where a state is hard to come by, its view is written out here.
 // BOB_CARRY_SHOTS=<folder> keeps a picture of each state, BOB_CARRY_ONLY=<look> takes one look only.
 require('./own-home');
+const YES = '.cv-yes:not(.parting *)'; // the button, and not what is still seen fading of the one before it
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -143,11 +144,11 @@ test('from the first press to the row in the sheet, shown, and taken back', { sk
   await r.sees('Choose where it goes.');
   assert.deepEqual(r.calls, []);
   await begin(r);
-  await p.locator('.cv-yes').waitFor();
+  await p.locator(YES).waitFor();
   assert.equal(await r.row('Total').locator('.cc-show').textContent(), '226.10 EUR');
   assert.match(await r.row('Total').locator('.cv-source').innerText(), /Gesamtbetrag 226,10 €/);
   assert.equal(b.w.rows.length, 4, 'nothing is written before the yes');
-  await p.locator('.cv-yes').click();
+  await p.locator(YES).click();
   await r.sees(/It’s in Expenses, row 6\. I read it back\./);
   assert.equal(last(b)[5], 226.1);
   await shot(r, 'done');
@@ -158,7 +159,7 @@ test('from the first press to the row in the sheet, shown, and taken back', { sk
   await r.sees('Taken back: 1 new rows in Expenses.');
   assert.equal(b.w.rows.length, 4);
   await r.press('Show it once more');
-  await p.locator('.cv-yes').waitFor();
+  await p.locator(YES).waitFor();
   assert.equal(b.w.rows.length, 4);
   r.fine();
 });
@@ -166,28 +167,28 @@ test('from the first press to the row in the sheet, shown, and taken back', { sk
 test('a value is put right in its place; a wrong one is said, and nothing moves while somebody types', { skip }, async (t) => {
   const r = await live(t, { 'Harbour Print.pdf': invoice(1044, { date: '03/04/2026' }) }), { b, p } = r;
   await begin(r);
-  await p.locator('.cv-yes').waitFor();
+  await p.locator(YES).waitFor();
   assert.equal(await p.locator('.cv-table tbody tr').first().locator('th').innerText(), 'Date', 'what is to be looked at comes first');
   await r.row('Date').locator('.cc-option').last().click();
   await p.waitForFunction(() => !document.querySelector('.cc-option'));
   await r.row('Total').locator('.cc-value').click();
   const box = p.locator('.cc-input');
   await box.fill('a lot');
-  assert.equal(await p.locator('.cv-yes').textContent(), 'Keep it');
+  assert.equal(await p.locator(YES).textContent(), 'Keep it');
   // Told in the middle of it: the box stays.
   await r.tell({ ...b.engine.view(), asking: false, paused: true });
   assert.equal(await box.inputValue(), 'a lot');
   await box.press('Enter');
   await r.sees('That is no number.');
   assert.equal(await p.getByText('That is no number.').count(), 1);
-  assert.equal(await p.locator('.cv-yes').textContent(), 'Keep it');
+  assert.equal(await p.locator(YES).textContent(), 'Keep it');
   assert.equal(await box.inputValue(), 'a lot', 'what they typed is not lost');
   await shot(r, 'refused');
   await box.fill('227.10');
-  await p.locator('.cv-yes').click(); // keeps it, and does not write yet
+  await p.locator(YES).click(); // keeps it, and does not write yet
   await p.waitForFunction(() => /227\.10/.test([...document.querySelectorAll('.cv-table tr')].map((e) => e.innerText).join()));
   assert.equal(b.w.rows.length, 4);
-  await p.locator('.cv-yes').click();
+  await p.locator(YES).click();
   await r.sees(/I read it back/);
   assert.equal(last(b)[5], 227.1);
   r.fine();
@@ -201,7 +202,7 @@ test('from the keyboard alone, and with less motion', { skip }, async (t) => {
   assert.equal(await on(), 'Into: By its name');
   await p.keyboard.type('expenses');
   await p.keyboard.press('Enter');
-  await p.locator('.cv-yes').waitFor();
+  await p.locator(YES).waitFor();
   await r.row('Net').locator('.cc-value').focus();
   await p.keyboard.press('ArrowDown');
   assert.match(await p.evaluate(() => document.activeElement.getAttribute('aria-label')), /36\.10/);
@@ -210,7 +211,7 @@ test('from the keyboard alone, and with less motion', { skip }, async (t) => {
   await p.keyboard.press('Escape');
   await p.locator('.cc-input').waitFor({ state: 'detached' });
   assert.match(await p.evaluate(() => document.activeElement.getAttribute('aria-label')), /36\.10/, 'Escape puts it back, and the keyboard stays there');
-  await p.locator('.cv-yes').focus();
+  await p.locator(YES).focus();
   await p.keyboard.press('Enter');
   await r.sees(/I read it back/);
   assert.equal(b.w.rows.length, 5);
@@ -223,7 +224,7 @@ const MARCH = { 'One.pdf': invoice(1043), 'Two.pdf': invoice(1050), 'Three.pdf':
 for (const wide of [true, false]) test(`the same for a folder: those that are clear go in, one answer settles the dates, one is opened${wide ? '' : ', narrow'}`, { skip }, async (t) => {
   const shot = (r, name) => shots(r, wide ? name : `${name}-narrow`), r = await live(t, MARCH, { look: wide ? {} : LOOKS.narrow }), { b, p } = r;
   await begin(r);
-  await p.locator('.cv-yes').click();
+  await p.locator(YES).click();
   await r.sees(/I read it back/);
   await r.press('Do it for more');
   await shot(r, 'more');
@@ -261,7 +262,7 @@ for (const wide of [true, false]) test(`the same for a folder: those that are cl
 test('ways: what goes where, a new name, forgotten and brought back', { skip }, async (t) => {
   const r = await live(t, { 'Harbour Print.pdf': invoice() }), { b, p } = r;
   await begin(r);
-  await p.locator('.cv-yes').click();
+  await p.locator(YES).click();
   await r.sees(/I read it back/);
   await p.locator('.cv-now').getByRole('button', { name: 'Close', exact: true }).click();
   await r.sees('Ways I remember');
@@ -303,14 +304,14 @@ test('a file from the dialog, one of several sheets, and what cannot be found is
   await r.press('Show me what goes where');
   await r.sees('Which one shall it go into?');
   await r.press('Expenses 2025');
-  await p.locator('.cv-yes').waitFor();
+  await p.locator(YES).waitFor();
   r.fine();
 });
 
 test('what a paper says is text, wherever it stands', { skip }, async (t) => {
   const evil = '<img src=x onerror=alert(1)>', r = await live(t, { [`${evil}.pdf`]: invoice(1060, { who: `Harbour ${evil} GmbH` }) }), { p } = r;
   await begin(r);
-  await p.locator('.cv-yes').waitFor();
+  await p.locator(YES).waitFor();
   assert.equal(await p.locator('.cv img').count(), 0);
   assert.match(await p.locator('.cv-table:not(.parting *)').innerText(), /<img src=x/);
   r.fine();
@@ -340,7 +341,7 @@ const table = (p) => p.evaluate(() => {
 test('a long list can be read: no value is broken, its answers stay in sight, and what is to be looked at is one press away', { skip }, async (t) => {
   for (const [look, wide] of [[LOOKS.light, true], [LOOKS.narrow, false]]) {
     const r = await open(t, { view: () => view({ stage: 'ready', card: people(24) }) }, look), { p } = r;
-    await p.locator('.cv-yes').waitFor();
+    await p.locator(YES).waitFor();
     const now = await table(p);
     assert.deepEqual(now.broken, wide ? [] : ['anneliese.hoffmann@example.org', 'jonathan.whitfield@example.org'], 'only a long address, and only where there is no room for it');
     assert.equal(now.yes, true, 'both answers are in sight');
@@ -396,7 +397,7 @@ test('papers whose sums don’t add up are opened first; taking them as printed 
 test('the card keeps its height while it is written, and a line that was settled keeps its place', { skip }, async (t) => {
   const r = await live(t, { 'Harbour Print.pdf': invoice(1044, { date: '03/04/2026' }) }, { setup: (w) => { const { write } = w.to; w.to.write = async (...a) => { await new Promise((z) => setTimeout(z, 500)); return write(...a); }; } }), { p } = r;
   await begin(r);
-  await p.locator('.cv-yes').waitFor();
+  await p.locator(YES).waitFor();
   await r.row('Total').locator('.cc-value').click();
   await p.locator('.cc-input').fill('227.10');
   await p.locator('.cc-input').press('Enter');
@@ -407,7 +408,7 @@ test('the card keeps its height while it is written, and a line that was settled
   assert.equal(await p.locator('.cv-table tbody tr').first().locator('th').innerText(), 'Date', 'it does not slide away under the eyes');
   await p.waitForTimeout(700);
   await p.evaluate(() => { window.tall = []; const f = () => { tall.push([document.querySelector('.cv-sheet').offsetHeight, /Putting it in/.test(document.querySelector('.cv-title').innerText)]); requestAnimationFrame(f); }; f(); });
-  await p.locator('.cv-yes').click();
+  await p.locator(YES).click();
   await r.sees(/I read it back/);
   const tall = await p.evaluate(() => tall), before = tall[0][0], during = tall.filter((x) => x[1]).map((x) => x[0]);
   assert.ok(during.length > 5);
@@ -418,7 +419,7 @@ test('the card keeps its height while it is written, and a line that was settled
 test('a credit note: the minus is taken away with one press', { skip }, async (t) => {
   const r = await live(t, { 'Credit note.txt': 'Harbour Print GmbH\nCredit note\nNumber: C-77\nDate: 14.03.2026\nNet: 100.00\nVAT 20%: 20.00\nTotal: 120.00' }), { p } = r, sum = () => r.row('Total').locator('.cc-show').textContent();
   await begin(r);
-  await p.locator('.cv-yes').waitFor();
+  await p.locator(YES).waitFor();
   assert.match(await sum(), /^-120\.00/);
   await r.press('Without the minus');
   await p.getByRole('button', { name: 'With a minus', exact: true }).waitFor();
